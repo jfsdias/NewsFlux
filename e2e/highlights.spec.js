@@ -234,7 +234,8 @@ test("HIGHLIGHT-3: a tap on a mark opens it, and a deleted highlight comes back 
   mock,
   openApp,
 }) => {
-  const { page, errors } = await open(openApp, mock)
+  const closed = { width: 475, height: 751 }
+  const { page, errors } = await open(openApp, mock, closed)
   await expectStory(page)
   const quote = await annotate(page, FIRST, "Ask at the harbour office.")
   await expect.poll(() => drawn(page)).toEqual({ plain: 0, noted: 1 })
@@ -242,13 +243,34 @@ test("HIGHLIGHT-3: a tap on a mark opens it, and a deleted highlight comes back 
   const point = await markPoint(page, "nf-highlight-note")
   await page.touchscreen.tap(point.x, point.y)
   await expect(sheet(page).locator("blockquote")).toHaveText(quote)
+  // Android ends the window above the keyboard. The note stays focused and the bar stays horizontal.
+  const note = sheet(page).getByRole("textbox", { name: "Note" })
+  const readerBar = page.getByTestId("reader-rail")
+  await note.focus()
+  await page.setViewportSize({ width: closed.width, height: 418 })
+  await expect(note).toBeFocused()
+  await expect(page.locator(".app")).toHaveAttribute("data-window-class", "COMPACT")
+  await expect(readerBar).toHaveCSS("flex-direction", "row")
   await sheet(page).getByRole("button", { name: "Delete" }).tap()
 
   await expect(sheet(page)).toBeHidden()
   await expect.poll(() => stored(page)).toEqual([])
   await expect.poll(() => drawn(page)).toEqual({ plain: 0, noted: 0 })
   await expect(page.getByText("Highlight and note deleted")).toBeVisible()
+  await expect(readerBar).toHaveCSS("flex-direction", "row")
+  // Selecting a passage can scroll the controls away. Bring them back before comparing the edges.
+  await readerBar.locator("button").first().focus()
+  await expect(readerBar).toHaveCSS("opacity", "1")
+  const notice = page.locator(".nf-snackbar")
+  await expect(page.locator(".arco-notification-wrapper").filter({ has: notice })).toHaveCSS(
+    "bottom",
+    "80px",
+  )
+  const [message, controls] = await Promise.all([notice.boundingBox(), readerBar.boundingBox()])
+  expect(controls.y + controls.height).toBeLessThanOrEqual(418)
+  expect(message.y + message.height).toBeLessThanOrEqual(controls.y)
   await page.getByRole("button", { name: "Undo" }).tap()
+  await page.setViewportSize(closed)
 
   await expect.poll(() => drawn(page)).toEqual({ plain: 0, noted: 1 })
   expect(await stored(page)).toMatchObject([{ quote, note: "Ask at the harbour office." }])

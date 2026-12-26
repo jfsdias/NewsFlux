@@ -78,11 +78,13 @@ private struct Buttons: View {
     var body: some View {
         HStack(spacing: 8) {
             Button(intent: WidgetSaveIntent(story.id, saved: !story.starred)) {
-                Image(systemName: story.starred ? "star.fill" : "star").frame(width: 30, height: 30)
+                Image(systemName: story.starred ? "star.fill" : "star")
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel(story.starred ? "Remove from Saved" : "Save")
             Button(intent: WidgetReadIntent(story.id)) {
-                Image(systemName: "checkmark").frame(width: 30, height: 30)
+                Image(systemName: "checkmark")
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("Mark as read")
         }
@@ -260,8 +262,14 @@ private struct MediumView: View {
                             }
                         }
                         VStack(spacing: 4) {
-                            Thumbnail(image: entry.pictures[story.id], side: 58)
-                            Buttons(story: story)
+                            if let picture = entry.pictures[story.id] {
+                                ViewThatFits(in: .vertical) {
+                                    ForEach([58, 44, 32, 20], id: \.self) { side in
+                                        Thumbnail(image: picture, side: CGFloat(side))
+                                    }
+                                }
+                            }
+                            Buttons(story: story).layoutPriority(1)
                         }
                     }
                 }
@@ -283,7 +291,7 @@ private struct LargeView: View {
                     // As many stories as fit with their whole titles.
                     ViewThatFits(in: .vertical) {
                         ForEach(Array((2...6).reversed()), id: \.self) { count in rows(count) }
-                        VStack { WholeTitle(text: entry.stories[0].title) }
+                        rows(2, fitTitles: true)
                     }
                     Spacer(minLength: 0)
                 }
@@ -293,7 +301,7 @@ private struct LargeView: View {
         .containerBackground(Color("Background"), for: .widget)
     }
 
-    private func rows(_ count: Int) -> some View {
+    private func rows(_ count: Int, fitTitles: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(entry.stories.prefix(count).enumerated()), id: \.element.id) { index, story in
                 if index > 0 { Divider() }
@@ -302,10 +310,14 @@ private struct LargeView: View {
                     Link(destination: entry.link(story)) {
                         VStack(alignment: .leading, spacing: 1) {
                             Origin(entry: entry, story: story)
-                            Text(story.title)
-                                .font(index == 0 ? .subheadline.weight(.semibold) : .footnote.weight(.semibold))
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
+                            if fitTitles {
+                                WholeTitle(text: story.title, styles: [.subheadline, .footnote, .caption, .caption2])
+                            } else {
+                                Text(story.title)
+                                    .font(index == 0 ? .subheadline.weight(.semibold) : .footnote.weight(.semibold))
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }

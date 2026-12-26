@@ -212,10 +212,9 @@ html[data-status-scrim="on"] .pwa-status-bar {
   --nf-snackbar-bottom: calc(env(safe-area-inset-bottom, 0px) + 64px + 8px);
 }
 
-@media screen and (max-width: 599px) and (min-height: 480px) {
-  .arco-notification-wrapper {
-    --nf-snackbar-bottom: calc(var(--nf-floating-bar-clearance) + 12px);
-  }
+/* Notices are portalled outside .app. Its bar stays put when Android shortens the window. */
+body:has(.app[data-window-class="COMPACT"]) .arco-notification-wrapper {
+  --nf-snackbar-bottom: calc(var(--nf-floating-bar-clearance) + 12px);
 }
 
 @media screen and (max-width: 1099px), (pointer: coarse) {

@@ -262,6 +262,19 @@ final class SharedTests: XCTestCase {
         XCTAssertNil(plain)
     }
 
+    func testPicturePassReadsTheFullAnswerWithoutConsumingIt() {
+        XCTAssertFalse(store.keepsArticles)
+        XCTAssertNil(store.keptStories)
+        store.save(.keep, true)
+        store.publish(snapshot([1]))
+        let body = Data(#"{"total":2,"entries":[{"id":2},{"id":1}]}"#.utf8)
+        store.keepArticles(body)
+        XCTAssertTrue(store.keepsArticles)
+        XCTAssertEqual(store.keptStories?.map(\.id), [2, 1])
+        XCTAssertEqual(store.takeArticles()?.body, body)
+        XCTAssertEqual(store.keptStories?.map(\.id), [1])
+    }
+
     func testNewestPicturesAreKeptAndDownloadedOnce() async {
         let asked = Log()
         let pictures = store.pictures
@@ -269,7 +282,8 @@ final class SharedTests: XCTestCase {
             asked.add(address)
             return address == "gone" ? nil : .init(type: "image/jpeg", data: Data(address.utf8))
         }
-        await pictures.keep(["b", "", "a", "b", "gone"], allowed: { true }, load: load)
+        let partial = await pictures.keep(["b", "", "a", "b", "gone"], allowed: { true }, load: load)
+        XCTAssertFalse(partial)
         XCTAssertEqual(asked.take(), ["a", "b", "gone"])
         XCTAssertEqual(pictures.kept("a"), picture("a"))
         // Looking at it does not take it away.
@@ -277,6 +291,9 @@ final class SharedTests: XCTestCase {
         XCTAssertNil(pictures.kept("gone"))
         pictures.handedOver("b")
         XCTAssertNil(pictures.kept("b"))
+        let finished = await pictures.keep(["c", "b"], prune: false, allowed: { true }, load: load)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(pictures.kept("a"), picture("a"))
         await pictures.keep(["c", "b"], allowed: { true }, load: load)
         XCTAssertEqual(asked.take(), ["c"])
         XCTAssertNil(pictures.kept("a"))
@@ -296,7 +313,8 @@ final class SharedTests: XCTestCase {
         await pictures.keep(["a", "b"], atOnce: 1, allowed: { asked.isEmpty }, load: load)
         XCTAssertEqual(asked.take(), ["a"])
         XCTAssertNil(pictures.kept("a"))
-        await pictures.keep(["a", "b"], maxTotal: 1, atOnce: 1, allowed: { true }, load: load)
+        let full = await pictures.keep(["a", "b"], maxTotal: 1, atOnce: 1, allowed: { true }, load: load)
+        XCTAssertFalse(full)
         XCTAssertEqual(asked.take(), ["a"])
         store.clearAccount(includingSettings: false)
         XCTAssertNil(pictures.kept("a"))
@@ -313,7 +331,8 @@ final class SharedTests: XCTestCase {
         for _ in 0..<500 where pictures.kept("b") == nil { try await Task.sleep(for: .milliseconds(10)) }
         // The time runs out: what arrived stays.
         work.cancel()
-        await work.value
+        let finished = await work.value
+        XCTAssertFalse(finished)
         XCTAssertEqual(pictures.kept("a"), picture("a"))
         XCTAssertEqual(pictures.kept("b"), picture("b"))
         XCTAssertNil(pictures.kept("slow"))

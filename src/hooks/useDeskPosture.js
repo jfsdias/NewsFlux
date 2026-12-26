@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 
+import { getLayoutDimensions } from "@/store/windowClassState"
 import { readWindowSegments } from "@/utils/book-fold"
 import { detectHorizontalFold, detectVerticalFold } from "@/utils/desk-posture"
 
@@ -11,8 +12,7 @@ const measure = () => {
   return {
     fold: detectHorizontalFold(segments),
     spread: detectVerticalFold(segments),
-    width: globalThis.innerWidth,
-    height: globalThis.innerHeight,
+    ...getLayoutDimensions(),
   }
 }
 

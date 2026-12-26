@@ -1,5 +1,6 @@
 package io.github.jfsdias.newsflux
 
+import android.speech.tts.TextToSpeech
 import io.github.jfsdias.newsflux.core.Addresses
 import io.github.jfsdias.newsflux.core.Change
 import io.github.jfsdias.newsflux.core.ChangeQueue
@@ -24,6 +25,7 @@ import io.github.jfsdias.newsflux.core.SpeechNav
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.core.Story
 import io.github.jfsdias.newsflux.core.VoiceSearch
+import io.github.jfsdias.newsflux.listen.reportMissingEngine
 import io.github.jfsdias.newsflux.ml.PhoneModel
 import io.github.jfsdias.newsflux.ml.SummaryText
 import kotlinx.coroutines.runBlocking
@@ -435,6 +437,14 @@ class ServerAnswerTest {
 }
 
 class SpeechNavTest {
+
+    @Test
+    fun onlyAnActiveFailedStartNeedsAVoiceNotice() {
+        assertTrue(reportMissingEngine(TextToSpeech.ERROR, playing = true))
+        assertFalse(reportMissingEngine(TextToSpeech.SUCCESS, playing = true))
+        assertFalse(reportMissingEngine(TextToSpeech.ERROR, playing = false))
+        assertFalse(reportMissingEngine(TextToSpeech.SUCCESS, playing = false))
+    }
 
     private fun item(id: Long, blocks: List<Int>) = SpeechItem(
         id, "T$id", "", "", "en", blocks.map { SpeechChunk("text", it) },

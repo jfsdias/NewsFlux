@@ -2,37 +2,75 @@ import BackgroundTasks
 import UIKit
 import WidgetKit
 
-/// The refresh the system runs from time to time while the app is closed.
+/// Work the system grants while the app is closed.
 enum Background {
-    private static let task = Bundle.main.object(forInfoDictionaryKey: "NFRefreshTask") as? String ?? ""
-    private static let interval: TimeInterval = 30 * 60
-    /// The saved stories change slowly: much less often while the app is closed.
-    private static let savedInterval: TimeInterval = 6 * 3600
+    private enum Job: String, CaseIterable {
+        case refresh = "NFRefreshTask"
+        case pictures = "NFPicturesTask"
 
-    static func register() {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: task, using: nil) { task in
-            schedule()
-            let work = Task {
-                let deadline = Date(timeIntervalSinceNow: 25)
-                let result = await refresh(seconds: 25)
-                // Saved comes after it, and only with time to spare.
-                let left = deadline.timeIntervalSinceNow
-                if result != nil, left > 8 { await Hub.shared.indexSaved(every: savedInterval, seconds: left - 5) }
-                if let result { await keepPictures(result.stories, until: deadline) }
-                task.setTaskCompleted(success: result != nil && !Task.isCancelled)
+        var identifier: String { Bundle.main.object(forInfoDictionaryKey: rawValue) as? String ?? "" }
+
+        func cancel() { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) }
+
+        func schedule() {
+            guard SessionVault.load() != nil else { return }
+            let request: BGTaskRequest
+            switch self {
+            case .refresh:
+                request = BGAppRefreshTaskRequest(identifier: identifier)
+                request.earliestBeginDate = Date(timeIntervalSinceNow: interval)
+            case .pictures:
+                guard SharedStore.shared.keepsArticles else { return cancel() }
+                let processing = BGProcessingTaskRequest(identifier: identifier)
+                processing.requiresNetworkConnectivity = true
+                processing.requiresExternalPower = false
+                processing.earliestBeginDate = Date(timeIntervalSinceNow: 3600)
+                request = processing
             }
-            task.expirationHandler = { work.cancel() }
+            try? BGTaskScheduler.shared.submit(request)
         }
     }
 
-    static func schedule() {
-        guard SessionVault.load() != nil else { return }
-        let request = BGAppRefreshTaskRequest(identifier: task)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: interval)
-        try? BGTaskScheduler.shared.submit(request)
+    private static let interval: TimeInterval = 30 * 60
+    private static let savedInterval: TimeInterval = 6 * 3600
+
+    static func register() {
+        for job in Job.allCases {
+            BGTaskScheduler.shared.register(forTaskWithIdentifier: job.identifier, using: nil) { task in
+                job.schedule()
+                let work = Task {
+                    let success: Bool
+                    switch job {
+                    case .refresh: success = await runRefresh()
+                    case .pictures: success = await runPictures()
+                    }
+                    task.setTaskCompleted(success: success && !Task.isCancelled)
+                }
+                task.expirationHandler = { work.cancel() }
+            }
+        }
     }
 
-    static func cancel() { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: task) }
+    static func schedule() { for job in Job.allCases { job.schedule() } }
+    static func cancel() { for job in Job.allCases { job.cancel() } }
+    static func cancelPictures() { Job.pictures.cancel() }
+
+    private static func runRefresh() async -> Bool {
+        let deadline = Date(timeIntervalSinceNow: 25)
+        guard let result = await refresh(seconds: 25) else { return false }
+        // Saved comes after it, and only with time to spare.
+        let left = deadline.timeIntervalSinceNow
+        if left > 8 { await Hub.shared.indexSaved(every: savedInterval, seconds: left - 5) }
+        await keepPictures(result.stories, until: deadline)
+        return true
+    }
+
+    private static func runPictures() async -> Bool {
+        let store = SharedStore.shared
+        guard !Task.isCancelled, SessionVault.load() != nil, store.keepsArticles,
+              let stories = store.keptStories else { return false }
+        return await keepPictures(stories)
+    }
 
     /// The saved stories for the phone's search, in the seconds the system grants an app just left.
     @MainActor static func indexSaved() {
@@ -44,18 +82,20 @@ enum Background {
         }
     }
 
-    /// The pictures of the kept stories, one for each, in the time that is left.
-    private static func keepPictures(_ stories: [Story], until deadline: Date) async {
+    /// Only the refresh has a deadline of its own and a complete list for pruning.
+    @discardableResult
+    private static func keepPictures(_ stories: [Story], until deadline: Date? = nil) async -> Bool {
         let store = SharedStore.shared
         let work = Task {
-            await store.pictures.keep(stories.map(\.image), allowed: { store.read(.keep, as: Bool.self) == true })
+            await store.pictures.keep(stories.map(\.image), prune: deadline != nil, allowed: { store.keepsArticles })
         }
         let limit = Task {
+            guard let deadline else { return }
             try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
             work.cancel()
         }
-        await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
-        limit.cancel()
+        defer { limit.cancel() }
+        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
     }
 
     @discardableResult

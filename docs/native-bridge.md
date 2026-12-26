@@ -207,7 +207,10 @@ they arrived after its own last synchronisation.
 After that, and only over a connection that does not cost by the megabyte (not mobile data, a
 hotspot or Low Data Mode), the refresh keeps the picture of each of those stories, newest first,
 until they pass 40 MiB, in the same private storage. On the iPhone it has what is left of the 25
-seconds; on Android, 2 minutes more. The rest waits for the next refresh. A picture already handed to
+seconds. Android has 2 minutes more. With a session and offline reading enabled, iOS can also grant
+a network processing task after at least an hour, even on battery. It tries the remaining pictures
+from the locally kept answer or, after handover, the snapshot. It never refreshes the list or sends
+notifications. Only a fresh answer prunes old pictures. A picture already handed to
 the page is not downloaded again, and those of stories no longer in the answer are deleted.
 
 ## The menu of the app's icon
