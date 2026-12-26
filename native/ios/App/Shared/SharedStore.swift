@@ -155,9 +155,12 @@ final class SharedStore: @unchecked Sendable {
         }
     }
 
+    /// The value being sent stays here until the server answers.
+    var waitingChanges: [StoryChange] { read(.queue) ?? [] }
+
     /// The next value to send, one at a time and as it is by now; nil when all were `tried`.
     func nextToSend(except tried: Set<StoryChange>) -> StoryChange? {
-        (read(.queue, as: [StoryChange].self) ?? []).flatMap(\.values).first { !tried.contains($0) }
+        waitingChanges.flatMap(\.values).first { !tried.contains($0) }
     }
 
     func takeOutbox() -> [StoryChange] {

@@ -24,7 +24,6 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
-import io.github.jfsdias.newsflux.core.ChangeQueue
 import io.github.jfsdias.newsflux.core.Addresses
 import io.github.jfsdias.newsflux.core.Credentials
 import io.github.jfsdias.newsflux.core.MinifluxClient
@@ -259,6 +258,14 @@ class NewsFluxNative : Plugin() {
             val result = JSObject()
             result.put("snapshot", snapshot?.toJson() ?: JSONObject.NULL)
             call.resolve(result)
+        }
+    }
+
+    @PluginMethod
+    fun getWaitingChanges(call: PluginCall) {
+        executor.execute {
+            val changes = if (creds().load() == null) JSArray() else store().getQueue().waitingChanges()
+            call.resolve(JSObject().put("changes", changes))
         }
     }
 

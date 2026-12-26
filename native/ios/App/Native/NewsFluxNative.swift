@@ -9,7 +9,8 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     let identifier = "NewsFluxNative"
     let jsName = "NewsFluxNative"
     let pluginMethods: [CAPPluginMethod] = [
-        "setSession", "clearSession", "publishSnapshot", "getSnapshot", "overruleChanges", "publishSources", "setQuickSources", "keepArticles", "takeArticles",
+        "setSession", "clearSession", "publishSnapshot", "getSnapshot", "getWaitingChanges", "overruleChanges",
+        "publishSources", "setQuickSources", "keepArticles", "takeArticles",
         "fetchImage", "request", "speechStart", "speechPause",
         "speechResume", "speechStop", "speechSkip", "speechSetRate", "speechState", "share", "saveFile", "haptic",
         "keepAwake", "setReading", "setAppearance", "notificationStatus", "requestNotifications", "setNotifications",
@@ -84,6 +85,11 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
 
     @objc func getSnapshot(_ call: CAPPluginCall) {
         call.resolve(["snapshot": SharedStore.shared.snapshot.flatMap(json) ?? NSNull()])
+    }
+
+    @objc func getWaitingChanges(_ call: CAPPluginCall) {
+        let changes = SessionVault.load() == nil ? [] : SharedStore.shared.waitingChanges
+        call.resolve(["changes": json(changes) ?? []])
     }
 
     @objc func overruleChanges(_ call: CAPPluginCall) {

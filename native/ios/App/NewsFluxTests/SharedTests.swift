@@ -74,6 +74,18 @@ final class SharedTests: XCTestCase {
         XCTAssertEqual(many.last?.id, 250)
     }
 
+    func testWaitingChangesIncludeTheValueBeingSentAndTheLatestChoicePerField() {
+        XCTAssertEqual(store.waitingChanges, [])
+        store.change(StoryChange(id: 1, read: true, starred: true))
+        let sending = StoryChange(id: 1, read: true)
+        XCTAssertEqual(store.nextToSend(except: []), sending)
+        store.change(StoryChange(id: 1, starred: false))
+        _ = store.takeOutbox()
+        XCTAssertEqual(store.waitingChanges, [StoryChange(id: 1, read: true, starred: false)])
+        store.sent([sending])
+        XCTAssertEqual(store.waitingChanges, [StoryChange(id: 1, starred: false)])
+    }
+
     func testSentKeepsAChoiceMadeMeanwhile() {
         store.change(StoryChange(id: 1, starred: true))
         store.change(StoryChange(id: 1, starred: false))

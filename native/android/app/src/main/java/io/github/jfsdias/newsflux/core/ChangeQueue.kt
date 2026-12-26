@@ -55,6 +55,10 @@ class ChangeQueue private constructor(private val entries: MutableList<Change>) 
             }
             return result.takeLast(MAX)
         }
+
+        /** The stories by the last value chosen for them: several quick choices are told as one. */
+        fun lastChoices(changes: List<Change>): Map<Change, Set<Long>> =
+            of(changes).entries.groupBy({ it.copy(id = 0) }, { it.id }).mapValues { it.value.toSet() }
     }
 
     fun isEmpty(): Boolean = entries.isEmpty()
@@ -95,6 +99,16 @@ class ChangeQueue private constructor(private val entries: MutableList<Change>) 
     /** Each value on its own. */
     fun values(): List<Change> = entries.flatMap { item ->
         listOfNotNull(item.read?.let { Change(item.id, read = it) }, item.starred?.let { Change(item.id, starred = it) })
+    }
+
+    /** The reader needs only the fields that still wait, including the one being sent. */
+    fun waitingChanges(): JSONArray = JSONArray().also { changes ->
+        for (item in entries) {
+            val change = JSONObject().put("id", item.id)
+            item.read?.let { change.put("read", it) }
+            item.starred?.let { change.put("starred", it) }
+            changes.put(change)
+        }
     }
 
     fun toJson(): JSONArray = JSONArray().also { a -> entries.forEach { a.put(it.toJson()) } }

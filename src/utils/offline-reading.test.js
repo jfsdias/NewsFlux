@@ -7,7 +7,8 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const moduleMocks = {
-  "./offline/browser-runtime": "export default globalThis.__offlineRuntime",
+  "./offline/browser-runtime":
+    "export default (getWaitingChanges) => Object.assign(globalThis.__offlineRuntime, { getWaitingChanges })",
   "@/store/settingsState": "export const getSettings = (key) => globalThis.__offlineSettings[key]",
   "@/utils/miniflux-compatibility":
     "export const checkMinifluxCompatibility = (...args) => globalThis.__signOfLife(...args)",
@@ -424,6 +425,43 @@ test("a refused change gives the phone back the choice that it had replaced ther
   }
 })
 
+test("a refused change leaves alone what was chosen before the phone answered", async () => {
+  const refused = Object.assign(new Error("Request failed"), { status: 500 })
+  const refuse = () => Promise.reject(refused)
+  const newerChoices = {
+    "the same choice again, taken by the server": () =>
+      withOfflineQueue(async () => "taken", [1], { starred: true }),
+    "a choice in a widget": () => keepOutsideChange([1], { starred: true }),
+  }
+  for (const [name, chooseAgain] of Object.entries(newerChoices)) {
+    const answers = []
+    connectBridge({
+      overruleChanges: (choice) => {
+        calls.push(["overrule", choice])
+        return new Promise((resolve) => {
+          answers.push(resolve)
+        })
+      },
+    })
+    try {
+      calls.length = 0
+      await assert.rejects(withOfflineQueue(refuse, [1, 2], { starred: true }))
+      await chooseAgain()
+      for (const answer of answers) {
+        answer({ ids: [1, 2] })
+      }
+      await breathe()
+      assert.deepEqual(
+        calls.filter(([call, choice]) => call === "overrule" && choice.starred === false),
+        [["overrule", { ids: [2], starred: false }]],
+        name,
+      )
+    } finally {
+      connectBridge(null)
+    }
+  }
+})
+
 test("with offline reading off, a choice from outside matters only to one that may still wait", async () => {
   globalThis.__offlineSettings.offlineArticleLimit = 0
   await keepOutsideChange([1], { starred: true })
@@ -469,6 +507,48 @@ test("syncOfflineCopy reports synced and marks the server reachable when the cop
   assert.equal(await syncOfflineCopy(), "synced")
   assert.deepEqual(calls, [["sync"]])
   assert.equal(offlineState.get().unreachable, false)
+})
+
+const askForWaitingChanges = (t) => {
+  t.mock.method(runtime, "sync", async () => {
+    calls.push(["waiting", await runtime.getWaitingChanges()])
+    return runtime.syncResult
+  })
+}
+
+test("sync can ask the phone for its waiting changes", async (t) => {
+  const changes = [{ id: 1, read: false, starred: true }]
+  t.after(() => connectBridge(null))
+  connectBridge({ getWaitingChanges: async () => ({ changes }) })
+  askForWaitingChanges(t)
+  assert.equal(await syncOfflineCopy(), "synced")
+  assert.deepEqual(calls, [["waiting", changes]])
+})
+
+test("sync continues when the phone throws while listing waiting changes", async (t) => {
+  t.after(() => connectBridge(null))
+  connectBridge({
+    getWaitingChanges() {
+      calls.push(["asked"])
+      throw new Error("Unavailable")
+    },
+  })
+  askForWaitingChanges(t)
+  assert.equal(await syncOfflineCopy(), "synced")
+  assert.deepEqual(calls, [["asked"], ["waiting", []]])
+})
+
+test("sync waits at most two seconds for the phone to list waiting changes", async (t) => {
+  stopClock(t)
+  t.after(() => connectBridge(null))
+  connectBridge({ getWaitingChanges: unanswered })
+  askForWaitingChanges(t)
+  const sync = follow(syncOfflineCopy())
+  await pass(t, 1999)
+  assert.equal(sync.state, "waiting")
+  await pass(t, 1)
+  assert.deepEqual(sync, { state: "answered", value: "synced" })
+  assert.deepEqual(calls, [["waiting", []]])
 })
 
 test("syncOfflineCopy reports skipped when the runtime had nothing to sync", async () => {

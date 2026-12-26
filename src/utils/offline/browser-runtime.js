@@ -28,7 +28,7 @@ const isInstalledApp = () =>
   globalThis.navigator?.standalone === true ||
   Boolean(globalThis.matchMedia?.("(display-mode: standalone)").matches)
 
-const offlineRuntime = createOfflineRuntime({
+const browser = {
   openStore: () => openIndexedDbStore(globalThis.indexedDB),
   imageCache: createOfflineImageCache({
     cacheStorage: globalThis.caches,
@@ -77,6 +77,9 @@ const offlineRuntime = createOfflineRuntime({
       ? { receivedAt: Date.parse(kept.receivedAt), response: JSON.parse(kept.body) }
       : null
   },
-})
+}
 
-export default offlineRuntime
+const createBrowserRuntime = (getWaitingChanges) =>
+  createOfflineRuntime({ ...browser, getWaitingChanges })
+
+export default createBrowserRuntime

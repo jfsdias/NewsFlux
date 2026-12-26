@@ -1,4 +1,4 @@
-import { callNative } from "@/platform/bridge"
+import { callNative, nativeBridge } from "@/platform/bridge"
 import { isNative } from "@/platform/runtime"
 // Offline reading entry points used by the API layer and the app shell. Everything that touches
 // IndexedDB or Cache Storage lives in ./offline/browser-runtime.js, loaded only when it is first needed.
@@ -20,7 +20,7 @@ let runtimePromise = null
 
 export const loadOfflineRuntime = () => {
   runtimePromise ??= import("./offline/browser-runtime")
-    .then(({ default: runtime }) => runtime)
+    .then(({ default: createRuntime }) => createRuntime(getWaitingChanges))
     .catch((error) => {
       runtimePromise = null
       throw error
@@ -206,6 +206,19 @@ const sendChange = async (send, change, updates, { isOnDevice }) => {
   }
 }
 
+// A phone that does not answer must not hold up the offline copy.
+const getWaitingChanges = async () => {
+  if (!nativeBridge()) {
+    return []
+  }
+  const request = callNative("getWaitingChanges")
+  if (await isLeftUnanswered(request, { limit: 2000 })) {
+    return []
+  }
+  const result = await request
+  return result?.changes ?? []
+}
+
 // The phone keeps the choices made in its widgets and notifications until it can send them. This one
 // takes the place of older ones that still wait there. Resolves to the stories that had one, whose
 // value was the opposite.
@@ -218,10 +231,11 @@ const overruleOnPhone = async (entryIds, { status, starred }) => {
   return result?.ids ?? []
 }
 
-// The server refused a change of these stories and the reader goes back: so does the phone.
-const giveBackToPhone = async (refusedIds, overruled, { status, starred }) => {
+// The server refused a change and the reader goes back: so does the phone, except where a newer
+// choice came before it answered.
+const giveBackToPhone = async (change, overruled, { status, starred }) => {
   const ids = new Set(await overruled)
-  const entryIds = refusedIds.filter((entryId) => ids.has(entryId))
+  const entryIds = change.getCurrent().filter((entryId) => ids.has(entryId))
   if (entryIds.length > 0) {
     await overruleOnPhone(entryIds, {
       status: status && (status === "read" ? "unread" : "read"),
@@ -264,6 +278,7 @@ export const keepOutsideChange = async (entryIds, updates) => {
 export const withOfflineQueue = async (send, entryIds, updates) => {
   const overruled = overruleOnPhone(entryIds, updates)
   const change = trackChange(entryIds, updates)
+  let isRefused = false
   try {
     const { available, pendingCount, unreachable } = offlineState.get()
     const isAway = unreachable || isBrowserOffline()
@@ -285,10 +300,13 @@ export const withOfflineQueue = async (send, entryIds, updates) => {
     }
     return await sendChange(send, change, updates, { isOnDevice })
   } catch (error) {
-    void giveBackToPhone(change.getCurrent(), overruled, updates)
+    isRefused = true
+    void giveBackToPhone(change, overruled, updates).finally(change.end)
     throw error
   } finally {
-    change.end()
+    if (!isRefused) {
+      change.end()
+    }
   }
 }
 

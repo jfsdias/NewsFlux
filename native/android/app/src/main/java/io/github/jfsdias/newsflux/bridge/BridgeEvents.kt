@@ -2,6 +2,7 @@ package io.github.jfsdias.newsflux.bridge
 
 import android.content.Context
 import com.getcapacitor.JSObject
+import io.github.jfsdias.newsflux.core.ChangeQueue
 import io.github.jfsdias.newsflux.core.SpeechState
 import io.github.jfsdias.newsflux.core.Store
 
@@ -15,12 +16,11 @@ object BridgeEvents {
         plugin?.emitSpeechState(state)
     }
 
-    /** The changes made by widgets and notifications since the last time, each told once. */
+    /** The last choice per story made in widgets and notifications since the last time, told once. */
     fun deliverChanges(context: Context) {
         val reader = plugin ?: return
-        val changes = Store.of(context).takeOutbox()
-        for ((kind, group) in changes.groupBy { it.read to it.starred }) {
-            reader.emitStoriesChanged(group.map { it.id }.toSet(), kind.first, kind.second)
+        for ((choice, ids) in ChangeQueue.lastChoices(Store.of(context).takeOutbox())) {
+            reader.emitStoriesChanged(ids, choice.read, choice.starred)
         }
     }
 
