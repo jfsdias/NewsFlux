@@ -132,9 +132,13 @@ class StoreTest {
         store.change(Change(1, starred = false))
         store.change(Change(1, read = true))
         store.change(Change(1, starred = true))
+        store.change(Change(3, starred = true))
         assertEquals(
-            listOf(Change(2, starred = true), Change(1, read = true, starred = true)),
-            ChangeQueue.of(store.takeOutbox()).toList(),
+            mapOf(
+                Change(0, starred = true) to setOf(2L, 3L),
+                Change(0, read = true, starred = true) to setOf(1L),
+            ),
+            ChangeQueue.lastChoices(store.takeOutbox()),
         )
     }
 

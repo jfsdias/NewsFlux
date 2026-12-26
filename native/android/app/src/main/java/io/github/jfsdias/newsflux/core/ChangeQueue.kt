@@ -55,6 +55,10 @@ class ChangeQueue private constructor(private val entries: MutableList<Change>) 
             }
             return result.takeLast(MAX)
         }
+
+        /** The stories by the last value chosen for them: several quick choices are told as one. */
+        fun lastChoices(changes: List<Change>): Map<Change, Set<Long>> =
+            of(changes).entries.groupBy({ it.copy(id = 0) }, { it.id }).mapValues { it.value.toSet() }
     }
 
     fun isEmpty(): Boolean = entries.isEmpty()

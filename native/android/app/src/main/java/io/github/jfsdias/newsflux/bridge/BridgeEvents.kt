@@ -19,9 +19,8 @@ object BridgeEvents {
     /** The last choice per story made in widgets and notifications since the last time, told once. */
     fun deliverChanges(context: Context) {
         val reader = plugin ?: return
-        val changes = ChangeQueue.of(Store.of(context).takeOutbox())
-        for ((kind, group) in changes.toList().groupBy { it.read to it.starred }) {
-            reader.emitStoriesChanged(group.map { it.id }.toSet(), kind.first, kind.second)
+        for ((choice, ids) in ChangeQueue.lastChoices(Store.of(context).takeOutbox())) {
+            reader.emitStoriesChanged(ids, choice.read, choice.starred)
         }
     }
 
