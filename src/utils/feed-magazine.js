@@ -1,0 +1,346 @@
+// The magazine: how one source or one folder presents its stories in the editorial layout. Takes the
+// rows of editorial-layout.js, whose sizes come from the prominence score, and gives each story a
+// shape by its photo and its neighbours; wide windows then lay the blocks out in two-column pages.
+// The order of the stories never changes. See docs/design/FEED_MAGAZINE.md.
+
+// eslint-disable-next-line import/extensions -- Native ESM tests need the extension.
+import { EDITORIAL_MODULES, getPhotoSize, PHOTO_SIZES } from "./editorial-layout.js"
+
+export const MAGAZINE_SHAPES = Object.freeze({
+  // Already read when the list was laid out: one quiet line, as in the editorial list.
+  BRIEF: "brief",
+  // The first story: its photo opens the list from the top edge of the screen.
+  COVER: "cover",
+  // A photo too small to fill a frame stands beside the text.
+  INSET: "inset",
+  POSTER: "poster",
+  TEXT: "text",
+  // Half the width; two of them make a pair.
+  TILE: "tile",
+  // The photo on the right dissolves into the text on the left.
+  WIDE: "wide",
+})
+
+export const MAGAZINE_PAIR = "pair"
+
+export const MAGAZINE_RULES = Object.freeze({
+  // A longer headline needs the whole width: in a tile it would leave no room for the photo.
+  tileTitleMaxLength: 95,
+  // Then one wide story breaks the pattern: sooner among the stories the score singled out.
+  pairsInARow: 2,
+  featuredPairsInARow: 1,
+  // Approximate heights, only to balance the two columns of a page; photos take up the difference.
+  heights: Object.freeze({
+    brief: 64,
+    cover: 600,
+    inset: 150,
+    pair: 270,
+    poster: 500,
+    section: 44,
+    text: 130,
+    wide: 215,
+  }),
+  // Both columns together: about one screen of an open phone.
+  pageHeight: 1180,
+})
+
+const FEATURED = new Set([EDITORIAL_MODULES.LEAD, EDITORIAL_MODULES.MEDIUM])
+
+const chooseShape = (row) => {
+  if (row.type === EDITORIAL_MODULES.BRIEF) {
+    return MAGAZINE_SHAPES.BRIEF
+  }
+  const photo = getPhotoSize(row.entry)
+  if (photo === PHOTO_SIZES.NONE) {
+    return MAGAZINE_SHAPES.TEXT
+  }
+  if (photo === PHOTO_SIZES.SMALL) {
+    return MAGAZINE_SHAPES.INSET
+  }
+  if (row.type === EDITORIAL_MODULES.LEAD) {
+    return photo === PHOTO_SIZES.LARGE ? MAGAZINE_SHAPES.POSTER : MAGAZINE_SHAPES.WIDE
+  }
+  return MAGAZINE_SHAPES.TILE
+}
+
+const fitsTile = ({ entry }, rules) =>
+  [...String(entry.title ?? "")].length <= rules.tileTitleMaxLength
+
+/**
+ * Shapes for the stories that have none yet, in display order. Tiles only ever come in pairs, of
+ * two stories of the same standing: a story the score singled out never shares its row with one it
+ * did not.
+ */
+const decideShapes = (rows, { cover, decisions, rules, tiles }) => {
+  let pairs = 0
+  /** @type {Record<string, any> | null} */
+  let waiting = null
+  const settle = () => {
+    if (waiting) {
+      decisions.set(waiting.entry.id, { shape: MAGAZINE_SHAPES.WIDE })
+      waiting = null
+      pairs = 0
+    }
+  }
+  const first = rows.find((row) => row.entry)
+  for (const row of rows) {
+    if (!row.entry || decisions.has(row.entry.id)) {
+      settle()
+      pairs = 0
+      continue
+    }
+    /** @type {string} */
+    let shape = chooseShape(row)
+    if (
+      cover &&
+      row === first &&
+      shape !== MAGAZINE_SHAPES.BRIEF &&
+      getPhotoSize(row.entry) === PHOTO_SIZES.LARGE
+    ) {
+      shape = MAGAZINE_SHAPES.COVER
+    }
+    if (shape !== MAGAZINE_SHAPES.TILE) {
+      settle()
+      pairs = 0
+      decisions.set(row.entry.id, { shape })
+      continue
+    }
+    const isFeatured = FEATURED.has(row.type)
+    if (waiting && FEATURED.has(waiting.type) !== isFeatured) {
+      settle()
+    }
+    const limit = isFeatured ? rules.featuredPairsInARow : rules.pairsInARow
+    if (!tiles || !fitsTile(row, rules) || pairs >= limit) {
+      settle()
+      pairs = 0
+      decisions.set(row.entry.id, { shape: MAGAZINE_SHAPES.WIDE })
+    } else if (waiting) {
+      decisions.set(waiting.entry.id, { shape, mate: row.entry.id })
+      decisions.set(row.entry.id, { shape, mate: waiting.entry.id })
+      waiting = null
+      pairs += 1
+    } else {
+      waiting = row
+    }
+  }
+  settle()
+}
+
+const toCell = ({ entry, prominence, type }) => ({
+  entry,
+  featured: FEATURED.has(type),
+  module: type,
+  prominence: prominence ?? null,
+})
+
+/**
+ * Turns editorial rows into magazine blocks. A story keeps the shape it was first given
+ * (`previous`), so reading, muting or loading more never reshuffles what is on screen; only a tile
+ * whose partner is gone widens to fill the row.
+ *
+ * @param {Array<any>} rows - Rows of assignEditorialLayout, narrow width.
+ * @param {object} [options]
+ * @param {boolean} [options.cover] - Whether the first story may open the list with its photo.
+ * @param {Map<any, any> | null} [options.previous] - `decisions` of the last result in this scope.
+ * @param {typeof MAGAZINE_RULES} [options.rules]
+ * @param {boolean} [options.tiles] - Whether a column is wide enough for two tiles.
+ */
+export const composeMagazine = (
+  rows,
+  { cover = false, previous = null, rules = MAGAZINE_RULES, tiles = true } = {},
+) => {
+  const decisions = new Map(
+    rows
+      .filter(({ entry }) => entry && previous?.has(entry.id))
+      .map(({ entry }) => [entry.id, previous?.get(entry.id)]),
+  )
+  // Only the list's very first story can be its cover: a later one is never promoted.
+  decideShapes(rows, { cover: cover && !previous?.size, decisions, rules, tiles })
+
+  const blocks = []
+  let isFirst = true
+  const push = (type, cells) => {
+    blocks.push({
+      type,
+      key: `story-${cells[0].entry.id}`,
+      cells: cells.map((cell) => toCell(cell)),
+    })
+    isFirst = false
+  }
+
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]
+    if (!row.entry) {
+      blocks.push({ type: EDITORIAL_MODULES.SECTION, key: row.key, dayKey: row.dayKey })
+      continue
+    }
+    const { mate, shape } = decisions.get(row.entry.id)
+    if (shape === MAGAZINE_SHAPES.TILE) {
+      const next = rows[index + 1]
+      if (next?.entry && next.entry.id === mate) {
+        push(MAGAZINE_PAIR, [row, next])
+        index += 1
+      } else {
+        push(MAGAZINE_SHAPES.WIDE, [row])
+      }
+    } else if (shape === MAGAZINE_SHAPES.COVER && !isFirst) {
+      push(MAGAZINE_SHAPES.POSTER, [row])
+    } else if (shape === MAGAZINE_SHAPES.COVER) {
+      // The photo stands where the first day's name was, and says it for assistive tech.
+      const { dayKey = null } = blocks.pop() ?? {}
+      push(shape, [row])
+      blocks.at(-1).dayKey = dayKey
+    } else {
+      push(shape, [row])
+    }
+  }
+  return { blocks, decisions }
+}
+
+const sumHeights = (units) => units.reduce((total, unit) => total + unit.height, 0)
+
+/** A day's label never ends a column: it goes with the story under it. */
+const toUnits = (blocks, rules) => {
+  const units = []
+  let pending = []
+  for (const block of blocks) {
+    pending.push(block)
+    if (block.cells) {
+      units.push({
+        blocks: pending,
+        height: pending.reduce((total, { type }) => total + rules.heights[type], 0),
+        id: block.cells[0].entry.id,
+        ids: block.cells.map(({ entry }) => entry.id),
+      })
+      pending = []
+    }
+  }
+  return units
+}
+
+/** Where to turn from the left column to the right one: the most even split. */
+const splitPage = (units) => {
+  if (units.length < 2) {
+    return units.length
+  }
+  let best = 1
+  let bestGap = Number.POSITIVE_INFINITY
+  for (let index = 1; index < units.length; index += 1) {
+    const gap = Math.abs(sumHeights(units.slice(0, index)) - sumHeights(units.slice(index)))
+    if (gap < bestGap) {
+      best = index
+      bestGap = gap
+    }
+  }
+  return best
+}
+
+const fillPages = (units, rules) => {
+  const pages = []
+  for (const unit of units) {
+    const page = pages.at(-1)
+    if (page && sumHeights(page) + unit.height / 2 <= rules.pageHeight) {
+      page.push(unit)
+    } else {
+      pages.push([unit])
+    }
+  }
+  // One story left over would face an empty column.
+  if (pages.length > 1 && pages.at(-1).length === 1) {
+    pages.at(-2).push(...pages.pop())
+  }
+  return pages
+}
+
+/**
+ * Lays blocks out in pages of two columns, read down the left one and then down the right one. The
+ * stories already placed (`previous`) stay on their page and side; new ones start a new page.
+ *
+ * @param {Array<any>} blocks - Blocks of composeMagazine.
+ * @param {object} [options]
+ * @param {Map<any, any> | null} [options.previous] - `places` of the last result in this scope.
+ * @param {typeof MAGAZINE_RULES} [options.rules]
+ */
+export const paginateMagazine = (blocks, { previous = null, rules = MAGAZINE_RULES } = {}) => {
+  const places = new Map()
+  const pages = []
+  const place = (unit, page, column) => {
+    pages[page] ??= [[], []]
+    pages[page][column].push(unit)
+    for (const id of unit.ids) {
+      places.set(id, { column, page })
+    }
+  }
+  const units = toUnits(blocks, rules)
+  const knownPlace = ({ ids }) => previous?.get(ids.find((id) => previous.has(id)))
+  const fresh = units.filter((unit) => !knownPlace(unit))
+  for (const unit of units) {
+    const known = knownPlace(unit)
+    if (known) {
+      place(unit, known.page, known.column)
+    }
+  }
+  const start = previous?.size ? Math.max(...[...previous.values()].map(({ page }) => page)) + 1 : 0
+  for (const [index, page] of fillPages(fresh, rules).entries()) {
+    const turn = splitPage(page)
+    for (const [position, unit] of page.entries()) {
+      place(unit, start + index, position < turn ? 0 : 1)
+    }
+  }
+
+  const items = []
+  for (const columns of pages) {
+    const filled = columns?.filter((column) => column.length > 0) ?? []
+    if (filled.length > 0) {
+      const flat = filled.map((column) => column.flatMap((unit) => unit.blocks))
+      items.push({
+        type: "page",
+        key: `page-${filled[0][0].id}`,
+        columns: flat,
+        cover: flat[0].some(({ type }) => type === MAGAZINE_SHAPES.COVER),
+      })
+    }
+  }
+  return { items, places }
+}
+
+const indexItems = (items) => {
+  const indexByEntryId = new Map()
+  for (const [index, item] of items.entries()) {
+    for (const block of item.columns?.flat() ?? [item]) {
+      for (const { entry } of block.cells ?? []) {
+        indexByEntryId.set(entry.id, index)
+      }
+    }
+  }
+  return indexByEntryId
+}
+
+/** The key of the item that carries the list's cover, or null. */
+export const getCoverKey = (items) =>
+  items[0]?.cover || items[0]?.type === MAGAZINE_SHAPES.COVER ? items[0].key : null
+
+/** Keeps the last result of a scope, so a list keeps its shapes and pages while it stays open. */
+export const createMagazineSession = () => {
+  /** @type {Record<string, any> | null} */
+  let last = null
+  /**
+   * @param {Array<any>} rows - Rows of assignEditorialLayout, narrow width.
+   * @param {{ columns?: number, cover?: boolean, scopeKey?: string | null, tiles?: boolean }} [options]
+   */
+  return (rows, { columns = 1, cover, scopeKey = null, tiles } = {}) => {
+    const key = `${scopeKey}|${tiles}`
+    const known = last?.key === key ? last : null
+    const { blocks, decisions } = composeMagazine(rows, {
+      cover,
+      previous: known?.decisions,
+      tiles,
+    })
+    const paged =
+      columns > 1
+        ? paginateMagazine(blocks, { previous: known?.columns === columns ? known.places : null })
+        : { items: blocks, places: null }
+    last = { columns, decisions, key, places: paged.places }
+    return { items: paged.items, indexByEntryId: indexItems(paged.items) }
+  }
+}

@@ -18,6 +18,7 @@ import "./ArticleGridCard.css"
 // strips, logos) stay letterboxed so their content is never cut off.
 const MIN_COVER_ASPECT_RATIO = 2 / 3
 const MAX_COVER_ASPECT_RATIO = 3
+const MIN_BLEED_PHOTO_WIDTH = 300
 const MAX_CARD_DECK_LINES = 2
 const DECK_MEASUREMENT_CACHE_LIMIT = 1000
 const deckMeasurementCache = new Map()
@@ -148,7 +149,10 @@ const getCoverCandidates = (entry) =>
 // `deck`: "setting" follows the card summary setting; "always" / "never" decide it for the caller.
 // `compactTime`: "30 min" instead of "30 minutes ago", for a narrow column: the long form pushes the
 // time under the source's name.
+// `bleed`: the photo's own colour fills the card behind the text (FeedMagazine.css). It is a small,
+// blurred copy of the file already on screen: reading its pixels would need the server's permission.
 const ArticleGridCard = ({
+  bleed = false,
   compactTime = false,
   deck = "setting",
   excerptLines,
@@ -200,7 +204,9 @@ const ArticleGridCard = ({
     loadedCover?.height ?? currentCover?.height,
   )
   const isReady = aspectRatio !== null || loadedCover !== null
-  const shouldCrop = shouldCropCover(aspectRatio)
+  // Its size is only known now: too small for a large frame, it is shown at its own size.
+  const isTooSmall = bleed && loadedCover !== null && loadedCover.width < MIN_BLEED_PHOTO_WIDTH
+  const shouldCrop = shouldCropCover(aspectRatio) && !isTooSmall
   const hasCover = !failedCover && media !== "none" && currentCover !== null
   // Once a card has a cover candidate its frame stays, even when every candidate fails: a
   // virtualized row that shrinks on screen is drawn over its neighbours for a frame.
@@ -279,7 +285,12 @@ const ArticleGridCard = ({
     setCoverState((previous) => ({
       candidateKey,
       failedSources: previous.candidateKey === candidateKey ? previous.failedSources : [],
-      loaded: { height: naturalHeight, src: currentCover.src, width: naturalWidth },
+      loaded: {
+        displayed: currentTarget.currentSrc,
+        height: naturalHeight,
+        src: currentCover.src,
+        width: naturalWidth,
+      },
     }))
   }
 
@@ -296,6 +307,9 @@ const ArticleGridCard = ({
 
   return (
     <div className={classNames("grid-card-content", { "grid-card-content-no-cover": !showMedia })}>
+      {bleed && hasCover && loadedCover?.displayed && (
+        <img alt="" aria-hidden="true" className="grid-card-bleed" src={loadedCover.displayed} />
+      )}
       {showMedia && (
         <div className="grid-card-media">
           {hasCover && (
@@ -312,6 +326,7 @@ const ArticleGridCard = ({
                 className={classNames("grid-card-cover", {
                   "grid-card-cover-ready": isReady,
                   "grid-card-cover-cropped": shouldCrop,
+                  "grid-card-cover-small": isTooSmall,
                 })}
                 onError={handleCoverError}
                 onLoad={handleCoverLoad}

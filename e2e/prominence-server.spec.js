@@ -35,7 +35,7 @@ const SETTINGS = {
 }
 
 // The first block's lead (12 entries make two blocks of 8; each block has at most one lead).
-const lead = (page) => page.locator('.editorial-item[data-editorial-module="lead"]').first()
+const lead = (page) => page.locator('[data-editorial-module="lead"]').first()
 const leadEntryId = (page) =>
   lead(page)
     .locator("a.article-entry")

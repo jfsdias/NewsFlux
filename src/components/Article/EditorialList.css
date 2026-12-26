@@ -269,6 +269,12 @@
   }
 }
 
+/* The magazine of one source or folder is wider than that column (FeedMagazine.css). */
+.entry-list-magazine .list-hero.list-hero,
+.entry-list-magazine .list-pill-bar.list-pill-bar {
+  padding-inline-start: calc(16px + max(0px, (100cqw - 1180px) / 2));
+}
+
 /* The open book: rows start at the page's edge, not in a centered column, and so does the header. */
 .app[data-book-fold] .entry-list-layout-editorial :is(.list-hero, .list-title-row, .list-pill-bar) {
   padding-inline-start: 16px;

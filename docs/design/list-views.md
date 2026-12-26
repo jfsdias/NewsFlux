@@ -31,7 +31,8 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   44px pills: the selected one filled with the accent, icon and label; the others icon-only, round,
   44×44, with the label kept for assistive tech and shown as a tooltip. Order and behaviour are
   unchanged (Saved first in folder and feed views, then Unread, All).
-- **Hero (folder and feed views).** The newest story's image fills the top of the column and fades
+- **Hero (folder and feed views; not in Editorial, whose first story carries the photo: Cover,
+  below).** The newest story's image fills the top of the column and fades
   into the page with a mask gradient; over it sit a glass folder icon (or the feed's favicon), the
   name with the picker, and "%{smart_count} article |||| %{smart_count} articles". No image: a
   gradient from the feed or folder tint. The hero scrolls away with the list; the pill bar under it
@@ -57,19 +58,21 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   then round 44px glass Search and More buttons 8px apart; pills and "Updated" on the second row,
   which folds away on scroll as before. Everything else stays in More, with "Mark all as read"
   right after Refresh (not in History). Nothing floats over the stories but the bottom bar.
-- **Cover (COMPACT, one source or one folder, Editorial).** The photo of the first story shown
-  opens the list: it reaches the top edge of the screen, behind the clock and the header, and fades
-  into the page under its own headline, as an opened story does. It aims at 44% of the screen's
-  height and leaves 72 to 160px of photo clear between the header and the headline. It is not
-  repeated in the list, and it is still the story: a tap, a swipe and the opening transition work on
-  it. The first day's heading stays for assistive tech only.
+- **Cover (one source or one folder, Editorial).** The photo of the first story shown opens the
+  list: it reaches the top edge of the screen, behind the clock and the header, and dissolves into
+  its own colour under its headline. On phones it takes about 64% of the screen's height; on wide
+  windows, the left column of the first page. At least 84px of photo stay clear between the header
+  and the headline. It is not repeated in the list, and it is still the story: a tap, a swipe and
+  the opening transition work on it. The first day's heading stays for assistive tech only. The
+  stories under it: `FEED_MAGAZINE.md`.
   - **When there is none.** The first story has no large photo (`strong`, see
     EDITORIAL_LIST_LAYOUT.md) or was already read when the list was laid out; a search; every other
     list (All, Today, Saved, History). The list then opens as before: no enlarged icon and no source
-    colour in its place. A later story's photo is never promoted (`src/utils/list-cover.js`).
+    colour in its place. A later story's photo is never promoted (`src/utils/feed-magazine.js`).
   - **Header.** Over the photo it has no glass, only a veil of the surface's own colour, dense enough
     for 4.5:1 on the counts over any photo in every theme. It turns back to glass when the headline
     reaches it, with the search open and while selecting (`useListCoverEdge.js`, `ListCover.css`).
+    On wide windows it keeps to the cover's width.
   - **Notices over it** (stories hidden by mutes, stories that failed to load, an open view) bring
     their own surface: small text with links never leans on the photo.
   - **Photo that fails.** The frame keeps its size and shows the source's glow; nothing moves.

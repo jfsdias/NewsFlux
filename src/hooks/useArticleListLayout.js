@@ -14,6 +14,7 @@ import {
   EDITORIAL_MODULES,
   getEditorialWidth,
 } from "@/utils/editorial-layout"
+import { createMagazineSession } from "@/utils/feed-magazine"
 import { getListColumns } from "@/utils/list-views"
 
 // Column and Card lay their entries out in rows of one to three cards.
@@ -23,6 +24,13 @@ const FOLD_GUTTER = 10
 const EDITORIAL_GAP = 12
 const EDITORIAL_MIN_WIDTH = 300
 const EDITORIAL_MAX_COLUMNS = 3
+
+// The magazine (one source or folder in the editorial layout): two columns from this width, and a
+// pair of tiles only where a column holds two readable headlines, whatever the size of the text.
+const MAGAZINE = "magazine"
+const MAGAZINE_ROUTES = new Set(["category", "feed"])
+const MAGAZINE_TWO_COLUMNS_MIN_WIDTH = 720
+const MAGAZINE_TILES_MIN_REM = 20.5
 
 const requestFrame = (callback) =>
   typeof globalThis.requestAnimationFrame === "function"
@@ -80,6 +88,19 @@ const getLayoutMetrics = (layoutElement, layout) => {
     hinge: detectVerticalFold(readWindowSegments(globalThis)?.segments),
   })
   const spansFold = Boolean(fold)
+  if (layout === MAGAZINE) {
+    const columns = spansFold || availableWidth >= MAGAZINE_TWO_COLUMNS_MIN_WIDTH ? 2 : 1
+    const rem = Number.parseFloat(globalThis.getComputedStyle(document.documentElement).fontSize)
+    const narrowest = fold
+      ? Math.min(fold.left, availableWidth - fold.left)
+      : availableWidth / columns
+    return {
+      columns,
+      fold,
+      tiles: narrowest >= MAGAZINE_TILES_MIN_REM * (rem || 16),
+      width: box.width,
+    }
+  }
   if (!GRID_LAYOUTS.has(layout)) {
     // Editorial sizes its modules from the older card count; across a fold each page is a phone
     // page, one module wide (the rows then pair up, one per page: see FOLD_PAIR below).
@@ -117,19 +138,24 @@ const groupEntriesIntoRows = (entries, columnCount) => {
 const useArticleListLayout = ({
   dateField = "published_at",
   entries,
-  layout,
+  layout: listLayout,
   scopeKey = null,
   routeKind,
   revision,
   scrollRootRef,
 }) => {
+  const isMagazine = listLayout === "editorial" && MAGAZINE_ROUTES.has(routeKind)
+  const layout = isMagazine ? MAGAZINE : listLayout
   const [cardColumnCount, setCardColumnCount] = useState(1)
+  const [fitsTiles, setFitsTiles] = useState(true)
   const [foldGrid, setFoldGrid] = useState(null)
   const isGrid = GRID_LAYOUTS.has(layout)
-  const isFoldPaired = !isGrid && Boolean(foldGrid)
+  const isFoldPaired = !isGrid && !isMagazine && Boolean(foldGrid)
   const [assignEditorialLayout] = useState(createEditorialLayoutSession)
-  const isEditorial = layout === "editorial"
-  const editorialWidth = getEditorialWidth(cardColumnCount)
+  const [layOutMagazine] = useState(createMagazineSession)
+  const isEditorial = listLayout === "editorial"
+  // The magazine makes its own pairs, so a story keeps its size when the phone opens or closes.
+  const editorialWidth = getEditorialWidth(isMagazine ? 1 : cardColumnCount)
   const ownerMarks = useStore(ownerMarkByIdState)
   const markCounts = useStore(feedMarkCountsState)
   const layoutScopeKey = `${scopeKey}|${editorialWidth}`
@@ -168,6 +194,18 @@ const useArticleListLayout = ({
       prominence,
     ],
   )
+  const magazine = useMemo(
+    () =>
+      isMagazine && editorialLayout
+        ? layOutMagazine(editorialLayout.rows, {
+            columns: cardColumnCount,
+            cover: true,
+            scopeKey: layoutScopeKey,
+            tiles: fitsTiles,
+          })
+        : null,
+    [cardColumnCount, editorialLayout, fitsTiles, isMagazine, layOutMagazine, layoutScopeKey],
+  )
   // Day labels stand alone. Restart pairing after each one, even after an odd day.
   const folded = useMemo(() => {
     if (!isFoldPaired || !editorialLayout) {
@@ -196,6 +234,9 @@ const useArticleListLayout = ({
       if (isGrid) {
         return Math.floor(entryIndex / cardColumnCount)
       }
+      if (magazine) {
+        return magazine.indexByEntryId.get(entries[entryIndex]?.id) ?? 0
+      }
       const rowIndex = editorialLayout
         ? (editorialLayout.rowIndexByEntryId.get(entries[entryIndex]?.id) ?? entryIndex)
         : entryIndex
@@ -204,7 +245,7 @@ const useArticleListLayout = ({
       }
       return isFoldPaired ? Math.floor(rowIndex / FOLD_PAIR) : rowIndex
     },
-    [cardColumnCount, editorialLayout, entries, folded, isFoldPaired, isGrid],
+    [cardColumnCount, editorialLayout, entries, folded, isFoldPaired, isGrid, magazine],
   )
   const [scrollRootRevision, setScrollRootRevision] = useState(0)
   const cardColumnCountRef = useRef(1)
@@ -287,7 +328,13 @@ const useArticleListLayout = ({
     }
 
     const updateColumnCount = () => {
-      const { columns: nextColumnCount, fold, width } = getLayoutMetrics(layoutElement, layout)
+      const {
+        columns: nextColumnCount,
+        fold,
+        tiles = true,
+        width,
+      } = getLayoutMetrics(layoutElement, layout)
+      setFitsTiles(tiles)
       setFoldGrid((current) =>
         current?.left === fold?.left && current?.gap === fold?.gap ? current : fold,
       )
@@ -337,8 +384,8 @@ const useArticleListLayout = ({
     const layoutChanged = previousStructure.layout !== layout
     const cardColumnCountChanged =
       (previousStructure.cardColumnCount !== cardColumnCount &&
-        (GRID_LAYOUTS.has(previousStructure.layout) || isGrid)) ||
-      (previousStructure.editorialWidth !== editorialWidth && layout === "editorial")
+        (GRID_LAYOUTS.has(previousStructure.layout) || isGrid || isMagazine)) ||
+      (previousStructure.editorialWidth !== editorialWidth && isEditorial)
     const scrollRootChanged = previousStructure.scrollRootRevision !== scrollRootRevision
     const foldPairingChanged = previousStructure.isFoldPaired !== isFoldPaired
 
@@ -387,8 +434,10 @@ const useArticleListLayout = ({
     cardColumnCount,
     editorialWidth,
     entries,
+    isEditorial,
     isFoldPaired,
     isGrid,
+    isMagazine,
     layout,
     scheduleAnchorCapture,
     scrollRootRevision,
@@ -411,18 +460,22 @@ const useArticleListLayout = ({
     if (isGrid) {
       return groupEntriesIntoRows(entries, cardColumnCount)
     }
+    if (magazine) {
+      return magazine.items
+    }
     if (folded) {
       return folded.items
     }
     const rows = editorialLayout ? editorialLayout.rows : entries
     return isFoldPaired ? groupEntriesIntoRows(rows, FOLD_PAIR) : rows
-  }, [cardColumnCount, editorialLayout, entries, folded, isFoldPaired, isGrid])
+  }, [cardColumnCount, editorialLayout, entries, folded, isFoldPaired, isGrid, magazine])
   const scrollRootKey = Math.max(0, scrollRootRevision - 1)
-  const baseLayoutKey = isGrid
-    ? `${layout}-${cardColumnCount}`
-    : isEditorial
-      ? `editorial-${editorialWidth}`
-      : layout
+  const baseLayoutKey =
+    isGrid || isMagazine
+      ? `${layout}-${cardColumnCount}`
+      : isEditorial
+        ? `editorial-${editorialWidth}`
+        : layout
   const layoutKey = isFoldPaired ? `${baseLayoutKey}-fold` : baseLayoutKey
   const virtualizerKey = `${layoutKey}-root-${scrollRootKey}`
 
@@ -431,6 +484,7 @@ const useArticleListLayout = ({
     editorialWidth,
     foldGrid,
     isFoldPaired,
+    isMagazine,
     scrollRootRevision,
     handleVirtualizerScroll: scheduleAnchorCapture,
     setScrollRoot,

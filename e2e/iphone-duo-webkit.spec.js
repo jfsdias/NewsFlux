@@ -619,10 +619,20 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
             settings: { ...SETTINGS, articleListLayout: layout },
           })
           await expect(cards(list).nth(1)).toBeVisible()
-          const heading = await boxOf(list.locator(".editorial-section").first())
+          // One source is a magazine: its cover says the day, and the right page starts beside it.
+          const isMagazine = path === "/feed/1"
           const left = await boxOf(cards(list).first())
-          const right = await boxOf(cards(list).nth(1))
-          expect(heading.height, path).toBeLessThan(64)
+          const right = await boxOf(
+            isMagazine
+              ? list.locator(".feedmag-column:nth-child(2) a.article-entry").first()
+              : cards(list).nth(1),
+          )
+          if (!isMagazine) {
+            const heading = await boxOf(list.locator(".editorial-section").first())
+            expect(heading.height, path).toBeLessThan(64)
+          }
+          expect(await targetsInBand(list), path).toEqual([])
+          expect(await textAcrossFold(list, ".entry-list"), path).toEqual([])
           expect(left.right, path).toBeLessThanOrEqual(467)
           expect(right.left, path).toBeGreaterThanOrEqual(483)
           expect(Math.abs(left.top - right.top), path).toBeLessThan(2)

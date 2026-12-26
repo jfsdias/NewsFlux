@@ -6,6 +6,7 @@ import {
   IconSortAscending,
   IconSortDescending,
 } from "@arco-design/web-react/icon"
+import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { useRef } from "react"
 import { createPortal } from "react-dom"
@@ -25,6 +26,7 @@ import CustomTooltip from "@/components/ui/CustomTooltip"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import useDateLabels from "@/hooks/useDateLabels"
 import { setActiveContent } from "@/store/contentState"
+import { articleListLayoutState } from "@/store/settingsState"
 import { isArticleListDateFilterActive } from "@/utils/article-list-filter-scope"
 import { fallbackTint } from "@/utils/card-tint"
 import { LIST_RAIL_BUTTON_ORDER, resolveListRailVisibleButtons } from "@/utils/list-rail-buttons"
@@ -85,7 +87,9 @@ const ListControlRail = ({
   const railMoreTriggerRef = useRef(null)
   const isSourceView = infoFrom === "category" || infoFrom === "feed"
   const showCount = isArticleListReady && !articleListError && count >= 0
-  const hero = isSourceView ? pickHeroImage(listEntries) : null
+  // The editorial layout shows the first story's photo in the story itself (FeedMagazineItem).
+  const showsPhotos = useStore(articleListLayoutState) === "editorial"
+  const hero = isSourceView && !showsPhotos ? pickHeroImage(listEntries) : null
   const sourceTint = fallbackTint(Number(id)).tint
   const sortIcon =
     orderDirection === "desc" ? (

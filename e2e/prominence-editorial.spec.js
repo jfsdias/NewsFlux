@@ -62,7 +62,7 @@ for (const language of ["en-US", "pt-BR"]) {
       if (width === 951) {
         await expect
           .poll(() =>
-            page.locator(".editorial-item, .editorial-pair, .editorial-section").evaluateAll(
+            page.locator(".feedmag-cell, .editorial-section").evaluateAll(
               (nodes) =>
                 nodes.filter((n) => {
                   const r = n.getBoundingClientRect()

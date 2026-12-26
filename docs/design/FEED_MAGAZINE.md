@@ -1,0 +1,68 @@
+# The feed as a magazine
+
+The list of one source (`/feed/:id`) or one folder (`/category/:id`) in the Editorial layout. Chosen
+by the owner on 2026-12-25 from three mockups: "A, with the rounded corners of C". A feed should not
+be simply a list; it is still read from top to bottom, never one story at a time.
+
+Everything else (All, Today, Saved, History, a search, the other layouts) keeps its look:
+`EDITORIAL_LIST_LAYOUT.md`, `list-views.md`.
+
+## What never changes
+
+- **The order of the stories** is the order of the list. The score and the photo decide a story's
+  shape, never its place. On wide windows the order runs down the left column, then the right one.
+- **Headlines are whole.** Cards grow with them. A source's name keeps its words whole too: the time
+  goes under it where both do not fit.
+- **Shapes are frozen** while the list stays open: reading, muting or loading more never reshuffles
+  what is on screen. A tile whose partner is gone widens to fill the row. Turning or opening the
+  phone keeps each story's standing and lays it out again in columns.
+- Swipe, long press, `⋯`, selection and the opening transition work as on any other story.
+
+## Shapes
+
+`src/utils/feed-magazine.js` gives each editorial row a shape, from its module (the score) and from
+its photo (`getPhotoSize` in `editorial-layout.js`):
+
+| Shape    | Given to                                                     | Looks like                                                     |
+| -------- | ------------------------------------------------------------ | -------------------------------------------------------------- |
+| `cover`  | The list's first story, with a large photo, unread           | Photo from the top edge, behind the clock and header           |
+| `poster` | A `lead` with a large photo                                  | Photo above, large headline on its faded end                   |
+| `tile`   | The other stories with a photo, two by two                   | Half the width, photo above                                    |
+| `wide`   | A story with a photo and no partner, or a headline over 95   | Photo at the right, dissolving into the text at the left       |
+| `inset`  | A photo too small for a frame (under 320px wide, or a strip) | A small square beside the text                                 |
+| `text`   | A story without a photo                                      | A page of text; in the source's colour when the score chose it |
+| `brief`  | A story already read when the list was laid out              | One quiet line                                                 |
+
+Tiles only come in pairs of the same standing, and never across two days. After two pairs in a row
+(one, among the stories the score singled out) a wide story breaks the pattern. A column narrower
+than 20.5rem has no tiles, so large text gets the whole width.
+
+## Colour and contrast
+
+- Each story takes **its own photo's colour** [owner, 2026-12-25]. Most sites do not allow their
+  images' pixels to be read, so the colour is not computed: a small copy of the photo already on
+  screen fills the card, blurred and dimmed (`.grid-card-bleed`). No second download.
+- The photo dissolves into it where the text starts. Under the text the photo is also darkened, so
+  white text keeps at least 4.5:1 over any photo, an all-white one included, in both themes
+  (`FEED-MAG-contrast-*` measures what is painted).
+- Until the photo arrives, or if it never does, the card shows the source's own colour at the same
+  size: nothing moves.
+- A photo that arrives smaller than 300px is shown at its own size over that colour, not stretched.
+- Text cards the score did not choose stay on the theme's neutral card surface.
+
+## Wide windows
+
+From 720px of list, or across a vertical fold, the blocks are laid out in pages of two columns
+(`paginateMagazine`). The columns of a page end together: photos take up the difference. The first
+page is about one screen high, with the cover at the left. The gap between the columns lies on the
+crease; nothing textual or interactive stands there. The header stands on the cover alone and
+scrolls with it; the status pills stay pinned.
+
+New stories start new pages, so the ones on screen stay put. The magazine is at most 1180px wide.
+
+## Unread, read, selected
+
+- Unread: a small dot before the time, white on photos and in the accent elsewhere.
+- Read while the list is open: the dot goes, the headline is lighter and the photo steps back.
+- Selected: a ring and a light tint of the accent over the card; the checkbox stands at the card's
+  lower left, clear of the text.

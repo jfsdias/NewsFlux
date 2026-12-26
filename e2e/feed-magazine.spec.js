@@ -1,0 +1,415 @@
+import { expect, test } from "./support/fixtures.js"
+import { paintedContrast, solidPhotos } from "./support/painted-contrast.js"
+
+/*
+ * FEED-MAG — one source or one folder reads as a magazine in the editorial layout: each story has a
+ * shape by its photo and its score, in the order of the list, with every headline whole
+ * (docs/design/FEED_MAGAZINE.md). Sizes and top insets of the owner's phones.
+ */
+
+const AIR = { width: 420, height: 912, top: 62 }
+const FOLD = { width: 475, height: 751, top: 42 }
+const DUO = { width: 466, height: 678, top: 0 }
+const DUO_OPEN = { width: 951, height: 669, top: 0 }
+const CREASE = { left: 467, right: 483 }
+
+// [title, photo]: "large" fills a frame, "small" is declared small, "none" has no picture.
+const STORIES = [
+  ["Nobody planned the hill path that four villages now share every single morning", "large"],
+  ["Owls return to the old centre", "large"],
+  ["A new point on the lightning map", "large"],
+  ["Stones that walk: ten years of measuring one shoreline a centimetre at a time", "large"],
+  ["Nobody plants a forest, says a botanist after thirty years on the same hectare", "none"],
+  ["The parrot that learned to ask for silence and now teaches the neighbours", "large"],
+  ["Leaves drink dew", "large"],
+  [
+    "A road closed two years ago turned into a corridor for deer, foxes, and one stubborn cyclist who still counts them all",
+    "large",
+  ],
+  ["Penguins choose their neighbours by the noise they make", "small"],
+  ["Three blue eggs and a very old riddle", "large"],
+  ["Town hall opens a consultation on park hours", "none"],
+  ["When the fog arrives before the boat", "large"],
+  ["Stripes confuse flies, not lions", "large"],
+  ["A day grew shorter and almost nobody noticed", "large"],
+]
+const FIRST_ID = 9001
+const IDS = STORIES.map((_, index) => FIRST_ID + index)
+const PHOTO_SIZES = { large: [1200, 800], small: [150, 100] }
+
+const withStories = (context) =>
+  context.route(/\/v1\/((feeds|categories)\/\d+\/)?entries(\?|$)/, async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.fallback()
+      return
+    }
+    const response = await route.fetch()
+    const body = await response.json()
+    const base = body.entries ?? []
+    if (base.length === 0) {
+      await route.fulfill({ response, json: body })
+      return
+    }
+    const { origin } = new URL(route.request().url())
+    const now = Date.now()
+    const entries = STORIES.map(([title, photo], index) => {
+      const [width, height] = PHOTO_SIZES[photo] ?? []
+      const figure = width
+        ? `<figure><img src="${origin}/img/${index + 1}.svg?w=${width}&h=${height}" width="${width}" height="${height}" alt=""></figure>`
+        : ""
+      return {
+        ...base[index % base.length],
+        id: IDS[index],
+        hash: `magazine-${index}`,
+        title,
+        status: "unread",
+        url: `https://example.invalid/${index}`,
+        enclosures: [],
+        published_at: new Date(now - index * 60_000).toISOString(),
+        content: `${figure}<p>An inventory shows why the morning mist is worth more than summer rain. The rest of the story goes on in the full text.</p>`,
+      }
+    })
+    await route.fulfill({ response, json: { ...body, entries, total: entries.length } })
+  })
+
+const withFold = (context) =>
+  context.addInitScript(() => {
+    // eslint-disable-next-line unicorn/consistent-function-scoping -- Runs inside the page.
+    const segment = (left, width) => ({
+      bottom: 669,
+      height: 669,
+      left,
+      right: left + width,
+      top: 0,
+      width,
+      x: left,
+      y: 0,
+    })
+    Object.defineProperty(globalThis, "viewport", {
+      configurable: true,
+      value: { segments: [segment(0, 475), segment(475, 476)] },
+    })
+  })
+
+const openMagazine = async (
+  { mock, openApp },
+  { height, top, width } = AIR,
+  { path = "/feed/21", prepare, settings } = {},
+) => {
+  await mock.dataset("lists")
+  const { context, page } = await openApp({
+    path: null,
+    width,
+    height,
+    touch: true,
+    settings: { markReadBy: "manually", themeMode: "dark", ...settings },
+  })
+  await withStories(context)
+  await prepare?.(context)
+  const cdp = await context.newCDPSession(page)
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, bottom: 24 } })
+  await page.goto(path)
+  await expect(page.locator(".entry-list a.article-entry").first()).toBeVisible()
+  return { cdp, page }
+}
+
+const SCROLLER = ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper"
+const scrollTo = (page, top) =>
+  page
+    .locator(SCROLLER)
+    .first()
+    .evaluate((element, value) => {
+      element.scrollTop = value
+    }, top)
+
+/** Every story on screen and just past it: its shape, its box and whether its headline is whole. */
+const readStories = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll(".entry-list .feedmag-cell")].map((cell) => {
+      const card = cell.getBoundingClientRect()
+      const title = cell.querySelector(".article-entry-title")
+      const range = document.createRange()
+      range.selectNodeContents(title)
+      const text = range.getBoundingClientRect()
+      return {
+        id: Number(cell.querySelector("a.article-entry").dataset.entryId),
+        shape: cell.dataset.feedmagShape,
+        box: { bottom: card.bottom, left: card.left, right: card.right, top: card.top },
+        isWhole:
+          getComputedStyle(title).webkitLineClamp === "none" &&
+          text.top >= card.top &&
+          text.bottom <= card.bottom + 1 &&
+          text.left >= card.left &&
+          text.right <= card.right + 1 &&
+          title.scrollWidth <= title.clientWidth + 1,
+      }
+    }),
+  )
+
+const onScreen = async (page, { height }) => {
+  const stories = await readStories(page)
+  return stories.filter(({ box }) => box.bottom > 140 && box.top < height - 100).map(({ id }) => id)
+}
+
+/** Scrolls the whole list and returns its stories in the order they are read on the page. */
+const readWholeList = async (page) => {
+  const seen = new Map()
+  for (let top = 0; seen.size < IDS.length && top < 12_000; top += 450) {
+    await scrollTo(page, top)
+    await page.waitForTimeout(80)
+    for (const story of await readStories(page)) {
+      seen.set(story.id, story)
+    }
+  }
+  return [...seen.values()]
+}
+
+for (const phone of [AIR, FOLD, DUO]) {
+  test(`FEED-MAG-${phone.width}: varied shapes, in the list's order, with whole headlines`, async ({
+    mock,
+    openApp,
+  }) => {
+    const { page } = await openMagazine({ mock, openApp }, phone)
+    const stories = await readWholeList(page)
+    expect(stories.map(({ id }) => id)).toEqual(IDS)
+    expect(stories.filter(({ isWhole }) => !isWhole)).toEqual([])
+    const byId = new Map(stories.map((story) => [story.id, story]))
+    const shapeOf = (index) => byId.get(IDS[index]).shape
+    expect(shapeOf(0)).toBe("cover")
+    expect([shapeOf(4), shapeOf(10)]).toEqual(["text", "text"])
+    // Too long for half the width, and too small a photo to fill a frame.
+    expect(shapeOf(7)).toMatch(/wide|poster/)
+    expect(shapeOf(8)).toBe("inset")
+    const shapes = stories.map(({ shape }) => shape)
+    expect(shapes.filter((shape) => shape === "tile").length).toBeGreaterThanOrEqual(4)
+    expect(shapes.filter((shape) => shape === "tile").length % 2).toBe(0)
+    expect(shapes).toContain("wide")
+
+    await scrollTo(page, 0)
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - globalThis.innerWidth,
+    )
+    expect(overflow).toBeLessThanOrEqual(0)
+    const radius = await page
+      .locator(".feedmag-tile .grid-card-content")
+      .first()
+      .evaluate((element) => getComputedStyle(element).borderRadius)
+    expect(radius).toBe("20px")
+  })
+}
+
+test("FEED-MAG-duo-open: a spread, read down the left page and then the right, clear of the crease", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openMagazine({ mock, openApp }, DUO_OPEN, { prepare: withFold })
+  await expect(page.locator(".feedmag-page").first()).toBeVisible()
+  // DOM order is the order of the list, whichever column a story stands in.
+  const stories = await readWholeList(page)
+  expect(stories.map(({ id }) => id)).toEqual(IDS)
+  expect(stories.filter(({ isWhole }) => !isWhole)).toEqual([])
+
+  await scrollTo(page, 0)
+  await expect(page.locator(".feedmag-cell-cover")).toBeVisible()
+  const first = await page
+    .locator(".feedmag-page")
+    .first()
+    .evaluate((element) => {
+      const { bottom, top } = element.getBoundingClientRect()
+      const columns = [...element.children].map((column) => {
+        const last = column.lastElementChild.getBoundingClientRect()
+        const { left, right } = column.getBoundingClientRect()
+        return { bottom: last.bottom, left, right }
+      })
+      return { bottom, columns, top }
+    })
+  expect(first.top).toBe(0)
+  expect(first.columns).toHaveLength(2)
+  expect(first.columns[0].right).toBeLessThanOrEqual(CREASE.left)
+  expect(first.columns[1].left).toBeGreaterThanOrEqual(CREASE.right)
+  expect(Math.abs(first.columns[0].bottom - first.columns[1].bottom)).toBeLessThanOrEqual(1)
+  expect(first.bottom).toBeGreaterThanOrEqual(DUO_OPEN.height - 1)
+})
+
+for (const themeMode of ["dark", "light"]) {
+  test(`FEED-MAG-contrast-${themeMode}: the text of every shape reads over a white photo`, async ({
+    mock,
+    openApp,
+  }) => {
+    const { page } = await openMagazine({ mock, openApp }, AIR, {
+      path: "/category/11",
+      prepare: (context) => solidPhotos(context, "#fff"),
+      settings: { themeMode },
+    })
+    for (const shape of ["tile", "wide"]) {
+      const card = `.feedmag-cell-${shape}`
+      const found = page.locator(card).first()
+      await expect
+        .poll(async () => {
+          if ((await found.count()) === 0) {
+            await page
+              .locator(SCROLLER)
+              .first()
+              .evaluate((element) => element.scrollBy(0, 300))
+          }
+          return found.count()
+        })
+        .toBe(1)
+      await found.evaluate((element) => element.scrollIntoView({ block: "center" }))
+      await expect(found.locator(".grid-card-bleed")).toBeVisible()
+      await page.waitForTimeout(300)
+      for (const part of ["title", "time", "source-title"]) {
+        expect
+          .soft(await paintedContrast(page, `${card} .grid-card-${part}`), `${shape} ${part}`)
+          .toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+}
+
+test("FEED-MAG-photos: a photo that fails moves nothing, one that arrives small is not stretched", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openMagazine({ mock, openApp })
+  await expect(page.locator(".feedmag-tile .grid-card-cover-ready").first()).toBeVisible()
+  const loaded = await readStories(page)
+
+  const broken = await openMagazine({ mock, openApp }, AIR, {
+    prepare: (context) => context.route(/\/img\//, (route) => route.abort()),
+  })
+  await expect(broken.page.locator(".feedmag-tile .grid-card-media:empty").first()).toBeAttached()
+  expect(await readStories(broken.page)).toEqual(loaded)
+
+  const tiny = await openMagazine({ mock, openApp }, AIR, {
+    prepare: (context) =>
+      context.route(/\/img\//, (route) =>
+        route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#3a7"/></svg>',
+        }),
+      ),
+  })
+  const small = tiny.page.locator(".feedmag-tile .grid-card-cover-small").first()
+  await expect(small).toBeAttached()
+  expect(await small.evaluate((element) => getComputedStyle(element).objectFit)).toBe("none")
+  expect(await readStories(tiny.page)).toEqual(loaded)
+})
+
+test("FEED-MAG-unfold: opening and closing the phone keeps the stories on screen", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openMagazine({ mock, openApp }, FOLD)
+  await scrollTo(page, 1500)
+  await page.waitForTimeout(300)
+  const before = await onScreen(page, FOLD)
+  expect(before.length).toBeGreaterThan(0)
+  const open = { width: 933, height: 704 }
+  await page.setViewportSize(open)
+  await expect(page.locator(".feedmag-column").first()).toBeVisible()
+  const stillShown = async (size) => {
+    const ids = await onScreen(page, size)
+    return ids.some((id) => before.includes(id))
+  }
+  await expect.poll(() => stillShown(open)).toBe(true)
+  await page.setViewportSize(FOLD)
+  await expect(page.locator(".feedmag-column")).toHaveCount(0)
+  await expect.poll(() => stillShown(FOLD)).toBe(true)
+})
+
+test("FEED-MAG-swipe: a tile answers the swipe, and reading it moves nothing", async ({
+  mock,
+  openApp,
+}) => {
+  const { cdp, page } = await openMagazine({ mock, openApp })
+  const tile = page.locator(".feedmag-cell-tile").first()
+  await expect(tile).toBeVisible()
+  await scrollTo(page, 300)
+  await page.waitForTimeout(300)
+  const before = await readStories(page)
+  const box = await tile.boundingBox()
+  const y = box.y + box.height / 2
+  const touch = (type, x) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: x === undefined ? [] : [{ id: 1, x, y }],
+    })
+  const start = box.x + box.width - 20
+  await touch("touchStart", start)
+  for (const step of [20, 50, 80, 110, 130]) {
+    await touch("touchMove", start - step)
+  }
+  const shell = tile.locator(".article-entry-card-shell")
+  await expect(shell).toHaveClass(/entry-swiping/)
+  await expect(tile.locator(".entry-swipe-indicator")).toBeVisible()
+  await touch("touchEnd")
+  await expect(shell).toHaveClass(/\bread\b/)
+  // The card glides back under the finger's mark; then every story is where it was.
+  await expect.poll(() => readStories(page)).toEqual(before)
+})
+
+test("FEED-MAG-select: the checkbox stands clear of the text and a tap on the photo selects", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openMagazine({ mock, openApp })
+  await scrollTo(page, 420)
+  await page.locator(".list-header-row .list-header-button").last().tap()
+  await page.getByRole("menuitem", { name: /^Select/ }).tap()
+  await expect(page.locator(".list-header-selection")).toBeVisible()
+  const tile = page.locator(".feedmag-cell-tile").first()
+  await tile.evaluate((element) => element.scrollIntoView({ block: "center" }))
+  const boxes = await tile.evaluate((element) => {
+    const card = element.getBoundingClientRect()
+    const checkbox = element.querySelector('input[type="checkbox"]').getBoundingClientRect()
+    const range = document.createRange()
+    range.selectNodeContents(element.querySelector(".article-entry-title"))
+    const title = range.getBoundingClientRect()
+    return { card, checkbox, title }
+  })
+  expect(boxes.title.left).toBeGreaterThanOrEqual(boxes.checkbox.right)
+  expect(boxes.title.right).toBeLessThanOrEqual(boxes.card.right)
+  // `tap` waits until the list has stopped: while it scrolls, virtua lets no story take a touch.
+  await tile
+    .locator("a.article-entry")
+    .tap({ position: { x: boxes.card.right - boxes.card.left - 60, y: 40 } })
+  await expect(tile.locator('input[type="checkbox"]')).toBeChecked()
+  // The photo stays in its colours: the mark is the ring.
+  await expect(tile.locator(".grid-card-cover")).toBeVisible()
+})
+
+test("FEED-MAG-large-text: no tiles, no broken words, nothing wider than the phone", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openMagazine({ mock, openApp }, AIR, {
+    path: "/category/11",
+    prepare: (context) =>
+      context.addInitScript(() => {
+        const style = document.createElement("style")
+        style.textContent = "html { font-size: 26px !important; }"
+        document.addEventListener("DOMContentLoaded", () => document.head.append(style))
+      }),
+  })
+  const stories = await readWholeList(page)
+  expect(stories.map(({ id }) => id)).toEqual(IDS)
+  expect(stories.filter(({ isWhole }) => !isWhole)).toEqual([])
+  expect(stories.map(({ shape }) => shape)).not.toContain("tile")
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth)
+  expect(wide).toBeLessThanOrEqual(AIR.width)
+})
+
+test("FEED-MAG-elsewhere: other lists and other layouts stay as they are", async ({
+  mock,
+  openApp,
+}) => {
+  const all = await openMagazine({ mock, openApp }, AIR, { path: "/all" })
+  await expect(all.page.locator("[data-editorial-module]").first()).toBeVisible()
+  await expect(all.page.locator(".feedmag-cell")).toHaveCount(0)
+  const column = await openMagazine({ mock, openApp }, AIR, {
+    settings: { articleListLayout: "column" },
+  })
+  await expect(column.page.locator(".row-card-shell").first()).toBeVisible()
+  await expect(column.page.locator(".feedmag-cell")).toHaveCount(0)
+})

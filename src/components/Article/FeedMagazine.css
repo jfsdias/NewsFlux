@@ -1,0 +1,461 @@
+/* The feed as a magazine (docs/design/FEED_MAGAZINE.md): one source or one folder in the editorial
+   layout. Each story with a photo takes the photo's own colour: a small blurred copy of the file
+   fills the card (.grid-card-bleed) under a dark layer, and the photo dissolves into it where the
+   headline starts. Every length of headline is shown whole, so cards grow with their text. */
+
+.entry-col:has(> .entry-list-magazine) {
+  background-color: var(--nf-surface-list, var(--nf-surface-content));
+}
+
+.entry-list-magazine {
+  --feedmag-gap: 6px;
+  --feedmag-max: 1180px;
+  /* Over the photo where text stands: white keeps 4.5:1 on it even when the photo is all white. */
+  --feedmag-scrim: rgb(14 14 15 / 64%);
+}
+
+.feedmag-block,
+.feedmag-page,
+.entry-list-magazine .editorial-section {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--feedmag-max);
+  margin-inline: auto;
+}
+
+.feedmag-block {
+  padding: 0 var(--feedmag-gap) var(--feedmag-gap);
+}
+
+.entry-list-magazine .editorial-section {
+  /* With the gap at the side, the day starts where the header's name does. */
+  padding: 18px 10px 10px;
+}
+
+.feedmag-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.feedmag-cell > :is(.article-entry-card-shell, .article-entry-shell) {
+  flex: 1 1 auto;
+}
+
+/* ---------- the card ---------- */
+.article-entry-card-shell.feedmag-card.grid-card-wrapper,
+.article-entry.feedmag-card.grid-card-wrapper {
+  height: auto;
+  border: 0;
+  border-radius: var(--nf-radius-row, 20px);
+  background: none;
+}
+
+.article-entry-card-shell.feedmag-card > .article-entry.feedmag-card {
+  height: 100%;
+}
+
+.article-entry-shell-selection-mode > .article-entry.feedmag-card {
+  display: flex;
+}
+
+.feedmag-card .grid-card-content {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--nf-radius-row, 20px);
+  background-color: var(--nf-surface-card, var(--nf-surface-raised));
+}
+
+.feedmag-card .grid-card-copy {
+  position: relative;
+  flex: none;
+  gap: 6px;
+  padding: 14px 14px 16px;
+}
+
+/* A source's name keeps its words whole: the time goes under it where both do not fit. */
+.feedmag-card .grid-card-meta {
+  justify-content: flex-start;
+  gap: 0 8px;
+  min-height: 24px;
+  color: var(--nf-text-secondary);
+  font-size: 0.8125rem;
+}
+
+/* The unread dot leads the line with the time, so the headline starts flush with it. */
+.feedmag-card.unread .grid-card-meta::before {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--nf-status-unread, var(--nf-accent));
+  content: "";
+}
+
+.feedmag-card .grid-card-source {
+  flex: 0 1 auto;
+  max-width: calc(100% - 16px);
+  min-height: 24px;
+}
+
+.feedmag-card .grid-card-source > span {
+  overflow-wrap: break-word;
+}
+
+.feedmag-card .grid-card-meta-trailing {
+  flex: 1 0 auto;
+  min-height: 24px;
+  justify-content: space-between;
+}
+
+/* The row stays one line high; the button keeps its 44px target. */
+.feedmag-card .grid-card-meta .card-quick-actions {
+  margin: -10px -10px -10px 0;
+}
+
+.feedmag-card .article-entry-title.grid-card-title {
+  padding-inline-start: 0;
+  font: 700 1.1875rem/1.24 var(--nf-font-ui);
+  letter-spacing: -0.014em;
+  text-wrap: pretty;
+}
+
+.feedmag-card .article-entry-title.grid-card-title::before {
+  display: none;
+}
+
+.feedmag-card .grid-card-summary {
+  color: var(--nf-text-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.feedmag-card .grid-card-footer {
+  min-height: 0;
+  margin-top: 0;
+}
+
+/* The star shares the footer; without one, and without a reading time, the footer takes no room. */
+.feedmag-card .grid-card-footer:not(:has(.grid-card-reading-time)) .grid-card-star[style*="0"] {
+  display: none;
+}
+
+/* Read while the list is open: lighter, and its photo steps back. */
+.feedmag-card.read .article-entry-title.grid-card-title {
+  font-weight: 500;
+}
+
+.feedmag-photo.read .grid-card-cover-ready {
+  opacity: 0.62;
+}
+
+/* ---------- photos ---------- */
+/* White on the photo's darkened colour, in the light theme too. */
+.feedmag-photo,
+.feedmag-text.feedmag-featured {
+  --nf-text-primary: #fff;
+  --nf-text-secondary: #f4f3f1;
+  --nf-text-tertiary: #f4f3f1;
+  --nf-status-unread: #fff;
+  --nf-surface-media: transparent;
+  --nf-favorite: #ffc857;
+}
+
+.feedmag-photo .grid-card-content {
+  background: var(--feedmag-glow);
+}
+
+.entry-list-magazine {
+  /* Until the photo arrives, or if it never does: the source's own colour. */
+  --feedmag-glow-stop: 62%;
+}
+
+.feedmag-cell {
+  --feedmag-glow:
+    radial-gradient(
+      120% 95% at 12% 0%,
+      color-mix(in oklab, var(--imm-glow) 52%, var(--imm-bg)) 0,
+      transparent var(--feedmag-glow-stop, 62%)
+    ),
+    linear-gradient(160deg, color-mix(in oklab, var(--imm-glow) 16%, var(--imm-bg)), var(--imm-bg));
+}
+
+/* Drawn at a tenth of the card and scaled up: a wide blur for the price of a small one. Dimmed first,
+   so that even a white photo keeps white text above 4.5:1, then its colour is brought back up. */
+.grid-card-bleed {
+  position: absolute;
+  top: 44%;
+  left: 44%;
+  z-index: -2;
+  width: 12%;
+  height: 12%;
+  object-fit: cover;
+  filter: blur(5px) brightness(0.42) saturate(1.7);
+  transform: scale(11);
+  pointer-events: none;
+}
+
+.feedmag-photo .grid-card-media {
+  position: relative;
+  flex: 1 0 auto;
+  border-radius: 0;
+  background: none;
+  /* The photo goes on under the first lines of the text, dark enough for them. */
+  margin-bottom: calc(-1 * var(--feedmag-overlap));
+  -webkit-mask-image: linear-gradient(
+    to top,
+    transparent 0,
+    #000 calc(var(--feedmag-overlap) + var(--feedmag-fade))
+  );
+  mask-image: linear-gradient(
+    to top,
+    transparent 0,
+    #000 calc(var(--feedmag-overlap) + var(--feedmag-fade))
+  );
+}
+
+.feedmag-photo .grid-card-media::after {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    to top,
+    var(--feedmag-scrim) var(--feedmag-overlap),
+    transparent calc(var(--feedmag-overlap) + var(--feedmag-fade))
+  );
+  content: "";
+}
+
+.feedmag-photo .grid-card-cover {
+  position: absolute;
+  inset: 0;
+  object-fit: contain;
+}
+
+.feedmag-photo .grid-card-cover-cropped {
+  object-fit: cover;
+}
+
+/* Smaller than its frame: at its own size, never stretched into a blur. */
+.feedmag-photo .grid-card-cover-small {
+  object-fit: none;
+}
+
+/* ---------- the shapes ---------- */
+.feedmag-poster,
+.feedmag-cover {
+  --feedmag-overlap: 64px;
+  --feedmag-fade: 110px;
+}
+
+.feedmag-poster .grid-card-media {
+  aspect-ratio: 6 / 5;
+}
+
+.feedmag-card:is(.feedmag-poster, .feedmag-cover) .article-entry-title.grid-card-title {
+  font: 700 1.625rem/1.17 var(--nf-font-ui);
+  letter-spacing: -0.022em;
+}
+
+.feedmag-card.read:is(.feedmag-poster, .feedmag-cover) .article-entry-title.grid-card-title {
+  font-weight: 500;
+}
+
+.feedmag-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--feedmag-gap);
+}
+
+.feedmag-tile {
+  --feedmag-overlap: 34px;
+  --feedmag-fade: 90px;
+}
+
+.feedmag-tile .grid-card-media {
+  aspect-ratio: 1;
+}
+
+.feedmag-wide .grid-card-content {
+  flex-direction: row;
+  align-items: center;
+  min-height: 196px;
+}
+
+.feedmag-wide .grid-card-media {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 66%;
+  aspect-ratio: auto;
+  margin: 0;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 52%);
+  mask-image: linear-gradient(to right, transparent 0, #000 52%);
+}
+
+/* The text ends where this layer starts to clear: 56% of the card. */
+.feedmag-wide .grid-card-media::after {
+  background-image: linear-gradient(to right, var(--feedmag-scrim) 33%, transparent 68%);
+}
+
+.feedmag-wide .grid-card-copy {
+  width: 56%;
+}
+
+.feedmag-wide .grid-card-meta-trailing {
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+.feedmag-card.feedmag-wide .article-entry-title.grid-card-title {
+  font-size: 1.25rem;
+}
+
+.feedmag-inset .grid-card-content {
+  flex-direction: row-reverse;
+  align-items: center;
+}
+
+.feedmag-inset .grid-card-copy {
+  flex: 1 1 0;
+}
+
+.feedmag-inset .grid-card-media {
+  flex: 0 0 88px;
+  height: 88px;
+  aspect-ratio: auto;
+  margin-inline-end: 14px;
+  border-radius: 14px;
+}
+
+.feedmag-text .grid-card-copy {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.feedmag-text.feedmag-featured .grid-card-content {
+  background: var(--feedmag-glow);
+}
+
+.feedmag-text.feedmag-featured .grid-card-copy {
+  padding: 20px 16px 22px;
+}
+
+.feedmag-card.feedmag-text.feedmag-featured .article-entry-title.grid-card-title {
+  font-size: 1.5rem;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- the cover ---------- */
+/* Its photo starts at the top edge of the screen: the block is drawn up over the header, which
+   stays above it (ListCover.css). --list-cover-offset is the height from that edge to the rows. */
+.feedmag-block-cover,
+.feedmag-page-cover {
+  margin-top: calc(-1 * var(--list-cover-offset, 0px));
+}
+
+.feedmag-block-cover {
+  padding-inline: 0;
+}
+
+.feedmag-block-cover .feedmag-cover .grid-card-content {
+  min-height: 64svh;
+}
+
+.feedmag-cover .grid-card-media {
+  /* Photo left clear between the header and the headline. */
+  min-height: calc(var(--list-cover-offset, 0px) + 84px + var(--feedmag-overlap));
+  aspect-ratio: auto;
+}
+
+.feedmag-card.feedmag-cover.grid-card-wrapper,
+.feedmag-card.feedmag-cover .grid-card-content {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+/* ---------- wide windows: pages of two columns ---------- */
+.feedmag-page {
+  display: grid;
+  grid-template-columns: var(--list-fold-left, minmax(0, 1fr)) minmax(0, 1fr);
+  column-gap: var(--list-fold-gap, var(--feedmag-gap));
+  padding-bottom: var(--feedmag-gap);
+}
+
+.feedmag-page:not(:has(> .feedmag-column + .feedmag-column)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.feedmag-page-cover {
+  min-height: min(100dvh, 820px);
+}
+
+.feedmag-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--feedmag-gap);
+  min-width: 0;
+}
+
+/* The cover touches the edge of the page; the cards keep the same gap on every side. */
+.feedmag-column:first-child > :not(:has(.feedmag-cover)) {
+  margin-inline-start: var(--feedmag-gap);
+}
+
+/* Photos take up what is left, so both columns end together. */
+.feedmag-column > :is(.feedmag-pair, .feedmag-cell:has(.feedmag-photo, .feedmag-featured)) {
+  flex: 1 0 auto;
+}
+
+.feedmag-column .feedmag-tile .grid-card-media {
+  aspect-ratio: 4 / 3;
+}
+
+.feedmag-column .feedmag-poster .grid-card-media {
+  aspect-ratio: 3 / 2;
+}
+
+/* ---------- swiping and selecting ---------- */
+/* The card itself is what moves: the action shows in the strip it uncovers. */
+.article-entry-card-shell.feedmag-card.entry-swiping > .article-entry.feedmag-card {
+  background: none;
+}
+
+.article-entry-shell-selection-mode:has(> .feedmag-card) {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.article-entry-shell-selection-mode:has(> .feedmag-card) > * {
+  grid-area: 1 / 1;
+}
+
+.article-entry-shell-selection-mode:has(> .feedmag-card) > .article-selection-checkbox-target {
+  z-index: 1;
+  width: 48px;
+  align-content: end;
+  padding-bottom: 18px;
+}
+
+.article-entry-shell-selection-mode > .feedmag-photo ~ *,
+.article-entry-shell-selection-mode:has(> .feedmag-photo) .article-selection-checkbox {
+  color-scheme: dark;
+}
+
+.article-entry-shell-selection-mode > .feedmag-card .grid-card-copy {
+  padding-inline-start: 48px;
+}
+
+.article-entry-shell-selection-mode.bulk-selection-selected:has(> .feedmag-card) {
+  background: none;
+}
+
+.article-entry-shell-selection-mode.bulk-selection-selected:has(> .feedmag-card)::after {
+  z-index: 1;
+  grid-area: 1 / 1;
+  border-radius: var(--nf-radius-row, 20px);
+  background-color: color-mix(in srgb, var(--nf-accent) 16%, transparent);
+  box-shadow: inset 0 0 0 3px var(--nf-accent);
+  content: "";
+  pointer-events: none;
+}

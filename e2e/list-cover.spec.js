@@ -1,9 +1,10 @@
 import { expect, test } from "./support/fixtures.js"
+import { paintedContrast, solidPhotos } from "./support/painted-contrast.js"
 
 /*
- * LIST-COVER — on a phone, the list of one source or one folder opens on its first story's photo:
- * it reaches the top edge, behind the clock and the header, and its headline sits on the faded end
- * (ListCover.css). Sizes and top insets of the owner's phones.
+ * LIST-COVER — the list of one source or one folder opens on its first story's photo: it reaches the
+ * top edge, behind the clock and the header, and its headline sits on the faded end (ListCover.css,
+ * FeedMagazine.css). Sizes and top insets of the owner's phones.
  */
 
 const PHONES = [
@@ -12,7 +13,7 @@ const PHONES = [
   { width: 466, height: 678, top: 0 },
 ]
 const [AIR] = PHONES
-const COVER = ".editorial-item-cover"
+const COVER = ".feedmag-cell-cover"
 const HEADER = ".list-header-overlay"
 const column = (page) => page.locator(".entry-col")
 
@@ -108,15 +109,16 @@ for (const phone of PHONES) {
     // The headline sits on the photo's end, clear of the header, and a piece of photo is left free.
     expect(copy.top).toBeGreaterThanOrEqual(header.bottom + 60)
     expect(title.top).toBeLessThan(photo.bottom)
-    expect(photo.bottom).toBeLessThan(phone.height * 0.52)
-    // The next story is on the first screen.
-    const next = await boxOf(page, `.editorial-item:not(${COVER}) .article-entry-title`)
-    expect(next.top).toBeLessThan(phone.height - 90)
+    const cover = await boxOf(page, COVER)
+    expect(cover.bottom).toBeLessThan(phone.height * 0.68)
+    // The next story starts on the first screen, well above the bar.
+    const next = await boxOf(page, `.feedmag-cell:not(${COVER})`)
+    expect(next.top).toBeLessThan(phone.height - 200)
 
     // One photo, one name: the header has the icon and the name, the stories no longer repeat them.
     const icon = await boxOf(page, ".list-header-favicon")
     expect([icon.right - icon.left, icon.bottom - icon.top]).toEqual([28, 28])
-    await expect(page.locator(`${COVER} img`)).toHaveCount(1)
+    await expect(page.locator(`${COVER} .grid-card-cover`)).toHaveCount(1)
     const names = page.locator(".entry-list").getByText("Morning Lantern", { exact: true })
     await expect(names.first()).toBeHidden()
     await expect(names.filter({ visible: true })).toHaveCount(0)
@@ -213,7 +215,7 @@ test("LIST-COVER-failed: a photo that does not load moves nothing", async ({ moc
   expect(await boxes(broken.page)).toEqual(loaded)
 })
 
-test("LIST-COVER-elsewhere: other lists, a search and wide windows have none", async ({
+test("LIST-COVER-elsewhere: other lists have none; on a wide window the header stays on it", async ({
   mock,
   openApp,
 }) => {
@@ -223,63 +225,21 @@ test("LIST-COVER-elsewhere: other lists, a search and wide windows have none", a
   await expect(page.locator(".entry-list .source-mark").first()).toBeVisible()
 
   const wide = await openList({ mock, openApp }, "/feed/21", { width: 951, height: 669 })
-  await expect(wide.page.locator(".list-hero")).toBeVisible()
-  await expect(wide.page.locator(COVER)).toHaveCount(0)
+  await expect(column(wide.page)).toHaveAttribute("data-list-cover", "over")
+  const cover = await boxOf(wide.page, COVER)
+  expect(cover.top).toBe(0)
+  // The photo is shown once, in the story, and the header stands on it.
+  await expect(wide.page.locator(".list-hero-media")).toHaveCount(0)
+  for (const selector of [".list-hero", ".list-pill-bar"]) {
+    const box = await boxOf(wide.page, selector)
+    expect.soft(box.left, selector).toBeGreaterThanOrEqual(cover.left - 1)
+    expect.soft(box.right, selector).toBeLessThanOrEqual(cover.right + 1)
+  }
+  // The list under the header still answers beside it.
+  const beside = await boxOf(wide.page, ".feedmag-column + .feedmag-column a.article-entry")
+  await wide.page.touchscreen.tap(beside.left + 30, beside.top + 30)
+  await expect(wide.page).toHaveURL(/\/feed\/21\/entry\/\d+$/)
 })
-
-/**
- * The lowest WCAG contrast of a text against what is really painted behind it: the text is made
- * transparent, its rectangle photographed, and its colour compared with every pixel there.
- */
-const paintedContrast = async (page, selector) => {
-  const { box, color } = await page
-    .locator(selector)
-    .first()
-    .evaluate((element) => {
-      const range = document.createRange()
-      range.selectNodeContents(element)
-      const { height, width, x, y } = range.getBoundingClientRect()
-      const probe = document.createElement("canvas").getContext("2d")
-      probe.fillStyle = getComputedStyle(element).color
-      probe.fillRect(0, 0, 1, 1)
-      return {
-        box: { height, width, x, y },
-        color: [...probe.getImageData(0, 0, 1, 1).data].slice(0, 3),
-      }
-    })
-  const style = await page.addStyleTag({
-    content: `${selector}, ${selector} * { color: transparent !important; }
-      ${selector}::before { background: none !important; }`,
-  })
-  await page.waitForTimeout(250)
-  const shot = await page.screenshot({ clip: box })
-  await style.evaluate((element) => element.remove())
-  return page.evaluate(
-    async ({ data, rgb }) => {
-      const bytes = Uint8Array.from(atob(data), (character) => character.codePointAt(0))
-      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }))
-      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")
-      context.drawImage(bitmap, 0, 0)
-      const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data
-      // eslint-disable-next-line unicorn/consistent-function-scoping -- Runs inside the page.
-      const luminance = (channels) => {
-        const [r, g, b] = channels.map((value) => {
-          const channel = value / 255
-          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
-        })
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
-      }
-      const text = luminance(rgb)
-      let lowest = Number.POSITIVE_INFINITY
-      for (let index = 0; index < pixels.length; index += 4) {
-        const back = luminance([pixels[index], pixels[index + 1], pixels[index + 2]])
-        lowest = Math.min(lowest, (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05))
-      }
-      return lowest
-    },
-    { data: shot.toString("base64"), rgb: color },
-  )
-}
 
 for (const { themeMode, photo } of [
   { themeMode: "dark", photo: "#fff" },
@@ -290,12 +250,18 @@ for (const { themeMode, photo } of [
     openApp,
   }) => {
     // With both notices the list can show: one muted story, and one the server failed to send.
-    const { page } = await openList({ mock, openApp }, "/feed/21", AIR, { themeMode }, withNotices)
+    const { page } = await openList(
+      { mock, openApp },
+      "/feed/21",
+      AIR,
+      { themeMode },
+      async (context) => {
+        await withNotices(context)
+        await solidPhotos(context, photo)
+      },
+    )
     await expect(column(page)).toHaveAttribute("data-list-cover", "over")
-    await page.addStyleTag({
-      content: `${COVER} .grid-card-media { background: ${photo} !important; }
-        ${COVER} img { visibility: hidden; }`,
-    })
+    await expect(page.locator(`${COVER} .grid-card-bleed`)).toBeVisible()
     // WCAG AA: 3:1 for the name (26px bold), 4.5:1 for everything smaller.
     for (const [selector, minimum] of [
       [".list-title-text", 3],
@@ -336,7 +302,6 @@ test("LIST-COVER-in-use: search and selection bring the glass back, a swipe keep
   }
   const shell = page.locator(`${COVER} .article-entry-card-shell`)
   await expect(shell).toHaveClass(/entry-swiping/)
-  expect(await shell.evaluate((element) => getComputedStyle(element).overflowY)).toBe("visible")
   const swiped = await boxes(page)
   expect(swiped.photo.top).toBe(0)
   expect(swiped.photo.right).toBeLessThan(AIR.width)
