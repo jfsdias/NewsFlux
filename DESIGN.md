@@ -118,8 +118,8 @@ An opened story takes the colour of its links from its own lead image [owner]. D
   open. No control for it, and no extra word spacing: it looked worse in every font [lead]. Headings and
   code keep their own, and scripts with joined letters get none.
 - Bold in an article asks for weight 600, never 500: the reading fonts have only 400 and 700 files, so
-  500 shows the regular face [owner: real bold, not simulated]. (`ReaderTypography.css` uses 600;
-  two rules in `ArticleDetail.css` still use 500.)
+  500 shows the regular face [owner: real bold, not simulated]. (Built in the article
+  text; the source name and the title link in `ArticleDetail.css` still ask for 500.)
 - Titles in navigation are **never** cut with an ellipsis: feed names, folder names, headlines
   [owner]. They wrap, in lists, headers and the folder picker.
 - Text follows the size set in the phone, up to 200%. At that size a row wraps: a button goes to the next
