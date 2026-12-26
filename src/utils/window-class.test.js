@@ -6,6 +6,7 @@ const {
   classifyWindowClass,
   isCompactClass,
   isDesktopClass,
+  isKeyboardResize,
   isMediumClass,
   isSplitViewWidth,
   WINDOW_CLASSES,
@@ -127,4 +128,15 @@ test("touch UI applies to a coarse pointer at any width and to COMPACT/MEDIUM wi
   assert.equal(isTouchUi({ hasCoarsePointer: false, windowClass: "MEDIUM" }), true)
   assert.equal(isTouchUi({ hasCoarsePointer: true, windowClass: "DESKTOP" }), true)
   assert.equal(isTouchUi({ hasCoarsePointer: false, windowClass: "DESKTOP" }), false)
+})
+
+test("WINDOW-CLASS: the on-screen keyboard is not another window", () => {
+  const closedFold = { width: 475, height: 751 }
+  const overKeyboard = { width: 475, height: 418 }
+  assert.equal(isKeyboardResize(closedFold, overKeyboard, true), true)
+  // No field has the focus: a split screen, for one.
+  assert.equal(isKeyboardResize(closedFold, overKeyboard, false), false)
+  // The keyboard goes away, and a phone is turned with a field focused.
+  assert.equal(isKeyboardResize(overKeyboard, closedFold, true), false)
+  assert.equal(isKeyboardResize(closedFold, { width: 751, height: 475 }, true), false)
 })

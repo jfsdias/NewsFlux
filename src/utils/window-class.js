@@ -42,6 +42,18 @@ export const classifyWindowClass = (dimensionsOrWidth, maybeHeight) => {
   return WINDOW_CLASSES.MEDIUM
 }
 
+/**
+ * Whether a resize is only the on-screen keyboard. The Android app's window ends above it: a closed
+ * Fold goes from 475x751 to 475x418, which is no longer a phone's size, and the change of layout
+ * would take away the very field the reader has just tapped.
+ *
+ * @param {{ width: number, height: number }} before
+ * @param {{ width: number, height: number }} after
+ * @param {boolean} typing A text field has the focus on a touch screen.
+ */
+export const isKeyboardResize = (before, after, typing) =>
+  typing && after.width === before.width && after.height < before.height
+
 export const isCompactClass = (windowClass) => windowClass === WINDOW_CLASSES.COMPACT
 export const isMediumClass = (windowClass) => windowClass === WINDOW_CLASSES.MEDIUM
 export const isDesktopClass = (windowClass) => windowClass === WINDOW_CLASSES.DESKTOP
