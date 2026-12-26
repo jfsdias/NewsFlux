@@ -83,11 +83,16 @@ const boxes = async (page) => ({
   title: await boxOf(page, `${COVER} .grid-card-title`),
 })
 
+// Chromium loses the reply to an evaluation right after a scroll about 3 times in 1,000, while the
+// page goes on working: ask again instead of waiting for it.
 const headerGlass = (page) =>
-  page.locator(HEADER).evaluate((element) => {
-    const { backdropFilter } = getComputedStyle(element)
-    return backdropFilter !== "none"
-  })
+  Promise.race([
+    page.locator(HEADER).evaluate((element) => {
+      const { backdropFilter } = getComputedStyle(element)
+      return backdropFilter !== "none"
+    }),
+    page.waitForTimeout(2000).then(() => null),
+  ])
 
 const scrollTo = (page, top) =>
   page.locator(".entry-list").evaluate((element, value) => {

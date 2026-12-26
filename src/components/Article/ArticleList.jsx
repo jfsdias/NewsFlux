@@ -248,7 +248,10 @@ const ArticleList = forwardRef(
     }
     const articleListLayout = useStore(articleListLayoutState)
     const articleActivation = useArticleCardActivation(handleEntryClick)
-    const { observeRead, suspendReadOnScroll, resumeReadOnScroll } = useReadOnScroll(cardsRef)
+    const { observeRead, suspendReadOnScroll, resumeReadOnScroll } = useReadOnScroll(
+      cardsRef,
+      triage.entries,
+    )
     const isWaitingForCatalog = emptyState?.phase === "waiting-for-catalog"
     const showEmptyState = emptyState?.phase === "empty"
     const canRenderResults =
