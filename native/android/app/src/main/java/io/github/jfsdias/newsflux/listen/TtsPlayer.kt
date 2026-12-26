@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
 import androidx.media3.common.C
@@ -19,6 +20,7 @@ import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import io.github.jfsdias.newsflux.R
 import io.github.jfsdias.newsflux.core.SpeechItem
 import io.github.jfsdias.newsflux.core.SpeechNav
 import io.github.jfsdias.newsflux.core.SpeechState
@@ -29,6 +31,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+/** A failed start matters only while the reader is still waiting to hear it. */
+internal fun reportMissingEngine(status: Int, playing: Boolean) = playing && status != TextToSpeech.SUCCESS
 
 /**
  * The phone's text-to-speech engine as a Media3 player, so that the lock screen, headphones, watch
@@ -240,6 +245,10 @@ class TtsPlayer(
 
     private fun opened(status: Int) {
         val engine = engine ?: return
+        if (engineReady) return
+        if (reportMissingEngine(status, playing)) {
+            Toast.makeText(context.applicationContext, R.string.listen_no_engine, Toast.LENGTH_LONG).show()
+        }
         if (status != TextToSpeech.SUCCESS) {
             engine.shutdown()
             this.engine = null
