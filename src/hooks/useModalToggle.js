@@ -11,20 +11,28 @@ const state = map({
   // Set by the /settings route: Settings opens once the app is back on a page (see SettingsModal).
   settingsOpenRequested: false,
   settingsTabsActiveTab: DEFAULT_SETTINGS_TAB,
-  // The closed phone shows a list of categories (null) that opens one of them at a time.
+  // Under the desktop width Settings shows a list of categories (null) that opens one at a time.
   settingsCompactPage: null,
 })
 
 export const setSharedFeedUrl = createSetter(state, "sharedFeedUrl")
 const setAddFeedModalVisible = createSetter(state, "addFeedModalVisible")
 const setSettingsModalVisible = createSetter(state, "settingsModalVisible")
-const setSettingsTabsActiveTab = createSetter(state, "settingsTabsActiveTab")
-export const setSettingsCompactPage = createSetter(state, "settingsCompactPage")
+// The tabs and the list open the same page, so a turn across the desktop width keeps it.
+const setSettingsTabsActiveTab = (tab) => {
+  state.setKey("settingsTabsActiveTab", tab)
+  state.setKey("settingsCompactPage", tab)
+}
+export const setSettingsCompactPage = (page) => {
+  state.setKey("settingsCompactPage", page)
+  if (page) {
+    state.setKey("settingsTabsActiveTab", page)
+  }
+}
 export const setSettingsOpenRequested = createSetter(state, "settingsOpenRequested")
-/** Opens Settings on one page, in the tabs and in the closed phone's list alike. */
+/** Opens Settings on one page, in the tabs and in the list of categories alike. */
 export const openSettingsTab = (tab) => {
   setSettingsTabsActiveTab(tab)
-  setSettingsCompactPage(tab)
   setSettingsModalVisible(true)
 }
 /** Closes Settings; the next opening starts from its first page. */

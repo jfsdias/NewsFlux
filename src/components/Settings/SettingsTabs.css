@@ -253,7 +253,7 @@
 }
 
 /* Search, select and button fills on every tab are a neutral lift, not the accent tint. */
-.settings-modal .custom-tabs {
+.settings-modal :is(.custom-tabs, .settings-compact) {
   --color-fill-2: color-mix(in srgb, var(--nf-text-primary) 7%, transparent);
   --color-fill-3: color-mix(in srgb, var(--nf-text-primary) 12%, transparent);
 }
@@ -267,26 +267,26 @@
   padding: 16px 20px;
 }
 
-.settings-modal .custom-tabs .arco-table {
+.settings-modal :is(.custom-tabs, .settings-compact) .arco-table {
   border-radius: var(--nf-radius-group);
   background-color: var(--nf-surface-card);
   overflow: hidden;
 }
 
-.settings-modal .custom-tabs .arco-table-th,
-.settings-modal .custom-tabs .arco-table-td {
+.settings-modal :is(.custom-tabs, .settings-compact) .arco-table-th,
+.settings-modal :is(.custom-tabs, .settings-compact) .arco-table-td {
   background-color: transparent;
   border-bottom-color: var(--nf-separator-subtle);
 }
 
-.settings-modal .custom-tabs .arco-table-th {
+.settings-modal :is(.custom-tabs, .settings-compact) .arco-table-th {
   color: var(--nf-text-secondary);
   font: var(--nf-type-group);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
-.settings-modal .custom-tabs .arco-table-th-item {
+.settings-modal :is(.custom-tabs, .settings-compact) .arco-table-th-item {
   background-color: transparent;
 }
 
@@ -346,11 +346,6 @@
 }
 
 @media screen and (max-width: 768px) {
-  .settings-modal .settings-tabs-scroll {
-    height: 100%;
-    max-height: none;
-  }
-
   .setting-control .input-select,
   .setting-control .input-slider,
   .setting-control .input-number,

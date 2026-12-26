@@ -7,8 +7,9 @@ import Polyglot from "node-polyglot"
 const phrases = JSON.parse(readFileSync(new URL("../locales/en-US.json", import.meta.url), "utf8"))
 const polyglot = new Polyglot({ locale: "en-US", phrases })
 
-const { searchSettingsCatalog, SETTINGS_SEARCH_CATALOG } = await import(
-  new URL("settings-search.js", import.meta.url)
+const { searchSettingsCatalog } = await import(new URL("settings-search.js", import.meta.url))
+const { default: SETTINGS_SEARCH_CATALOG } = await import(
+  new URL("settings-search-catalog.js", import.meta.url)
 )
 
 test("every catalog entry references valid locale keys", () => {
@@ -50,6 +51,16 @@ test("searchSettingsCatalog finds settings across tabs and ranks title matches f
   assert.ok(results.length > 0)
   assert.equal(results[0].id, "immersive-reader")
   assert.equal(results[0].tabKey, "appearance")
+})
+
+const first = (query) =>
+  searchSettingsCatalog({ query, polyglot, isBelowMedium: true, discoverBuild: true })[0]?.id
+
+test("searchSettingsCatalog finds Pure black and Story triage", () => {
+  assert.equal(first("pure black"), "pure-black")
+  assert.equal(first("oled"), "pure-black")
+  assert.equal(first("triage"), "story-triage")
+  assert.equal(first("clickbait"), "story-triage")
 })
 
 test("searchSettingsCatalog respects viewport and discover build visibility", () => {

@@ -48,8 +48,7 @@
 
 /*
  * The open book (a vertical fold on a MEDIUM window, the iPhone Duo open flat): the sheet takes
- * the right page only, its left edge past the crease band, like the Settings sheet
- * (.settings-modal-wrapper--book-page in Main.css). The fold position arrives as
+ * the right page only, its left edge past the crease band. The fold position arrives as
  * --nf-fold-right on the wrapper itself, because the modal portals out of .app. The sheet stays
  * in flow (position: relative), so the wrapper's padding — not the padding box — keeps it on
  * the right page.

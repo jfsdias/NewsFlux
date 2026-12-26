@@ -130,7 +130,7 @@ for (const { width, height } of [
       for (const key of new Set(keys).difference(new Set(["hotkeys"]))) {
         await page.goto("/settings")
         await page.locator(`[data-settings-tab-key="${key}"]`).first().click()
-        await expect(page.locator(".setting-row, .settings-list, form").first()).toBeVisible()
+        await expect(page.locator(`[data-settings-panel-key="${key}"]`)).toBeVisible()
         await check(`Settings, ${key}`, "[role=dialog]")
       }
     })

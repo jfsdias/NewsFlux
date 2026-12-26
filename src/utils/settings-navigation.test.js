@@ -16,12 +16,12 @@ const {
 const constantNameOf = (key) =>
   Object.entries(SETTINGS_TAB_KEYS).find(([, value]) => value === key)?.[0]
 
-test("compact Settings lists the same tabs as the tabbed Settings below the medium width", () => {
+test("paged Settings lists the same tabs as the tabbed Settings at every width", () => {
   const source = fs.readFileSync(
     path.resolve("src/components/Settings/SettingsCompact.jsx"),
     "utf8",
   )
-  assert.ok(source.includes("getVisibleSettingsTabs(true,"))
+  assert.ok(source.includes("getVisibleSettingsTabs(\n    isBelowMedium,"))
   for (const key of Object.values(SETTINGS_TAB_KEYS)) {
     assert.ok(!source.includes(`"${key}"`), `SettingsCompact must not hard-code the ${key} tab`)
   }

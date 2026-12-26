@@ -21,9 +21,8 @@ import useModalToggle, {
 } from "@/hooks/useModalToggle"
 import useNotificationSaves from "@/hooks/useNotificationSaves"
 import useScreenWidth from "@/hooks/useScreenWidth"
-import useWindowClass from "@/hooks/useWindowClass"
+import useSettingsPanes from "@/hooks/useSettingsPanes"
 import { appTourRequestedState, startRequestedAppTour } from "@/store/appTourState"
-import bookFoldState from "@/store/bookFoldState"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import backClosesLayer, { isStepBeingUndone } from "@/utils/back-closes-layer"
 import formatCategoryDisplayName from "@/utils/category-display-name"
@@ -57,11 +56,9 @@ const SettingsModal = () => {
   const { polyglot } = useStore(polyglotState)
 
   const { isBelowMedium } = useScreenWidth()
-  const { isCompact, isMedium } = useWindowClass()
-  // The open book (a MEDIUM window with a vertical fold): Settings is a sheet on the right page,
-  // clear of the crease, instead of a dialog across it.
-  const bookFold = useStore(bookFoldState)
-  const bookPage = isMedium && bookFold ? bookFold : null
+  // The open book (a MEDIUM window with a vertical fold): Settings lies over both pages, clear of
+  // the crease, with the list on the left one and the open category on the right one.
+  const { bookPage, isPaged, isTwoPane } = useSettingsPanes()
   const {
     setSettingsModalVisible,
     setSettingsTabsActiveTab,
@@ -273,7 +270,7 @@ const SettingsModal = () => {
 
   // Escape (and any other cancel) steps back from a subpage before it closes Settings.
   const handleCancel = () => {
-    if (isCompact && settingsCompactPage) {
+    if (isPaged && !isTwoPane && settingsCompactPage) {
       setSettingsCompactPage(null)
       return
     }
@@ -285,18 +282,16 @@ const SettingsModal = () => {
       unmountOnExit
       afterClose={handleAfterClose}
       alignCenter={false}
-      className={classNames("settings-modal", { "settings-modal--compact": isCompact })}
-      closable={!isCompact}
+      className={classNames("settings-modal", { "settings-modal--compact": isPaged })}
+      closable={!isPaged}
       closeLabel={polyglot.t("actions.close_dialog", { name: settingsTitle })}
       dialogLabel={settingsTitle}
       fallbackFocusSelector=".sidebar-profile-trigger"
       footer={null}
       title={null}
       visible={settingsModalVisible}
-      wrapStyle={bookPage ? { "--nf-fold-right": `${bookPage.rightLeft}px` } : undefined}
       wrapClassName={classNames("settings-modal-wrapper", {
-        "settings-modal-wrapper--compact": isCompact,
-        "settings-modal-wrapper--book-page": bookPage,
+        "settings-modal-wrapper--compact": isPaged,
       })}
       onCancel={handleCancel}
     >

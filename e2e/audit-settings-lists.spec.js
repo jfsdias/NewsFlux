@@ -48,8 +48,9 @@ const routeUnhealthyFeeds = (page, mockUrl) =>
 test("AUDIT-SET-S1: the wide Settings scroller fades out and the last row scrolls clear of the edge", async ({
   openApp,
 }) => {
-  const { page } = await openApp({ path: "/", ...WIDE })
-  await openSettings(page, "Appearance")
+  // The dialog with tabs starts at the desktop width; under it Settings fills the window.
+  const { page } = await openApp({ path: "/settings", width: 1024, height: 768 })
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click()
   const result = await page.evaluate(async () => {
     const root = document.querySelector(".settings-tabs-scroll")
     const scroller = [root, ...root.querySelectorAll("*")].find((node) => {
@@ -131,6 +132,21 @@ test("AUDIT-SET-S2: Settings selects fit their value and the title column keeps 
     }
     expect(measured.outside, `font ${rootSize}`).toEqual([])
     expect(measured.narrowTitles, `font ${rootSize}`).toEqual([])
+  }
+
+  // The closed Fold and the closed Duo, where the select stands beside its title too.
+  await page.evaluate(() => (document.documentElement.style.fontSize = ""))
+  for (const width of [475, 466]) {
+    await page.setViewportSize({ width, height: 700 })
+    await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+    const cut = await dialog
+      .locator(".setting-control .arco-select-view-value")
+      .evaluateAll((nodes) =>
+        nodes
+          .filter((node) => node.scrollWidth > node.clientWidth + 1)
+          .map((node) => node.textContent),
+      )
+    expect(cut, `${width}`).toEqual([])
   }
 })
 

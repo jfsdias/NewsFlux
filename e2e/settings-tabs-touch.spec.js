@@ -6,9 +6,8 @@ import { expect, test } from "./support/fixtures.js"
  */
 
 const SCREENS = [
-  { width: 704, height: 933 },
-  { width: 884, height: 900 },
-  { width: 951, height: 669 },
+  { width: 1024, height: 768 },
+  { width: 1180, height: 820 },
 ]
 
 test("SETTINGS-TABS-TOUCH-1: every settings tab is whole, in view and at least 44x44, clear of the Close button", async ({
