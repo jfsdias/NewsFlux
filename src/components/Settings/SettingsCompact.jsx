@@ -64,6 +64,8 @@ const SettingsCompact = ({
   const rowRefs = useRef(new Map())
   const previousPageRef = useRef(page)
   const wasTwoPaneRef = useRef(isTwoPane)
+  const placeRef = useRef(null)
+  const settledRef = useRef({ width: null, top: null })
   const scrollRef = useRef(null)
   const panelRef = useRef(null)
   const searchInputRef = useRef(null)
@@ -145,15 +147,57 @@ const SettingsCompact = ({
     target?.focus({ preventScroll: true })
   }, [isTwoPane, resolvedPage])
 
+  // The setting at the top of what is being read, to find it again after a turn: how far below the
+  // top it starts or, when it starts above, how much of it has gone by (its height changes with the
+  // width). Only the reader moves it. The scrolls a turn causes, the browser's and the one below,
+  // leave it alone, so turning back returns to the same place.
+  const rememberPlace = () => {
+    const scroller = scrollRef.current
+    const { clientWidth, scrollTop } = scroller
+    const settled = settledRef.current
+    settled.width ??= clientWidth
+    if (settled.width !== clientWidth) {
+      settledRef.current = { width: clientWidth, top: scrollTop }
+      return
+    }
+    if (settled.top !== null && Math.abs(settled.top - scrollTop) < 2) {
+      return
+    }
+    settled.top = null
+    const { top } = scroller.getBoundingClientRect()
+    const row = [...scroller.querySelectorAll(".setting-row")].find(
+      (node) => node.getBoundingClientRect().bottom > top,
+    )
+    if (!row || scrollTop <= 0) {
+      placeRef.current = null
+      return
+    }
+    const box = row.getBoundingClientRect()
+    const offset = box.top - top
+    placeRef.current = { row, offset, gone: offset < 0 ? -offset / box.height : 0 }
+  }
+
   // A turn swaps the title and the back button. Where one of them had the focus, the title in place
   // takes it before the dialog's focus lock sends it to the page's first control, which would scroll
-  // the page back to its top.
+  // the page back to its top. The page then goes back to the setting it was at: its lines wrap
+  // elsewhere now.
   useLayoutEffect(() => {
     const turned = wasTwoPaneRef.current !== isTwoPane
     wasTwoPaneRef.current = isTwoPane
     if (turned && document.activeElement === document.body) {
       titleRef.current?.focus({ preventScroll: true })
     }
+    const scroller = scrollRef.current
+    if (!turned || !scroller) {
+      return
+    }
+    const place = placeRef.current
+    if (place?.row.isConnected) {
+      const box = place.row.getBoundingClientRect()
+      const offset = place.gone > 0 ? -place.gone * box.height : place.offset
+      scroller.scrollTop += box.top - scroller.getBoundingClientRect().top - offset
+    }
+    settledRef.current = { width: scroller.clientWidth, top: scroller.scrollTop }
   }, [isTwoPane])
 
   const handleSelectSearchResult = (result) => {
@@ -357,7 +401,7 @@ const SettingsCompact = ({
               </button>
             )}
           </div>
-          <div ref={scrollRef} className="settings-compact-scroll">
+          <div ref={scrollRef} className="settings-compact-scroll" onScroll={rememberPlace}>
             {!isTwoPane && (
               <h1 ref={titleRef} className="settings-compact-title" tabIndex={-1}>
                 {pageTitle}

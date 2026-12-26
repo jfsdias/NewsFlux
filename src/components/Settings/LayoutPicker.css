@@ -1,0 +1,118 @@
+/* The pictures take the whole width, under the title: two by two on a narrow page, four in a line
+   where there is room, and one under the other where large text leaves no room for two names. The
+   widths are in rem because it is the names that need them. */
+.setting-row:has(> .setting-control > .layout-picker) {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.setting-row > .setting-control:has(> .layout-picker) {
+  container-type: inline-size;
+  width: 100%;
+  max-width: none;
+}
+
+.layout-picker {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+@container (min-width: 14rem) {
+  .layout-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .layout-picker .layout-thumb {
+    max-width: none;
+  }
+}
+
+@container (min-width: 28.75rem) {
+  .layout-picker {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.layout-picker-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.layout-thumb {
+  display: block;
+  box-sizing: border-box;
+  border: 1px solid var(--nf-card-border);
+  border-radius: var(--nf-radius-card);
+  background-color: var(--nf-canvas);
+  width: 100%;
+  max-width: 160px;
+  overflow: hidden;
+}
+
+.layout-picker-option:has(:checked) .layout-thumb {
+  outline: 2px solid var(--nf-accent);
+  outline-offset: 1px;
+}
+
+.layout-picker-option:has(:focus-visible) .layout-thumb {
+  outline: 3px solid var(--nf-focus-ring);
+  outline-offset: 3px;
+}
+
+.layout-thumb-card {
+  fill: var(--nf-surface-card);
+  stroke: var(--nf-card-border);
+}
+
+.layout-thumb-photo {
+  fill: color-mix(in srgb, var(--nf-text-primary) 26%, var(--nf-canvas));
+}
+
+.layout-thumb-title {
+  fill: color-mix(in srgb, var(--nf-text-primary) 72%, var(--nf-canvas));
+}
+
+.layout-thumb-meta {
+  fill: color-mix(in srgb, var(--nf-text-primary) 40%, var(--nf-canvas));
+}
+
+.layout-thumb-rule {
+  fill: color-mix(in srgb, var(--nf-text-primary) 14%, var(--nf-canvas));
+}
+
+.layout-picker-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-body);
+}
+
+.layout-picker-input {
+  flex: none;
+  margin: 0;
+  outline: 0;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--nf-accent);
+  cursor: pointer;
+}
+
+.layout-picker-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.layout-picker-option:has(:checked) .layout-picker-name {
+  font-weight: 600;
+}

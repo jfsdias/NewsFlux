@@ -37,6 +37,19 @@ const sidewaysOverflow = (dialog) =>
       .map((element) => element.textContent),
   ])
 
+/** The setting at the top of a page and where it stands. */
+const placeOf = (scroller) =>
+  scroller.evaluate((node) => {
+    const { top } = node.getBoundingClientRect()
+    const first = [...node.querySelectorAll(".setting-row")].find(
+      (item) => item.getBoundingClientRect().bottom > top,
+    )
+    return [
+      first.querySelector("h6").textContent,
+      Math.round(first.getBoundingClientRect().top - top),
+    ]
+  })
+
 /** Selected values that do not fit their select. */
 const cutValues = (dialog) =>
   dialog
@@ -128,12 +141,46 @@ test("SETTINGS-PANES-turn: turning the Fold keeps the open page, or goes to the 
   await row(dialog, "appearance").tap()
   await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
   await pageScroller.evaluate((node) => (node.scrollTop = 500))
-  await page.setViewportSize(FOLD_SIDEWAYS)
-  await expect(dialog.getByRole("heading", { name: "Appearance", level: 2 })).toBeFocused()
-  expect(await scrollTop()).toBeGreaterThan(300)
-  await page.setViewportSize(FOLD_UPRIGHT)
-  await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
-  expect(await scrollTop()).toBeGreaterThan(300)
+  await expect.poll(scrollTop).toBe(500)
+  const start = await placeOf(pageScroller)
+  for (let turn = 0; turn < 3; turn += 1) {
+    await page.setViewportSize(FOLD_SIDEWAYS)
+    await expect(dialog.getByRole("heading", { name: "Appearance", level: 2 })).toBeFocused()
+    await expect.poll(() => placeOf(pageScroller)).toEqual(start)
+    await page.setViewportSize(FOLD_UPRIGHT)
+    await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
+    await expect.poll(() => placeOf(pageScroller)).toEqual(start)
+  }
+
+  // The same in the middle of the pictures of the layouts, much taller upright, and at the end of
+  // the page, where the other layout has less to scroll.
+  const picker = dialog.locator(".layout-picker")
+  const intoPicker = () =>
+    picker.evaluate((node) => {
+      const scroller = node.closest(".settings-compact-scroll")
+      const { top } = scroller.getBoundingClientRect()
+      scroller.scrollTop += node.getBoundingClientRect().top - top + 150
+    })
+  const toEnd = () => pageScroller.evaluate((node) => (node.scrollTop = node.scrollHeight))
+  for (const size of [{ width: 475, height: 751 }, FOLD_UPRIGHT]) {
+    for (const scroll of [intoPicker, toEnd]) {
+      await page.setViewportSize(size)
+      await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+      await scroll()
+      await page.waitForTimeout(100)
+      const before = await scrollTop()
+      for (let turn = 0; turn < 2; turn += 1) {
+        await page.setViewportSize(FOLD_SIDEWAYS)
+        await expect(dialog.getByRole("heading", { name: "Appearance", level: 2 })).toBeVisible()
+        await page.waitForTimeout(100)
+        await page.setViewportSize(size)
+        await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+        await expect
+          .poll(async () => Math.abs((await scrollTop()) - before), `${size.width} ${scroll.name}`)
+          .toBeLessThanOrEqual(2)
+      }
+    }
+  }
   await page.setViewportSize(FOLD_SIDEWAYS)
 
   // The page is the same one, with the text half typed in it and the cursor there.
@@ -195,6 +242,62 @@ test("SETTINGS-PANES-search: a result opens beside the results, which stay", asy
 
   await dialog.getByRole("button", { name: "Clear settings search" }).tap()
   await expect(dialog.getByRole("tab", { selected: true })).toHaveText("Appearance")
+  expect(errors).toEqual([])
+})
+
+test("SETTINGS-PANES-layouts: the list layouts are pictures, two by two or in a line, and one touch changes the lists", async ({
+  openApp,
+}) => {
+  const { page, dialog, errors } = await openSettings(openApp, { width: 475, height: 751 })
+  await row(dialog, "appearance").tap()
+  const group = dialog.getByRole("group", { name: "Article list layout" })
+  const radios = group.getByRole("radio")
+  await expect(radios).toHaveCount(4)
+  await expect(group.getByRole("radio", { name: "Editorial" })).toBeChecked()
+  const lines = () =>
+    group
+      .locator(".layout-thumb")
+      .evaluateAll(
+        (nodes) => new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().top))).size,
+      )
+  expect(await lines()).toBe(2)
+  await expect(group).toHaveAccessibleDescription("Choose how articles are arranged in the list")
+  expect(await sidewaysOverflow(dialog)).toEqual([])
+
+  await page.setViewportSize(FOLD_SIDEWAYS)
+  await expect.poll(lines).toBe(1)
+  // The picture is part of the target.
+  await group.locator(".layout-thumb").nth(2).tap()
+  await expect(group.getByRole("radio", { name: "Card" })).toBeChecked()
+
+  // Large text: the names stay whole.
+  for (const size of [{ width: 360, height: 780 }, { width: 820, height: 1180 }, FOLD_SIDEWAYS]) {
+    await page.setViewportSize(size)
+    for (const rootSize of ["24px", "32px", ""]) {
+      await page.evaluate((value) => (document.documentElement.style.fontSize = value), rootSize)
+      const broken = await group.locator(".layout-picker-name").evaluateAll(
+        (nodes) =>
+          nodes
+            .filter((node) => node.getClientRects().length > 0 && node.offsetHeight > 0)
+            .filter((node) => {
+              const range = document.createRange()
+              range.selectNodeContents(node)
+              return range.getClientRects().length > 1
+            }).length,
+      )
+      expect(broken, `${size.width} ${rootSize}`).toBe(0)
+    }
+  }
+
+  // The search lands on the layout in force, not on the first one.
+  await dialog.getByRole("searchbox", { name: "Search settings" }).fill("list layout")
+  await dialog.locator(".settings-compact-search-row").first().tap()
+  await expect(group.getByRole("radio", { name: "Card" })).toBeFocused()
+
+  await dialog.getByRole("button", { name: "Close Settings" }).tap()
+  await expect(dialog).toBeHidden()
+  await page.locator('a[href$="/all"]').first().tap()
+  await expect(page.locator(".entry-list-layout-card")).toBeVisible()
   expect(errors).toEqual([])
 })
 

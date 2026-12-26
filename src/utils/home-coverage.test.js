@@ -418,25 +418,38 @@ test("coverage-evidence-finds-headline-on-any-member-after-composition", () => {
 
 test("coverage-evidence-stays-linear-for-large-same-url-groups", () => {
   // Composition can merge copies from many groups into one; a thousand same-URL members must not
-  // walk ~500k pairs. Proven structurally: a flood of copies plus one headline-only report still
-  // yields the exact reasons, and the work stays bounded (well under the quadratic cost).
+  // walk ~500k pairs. A flood of copies plus one headline-only report still yields the exact
+  // reasons, and the work is counted, not timed (a busy machine is slow without being wrong): each
+  // member is read a fixed number of times. The pairs themselves are counted in the test above.
+  let reads = 0
+  const counted = (item) =>
+    new Proxy(item, {
+      get: (target, key) => {
+        reads += 1
+        return target[key]
+      },
+    })
   const url = { url: "https://news.example.com/harbor" }
   const copies = Array.from({ length: 1000 }, (_, index) =>
-    entry(index + 1, 10 + (index % 50), HARBOR, url),
+    counted(entry(index + 1, 10 + (index % 50), HARBOR, url)),
   )
-  const started = performance.now()
   const all = describeHomeCoverage(
     { entries: copies, reason: "duplicate" },
     { representativeId: 1, resolveSource },
   )
-  const report = entry(5000, 99, `${HARBOR} tonight`, { url: "https://other.example.com/harbor" })
+  assert.equal(all.evidence, "duplicate")
+  assert.equal(all.articleCount, 1000)
+  // Measured: 15 reads a member; a walk over the pairs makes about 2000.
+  assert.ok(reads < 30 * copies.length, `the members were read ${reads} times`)
+
+  reads = 0
+  const report = counted(
+    entry(5000, 99, `${HARBOR} tonight`, { url: "https://other.example.com/harbor" }),
+  )
   const mixed = describeHomeCoverage(
     { entries: [...copies, report], reason: "duplicate" },
     { representativeId: 1, resolveSource },
   )
-  const elapsed = performance.now() - started
-  assert.equal(all.evidence, "duplicate")
   assert.equal(mixed.evidence, "mixed")
-  assert.equal(all.articleCount, 1000)
-  assert.ok(elapsed < 250, `coverage took ${elapsed} ms`)
+  assert.ok(reads < 30 * copies.length, `the members were read ${reads} times`)
 })
