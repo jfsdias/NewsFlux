@@ -643,6 +643,10 @@ test("LIST-WIDE-466: a list opened and closed with the Duo keeps the story that 
     )
     // A little past its top, so that not a fraction of the story before it is left on screen.
     node.scrollTop += target.getBoundingClientRect().top - node.getBoundingClientRect().top + 4
+    // The list learns where it is in the next frame: a window changed before that is no phone's.
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    })
   }, id)
   await expect.poll(place).toBeLessThan(0)
 
