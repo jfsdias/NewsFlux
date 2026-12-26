@@ -448,3 +448,73 @@ test("LIST-COVER-in-use: search and selection bring the glass back, a swipe keep
   await page.touchscreen.tap(24, title.top + 10)
   await expect(page.locator(`${COVER} input[type="checkbox"]`)).toBeChecked()
 })
+
+for (const phone of PHONES.slice(0, 2)) {
+  test(`LIST-EXCERPT-${phone.width}: without photos a story shows two lines, or as many as its source was given`, async ({
+    mock,
+    openApp,
+  }) => {
+    const open = async (settings) => {
+      const { page: opened } = await openList(
+        { mock, openApp },
+        "/feed/21",
+        phone,
+        settings,
+        withoutPhotos,
+      )
+      return opened
+    }
+    const page = await open({})
+    const story = (list = page) => list.locator(".feedmag-cell-text").first()
+    const excerpt = story().locator(".grid-card-summary")
+    const lines = (list = page) =>
+      story(list)
+        .locator(".grid-card-summary")
+        .evaluate((node) =>
+          Math.round(node.clientHeight / Number.parseFloat(getComputedStyle(node).lineHeight)),
+        )
+    const kept = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("settings") ?? "{}").excerptLinesBySource)
+    const openLook = async () => {
+      await page.getByRole("button", { name: "More list options" }).click()
+      await page.getByRole("menuitem", { name: "Look of this source" }).click()
+      return page.getByRole("dialog", { name: "Look" })
+    }
+    const choose = async (name) => {
+      const sheet = await openLook()
+      const choice = sheet
+        .getByRole("radiogroup", { name: "Excerpt lines" })
+        .getByRole("radio", { name, exact: true })
+      await choice.click()
+      await expect(choice).toBeChecked()
+      const { height, width } = await choice.boundingBox()
+      expect(Math.min(height, width)).toBeGreaterThanOrEqual(44)
+      await sheet.getByRole("button", { name: "Close" }).click()
+      await expect(sheet).toHaveCount(0)
+    }
+    await expect.poll(() => lines()).toBe(2)
+
+    await choose("4")
+    await expect.poll(() => lines()).toBe(4)
+    // The rows were measured again: the next story starts under this one.
+    const overlaps = () =>
+      page.locator(".feedmag-cell").evaluateAll((cells) => {
+        const edges = cells.map((cell) => cell.getBoundingClientRect())
+        return edges.some(({ top }, index) => index > 0 && top < edges[index - 1].bottom - 1)
+      })
+    await expect.poll(overlaps).toBe(false)
+    await choose("1")
+    await expect.poll(() => lines()).toBe(1)
+    // What was stored is what the next visit reads.
+    const later = await open({ excerptLinesBySource: await kept() })
+    await expect.poll(() => lines(later)).toBe(1)
+
+    await choose("None")
+    await expect(excerpt).toHaveCount(0)
+    await expect(story().locator(".article-entry-title")).toBeVisible()
+    await expect.poll(kept).toEqual({ 21: 0 })
+    await choose("Automatic")
+    await expect.poll(() => lines()).toBe(2)
+    await expect.poll(kept).toEqual({})
+  })
+}

@@ -1,10 +1,8 @@
-import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 
 import ArticleGridCard from "./ArticleGridCard"
 import { BRIEF_ENTRY, EditorialSection, tintStyle, useDayLabel } from "./EditorialListRow"
 
-import { articleCardSettingsState } from "@/store/settingsState"
 import { EDITORIAL_MODULES } from "@/utils/editorial-layout"
 import { MAGAZINE_PAIR, MAGAZINE_SHAPES } from "@/utils/feed-magazine"
 
@@ -35,19 +33,17 @@ const ENTRIES = {
   [MAGAZINE_SHAPES.COVER]: photo("cover", "always"),
   [MAGAZINE_SHAPES.INSET]: plain("inset", { media: "auto" }),
   [MAGAZINE_SHAPES.POSTER]: photo("poster", "always"),
+  [MAGAZINE_SHAPES.TEXT]: plain("text", { excerpt: 2, media: "none" }),
   [MAGAZINE_SHAPES.TILE]: photo("tile"),
   [MAGAZINE_SHAPES.WIDE]: photo("wide"),
 }
-const TEXT_ENTRIES = [0, 1, 2].map((excerptLines) => plain("text", { excerptLines, media: "none" }))
 
 // The cover stands where the first day's heading was: assistive tech still finds it there.
 const HiddenDay = ({ dayKey }) => <h2 className="a11y-visually-hidden">{useDayLabel(dayKey)}</h2>
 
 const Story = ({ cell, dayKey, renderEntry, shape }) => {
-  const { summaryLines } = useStore(articleCardSettingsState)
   const { entry, featured, module, prominence } = cell
-  const base =
-    shape === MAGAZINE_SHAPES.TEXT ? TEXT_ENTRIES[Math.min(2, summaryLines)] : ENTRIES[shape]
+  const base = ENTRIES[shape]
   const presentationClassName = classNames(base.presentationClassName, {
     "feedmag-featured": featured,
   })

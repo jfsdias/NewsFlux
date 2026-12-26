@@ -26,6 +26,26 @@
   gap: 8px;
 }
 
+.source-look-choices + .source-look-heading {
+  margin-top: 28px;
+}
+
+/* The two words on one row, the four numbers under them. */
+.source-look-lines {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.source-look-lines .source-look-choice {
+  justify-content: center;
+  padding: 6px;
+}
+
+.source-look-lines .source-look-choice:nth-child(-n + 2) {
+  grid-column: span 2;
+}
+
 .source-look-choice {
   display: flex;
   align-items: center;

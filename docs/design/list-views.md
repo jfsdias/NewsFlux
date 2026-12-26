@@ -103,8 +103,9 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 - A rounded card per story: radius 20, 16px padding (22px on the leading side for the unread dot),
   12px between cards.
 - Text column: optional media label, title 18/24 (17/22 on phones) at 700 when unread and 500 in
-  the secondary colour when read, clamped to three lines; an excerpt of up to two lines only when
-  the text column is at least 560px wide (CSS container query); meta 13/18: favicon, source, a thin
+  the secondary colour when read, clamped to three lines; an excerpt of up to two lines beside a
+  photo, only when the text column is at least 560px wide (CSS container query), and two lines at any
+  width without one (DESIGN.md §5.1: each source can be given its own number); meta 13/18: favicon, source, a thin
   "|" divider, relative time, reading time, star icon.
 - Thumbnail: trailing, 104px square (88px on phones), radius 16, lazy. No image, no placeholder.
 - Unread: an 8px accent dot in the leading gutter, level with the first title line.

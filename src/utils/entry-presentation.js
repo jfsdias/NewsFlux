@@ -1,4 +1,5 @@
 import { extractHeadingsFromDocument } from "@/utils/dom"
+import { keepWholeSentences } from "@/utils/excerpt-lines"
 import { parseSrcSetCandidates } from "@/utils/images"
 import EMPTY_PICTURE_SRC from "@/utils/responsive-cover-placeholder"
 
@@ -1242,6 +1243,7 @@ const formatSemanticPreview = (selected, previewSource) => {
 
   return {
     previewConfidence: Number(Math.min(0.95, selected.score / 100).toFixed(2)),
+    previewLongText: keepWholeSentences(selected.text, MAX_PREVIEW_LENGTH),
     previewParagraphIndex: previewSource === "paragraph" ? selected.index : undefined,
     previewReason: selected.reasons.join("; "),
     previewSource,

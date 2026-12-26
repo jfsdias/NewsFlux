@@ -10,7 +10,6 @@ import useDateLabels from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
 import { currentDayState } from "@/store/clockState"
 import { dataState, getDataSessionRevision } from "@/store/dataState"
-import { articleCardSettingsState } from "@/store/settingsState"
 import { fallbackTint } from "@/utils/card-tint"
 import {
   EDITORIAL_IMAGE_CLASSES,
@@ -127,7 +126,7 @@ export const tintStyle = (entry) => {
 // `tile` puts the image above the text, for the half-width cells of a pair. A medium story on its own
 // row keeps the image beside the text at every width: above it, a wide pane would give the image the
 // whole row, larger than the lead's.
-function mediumModule(image, prominence, summaryLines, tile) {
+function mediumModule(image, prominence, tile) {
   const text = image === EDITORIAL_IMAGE_CLASSES.NONE
   const base = text ? TILE_TEXT_ENTRY : TILE_MEDIA_ENTRY
   return {
@@ -141,13 +140,12 @@ function mediumModule(image, prominence, summaryLines, tile) {
       ...base.presenterProps,
       compactTime: true,
       deck: "never",
-      excerptLines: text ? summaryLines : 0,
+      excerpt: text ? 2 : 0,
     },
   }
 }
 
 const EditorialListRow = ({ renderEntry, row }) => {
-  const { summaryLines } = useStore(articleCardSettingsState)
   const [, rerender] = useReducer((count) => count + 1, 0)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const leadId = row.type === EDITORIAL_MODULES.LEAD ? row.entry.id : null
@@ -183,7 +181,7 @@ const EditorialListRow = ({ renderEntry, row }) => {
             prominence: row.prominence,
             presenterProps: Object.freeze({
               ...LEAD_ENTRY.presenterProps,
-              ...(textLead ? { media: "none", deck: "never", excerptLines: 3 } : {}),
+              ...(textLead ? { media: "none", deck: "never", excerpt: 3 } : {}),
               failedCover: isFailedLead,
               onCoverFailed: () => {
                 recordFailedLeadCover(leadId, getDataSessionRevision())
@@ -214,10 +212,7 @@ const EditorialListRow = ({ renderEntry, row }) => {
             role="listitem"
             style={tintStyle(entry)}
           >
-            {renderEntry(
-              entry,
-              mediumModule(row.images[index], row.prominence[index], summaryLines, true),
-            )}
+            {renderEntry(entry, mediumModule(row.images[index], row.prominence[index], true))}
           </div>
         ))}
       </div>
@@ -237,7 +232,7 @@ const EditorialListRow = ({ renderEntry, row }) => {
       {renderEntry(
         row.entry,
         medium
-          ? mediumModule(row.image, row.prominence, summaryLines, false)
+          ? mediumModule(row.image, row.prominence, false)
           : (leadModule ?? SINGLE_ENTRY_MODULES[type]),
       )}
     </div>

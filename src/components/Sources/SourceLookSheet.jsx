@@ -5,8 +5,13 @@ import HomeSheet from "@/components/Home/HomeSheet"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import { polyglotState } from "@/hooks/useLanguage"
 import bookFoldState from "@/store/bookFoldState"
-import { sourceTintsState, updateSettings } from "@/store/settingsState"
+import { excerptLinesBySourceState, sourceTintsState, updateSettings } from "@/store/settingsState"
 import { closeSourceLook, sourceLookState } from "@/store/sourceLookState"
+import {
+  EXCERPT_LINES_CHOICES,
+  getExcerptLinesChoice,
+  setExcerptLinesChoice,
+} from "@/utils/excerpt-lines"
 import {
   getSourceTintChoice,
   setSourceTintChoice,
@@ -16,10 +21,16 @@ import {
 
 import "./SourceLookSheet.css"
 
-/** How one source looks, kept on this device: the colour of its mark. Opened by `openSourceLook`. */
+const EXCERPT_CHOICE_LABELS = { 0: "sources.look_excerpt_none", auto: "sources.look_excerpt_auto" }
+
+/**
+ * How one source looks, kept on this device: the colour of its mark and how much of its stories the
+ * lists show. Opened by `openSourceLook`.
+ */
 const SourceLookSheet = () => {
   const { polyglot } = useStore(polyglotState)
   const sourceTints = useStore(sourceTintsState)
+  const excerptLines = useStore(excerptLinesBySourceState)
   const look = useStore(sourceLookState)
   const bookFold = useStore(bookFoldState)
   if (!look) {
@@ -27,6 +38,7 @@ const SourceLookSheet = () => {
   }
   const { feed, open, x } = look
   const current = getSourceTintChoice(sourceTints, feed.id)
+  const currentLines = getExcerptLinesChoice(excerptLines, feed.id)
 
   return (
     <HomeSheet
@@ -72,6 +84,37 @@ const SourceLookSheet = () => {
                 {checked && <IconCheck />}
               </span>
               <span>{polyglot.t(`sources.look_color_${choice}`)}</span>
+            </button>
+          )
+        })}
+      </div>
+      <h3 className="source-look-heading">{polyglot.t("sources.look_excerpt")}</h3>
+      <p className="source-look-hint">{polyglot.t("sources.look_excerpt_hint")}</p>
+      <div
+        aria-label={polyglot.t("sources.look_excerpt")}
+        className="source-look-lines"
+        role="radiogroup"
+      >
+        {EXCERPT_LINES_CHOICES.map((choice) => {
+          const label = EXCERPT_CHOICE_LABELS[choice]
+          return (
+            <button
+              key={choice}
+              aria-checked={choice === currentLines}
+              className="source-look-choice"
+              role="radio"
+              type="button"
+              onClick={() =>
+                updateSettings({
+                  excerptLinesBySource: setExcerptLinesChoice(
+                    excerptLinesBySourceState.get(),
+                    feed.id,
+                    choice,
+                  ),
+                })
+              }
+            >
+              {label ? polyglot.t(label) : choice}
             </button>
           )
         })}

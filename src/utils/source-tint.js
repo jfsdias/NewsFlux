@@ -2,6 +2,7 @@
 // Pure helpers only: no I/O, no store imports. Native Node ESM tests import this directly.
 /* eslint-disable import/extensions -- Native Node ESM tests import sibling helpers directly. */
 import { pickDominantColor, tintFromHue, tintFromRgb } from "./card-tint.js"
+import { sanitizeSourceChoices, setSourceChoice } from "./source-choices.js"
 /* eslint-enable import/extensions */
 
 export const SOURCE_TINT_AUTO = "auto"
@@ -25,31 +26,18 @@ export const SOURCE_TINT_CHOICES = Object.freeze([
 const MIN_COLOURED_SHARE = 0.04
 
 const isStoredChoice = (choice) =>
-  choice === SOURCE_TINT_OFF || Object.hasOwn(SOURCE_TINT_HUES, choice)
-const isFeedKey = (key) => /^[1-9]\d*$/.test(key)
+  choice === SOURCE_TINT_OFF ||
+  (typeof choice === "string" && Object.hasOwn(SOURCE_TINT_HUES, choice))
 
-/**
- * The `sourceTints` setting: a feed id with the reader's choice. "Automatic" is the absence of an
- * entry. A valid map keeps its identity so selectors only notify when a choice actually changes.
- */
-export const sanitizeSourceTints = (value, fallback = {}) => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return fallback
-  }
-  const entries = Object.entries(value)
-  const valid = entries.filter(
-    ([key, choice]) => isFeedKey(key) && typeof choice === "string" && isStoredChoice(choice),
-  )
-  return valid.length === entries.length ? value : Object.fromEntries(valid)
-}
+/** The `sourceTints` setting: a source id with the reader's colour, or "off". */
+export const sanitizeSourceTints = (value, fallback) =>
+  sanitizeSourceChoices(value, isStoredChoice, fallback)
 
 export const getSourceTintChoice = (sourceTints, feedId) =>
   sourceTints?.[feedId] ?? SOURCE_TINT_AUTO
 
-export const setSourceTintChoice = (sourceTints, feedId, choice) => {
-  const { [feedId]: _previous, ...rest } = sourceTints ?? {}
-  return isStoredChoice(choice) ? { ...rest, [feedId]: choice } : rest
-}
+export const setSourceTintChoice = (sourceTints, feedId, choice) =>
+  setSourceChoice(sourceTints, feedId, choice, isStoredChoice)
 
 /** The key colour of an icon's RGBA pixels; null for a black, white, grey or empty icon. */
 export const pickIconColor = (data) => {

@@ -6,6 +6,7 @@ import { memo } from "react"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import TimeLabel from "@/components/ui/TimeLabel"
 import useDateLabels from "@/hooks/useDateLabels"
+import useExcerptLines from "@/hooks/useExcerptLines"
 import { articleListItemSettingsState } from "@/store/settingsState"
 
 import "./ArticleListItem.css"
@@ -31,6 +32,12 @@ const ArticleListItem = ({
     useStore(articleListItemSettingsState)
   const { generateReadingTime } = useDateLabels()
   const listSummary = getListSummary(previewContent)
+  // One line, shared with the headline.
+  const excerptLines = useExcerptLines(entry, {
+    hasImage: false,
+    lines: showListSummary ? 1 : 0,
+    max: 1,
+  })
 
   return (
     <div
@@ -45,7 +52,7 @@ const ArticleListItem = ({
 
       <div className="list-entry-story">
         <h3 className="article-entry-title list-entry-title">{displayTitle}</h3>
-        {showListSummary && listSummary && (
+        {excerptLines > 0 && listSummary && (
           <span className="list-entry-summary">
             <span aria-hidden="true" className="list-entry-summary-separator">
               —

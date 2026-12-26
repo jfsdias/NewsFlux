@@ -30,6 +30,7 @@ import {
   sanitizeDiscoverWorldEditions,
 } from "@/utils/discover"
 import { DEFAULT_SWIPE_LEFT_ACTION, SWIPE_LEFT_ACTIONS } from "@/utils/entry-swipe"
+import { sanitizeExcerptLines } from "@/utils/excerpt-lines"
 import { createDefaultHomePages, sanitizeHomePages } from "@/utils/home-page"
 import { DEFAULT_WIDE_SCREEN_MODE, WIDE_SCREEN_MODES } from "@/utils/immersive-reader"
 import { DEFAULT_LIST_RAIL_BUTTONS, sanitizeListRailButtons } from "@/utils/list-rail-buttons"
@@ -249,6 +250,8 @@ const SETTINGS_SCHEMA = {
   edgeToEdgeImages: booleanSetting(false),
   enableContextMenu: booleanSetting(true),
   enableSwipeGesture: booleanSetting(true),
+  // Source ids with the excerpt lines the reader chose; the others follow each layout.
+  excerptLinesBySource: { defaultValue: {}, sanitize: sanitizeExcerptLines },
   // Feed triage (repeated articles + SEO clickbait): groups and marks only, never hides without
   // an explicit action. Kill switch on, "hide clickbait" off by default.
   feedTriage: booleanSetting(true),

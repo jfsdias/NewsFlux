@@ -8,6 +8,7 @@ import ResponsiveCover from "./ResponsiveCover"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import TimeLabel from "@/components/ui/TimeLabel"
 import useDateLabels from "@/hooks/useDateLabels"
+import useExcerptLines from "@/hooks/useExcerptLines"
 import useSourceOnlyRevision from "@/hooks/useSourceOnlyRevision"
 import { articleGridCardSettingsState } from "@/store/settingsState"
 import { getLoadedFileWidth } from "@/utils/images"
@@ -148,6 +149,7 @@ const getCoverCandidates = (entry) =>
 // candidate fails; "reserve" always keeps the frame (editorial leads and tiles never change
 // height); "none" never shows media.
 // `deck`: "setting" follows the card summary setting; "always" / "never" decide it for the caller.
+// `excerpt`: the lines of its text that a story without a photo shows under the headline.
 // `compactTime`: "30 min" instead of "30 minutes ago", for a narrow column: the long form pushes the
 // time under the source's name.
 // `bleed`: the photo's own colour fills the card behind the text (FeedMagazine.css). It is a small,
@@ -156,7 +158,7 @@ const ArticleGridCard = ({
   bleed = false,
   compactTime = false,
   deck = "setting",
-  excerptLines,
+  excerpt = 0,
   previewContent,
   displayTitle,
   entry,
@@ -175,9 +177,21 @@ const ArticleGridCard = ({
     showDetailedRelativeTime,
     showEstimatedReadingTime,
     showFeedIcon,
+    summaryLines,
   } = useStore(articleGridCardSettingsState)
   const { generateReadingTime } = useDateLabels()
-  const showCardSummary = deck === "always" || (deck === "setting" && showCardSummarySetting)
+  const excerptLines = useExcerptLines(entry, {
+    hasImage: false,
+    lines: summaryLines,
+    textLines: excerpt,
+  })
+  const isDeckWanted = deck === "always" || (deck === "setting" && showCardSummarySetting)
+  const deckLines = useExcerptLines(entry, {
+    hasImage: true,
+    lines: isDeckWanted ? MAX_CARD_DECK_LINES : 0,
+    max: MAX_CARD_DECK_LINES,
+  })
+  const showCardSummary = deck !== "never" && deckLines > 0
   const candidateKey = JSON.stringify([
     entry.id,
     getCoverCandidates(entry),
@@ -384,7 +398,7 @@ const ArticleGridCard = ({
             {cardDeckCandidates[0]?.text ?? entry.cardDeckFallback?.text}
           </p>
         )}
-        {excerptLines > 0 && previewContent && (
+        {excerpt > 0 && excerptLines > 0 && previewContent && (
           <p
             className="grid-card-summary"
             style={{ lineClamp: excerptLines, WebkitLineClamp: excerptLines }}
@@ -398,6 +412,7 @@ const ArticleGridCard = ({
             data-card-deck-source={selectedDeck.source}
             data-card-deck-text={selectedDeck.text}
             data-natural-lines={selectedDeck.naturalLineCount}
+            style={{ lineClamp: deckLines, WebkitLineClamp: deckLines }}
           >
             {selectedDeck.text}
           </p>

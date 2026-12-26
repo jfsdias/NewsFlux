@@ -253,9 +253,10 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
   `docs/design/list-views.md` ("Cover").
 - **Editorial becomes the default layout** [owner, 2026-12-20: the default changes from
   `column` to `editorial`; `column` and `card` stay as choices].
-- Text-only sources show two excerpt lines by default, per-source configurable [owner, item 3]
-  (approved, not built: `summaryLines` is currently a global setting with default 4, shown in
-  Settings only for the Column layout, with no per-source control).
+- A story without a photo shows two excerpt lines (a text lead, three), and each source can be given its own number, 0 to
+  4, in its Look sheet [owner, item 3]. One rule decides (`excerptLinesFor`): the source's number,
+  else the layout's, never above the room the layout has. "None" also takes away the line under a
+  large photo. The excerpt is one sentence; from three lines up it goes on to the next ones.
 - **Home Essentials #1 becomes a magazine lead** [owner, 2026-12-26] when its photo passes the large-photo rule
   (`getPhotoSize === "large"`): full-width photo (16:9 on phones, capped at 40% of the window
   height, rounded only by the card's corners and fading at its lower edge into the card's neutral

@@ -139,7 +139,7 @@ export default [
   {
     files: ["src/utils/entry-presentation.js"],
     rules: {
-      "max-lines": ["error", { max: 1389 }],
+      "max-lines": ["error", { max: 1391 }],
     },
   },
   {
@@ -193,7 +193,7 @@ export default [
   {
     files: ["src/components/Article/ArticleEntry.jsx"],
     rules: {
-      "max-lines": ["error", { max: 717 }],
+      "max-lines": ["error", { max: 679 }],
     },
   },
   {
