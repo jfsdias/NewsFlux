@@ -83,6 +83,24 @@ final class SharedTests: XCTestCase {
         XCTAssertEqual(store.read(.queue, as: [StoryChange].self), [])
     }
 
+    func testAChoiceInTheReaderOverrulesTheOppositeOneThatWaits() {
+        store.publish(snapshot([1, 2, 3]))
+        store.change(StoryChange(id: 1, read: true, starred: true))
+        store.change(StoryChange(id: 2, read: true))
+        store.change(StoryChange(id: 3, starred: true))
+        store.overrule([1, 2], read: false, starred: nil)
+        XCTAssertEqual(
+            store.read(.queue, as: [StoryChange].self), [StoryChange(id: 1, starred: true), StoryChange(id: 3, starred: true)])
+        // The same choice goes on waiting, whoever sends it first.
+        store.overrule([1, 3], read: nil, starred: true)
+        XCTAssertEqual(
+            store.read(.queue, as: [StoryChange].self), [StoryChange(id: 1, starred: true), StoryChange(id: 3, starred: true)])
+        store.overrule([3], read: nil, starred: false)
+        XCTAssertEqual(store.read(.queue, as: [StoryChange].self), [StoryChange(id: 1, starred: true)])
+        // What the reader shows next is no longer covered by the older choice.
+        XCTAssertEqual(store.publish(snapshot([1, 2, 3])).story(2)?.read, false)
+    }
+
     func testFirstRunRecordsWithoutNews() {
         XCTAssertEqual(store.newIds(among: [1, 2]), [])
         XCTAssertEqual(store.newIds(among: [1, 2, 3]), [3])

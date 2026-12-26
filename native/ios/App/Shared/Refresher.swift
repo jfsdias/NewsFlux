@@ -102,7 +102,10 @@ enum Refresher {
     }
 
     private static func sendWaiting(_ client: MinifluxClient, store: SharedStore, until deadline: Date) async throws {
-        for change in store.read(.queue, as: [StoryChange].self) ?? [] {
+        for waiting in store.read(.queue, as: [StoryChange].self) ?? [] {
+            // As it is by now: while the others were sent, the reader may have chosen otherwise.
+            guard let change = store.read(.queue, as: [StoryChange].self)?.first(where: { $0.id == waiting.id })
+            else { continue }
             let left = deadline.timeIntervalSinceNow
             guard left > 1 else { throw ServerError.failed }
             do {

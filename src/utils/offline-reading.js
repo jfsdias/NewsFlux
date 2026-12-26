@@ -1,3 +1,4 @@
+import { callNative } from "@/platform/bridge"
 import { isNative } from "@/platform/runtime"
 // Offline reading entry points used by the API layer and the app shell. Everything that touches
 // IndexedDB or Cache Storage lives in ./offline/browser-runtime.js, loaded only when it is first needed.
@@ -205,10 +206,32 @@ const sendChange = async (send, change, updates, { isOnDevice }) => {
   }
 }
 
+// A widget or a notification of the phone keeps its own choices until the phone can send them. An
+// older one that says the opposite must not be sent after this one.
+const overruleOnPhone = (entryIds, { status, starred }) => {
+  void callNative("overruleChanges", {
+    ids: entryIds,
+    ...(status === undefined ? {} : { read: status === "read" }),
+    ...(starred === undefined ? {} : { starred }),
+  })
+}
+
+/**
+ * Takes in a choice made outside the reader, in a widget or a notification. The phone sends it: here
+ * it replaces an earlier one of the same story, and the copy shows it.
+ */
+export const keepOutsideChange = async (entryIds, updates) => {
+  trackChange(entryIds, updates).end()
+  if (canKeepOfflineCopy() || offlineState.get().pendingCount > 0) {
+    await readOffline((runtime) => runtime.keepTakenChange(entryIds, updates))
+  }
+}
+
 // A read, unread or star change. Without a connection, or without an answer, it is saved and
 // applied as if it succeeded; it is sent when the server is reachable again (see
 // startOfflineReading). `send` receives the signal that ends the request.
 export const withOfflineQueue = async (send, entryIds, updates) => {
+  overruleOnPhone(entryIds, updates)
   const change = trackChange(entryIds, updates)
   try {
     const { available, pendingCount, unreachable } = offlineState.get()

@@ -827,6 +827,64 @@ test("a story read with the server there, then saved without it, is saved", asyn
   assert.equal(app.server.entries.get(1).status, "unread")
 })
 
+// A widget or a notification of the phone keeps its own choices until the phone can send them.
+const createPhone = (server) => {
+  const waiting = new Map()
+  return {
+    choose: (id, updates) => waiting.set(id, updates),
+    overrule: (id, updates) => {
+      if (Object.entries(updates).some(([field, value]) => waiting.get(id)?.[field] !== value)) {
+        waiting.delete(id)
+      }
+    },
+    send: async () => {
+      for (const [id, updates] of waiting) {
+        await server.put("/v1/entries", { entry_ids: [id], ...updates })
+      }
+      waiting.clear()
+    },
+  }
+}
+
+for (const first of ["phone", "reader"]) {
+  test(`read in a widget and unread in the app without a connection, it is unread (${first} first)`, async () => {
+    const { runtime, server } = setup()
+    await runtime.sync()
+    const phone = createPhone(server)
+    phone.choose(1, { status: "read" })
+    await runtime.keepTakenChange([1], { status: "read" })
+    const afterWidget = await runtime.readEntry(1)
+    assert.equal(afterWidget.status, "read")
+
+    phone.overrule(1, { status: "unread" })
+    await runtime.enqueueEntryUpdates([1], { status: "unread" })
+    const senders = [phone.send, runtime.replay]
+    for (const send of first === "phone" ? senders : senders.toReversed()) {
+      await send()
+    }
+    assert.equal(server.entries.get(1).status, "unread")
+    const { status } = await runtime.readEntry(1)
+    assert.equal(status, "unread")
+  })
+
+  test(`unsaved in the app and saved in a widget without a connection, it is saved (${first} first)`, async () => {
+    const { runtime, server } = setup({ entries: [makeEntry(1, { starred: true })] })
+    await runtime.sync()
+    const phone = createPhone(server)
+    await runtime.enqueueEntryUpdates([1], { starred: false })
+    phone.choose(1, { starred: true })
+    await runtime.keepTakenChange([1], { starred: true })
+
+    const senders = [phone.send, runtime.replay]
+    for (const send of first === "phone" ? senders : senders.toReversed()) {
+      await send()
+    }
+    assert.equal(server.entries.get(1).starred, true)
+    const { starred } = await runtime.readEntry(1)
+    assert.equal(starred, true)
+  })
+}
+
 test("changes left half way by the connection are all sent afterwards", async () => {
   const { runtime, server } = setup()
   await runtime.sync()

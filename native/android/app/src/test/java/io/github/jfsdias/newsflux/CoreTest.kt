@@ -137,6 +137,25 @@ class StoreTest {
     }
 
     @Test
+    fun aChoiceInTheReaderOverrulesTheOppositeOneThatWaits() {
+        val store = newStore()
+        store.publish(snapshot(listOf(1, 2, 3)))
+        store.change(Change(1, read = true, starred = true))
+        store.change(Change(2, read = true))
+        store.change(Change(3, starred = true))
+        store.overrule(setOf(1, 2), read = false, starred = null)
+        val starred = listOf(Change(1, starred = true), Change(3, starred = true))
+        assertEquals(starred, store.getQueue().toList())
+        // The same choice goes on waiting, whoever sends it first.
+        store.overrule(setOf(1, 3), read = null, starred = true)
+        assertEquals(starred, store.getQueue().toList())
+        store.overrule(setOf(3), read = null, starred = false)
+        assertEquals(listOf(Change(1, starred = true)), store.getQueue().toList())
+        // What the reader shows next is no longer covered by the older choice.
+        assertEquals(false, store.publish(snapshot(listOf(1, 2, 3))).story(2)?.read)
+    }
+
+    @Test
     fun firstRunRecordsWithoutNews() {
         val store = newStore()
         assertEquals(emptySet<Long>(), store.newIdsAmong(listOf(1, 2)))

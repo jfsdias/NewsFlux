@@ -201,6 +201,12 @@ class Store(
         saveQueueLocked(getQueue().sent(changes))
     }
 
+    /** A choice made in the reader replaces an older, opposite one that still waits here. */
+    fun overrule(ids: Set<Long>, read: Boolean?, starred: Boolean?) = synchronized(LOCK) {
+        val queue = getQueue()
+        if (queue.toList().any { it.id in ids }) saveQueueLocked(queue.overruled(ids, read, starred))
+    }
+
     private fun seenList(): List<Long> {
         val raw = kv.get(K_SEEN) ?: return emptyList()
         return raw.split(',').mapNotNull { it.toLongOrNull() }

@@ -118,6 +118,7 @@ const {
   withOfflineQueue,
   checkServerOrOpenOffline,
   clearOfflineData,
+  keepOutsideChange,
   sendChangesBeforeOpening,
   startOfflineReading,
   syncOfflineCopy,
@@ -129,6 +130,7 @@ const { offlineState, resetOfflineState, setPendingEntryChanges } = await import
   new URL("../store/offlineState.js", import.meta.url)
 )
 
+const { connectBridge } = await import(new URL("../platform/bridge.js", import.meta.url))
 const { mayHaveWaitingChanges, rememberWaitingChanges } = await import(
   new URL("offline/waiting-hint.js", import.meta.url)
 )
@@ -310,6 +312,48 @@ test("with offline reading off, a change the server took is not kept", async () 
   globalThis.__offlineSettings.offlineArticleLimit = 0
   await withOfflineQueue(async () => ({ ok: true }), [1], { status: "read" })
   assert.deepEqual(calls, [])
+})
+
+test("the phone hears of a change before it is sent, or saved for later", async () => {
+  connectBridge({
+    overruleChanges: async (choice) => {
+      calls.push(["overrule", choice])
+    },
+  })
+  try {
+    const send = async () => {
+      calls.push(["send"])
+      return "done"
+    }
+    await withOfflineQueue(send, [1, 2], { status: "unread" })
+    await breathe()
+    assert.deepEqual(calls, [
+      ["overrule", { ids: [1, 2], read: false }],
+      ["send"],
+      ["taken", [1, 2], { status: "unread" }],
+    ])
+
+    calls.length = 0
+    offlineState.setKey("available", true)
+    globalThis.navigator.onLine = false
+    await withOfflineQueue(() => assert.fail("sent"), [3], { starred: false })
+    assert.deepEqual(calls, [
+      ["overrule", { ids: [3], starred: false }],
+      ["enqueue", [3], { starred: false }, { mayBeTaken: false }],
+    ])
+  } finally {
+    connectBridge(null)
+  }
+})
+
+test("with offline reading off, a choice from outside matters only to one that still waits", async () => {
+  globalThis.__offlineSettings.offlineArticleLimit = 0
+  await keepOutsideChange([1], { starred: true })
+  assert.deepEqual(calls, [])
+
+  setPendingEntryChanges(new Map([[1, { starred: false }]]))
+  await keepOutsideChange([1], { starred: true })
+  assert.deepEqual(calls, [["taken", [1], { starred: true }]])
 })
 
 test("clearing resets the visible state and the stored copy", async () => {
@@ -1001,6 +1045,22 @@ test("with the server away, a change goes straight to the device and the server 
   } finally {
     stop()
   }
+})
+
+test("a choice made outside the reader replaces an earlier one that is on its way", async (t) => {
+  stopClock(t)
+  signOfLife = noSign
+  const older = follow(withOfflineQueue(unanswered, [1, 2], { status: "unread" }))
+  await pass(t, 3000)
+  const taken = keepOutsideChange([1], { status: "read" })
+  await breathe()
+  await taken
+  assert.deepEqual(calls, [["taken", [1], { status: "read" }]])
+
+  calls.length = 0
+  await pass(t, 1000)
+  assert.equal(older.state, "answered")
+  assert.deepEqual(calls, [["enqueue", [2], { status: "unread" }, { mayBeTaken: true }]])
 })
 
 test("a change left unanswered does not replace a later one on the device", async (t) => {

@@ -139,6 +139,21 @@ final class SharedStore: @unchecked Sendable {
         }
     }
 
+    /// The reader chose for these stories: what waits here and says the opposite is older, and must
+    /// not reach the server after that choice.
+    func overrule(_ ids: Set<Int>, read: Bool?, starred: Bool?) {
+        guard let waiting: [StoryChange] = self.read(.queue), waiting.contains(where: { ids.contains($0.id) }) else { return }
+        update(.queue, [StoryChange]()) { queue in
+            queue = queue.compactMap { item in
+                guard ids.contains(item.id) else { return item }
+                var rest = item
+                if let read, item.read != read { rest.read = nil }
+                if let starred, item.starred != starred { rest.starred = nil }
+                return rest.read == nil && rest.starred == nil ? nil : rest
+            }
+        }
+    }
+
     func takeOutbox() -> [StoryChange] {
         guard let waiting: [StoryChange] = read(.outbox), !waiting.isEmpty else { return [] }
         return update(.outbox, [StoryChange]()) { box in

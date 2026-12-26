@@ -79,5 +79,20 @@ class ChangeQueue private constructor(private val entries: MutableList<Change>) 
         return ChangeQueue(result.toMutableList())
     }
 
+    /**
+     * The reader chose for these stories: what waits here and says the opposite is
+     * older, and must not reach the server after that choice.
+     */
+    fun overruled(ids: Set<Long>, read: Boolean?, starred: Boolean?): ChangeQueue {
+        val result = entries.map { item ->
+            if (item.id !in ids) return@map item
+            var rest = item
+            if (read != null && item.read != read) rest = rest.copy(read = null)
+            if (starred != null && item.starred != starred) rest = rest.copy(starred = null)
+            rest
+        }.filter { it.read != null || it.starred != null }
+        return ChangeQueue(result.toMutableList())
+    }
+
     fun toJson(): JSONArray = JSONArray().also { a -> entries.forEach { a.put(it.toJson()) } }
 }

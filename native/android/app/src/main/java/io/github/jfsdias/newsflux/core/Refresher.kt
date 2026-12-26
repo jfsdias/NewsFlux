@@ -36,9 +36,9 @@ class Refresher(private val context: Context, limitMs: Long = LIMIT_MS) {
     private fun sendQueue(): Boolean {
         val session = creds.load() ?: return false
         if (store.isAuthInvalid()) return false
-        val queue = store.getQueue()
-        if (queue.isEmpty()) return true
-        for (change in queue.toList()) {
+        for (waiting in store.getQueue().toList()) {
+            // As it is by now: while the others were sent, the reader may have chosen otherwise.
+            val change = store.getQueue().toList().firstOrNull { it.id == waiting.id } ?: continue
             if (leftMs() < 1_000) return false
             val sent = ArrayList<Change>()
             if (change.read != null) {
