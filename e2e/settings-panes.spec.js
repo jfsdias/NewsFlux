@@ -151,6 +151,36 @@ test("SETTINGS-PANES-turn: turning the Fold keeps the open page, or goes to the 
     await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
     await expect.poll(() => placeOf(pageScroller)).toEqual(start)
   }
+
+  // The same in the middle of the pictures of the layouts, much taller upright, and at the end of
+  // the page, where the other layout has less to scroll.
+  const picker = dialog.locator(".layout-picker")
+  const intoPicker = () =>
+    picker.evaluate((node) => {
+      const scroller = node.closest(".settings-compact-scroll")
+      const { top } = scroller.getBoundingClientRect()
+      scroller.scrollTop += node.getBoundingClientRect().top - top + 150
+    })
+  const toEnd = () => pageScroller.evaluate((node) => (node.scrollTop = node.scrollHeight))
+  for (const size of [{ width: 475, height: 751 }, FOLD_UPRIGHT]) {
+    for (const scroll of [intoPicker, toEnd]) {
+      await page.setViewportSize(size)
+      await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+      await scroll()
+      await page.waitForTimeout(100)
+      const before = await scrollTop()
+      for (let turn = 0; turn < 2; turn += 1) {
+        await page.setViewportSize(FOLD_SIDEWAYS)
+        await expect(dialog.getByRole("heading", { name: "Appearance", level: 2 })).toBeVisible()
+        await page.waitForTimeout(100)
+        await page.setViewportSize(size)
+        await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+        await expect
+          .poll(async () => Math.abs((await scrollTop()) - before), `${size.width} ${scroll.name}`)
+          .toBeLessThanOrEqual(2)
+      }
+    }
+  }
   await page.setViewportSize(FOLD_SIDEWAYS)
 
   // The page is the same one, with the text half typed in it and the cursor there.
@@ -231,6 +261,7 @@ test("SETTINGS-PANES-layouts: the list layouts are pictures, two by two or in a 
         (nodes) => new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().top))).size,
       )
   expect(await lines()).toBe(2)
+  await expect(group).toHaveAccessibleDescription("Choose how articles are arranged in the list")
   expect(await sidewaysOverflow(dialog)).toEqual([])
 
   await page.setViewportSize(FOLD_SIDEWAYS)
@@ -238,6 +269,25 @@ test("SETTINGS-PANES-layouts: the list layouts are pictures, two by two or in a 
   // The picture is part of the target.
   await group.locator(".layout-thumb").nth(2).tap()
   await expect(group.getByRole("radio", { name: "Card" })).toBeChecked()
+
+  // Large text: the names stay whole.
+  for (const size of [{ width: 360, height: 780 }, { width: 820, height: 1180 }, FOLD_SIDEWAYS]) {
+    await page.setViewportSize(size)
+    for (const rootSize of ["24px", "32px", ""]) {
+      await page.evaluate((value) => (document.documentElement.style.fontSize = value), rootSize)
+      const broken = await group.locator(".layout-picker-name").evaluateAll(
+        (nodes) =>
+          nodes
+            .filter((node) => node.getClientRects().length > 0 && node.offsetHeight > 0)
+            .filter((node) => {
+              const range = document.createRange()
+              range.selectNodeContents(node)
+              return range.getClientRects().length > 1
+            }).length,
+      )
+      expect(broken, `${size.width} ${rootSize}`).toBe(0)
+    }
+  }
 
   // The search lands on the layout in force, not on the first one.
   await dialog.getByRole("searchbox", { name: "Search settings" }).fill("list layout")

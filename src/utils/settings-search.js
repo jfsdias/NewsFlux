@@ -148,7 +148,7 @@ export const focusSettingTarget = (panelRoot, { title, sectionTitle }) => {
   const focusable = target.matches?.(FOCUSABLE_CONTROL_SELECTOR)
     ? target
     : // Among choices, the one in force: focus on another would announce a value that is not set.
-      (target.querySelector?.("input[type='radio']:checked") ??
+      (target.querySelector?.("input[type='radio']:checked:not(:disabled)") ??
       target.querySelector?.(FOCUSABLE_CONTROL_SELECTOR))
 
   if (focusable) {

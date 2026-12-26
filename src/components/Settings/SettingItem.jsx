@@ -22,6 +22,10 @@ const SettingItem = ({ title, description, children }) => {
         control.setAttribute("aria-describedby", descriptionId)
       }
     }
+    // A group of choices has its own name, its legend.
+    if (description) {
+      controlRef.current.querySelector("fieldset")?.setAttribute("aria-describedby", descriptionId)
+    }
   }, [description, descriptionId, titleId])
 
   return (
