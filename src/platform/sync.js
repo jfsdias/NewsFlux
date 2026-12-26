@@ -1,6 +1,7 @@
 /** Keeps the phone's side (widgets, notifications, system bars, player) in step with the reader. */
 import keepScreenOnWhileReading from "./awake"
 import { callNative, haptic, onNative } from "./bridge"
+import followChoice from "./choice"
 import {
   applyDeviceIntelligence,
   deviceLanguage,
@@ -120,22 +121,13 @@ const syncSources = () => {
   })
 }
 
-// Phone choices (offline texts and hidden counts) stay in step with the reader and reset with the account.
-const syncChoice = (method, read) => {
-  let sent = null
-  const send = () => {
-    const on = Boolean(read(settingsState.get())) && isValidAuth(authState.get())
-    if (on !== sent) {
-      sent = on
-      void callNative(method, { on })
-    }
-  }
-  settingsState.subscribe(send)
-  authState.listen(() => {
-    sent = null
-    send()
+const syncChoice = (method, read) =>
+  followChoice({
+    authState,
+    settingsState,
+    read: () => isValidAuth(authState.get()) && read(settingsState.get()),
+    send: (on) => void callNative(method, { on }),
   })
-}
 
 // Stories read or saved anywhere in the reader change in the widgets too.
 const syncChanges = () => {
@@ -367,7 +359,9 @@ const syncLaunches = () => {
 const startNativeSync = () => {
   syncSession()
   syncSources()
+  // Full texts of what arrives while the app is closed.
   syncChoice("keepArticles", ({ offlineArticleLimit }) => offlineArticleLimit > 0)
+  // Unread totals in the widgets and the digest.
   syncChoice("hideCounts", ({ hideCounts }) => hideCounts)
   syncServerAccess()
   syncChanges()

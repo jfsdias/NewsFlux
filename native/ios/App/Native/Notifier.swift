@@ -157,7 +157,7 @@ enum Notifier {
         for (index, date) in dates.enumerated() {
             let content = UNMutableNotificationContent()
             content.title = "Stories to catch up on"
-            content.body = index == 0 ? digestBody(snapshot, hideCounts: hideCounts) : DigestText.fallback
+            content.body = index == 0 ? DigestText.body(snapshot, hideCounts: hideCounts) : DigestText.fallback
             content.sound = .default
             content.threadIdentifier = "digest"
             content.userInfo = ["route": Launch.catchUp.route]
@@ -176,10 +176,6 @@ enum Notifier {
                 return date > now ? date : nil
             }
         }.sorted()
-    }
-
-    static func digestBody(_ snapshot: Snapshot?, hideCounts: Bool = SharedStore.shared.hidesCounts) -> String {
-        DigestText.body(snapshot, hideCounts: hideCounts)
     }
 
     // MARK: Answers
