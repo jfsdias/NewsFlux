@@ -1262,7 +1262,7 @@ Not authorized by package completion:
 - **READER-VISUAL-02A — COMPLETED:** 02A1 in PR #41, Measure in PR #44 and 02A2 / Quiet Column in PR #49.
 - **READER-VISUAL-02B — PLANNED:** auto-hide + Next only after interaction/NAV dependencies.
 - **HOME-VISUAL-02 — PARTIAL.** Category sections (#186), Home composition (#394), deterministic briefing (#464), Latest prominence (#484) and Panorama (#511, #519) are merged; edition-header refresh recency and refresh button remain open.
-- **NAV-VISUAL-01 — IN PROGRESS.** PR0 / #69, PR1 / #71, Medium Rail / PR4 (#105) and `TABLET-HEADER-WIDTH-01` (#76) are complete; PR6 optional glass underlay remains EVIDENCE_GAP and PR7 remains HOLD_PRODUCT.
+- **NAV-VISUAL-01 — IN PROGRESS.** PR0 / #69, PR1 / #71, Medium Rail / PR4 (#105) and `TABLET-HEADER-WIDTH-01` (#76) are complete; PR6 optional glass underlay remains EVIDENCE_GAP and PR7 remains HOLD_PRODUCT. Each future slice retains its own authorization and real-device gates.
 - **READER-COVER-01 — COMPLETED (PR #427, PR #485).**
 - **READER-FONT-01 — COMPLETED (PR #380, PR #485, PR #523).**
 - **HOME-SKEL-01 — BACKLOG.**
@@ -1382,7 +1382,7 @@ Facts verified from git history. The closures below were confirmed by the PM rev
 - NAV-02F grouping, mode persistence and count presentation.
 - CHROME-01 contextual control consolidation.
 - ID-DEPLOY-01 local-build versus registry/deployer architecture.
-- NAV-VISUAL-01 has an approved design contract. PR0 and PR1 are complete; PR #71 establishes the current compact-navigation product baseline. Remaining slices, including Medium Rail, are deferred and retain their real-device gates.
+- NAV-VISUAL-01 has an approved design contract. PR0 and PR1 are complete; PR #71 establishes the current compact-navigation product baseline. Medium Rail (#105) is complete; the remaining slices are deferred and retain their real-device gates.
 - `NAV_CONTRACT_DRIFT_01` is resolved as an accepted current-baseline exception. The historical approved contract specifies a solid compact bar; merged PR #71 uses NewsFlux glass tokens and `backdrop-filter`, and this current baseline is accepted. Preserve both facts; future glass gates are not waived (`MOBILE-SCROLL-FLICKER-01` closed on 2026-12-23).
 
 ## Completed finding — ABOUT-RUNTIME-REVISION-01

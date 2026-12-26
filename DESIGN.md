@@ -118,8 +118,7 @@ An opened story takes the colour of its links from its own lead image [owner]. D
   open. No control for it, and no extra word spacing: it looked worse in every font [lead]. Headings and
   code keep their own, and scripts with joined letters get none.
 - Bold in an article asks for weight 600, never 500: the reading fonts have only 400 and 700 files, so
-  500 shows the regular face [owner: real bold, not simulated]. (Built in the article
-  text; the source name and the title link in `ArticleDetail.css` still ask for 500.)
+  500 shows the regular face [owner: real bold, not simulated].
 - Titles in navigation are **never** cut with an ellipsis: feed names, folder names, headlines
   [owner]. They wrap, in lists, headers and the folder picker.
 - Text follows the size set in the phone, up to 200%. At that size a row wraps: a button goes to the next
@@ -233,7 +232,7 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
   card's size, never its position in a source's feed.
 - The same rules apply to Home and to a single source's feed [owner]. In a source's feed the cards
   do not repeat the source (item 3, F3.1; currently applied on compact widths and in the magazine
-  layout, not yet on wide Column or Card lists).
+  layout, not yet on wide Column, Card or List lists).
 - **The feed of one source or one folder is a magazine, not a list** [owner, 2026-12-25: "A, with
   the rounded corners of C"]. Each story has a shape by its photo and its score: a cover, posters,
   pairs of tiles, wide photos that dissolve into the text, pages of text. Each takes its own photo's
