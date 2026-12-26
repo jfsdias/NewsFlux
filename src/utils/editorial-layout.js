@@ -246,11 +246,13 @@ export const withLargePhotosOnly = (entry) => ({
   ),
 })
 
-/** Whether a loaded photo is too small for the page's width, or a strip: many feeds give no size. */
-export const isUnfitLargePhoto = ({ fileWidth, height, width }, rules = EDITORIAL_RULES) =>
-  fileWidth < rules.mediumPhotoMinWidth ||
-  width / height < rules.photoMinAspect ||
-  width / height > rules.photoMaxAspect
+/** The large-photo rule again, with the size of the loaded file: many feeds give none, or a wrong one. */
+export const isLoadedPhotoLarge = (candidate, { fileWidth, height, width }) =>
+  getPhotoSize({
+    coverCardCandidates: [
+      { ...candidate, height: width > 0 ? (fileWidth * height) / width : height, width: fileWidth },
+    ],
+  }) === PHOTO_SIZES.LARGE
 
 const padDatePart = (value) => String(value).padStart(2, "0")
 

@@ -20,7 +20,7 @@ import { isNative } from "@/platform/runtime"
 import { homeEssentialsEnabledState, setHomeEssentialsEnabled } from "@/store/homeEssentialsState"
 import {
   getPhotoSize,
-  isUnfitLargePhoto,
+  isLoadedPhotoLarge,
   PHOTO_SIZES,
   withLargePhotosOnly,
 } from "@/utils/editorial-layout"
@@ -34,27 +34,6 @@ import buildSourceReview from "@/utils/source-review"
 import "./HomeEssentials.css"
 
 const INFO_KEYS = [1, 2, 3, 4, 5, 6].map((number) => `home_page.essentials_info_${number}`)
-// Same crop range as ArticleGridCard: extreme ratios stay letterboxed instead of cropped.
-const MIN_LEAD_CROP_RATIO = 2 / 3
-const MAX_LEAD_CROP_RATIO = 3
-
-const getAspectRatio = (width, height) => {
-  const numericWidth = Number(width)
-  const numericHeight = Number(height)
-  if (
-    !Number.isFinite(numericWidth) ||
-    numericWidth <= 0 ||
-    !Number.isFinite(numericHeight) ||
-    numericHeight <= 0
-  ) {
-    return null
-  }
-  return numericWidth / numericHeight
-}
-
-const shouldCropLead = (aspectRatio) =>
-  aspectRatio !== null && aspectRatio >= MIN_LEAD_CROP_RATIO && aspectRatio <= MAX_LEAD_CROP_RATIO
-
 const EssentialMeta = ({ articleActivation, item, polyglot, resolveSource }) => {
   const { feed, name } = resolveSource(item.entry)
   const count = item.others.length
@@ -107,7 +86,7 @@ const EssentialItem = ({ articleActivation, item, polyglot, resolveSource, title
 // or turned out small or a strip, it is the compact row, with no empty frame.
 const EssentialLeadItem = ({ articleActivation, item, polyglot, resolveSource, title }) => {
   const { cover, onError, onLoad } = useEntryCover(withLargePhotosOnly(item.entry))
-  const [loadedMeta, setLoadedMeta] = useState(null)
+  const [loadedSrc, setLoadedSrc] = useState(null)
 
   if (!cover) {
     return (
@@ -121,10 +100,7 @@ const EssentialLeadItem = ({ articleActivation, item, polyglot, resolveSource, t
     )
   }
 
-  const loaded = loadedMeta?.src === cover.src ? loadedMeta : null
-  const aspectRatio = getAspectRatio(loaded?.width ?? cover.width, loaded?.height ?? cover.height)
-  const isReady = aspectRatio !== null || loaded !== null
-  const shouldCrop = shouldCropLead(aspectRatio)
+  const isReady = Boolean(cover.width && cover.height) || loadedSrc === cover.src
 
   const handleLoad = (event) => {
     onLoad(event)
@@ -132,13 +108,16 @@ const EssentialLeadItem = ({ articleActivation, item, polyglot, resolveSource, t
     if (cover.picture?.emptyFallback && currentTarget.currentSrc.startsWith(EMPTY_PICTURE_SRC)) {
       return
     }
-    const height = currentTarget.naturalHeight
-    const width = currentTarget.naturalWidth
-    if (isUnfitLargePhoto({ fileWidth: getLoadedFileWidth(currentTarget), height, width })) {
+    const size = {
+      fileWidth: getLoadedFileWidth(currentTarget),
+      height: currentTarget.naturalHeight,
+      width: currentTarget.naturalWidth,
+    }
+    if (!isLoadedPhotoLarge(cover, size)) {
       onError()
       return
     }
-    setLoadedMeta({ height, src: cover.src, width })
+    setLoadedSrc(cover.src)
   }
 
   return (
@@ -158,7 +137,6 @@ const EssentialLeadItem = ({ articleActivation, item, polyglot, resolveSource, t
               width={cover.width || undefined}
               className={classNames("home-essentials-lead-photo", {
                 "home-essentials-lead-photo-ready": isReady,
-                "home-essentials-lead-photo-cropped": shouldCrop,
               })}
               onError={onError}
               onLoad={handleLoad}

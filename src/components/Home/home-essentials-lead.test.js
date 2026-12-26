@@ -184,6 +184,8 @@ test("a failed lead photo is followed by another large one, never by a thumbnail
 test("a photo of unknown size leads only when its file is large and not a strip", async () => {
   for (const [naturalWidth, naturalHeight, leads] of [
     [1200, 800, 1],
+    [600, 1000, 1],
+    [480, 320, 0],
     [120, 90, 0],
     [900, 100, 0],
   ]) {
