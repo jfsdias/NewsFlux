@@ -861,15 +861,16 @@ def create_model_router(
         if (active_values.get("NEWSFLUX_AI_MODEL_AUTHORITY") or "").strip() == KEY_AUTHORITY:
             # D1 successor: the virtual key's own listing is the catalog; no NewsFlux allowlist is consulted.
             live_default = active_values.get("NEWSFLUX_AI_DEFAULT_MODEL_ID") or requested_default
-            live_fallback = active_values.get("NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID") or None
+            # In the operator's order: a free model that leaves the gateway gives its place to the next one.
+            live_fallbacks = [item.strip() for item in (active_values.get("NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID") or "").split(",")]
             if snapshot.status == "OK":
-                for alias in _shown_aliases(snapshot, {live_default, live_fallback}):
+                for alias in _shown_aliases(snapshot, {live_default, *live_fallbacks}):
                     entry, adapter = _evaluate_key_model(alias, snapshot, active_gateway, active_values, adapter_for_settings)
                     entries[entry.model_id] = entry
                     if adapter is not None:
                         adapters[entry.model_id] = adapter
             default = live_default if live_default in adapters else None
-            fallback = live_fallback if _can_back_up(entries, default, live_fallback) else None
+            fallback = next((item for item in live_fallbacks if _can_back_up(entries, default, item)), None)
             return _State(entries, adapters, default, snapshot.status, "KEY_AUTHORITY", fallback)
         approved_aliases = set()
         for item in active_policy:

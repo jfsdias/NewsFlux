@@ -453,9 +453,12 @@ class SummaryService:
                         trace["effective"], trace["used"], trace["outcome"] = fallback_model_id, True, "USED"
                     except Exception as failure:  # noqa: BLE001 - the fallback result is final, no third attempt
                         trace["outcome"] = "FAILED"
-                        if getattr(failure, "account", None) is None:
+                        account = getattr(failure, "account", None)
+                        if account is None:
                             trace["account"] = None
-                        _logger.warning("FALLBACK_FAILED_%s", getattr(failure, "kind", type(failure).__name__))
+                        _logger.warning(
+                            "FALLBACK_FAILED_%s account=%s", getattr(failure, "kind", type(failure).__name__), account,
+                        )
         finally:
             if deadline is not None:
                 deadline.end_inference()

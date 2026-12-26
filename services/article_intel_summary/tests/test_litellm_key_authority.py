@@ -16,6 +16,7 @@ import hashlib
 import json
 import tempfile
 import unittest
+import uuid
 from decimal import Decimal
 from pathlib import Path
 
@@ -94,6 +95,16 @@ class KeyAuthorityCatalogTests(unittest.TestCase):
         validate_catalog(document)
         return document, {item["label"]: item for item in document["models"]}
 
+    def announced_backup(self, gateway, default, fallback, *, default_available=True):
+        # One usage file has one owner at a time: a second router on the same file has no usable model at all, and
+        # would "refuse" any backup.
+        usage = Path(self.tmp.name) / f"usage-{uuid.uuid4().hex}.sqlite3"
+        document, _ = self.models(self.router(
+            gateway, NEWSFLUX_AI_DEFAULT_MODEL_ID=default, NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID=fallback,
+            NEWSFLUX_AI_USAGE_DATABASE_PATH=str(usage)))
+        self.assertEqual(document["default_model_id"], default if default_available else None)
+        return document["default_fallback_model_id"]
+
     # --- the key listing is the catalog ---------------------------------------------------------
 
     def test_every_chat_model_the_key_lists_is_available_without_a_newsflux_allowlist(self) -> None:
@@ -155,17 +166,41 @@ class KeyAuthorityCatalogTests(unittest.TestCase):
         gateway = FakeGateway(listed=names, infos=infos)
         ids = {name: discovered_model_id(name) for name in (*names, "gone")}
 
-        def announced(default, fallback):
-            document, _ = self.models(self.router(gateway, NEWSFLUX_AI_DEFAULT_MODEL_ID=default,
-                                                  NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID=fallback))
-            return document["default_fallback_model_id"]
-
-        self.assertEqual(announced(ids["main"], ids["backup"]), ids["backup"])
+        self.assertEqual(self.announced_backup(gateway, ids["main"], ids["backup"]), ids["backup"])
         for refused in ("main", "embed", "unknown", "gone"):
-            self.assertIsNone(announced(ids["main"], ids[refused]), refused)
-        self.assertIsNone(announced(ids["main"], ""))
-        self.assertIsNone(announced(None, ids["backup"]))              # nothing to back up
-        self.assertIsNone(announced(ids["gone"], ids["backup"]))
+            self.assertIsNone(self.announced_backup(gateway, ids["main"], ids[refused]), refused)
+        self.assertIsNone(self.announced_backup(gateway, ids["main"], ""))
+        # Nothing to back up.
+        self.assertIsNone(self.announced_backup(gateway, None, ids["backup"], default_available=False))
+        self.assertIsNone(self.announced_backup(gateway, ids["gone"], ids["backup"], default_available=False))
+
+    def test_the_first_backup_of_the_operator_list_that_could_be_used_is_announced(self) -> None:
+        rows = {name: model_info(name) for name in ("main", "second", "third", "embed")}
+        rows["embed"] = model_info("embed", mode="embedding")
+        ids = {name: discovered_model_id(name) for name in (*rows, "gone")}
+
+        def announced(listed, *fallbacks, separator=","):
+            gateway = FakeGateway(listed=listed, infos=[rows[name] for name in listed])
+            return self.announced_backup(gateway, ids["main"], separator.join(ids.get(name, name) for name in fallbacks))
+
+        every = tuple(rows)
+        self.assertEqual(announced(every, "second", "third"), ids["second"])   # the operator's order, not the key's
+        self.assertEqual(announced(every, "third", "second"), ids["third"])
+        self.assertEqual(announced(("main", "third"), "second", "third"), ids["third"])   # left the gateway
+        self.assertEqual(announced(every, "gone", "main", "embed", "", "third"), ids["third"])
+        self.assertEqual(announced(every, "gone", "second", separator=" , "), ids["second"])
+        self.assertIsNone(announced(("main", "embed"), "second", "third", "embed"))
+        self.assertIsNone(announced(every, "", ""))
+
+    def test_a_long_listing_keeps_every_backup_of_the_operator(self) -> None:
+        chat = [f"chat-{n}" for n in range(40)]
+        gateway = FakeGateway(listed=chat, infos=[model_info(a) for a in chat])
+        backups = [discovered_model_id("chat-39"), discovered_model_id("chat-37")]
+        document, models = self.models(self.router(
+            gateway, NEWSFLUX_AI_DEFAULT_MODEL_ID=discovered_model_id("chat-38"),
+            NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID=",".join(backups)))
+        self.assertEqual(list(models)[:4], ["chat-37", "chat-38", "chat-39", "chat-0"])
+        self.assertEqual(document["default_fallback_model_id"], backups[0])
 
     def test_a_long_listing_keeps_the_operator_backup(self) -> None:
         chat = [f"chat-{n}" for n in range(40)]
