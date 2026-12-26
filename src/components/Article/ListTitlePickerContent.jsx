@@ -1,0 +1,346 @@
+import { Divider, Input } from "@arco-design/web-react"
+import {
+  IconCalendar,
+  IconCheck,
+  IconFolder,
+  IconHome,
+  IconList,
+  IconPushpin,
+  IconStar,
+} from "@arco-design/web-react/icon"
+import { useStore } from "@nanostores/react"
+import { useId, useState } from "react"
+
+import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import { polyglotState } from "@/hooks/useLanguage"
+import {
+  dataState,
+  unreadTotalState,
+  visibleCategoriesState,
+  visibleFeedsState,
+} from "@/store/dataState"
+import {
+  compactNavDestinationsState,
+  pinnedSourcesState,
+  settingsState,
+  updateSettings,
+} from "@/store/settingsState"
+import formatCategoryDisplayName from "@/utils/category-display-name"
+import {
+  COMPACT_NAV_DESTINATIONS,
+  resolveCompactNavHiddenDestinations,
+} from "@/utils/compact-navigation"
+import {
+  isSourcePinned,
+  resolvePinnedFeeds,
+  searchPickerDestinations,
+  togglePinnedSource,
+} from "@/utils/pinned-sources"
+import { formatNavigationCountLabel } from "@/utils/source-navigation"
+
+const formatCount = (count) => new Intl.NumberFormat().format(count)
+
+// The bar destinations as picker rows: same icon, label, count and route as the bottom bar
+// itself. "all" is deliberately absent — when it is hidden from the bar, the picker's own
+// "All folders" row already navigates to /all, so it is never duplicated.
+const NAV_DESTINATION_ROWS = {
+  [COMPACT_NAV_DESTINATIONS.HOME]: {
+    Icon: IconHome,
+    labelKey: "settings.post_login_page_option_home",
+    path: "/",
+    count: 0,
+    countType: "unread",
+    showCount: false,
+  },
+  [COMPACT_NAV_DESTINATIONS.TODAY]: {
+    Icon: IconCalendar,
+    labelKey: "sidebar.today",
+    path: "/today",
+    countFrom: "unreadTodayCount",
+    countType: "unread",
+  },
+  [COMPACT_NAV_DESTINATIONS.STARRED]: {
+    Icon: IconStar,
+    labelKey: "sidebar.starred",
+    path: "/starred",
+    countFrom: "starredCount",
+    countType: "items",
+  },
+  [COMPACT_NAV_DESTINATIONS.SOURCES]: {
+    Icon: IconFolder,
+    labelKey: "sidebar.sources",
+    path: "/sources",
+    count: 0,
+    countType: "unread",
+    showCount: false,
+  },
+}
+
+const DestinationButton = ({ option, onSelect }) => (
+  <button
+    aria-current={option.selected ? "page" : undefined}
+    className="list-title-picker-item"
+    data-testid={option.navKey ? `list-title-pick-${option.navKey}` : undefined}
+    type="button"
+    aria-label={
+      option.navKey
+        ? formatNavigationCountLabel(option.label, option.count, {
+            countType: option.countType,
+            polyglot: option.polyglot,
+          })
+        : option.ariaLabel
+    }
+    onClick={() => onSelect(option)}
+  >
+    {option.icon}
+    <span className="list-title-picker-name">{option.label}</span>
+    {option.showCount !== false && (
+      <span className="list-title-picker-count">({formatCount(option.count)})</span>
+    )}
+    <span className="list-title-picker-check">
+      {option.selected && <IconCheck aria-hidden="true" />}
+    </span>
+  </button>
+)
+
+const SourceRow = ({
+  feed,
+  folderLabel = "",
+  isPinned,
+  polyglot,
+  selected,
+  onSelect,
+  onTogglePin,
+}) => {
+  const count = feed.unreadCount ?? 0
+  const pinLabel = polyglot.t(
+    isPinned ? "article_list.view_picker_unpin" : "article_list.view_picker_pin",
+    { name: feed.title },
+  )
+
+  return (
+    <li className="list-title-picker-source-row">
+      <button
+        aria-current={selected ? "page" : undefined}
+        className="list-title-picker-item list-title-picker-source-action"
+        type="button"
+        aria-label={polyglot.t("article_list.view_picker_option", {
+          name: folderLabel ? `${feed.title}, ${folderLabel}` : feed.title,
+          count,
+        })}
+        onClick={() => onSelect({ path: `/feed/${feed.id}`, selected })}
+      >
+        <FeedSourceMark className="list-title-picker-source-mark" feed={feed} size={18} />
+        <span className="list-title-picker-text">
+          <span className="list-title-picker-name">{feed.title}</span>
+          {folderLabel && <span className="list-title-picker-folder">{folderLabel}</span>}
+        </span>
+        <span className="list-title-picker-count">({formatCount(count)})</span>
+        <span className="list-title-picker-check">
+          {selected && <IconCheck aria-hidden="true" />}
+        </span>
+      </button>
+      <button
+        aria-label={pinLabel}
+        aria-pressed={isPinned}
+        className="list-title-picker-pin"
+        type="button"
+        onClick={() => onTogglePin(feed.id)}
+      >
+        <IconPushpin aria-hidden="true" fill={isPinned ? "currentColor" : "none"} />
+      </button>
+    </li>
+  )
+}
+
+const togglePin = (feedId) =>
+  updateSettings({ pinnedSources: togglePinnedSource(pinnedSourcesState.get(), feedId) })
+
+/**
+ * What the list title opens, the same in the phones' bottom sheet and in the wide windows' popover:
+ * the hidden bottom-bar destinations (compact widths), the pinned sources, "All folders" and the
+ * folders; while the reader types, one flat list of the folders and sources that match. It is
+ * mounted anew each time the picker opens: the search starts empty, and a source just unpinned
+ * keeps its row until then, so no row moves under the finger.
+ */
+const ListTitlePickerContent = ({
+  current,
+  id,
+  isCompact,
+  onSelect,
+  searchInputRef,
+  showSearch,
+  touchUi,
+}) => {
+  const { polyglot } = useStore(polyglotState)
+  const categories = useStore(visibleCategoriesState)
+  const visibleFeeds = useStore(visibleFeedsState)
+  const unreadTotal = useStore(unreadTotalState)
+  const compactNavDestinations = useStore(compactNavDestinationsState)
+  const pinnedSources = useStore(pinnedSourcesState)
+  const { language } = useStore(settingsState, { keys: ["language"] })
+  const { starredCount, unreadTodayCount } = useStore(dataState, {
+    keys: ["starredCount", "unreadTodayCount"],
+  })
+  const pinnedHeadingId = useId()
+  const [query, setQuery] = useState("")
+  const [pinnedOnOpen] = useState(pinnedSources)
+
+  const isCurrent = (from, id) => current.from === from && String(current.id) === String(id)
+
+  const renderDestination = (option) => (
+    <li key={option.key}>
+      <DestinationButton option={option} onSelect={onSelect} />
+    </li>
+  )
+
+  const renderFolder = (category) => {
+    const label = formatCategoryDisplayName(category)
+    const count = category.unreadCount ?? 0
+    return renderDestination({
+      key: `category-${category.id}`,
+      ariaLabel: polyglot.t("article_list.view_picker_option", { name: label, count }),
+      icon: <IconFolder aria-hidden="true" />,
+      label,
+      count,
+      path: `/category/${category.id}`,
+      selected: isCurrent("category", category.id),
+    })
+  }
+
+  const renderSource = (feed, folderLabel) => (
+    <SourceRow
+      key={`feed-${feed.id}`}
+      feed={feed}
+      folderLabel={folderLabel}
+      isPinned={isSourcePinned(pinnedSources, feed.id)}
+      polyglot={polyglot}
+      selected={isCurrent("feed", feed.id)}
+      onSelect={onSelect}
+      onTogglePin={togglePin}
+    />
+  )
+
+  const renderResults = () => {
+    const results = searchPickerDestinations({
+      categories,
+      feeds: visibleFeeds,
+      language,
+      pinnedIds: pinnedOnOpen,
+      query,
+    })
+    return results.categories.length + results.feeds.length === 0 ? (
+      <div className="list-title-picker-empty" role="status">
+        {polyglot.t("article_list.view_picker_empty")}
+      </div>
+    ) : (
+      <ul className="list-title-picker-list">
+        {results.categories.map((category) => renderFolder(category))}
+        {results.feeds.map((feed) => renderSource(feed, formatCategoryDisplayName(feed.category)))}
+      </ul>
+    )
+  }
+
+  const renderGroups = () => {
+    const navCounts = { starredCount, unreadTodayCount }
+    const hiddenNavKeys = isCompact
+      ? resolveCompactNavHiddenDestinations(compactNavDestinations).filter(
+          (key) => key !== COMPACT_NAV_DESTINATIONS.ALL,
+        )
+      : []
+    const pinnedFeeds = resolvePinnedFeeds(pinnedOnOpen, visibleFeeds)
+    const allLabel = polyglot.t("article_list.view_picker_all")
+    return (
+      <>
+        {hiddenNavKeys.length > 0 && (
+          <>
+            <ul className="list-title-picker-list">
+              {hiddenNavKeys.map((key) => {
+                const row = NAV_DESTINATION_ROWS[key]
+                return renderDestination({
+                  key: `nav-${key}`,
+                  navKey: key,
+                  icon: <row.Icon aria-hidden="true" />,
+                  label: polyglot.t(row.labelKey),
+                  count: row.countFrom ? navCounts[row.countFrom] : row.count,
+                  countType: row.countType,
+                  polyglot,
+                  showCount: row.showCount !== false,
+                  path: row.path,
+                  selected: current.from === key,
+                })
+              })}
+            </ul>
+            <Divider className="list-menu-divider" />
+          </>
+        )}
+
+        {pinnedFeeds.length > 0 && (
+          <>
+            <div aria-labelledby={pinnedHeadingId} className="list-title-picker-group" role="group">
+              <div className="list-title-picker-heading" id={pinnedHeadingId}>
+                {polyglot.t("article_list.view_picker_pinned")}
+              </div>
+              <ul className="list-title-picker-list">
+                {pinnedFeeds.map((feed) => renderSource(feed))}
+              </ul>
+            </div>
+            <Divider className="list-menu-divider" />
+          </>
+        )}
+
+        <ul className="list-title-picker-list">
+          {renderDestination({
+            key: "all",
+            ariaLabel: polyglot.t("article_list.view_picker_option", {
+              name: allLabel,
+              count: unreadTotal,
+            }),
+            icon: <IconList aria-hidden="true" />,
+            label: allLabel,
+            count: unreadTotal,
+            path: "/all",
+            selected: current.from === "all",
+          })}
+        </ul>
+
+        {categories.length > 0 && (
+          <>
+            <Divider className="list-menu-divider" />
+            <ul className="list-title-picker-list">
+              {categories.map((category) => renderFolder(category))}
+            </ul>
+          </>
+        )}
+      </>
+    )
+  }
+
+  const searchLabel = polyglot.t("article_list.view_picker_search")
+
+  return (
+    // The sheet's focus starts on its close button: on the search field, its first control, it would
+    // open the keyboard over the list.
+    <div data-no-autofocus className="list-title-picker-content" id={id}>
+      {showSearch && (
+        <div className="list-title-picker-search">
+          <Input.Search
+            ref={searchInputRef}
+            allowClear
+            aria-label={searchLabel}
+            placeholder={searchLabel}
+            value={query}
+            onChange={setQuery}
+            // On touch the keyboard covers the end of the list: its own key puts it away.
+            onPressEnter={touchUi ? (event) => event.target.blur() : undefined}
+          />
+        </div>
+      )}
+      <div className="list-title-picker-scroll">
+        {query.trim() ? renderResults() : renderGroups()}
+      </div>
+    </div>
+  )
+}
+
+export default ListTitlePickerContent

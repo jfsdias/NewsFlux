@@ -1,5 +1,11 @@
-const HIGHER_OVERLAY_SELECTOR =
-  'dialog[open], [role="dialog"][aria-modal="true"], [role="menu"], .arco-dropdown-popup-visible, .arco-picker-container'
+const HIGHER_OVERLAY_SELECTOR = [
+  "dialog[open]",
+  '[role="dialog"][aria-modal="true"]',
+  '[role="menu"]',
+  ".arco-dropdown-popup-visible",
+  ".arco-picker-container",
+  ".list-title-picker-panel",
+].join(", ")
 
 const hasVisibleHigherOverlay = (documentRef) => {
   const overlays = documentRef?.querySelectorAll?.(HIGHER_OVERLAY_SELECTOR)

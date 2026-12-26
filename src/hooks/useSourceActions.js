@@ -29,7 +29,7 @@ import {
   visibleCategoriesState,
   visibleFeedsState,
 } from "@/store/dataState"
-import { settingsState } from "@/store/settingsState"
+import { pinnedSourcesState, settingsState, updateSettings } from "@/store/settingsState"
 import { createBulkReadFeedback, getBulkReadScopeLabel } from "@/utils/bulk-read-feedback"
 import { confirmDialogProps } from "@/utils/confirm-dialog"
 import { runEntryMutation } from "@/utils/entry-mutation-state"
@@ -42,6 +42,7 @@ import {
   UNDO_BUTTON_CLASS_NAME,
   UNDO_SNACKBAR_CLASS_NAME,
 } from "@/utils/mark-all-read-undo"
+import { togglePinnedSource } from "@/utils/pinned-sources"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 import {
   isSidebarSourceListAffected,
@@ -49,6 +50,10 @@ import {
   requestSidebarMarkAllRead,
 } from "@/utils/sidebar-mark-all-read"
 import { dismissUndoNotice, showUndoNotice } from "@/utils/undo-notice"
+
+export const toggleFeedPin = (feed) => {
+  updateSettings({ pinnedSources: togglePinnedSource(pinnedSourcesState.get(), feed.id) })
+}
 
 const updateEntriesAsRead = (entryIds) => {
   const { activeContent } = contentState.get()
@@ -78,6 +83,7 @@ const useSourceActions = ({ containerSelector }) => {
   const { polyglot } = useStore(polyglotState)
   const visibleFeeds = useStore(visibleFeedsState)
   const visibleCategories = useStore(visibleCategoriesState)
+  const pinnedSources = useStore(pinnedSourcesState)
 
   const [categoryModalVisible, setCategoryModalVisible] = useState(false)
   const [feedModalVisible, setFeedModalVisible] = useState(false)
@@ -366,9 +372,11 @@ const useSourceActions = ({ containerSelector }) => {
     handleRefreshCategory,
     handleRefreshFeed,
     handleSetHomePage,
+    handleTogglePinFeed: toggleFeedPin,
     homePageReady,
     homeTarget,
     modalProps,
+    pinnedSources,
     resumeFeed,
     retryFeedHealth,
     retryingFeedIds,

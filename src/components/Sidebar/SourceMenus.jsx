@@ -5,6 +5,7 @@ import {
   IconEdit,
   IconHome,
   IconMinusCircle,
+  IconMobile,
   IconPushpin,
   IconRefresh,
   IconRight,
@@ -50,7 +51,7 @@ const homeScreenItem = ({ feed, polyglot }) =>
       key="pin-feed"
       onClick={() => void callNative("pinSource", { id: feed.id, title: feed.title })}
     >
-      <MenuRow icon={<IconPushpin aria-hidden="true" />}>
+      <MenuRow icon={<IconMobile aria-hidden="true" />}>
         {polyglot.t("sidebar.context_menu.add_to_home_screen")}
       </MenuRow>
     </MenuItem>
@@ -62,14 +63,28 @@ export const buildFeedActionsMenu = ({
   feed,
   homePageReady,
   isHomePage,
+  isPinned = false,
   polyglot,
   onDelete,
   onEdit,
   onMarkAllAsRead,
   onRefresh,
   onSetHomePage,
+  onTogglePin,
 }) => (
   <Menu className="mobile-action-menu">
+    {onTogglePin && (
+      <MenuItem key="toggle-pin-feed" onClick={() => onTogglePin(feed)}>
+        <MenuRow
+          icon={<IconPushpin aria-hidden="true" fill={isPinned ? "currentColor" : "none"} />}
+        >
+          {polyglot.t(
+            isPinned ? "sidebar.context_menu.unpin_source" : "sidebar.context_menu.pin_source",
+          )}
+        </MenuRow>
+      </MenuItem>
+    )}
+
     <MenuItem key="edit-feed" onClick={() => onEdit(feed)}>
       <MenuRow icon={<IconEdit />}>{polyglot.t("sidebar.context_menu.edit_feed")}</MenuRow>
     </MenuItem>

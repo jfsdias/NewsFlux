@@ -34,6 +34,7 @@ import { createDefaultHomePages, sanitizeHomePages } from "@/utils/home-page"
 import { DEFAULT_WIDE_SCREEN_MODE, WIDE_SCREEN_MODES } from "@/utils/immersive-reader"
 import { DEFAULT_LIST_RAIL_BUTTONS, sanitizeListRailButtons } from "@/utils/list-rail-buttons"
 import { sanitizePanoramaScopes } from "@/utils/panorama-scopes"
+import { sanitizePinnedSources } from "@/utils/pinned-sources"
 import { READER_LINE_HEIGHTS, READER_THEME_AUTO, READER_THEMES } from "@/utils/reader-themes"
 import {
   ARTICLE_LIST_LAYOUTS,
@@ -297,6 +298,8 @@ const SETTINGS_SCHEMA = {
   pageSize: numberSetting(100, MIN_ENTRIES_PER_PAGE, MAX_ENTRIES_PER_PAGE, {
     integer: true,
   }),
+  // Source ids pinned to the top of the list title picker, in the order they were pinned.
+  pinnedSources: { defaultValue: [], sanitize: sanitizePinnedSources },
   readerOwnStyle: { defaultValue: null, sanitize: sanitizeReaderOwnStyle },
   // How the immersive reader uses a wide screen beside its text column.
   readerWideMode: enumSetting(DEFAULT_WIDE_SCREEN_MODE, WIDE_SCREEN_MODES),

@@ -1,6 +1,6 @@
 import { atom, onMount } from "nanostores"
 
-import { classifyWindowClass } from "@/utils/window-class"
+import { classifyWindowClass, isKeyboardResize } from "@/utils/window-class"
 
 const getWindowDimensions = () => {
   if (globalThis.window === undefined) {
@@ -19,8 +19,21 @@ const getInitialWindowClass = () => {
 // eslint-disable-next-line import/prefer-default-export
 export const windowClassState = atom(getInitialWindowClass())
 
+const isTypingOnTouch = () =>
+  Boolean(
+    globalThis.matchMedia?.("(pointer: coarse)").matches &&
+    document.activeElement?.matches("input, textarea, [contenteditable]"),
+  )
+
+let measured = getWindowDimensions()
+
 const updateWindowClassState = () => {
-  const nextClass = classifyWindowClass(getWindowDimensions())
+  const dimensions = getWindowDimensions()
+  if (isKeyboardResize(measured, dimensions, isTypingOnTouch())) {
+    return
+  }
+  measured = dimensions
+  const nextClass = classifyWindowClass(dimensions)
   if (windowClassState.get() !== nextClass) {
     windowClassState.set(nextClass)
   }

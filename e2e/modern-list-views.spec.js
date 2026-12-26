@@ -591,15 +591,17 @@ test.describe("MODERN-LIST chrome", () => {
     const { page } = await open(openApp, { ...DUO_OPEN })
     await ready(page)
     const title = page.locator(".list-title-button")
-    await expect(title).toHaveAttribute("aria-haspopup", "menu")
+    await expect(title).toHaveAttribute("aria-haspopup", "dialog")
     await expect(page.locator(".list-title-count")).toHaveText(/\d+ unread/)
     await title.click()
-    const allFolders = page.getByRole("menuitem", { name: /^All folders, \d+ unread$/ })
+    const pickerDialog = page.getByRole("dialog", { name: "Go to" })
+    await expect(pickerDialog).toBeVisible()
+    const allFolders = pickerDialog.getByRole("button", { name: /^All folders, \d+ unread$/ })
     await expect(allFolders).toBeVisible()
     await expect(allFolders).toHaveAttribute("aria-current", "page")
     // The popover sits over bold titles: its fill is nearly opaque so they never read through it.
     const fillAlpha = await page
-      .locator(".list-title-picker-popup .list-title-picker-menu")
+      .locator(".list-title-picker-popup .arco-popover-content")
       .evaluate((node) => {
         const probe = document.createElement("canvas").getContext("2d")
         probe.fillStyle = getComputedStyle(node).backgroundColor
@@ -621,7 +623,7 @@ test.describe("MODERN-LIST chrome", () => {
         node.firstChild.data =
           "Neighbourhood associations, libraries and the regional transport plan"
         const name = node.getBoundingClientRect()
-        const item = node.closest("[role='menuitem']").getBoundingClientRect()
+        const item = node.closest(".list-title-picker-item").getBoundingClientRect()
         const result = {
           clipped:
             node.scrollWidth > node.clientWidth || getComputedStyle(node).overflow !== "visible",
@@ -634,8 +636,191 @@ test.describe("MODERN-LIST chrome", () => {
     expect(longName.clipped).toBe(false)
     expect(longName.inside).toBe(true)
     expect(longName.lines).toBeGreaterThan(1)
-    await page.getByRole("menuitem", { name: /^Kitchen, \d+ unread$/ }).click()
+    await pickerDialog.getByRole("button", { name: /^Kitchen, \d+ unread$/ }).click()
     await expect(page).toHaveURL(/\/category\/12$/)
     await expect(page.locator(".list-hero .list-title")).toContainText("Kitchen")
+
+    // The popover follows the window: made short while it is open, it still fits.
+    await title.click()
+    await expect(pickerDialog).toBeVisible()
+    await page.setViewportSize({ width: 951, height: 440 })
+    await expect
+      .poll(async () => {
+        const popover = await page.locator(".list-title-picker-popup").boundingBox()
+        return popover.y >= 0 && popover.y + popover.height <= 440
+      })
+      .toBe(true)
+    await page.setViewportSize(DUO_OPEN)
+    await page.keyboard.press("Escape")
+    await expect(pickerDialog).toBeHidden()
+
+    // Pin a source from the Sources action menu, see it first under Pinned on the open Duo,
+    // verify the popover stays clear of the crease and >= 44px targets, toggle pin in place,
+    // and search without accents.
+    await mock.dataset("sidebar")
+    await mock.renameFeed(2, "Política Diária")
+    const foldPage = await openFold(openApp, "column")
+    await foldPage.goto("/sources")
+    await foldPage.getByRole("button", { name: "Expand Tecnologia" }).click()
+    const actionsButton = foldPage.getByRole("button", { name: "Actions for Política Diária" })
+    await expect(actionsButton).toBeVisible()
+    await actionsButton.click()
+    await foldPage.getByRole("menuitem", { name: "Pin to top" }).click()
+    await actionsButton.click()
+    await expect(foldPage.getByRole("menuitem", { name: "Unpin" })).toBeVisible()
+    await foldPage.keyboard.press("Escape")
+
+    await foldPage.getByRole("link", { name: /^All/ }).click()
+    await ready(foldPage)
+    await foldPage.locator(".list-title-button").click()
+    const foldDialog = foldPage.getByRole("dialog", { name: "Go to" })
+    await expect(foldDialog).toBeVisible()
+
+    // Stays in the left page of the open Duo (nothing across [467, 483]) and fits the window.
+    const popupBox = await foldPage.locator(".list-title-picker-popup").boundingBox()
+    expect(popupBox.x + popupBox.width).toBeLessThanOrEqual(467)
+    expect(popupBox.y).toBeGreaterThanOrEqual(0)
+    expect(popupBox.y + popupBox.height).toBeLessThanOrEqual(669)
+
+    // Pinned group appears before "All folders", and the search input is not auto-focused on touch.
+    await expect(foldDialog.getByText("Pinned", { exact: true })).toBeVisible()
+    const pinnedRowAction = foldDialog.getByRole("button", { name: /^Política Diária, / })
+    const allFoldersRow = foldDialog.getByRole("button", { name: /^All folders, / })
+    const pinnedBox = await pinnedRowAction.boundingBox()
+    const allBox = await allFoldersRow.boundingBox()
+    expect(pinnedBox.y).toBeLessThan(allBox.y)
+
+    const searchInput = foldDialog.getByRole("textbox", { name: "Search folders and sources" })
+    await expect(searchInput).toBeVisible()
+    expect(await searchInput.evaluate((node) => node === document.activeElement)).toBe(false)
+
+    // Every interactive target inside the picker is at least 44px (after the open transition).
+    await expect
+      .poll(async () => {
+        const targets = await foldDialog
+          .locator(
+            ".list-title-picker-item, .list-title-picker-pin, .list-title-picker-search .arco-input-inner-wrapper",
+          )
+          .evaluateAll((elements) =>
+            elements.map((element) => {
+              const rect = element.getBoundingClientRect()
+              return { height: rect.height, width: rect.width }
+            }),
+          )
+        return Math.min(...targets.map((target) => Math.min(target.height, target.width)))
+      })
+      .toBeGreaterThanOrEqual(43.5)
+
+    const popoverWidth = async () => {
+      const popover = await foldPage.locator(".list-title-picker-popup").boundingBox()
+      return Math.round(popover.width)
+    }
+    await expect.poll(popoverWidth).toBe(360)
+
+    // Toggling the pin button does not navigate or remove the row while open.
+    const pinButton = foldDialog.getByRole("button", { name: "Unpin Política Diária" })
+    await expect(pinButton).toHaveAttribute("aria-pressed", "true")
+    await pinButton.click()
+    await expect(foldPage).toHaveURL(/\/all$/)
+    await expect(foldDialog).toBeVisible()
+    const rePinButton = foldDialog.getByRole("button", { name: "Pin Política Diária to the top" })
+    await expect(rePinButton).toHaveAttribute("aria-pressed", "false")
+    await expect(pinnedRowAction).toBeVisible()
+
+    // The row goes when the picker opens again, with the focus back on the title in between.
+    await foldPage.keyboard.press("Escape")
+    await expect(foldDialog).toBeHidden()
+    await expect(foldPage.locator(".list-title-button")).toBeFocused()
+    await foldPage.locator(".list-title-button").click()
+    await expect(allFoldersRow).toBeVisible()
+    await expect(foldDialog.getByText("Pinned", { exact: true })).toHaveCount(0)
+
+    // Empty search shows the calm no-match message; accentless search finds "Política Diária"
+    // with its folder on a second line, and opens it.
+    await searchInput.fill("zzzz-no-match")
+    await expect(foldDialog.getByText("No folder or source with that name.")).toBeVisible()
+    // One width whatever the results, so the popover does not jump while typing.
+    await expect.poll(popoverWidth).toBe(360)
+    await searchInput.fill("politica")
+    await expect(pinnedRowAction).toBeVisible()
+    await expect(pinnedRowAction.locator(".list-title-picker-folder")).toHaveText("Tecnologia")
+    await rePinButton.click()
+    await expect(foldDialog.getByRole("button", { name: "Unpin Política Diária" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    await pinnedRowAction.click()
+    await expect(foldPage).toHaveURL(/\/feed\/2$/)
+
+    // On a phone the same picker is a bottom sheet that keeps its height while typing: a sheet that
+    // shrinks to one result would take the field down behind the keyboard.
+    const { page: phone } = await openApp({
+      path: "all",
+      width: 420,
+      height: 912,
+      touch: true,
+      settings: { articleListLayout: "column", themeMode: "dark", markReadBy: "manually" },
+    })
+    await ready(phone)
+    const bodyStyle = () => phone.evaluate(() => document.body.getAttribute("style") ?? "")
+    const closedBodyStyle = await bodyStyle()
+    // Not even for a moment: the keyboard would open over the list.
+    await phone.evaluate(() => {
+      globalThis.focusedFields = 0
+      document.addEventListener("focusin", (event) => {
+        globalThis.focusedFields += event.target.matches("input") ? 1 : 0
+      })
+    })
+    await phone.locator(".list-title-button").tap()
+    const sheet = phone.getByRole("dialog", { name: "Go to" })
+    const sheetInput = sheet.getByRole("textbox", { name: "Search folders and sources" })
+    await expect(sheetInput).toBeVisible()
+    await expect(sheet.getByRole("button", { name: "Close" })).toBeFocused()
+    expect(await phone.evaluate(() => globalThis.focusedFields)).toBe(0)
+    const top = async () => {
+      const field = await sheetInput.boundingBox()
+      return Math.round(field.y)
+    }
+    // Once the sheet has finished opening.
+    await expect
+      .poll(async () => {
+        const before = await top()
+        await phone.waitForTimeout(100)
+        const after = await top()
+        return after - before
+      })
+      .toBe(0)
+    const fieldTop = await top()
+    await sheetInput.fill("politica")
+    await expect(sheet.getByRole("button", { name: /^Política Diária, / })).toBeVisible()
+    // An Android keyboard makes the window shorter, and no longer a phone's: the picker stays the
+    // sheet it was, with what was typed.
+    await phone.setViewportSize({ width: 420, height: 470 })
+    await expect(sheetInput).toHaveValue("politica")
+    await expect(phone.getByTestId("compact-nav-bar")).toBeAttached()
+    await phone.setViewportSize({ width: 420, height: 912 })
+    await expect(sheetInput).toHaveValue("politica")
+    await expect.poll(async () => Math.abs((await top()) - fieldTop)).toBeLessThanOrEqual(4)
+    await sheetInput.press("Enter")
+    await expect(sheetInput).not.toBeFocused()
+    await expect(sheet).toBeVisible()
+    const clear = sheet.locator(".arco-input-clear-icon")
+    const clearBox = await clear.boundingBox()
+    expect(Math.min(clearBox.width, clearBox.height)).toBeGreaterThanOrEqual(43.5)
+    await clear.tap()
+    await expect(sheetInput).toHaveValue("")
+
+    // Turned, the phone gets the wide header: the picker closes and leaves nothing of the
+    // sheet on the page.
+    await phone.setViewportSize({ width: 912, height: 420 })
+    await expect(sheet).toHaveCount(0)
+    await expect.poll(bodyStyle).toBe(closedBodyStyle)
+    await phone.locator(".list-title-button").tap()
+    await expect
+      .poll(async () => {
+        const popover = await phone.locator(".list-title-picker-popup").boundingBox()
+        return popover.y >= 0 && popover.y + popover.height <= 420
+      })
+      .toBe(true)
   })
 })

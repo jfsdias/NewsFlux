@@ -23,10 +23,17 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 - **Title.** The view's name, 32px / 800 on wide panes (28px on short ones, 26px on phones), with a
   chevron, then a muted count ("26 unread", or "26" for All) and a quiet "Updated just now" at the
   end of the line.
-- **Folder picker.** The title is a button (`aria-haspopup="menu"`). It opens a rounded glass
-  popover: "All folders (n)" with a check on the current one, a hairline divider, then every folder
-  with a folder icon and its unread count in parentheses. It navigates with the existing `/all` and
-  `/category/:id` routes (`ListTitlePicker.jsx`).
+- **Folder and source picker.** The title is a button (`aria-haspopup="dialog"`). On compact widths
+  it opens a bottom sheet titled "Go to" (`HomeSheet`); on wider windows a glass popover, 360px wide,
+  anchored to the title and on its own side of an open Duo's or Fold's crease. In order: the
+  bottom-bar destinations hidden from the bar (compact widths only), "Pinned" with the reader's
+  pinned sources, "All folders", then every folder, each with its unread count and a check on the
+  current place. With more than 12 folders and sources a search field comes first, never focused on
+  touch; case and accents do not matter, folders come before sources, pinned sources before the
+  others, and each source shows its folder on a second line. The sheet keeps its height while typing,
+  so that the field stays above the phone's keyboard. Every source row ends with a 44px pin; the
+  source menus have the same action first. An unpinned source keeps its row until the picker opens
+  again (`ListTitlePicker.jsx`, `ListTitlePickerContent.jsx`, the `pinnedSources` setting).
 - **Status pills.** The existing status radiogroup (`ArticleStatusFilter`, `variant="pills"`) as
   44px pills: the selected one filled with the accent, icon and label; the others icon-only, round,
   44×44, with the label kept for assistive tech and shown as a tooltip. Order and behaviour are

@@ -55,7 +55,6 @@
   "src/components/Home/HomeHighlights.jsx",
   "src/components/Home/HomePanorama.jsx",
   "src/components/Home/HomeRecent.jsx",
-  "src/components/Home/HomeTools.jsx",
   "src/components/HomePageManager.jsx",
   "src/components/Main/Main.jsx",
   "src/components/MorningEdition/CaughtUpCard.jsx",
