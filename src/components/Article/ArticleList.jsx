@@ -583,10 +583,10 @@ const ArticleList = forwardRef(
                   )
                 }
 
-                // List and Editorial across a vertical fold: two rows side by side, one per page,
-                // the gap over the crease (useArticleListLayout pairs them).
+                // List and Editorial across a vertical fold: two pages side by side, the gap over
+                // the crease. A page is one entry of the list, or a stack of editorial rows.
                 if (isFoldPaired) {
-                  const pairKey = isEditorialLayout ? item[0].key : item[0].id
+                  const pairKey = isEditorialLayout ? item[0][0].key : item[0].id
                   return (
                     <div
                       key={`${articleListLayout}-fold-${pairKey}`}
@@ -594,14 +594,20 @@ const ArticleList = forwardRef(
                       role="presentation"
                       style={foldStyle}
                     >
-                      {item.map((row) =>
+                      {item.map((page) =>
                         isEditorialLayout ? (
-                          <div key={row.key} className="article-fold-page" role="presentation">
-                            <EditorialListRow renderEntry={renderEditorialEntry} row={row} />
+                          <div key={page[0].key} className="article-fold-page" role="presentation">
+                            {page.map((row) => (
+                              <EditorialListRow
+                                key={row.key}
+                                renderEntry={renderEditorialEntry}
+                                row={row}
+                              />
+                            ))}
                           </div>
                         ) : (
-                          <div key={row.id} className="article-fold-page" role="listitem">
-                            {renderListEntry(row)}
+                          <div key={page.id} className="article-fold-page" role="listitem">
+                            {renderListEntry(page)}
                           </div>
                         ),
                       )}

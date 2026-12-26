@@ -1,4 +1,4 @@
-import { IPHONE_UA, LANDSCAPE } from "./support/duo.js"
+import { inBand, IPHONE_UA, LANDSCAPE } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
 import { paintedContrast, solidPhotos } from "./support/painted-contrast.js"
 
@@ -530,3 +530,162 @@ for (const phone of PHONES.slice(0, 2)) {
     }
   })
 }
+
+const storyIds = (page) =>
+  page
+    .locator(".entry-list a.article-entry")
+    .evaluateAll((links) => links.map((link) => link.dataset.entryId))
+
+test("LIST-WIDE-951: across the open Duo a lead has stories beside it down to its foot, in the order of the list", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("lists")
+  const open = async (size) => {
+    const { page } = await openApp({
+      path: "/all",
+      ...size,
+      touch: true,
+      settings: { articleListLayout: "editorial", markReadBy: "manually", themeMode: "dark" },
+    })
+    await expect(page.locator('[data-editorial-module="lead"]').first()).toBeVisible()
+    return page
+  }
+  const book = await open({ ...LANDSCAPE, userAgent: IPHONE_UA })
+  const spread = book.locator(".article-fold-pair", {
+    has: book.locator('[data-editorial-module="lead"]'),
+  })
+  const [left, right] = await spread
+    .first()
+    .locator(".article-fold-page")
+    .evaluateAll((pages) =>
+      pages.map((page) => ({
+        bottom: page.getBoundingClientRect().bottom,
+        stories: page.querySelectorAll("a.article-entry").length,
+      })),
+    )
+  expect(left.stories).toBe(1)
+  expect(right.stories).toBeGreaterThan(1)
+  // Less than one more story would fit under the last one.
+  expect(Math.abs(left.bottom - right.bottom)).toBeLessThan(120)
+  expect(await inBand(book, ".entry-list", [467, 483])).toEqual([])
+
+  const phone = await open(AIR)
+  const shown = await storyIds(book)
+  const listed = await storyIds(phone)
+  const count = Math.min(shown.length, listed.length)
+  expect(count).toBeGreaterThan(3)
+  expect(shown.slice(0, count)).toEqual(listed.slice(0, count))
+})
+
+test("LIST-WIDE-933: on the open Fold the text of a lead fills the room beside its photo", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("lists")
+  const { page } = await openApp({
+    path: "/all",
+    width: 933,
+    height: 704,
+    touch: true,
+    settings: { articleListLayout: "editorial", markReadBy: "manually", themeMode: "dark" },
+  })
+  await page.evaluate(() => document.fonts.ready)
+  const lead = page.locator('[data-editorial-module="lead"]').first()
+  const deck = lead.locator(".grid-card-summary[data-card-deck-text]")
+  await expect(deck).toBeVisible()
+  const lines = () =>
+    deck.evaluate((node) =>
+      Math.round(node.scrollHeight / Number.parseFloat(getComputedStyle(node).lineHeight)),
+    )
+  const isCut = () => deck.evaluate((node) => node.scrollHeight > node.clientHeight + 1)
+  await expect.poll(lines).toBeGreaterThan(2)
+  expect(await lines()).toBeLessThanOrEqual(4)
+  expect(await isCut()).toBe(false)
+  const [text, photo] = await Promise.all([
+    deck.boundingBox(),
+    lead.locator(".grid-card-media").boundingBox(),
+  ])
+  expect(text.x).toBeGreaterThan(photo.x + photo.width)
+  expect(text.y + text.height).toBeLessThanOrEqual(photo.y + photo.height)
+})
+
+test("LIST-WIDE-466: a list opened and closed with the Duo keeps the story that was at its top", async ({
+  mock,
+  openApp,
+}) => {
+  const closed = { width: 466, height: 678 }
+  await mock.dataset("lists")
+  const { page } = await openApp({
+    path: "/all",
+    ...closed,
+    touch: true,
+    userAgent: IPHONE_UA,
+    settings: { articleListLayout: "editorial", markReadBy: "manually", themeMode: "dark" },
+  })
+  const lead = page.locator('[data-editorial-module="lead"]').first()
+  await expect(lead).toBeVisible()
+  const leadId = await lead.locator("a.article-entry").getAttribute("data-entry-id")
+  const ids = await storyIds(page)
+  // The third one after the lead: across the open Duo it stands far down the right page.
+  const id = ids[ids.indexOf(leadId) + 3]
+  const story = page.locator(`.entry-list a.article-entry[data-entry-id="${id}"]`)
+  const scroller = page.locator(
+    ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper",
+  )
+  const place = async () => {
+    const [box, frame] = await Promise.all([story.boundingBox(), scroller.boundingBox()])
+    return box ? Math.round(box.y - frame.y) : null
+  }
+  await scroller.evaluate((node, wanted) => {
+    const target = [...node.querySelectorAll("a.article-entry")].find(
+      ({ dataset }) => dataset.entryId === wanted,
+    )
+    // A little past its top, so that not a fraction of the story before it is left on screen.
+    node.scrollTop += target.getBoundingClientRect().top - node.getBoundingClientRect().top + 4
+    // The list learns where it is in the next frame: a window changed before that is no phone's.
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    })
+  }, id)
+  await expect.poll(place).toBeLessThan(0)
+
+  for (let turn = 0; turn < 2; turn += 1) {
+    await page.setViewportSize(LANDSCAPE)
+    await expect(page.locator(".article-fold-pair").first()).toBeVisible()
+    await expect(story).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize(closed)
+    await expect(page.locator(".article-fold-pair")).toHaveCount(0)
+    await expect
+      .poll(async () => {
+        const top = await place()
+        return top !== null && top >= 0 && top <= 24
+      })
+      .toBe(true)
+  }
+
+  // A slow finger on the open Duo, a few pixels a frame: from here on the list is where it left it.
+  await page.setViewportSize(LANDSCAPE)
+  await expect(page.locator(".article-fold-pair").first()).toBeVisible()
+  await expect(story).toBeInViewport({ ratio: 1 })
+  await scroller.evaluate(async (node) => {
+    for (let step = 0; step < 24; step += 1) {
+      node.scrollTop += 5
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      })
+    }
+  })
+  const firstInView = () =>
+    scroller.evaluate((node) => {
+      const { top } = node.getBoundingClientRect()
+      return [...node.querySelectorAll("a.article-entry")].find(
+        (link) => link.getBoundingClientRect().bottom > top,
+      )?.dataset.entryId
+    })
+  const left = await firstInView()
+  expect(left).not.toBe(id)
+  await page.setViewportSize(closed)
+  await expect(page.locator(".article-fold-pair")).toHaveCount(0)
+  await expect.poll(firstInView).toBe(left)
+})

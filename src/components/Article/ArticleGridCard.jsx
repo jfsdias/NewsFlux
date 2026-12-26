@@ -149,6 +149,8 @@ const getCoverCandidates = (entry) =>
 // candidate fails; "reserve" always keeps the frame (editorial leads and tiles never change
 // height); "none" never shows media.
 // `deck`: "setting" follows the card summary setting; "always" / "never" decide it for the caller.
+// `deckBeside`: the most lines of the deck while the copy stands beside the photo, not under it: the
+// column is narrow, and the photo leaves room below the headline.
 // `excerpt`: the lines of its text that a story without a photo shows under the headline.
 // `compactTime`: "30 min" instead of "30 minutes ago", for a narrow column: the long form pushes the
 // time under the source's name.
@@ -158,6 +160,7 @@ const ArticleGridCard = ({
   bleed = false,
   compactTime = false,
   deck = "setting",
+  deckBeside = MAX_CARD_DECK_LINES,
   excerpt = 0,
   previewContent,
   displayTitle,
@@ -188,8 +191,8 @@ const ArticleGridCard = ({
   const isDeckWanted = deck === "always" || (deck === "setting" && showCardSummarySetting)
   const deckLines = useExcerptLines(entry, {
     hasImage: true,
-    lines: isDeckWanted ? MAX_CARD_DECK_LINES : 0,
-    max: MAX_CARD_DECK_LINES,
+    lines: isDeckWanted ? deckBeside : 0,
+    max: deckBeside,
   })
   const showCardSummary = deck !== "never" && deckLines > 0
   const candidateKey = JSON.stringify([
@@ -248,17 +251,15 @@ const ArticleGridCard = ({
     let disposed = false
     const measureAndSelectDeck = () => {
       measurementProbe.style.width = `${copyElement.clientWidth}px`
+      const isBeside = getComputedStyle(copyElement.parentElement).flexDirection === "row"
+      const maxLines = Math.max(isBeside ? deckLines : 0, MAX_CARD_DECK_LINES)
       const candidates = [...cardDeckCandidates, entry.cardDeckFallback].filter(Boolean)
       const fittedDeck = candidates
         .map((candidate) => ({
           ...candidate,
           naturalLineCount: getNaturalLineCount(candidate.text, measurementProbe),
         }))
-        .find(
-          (candidate) =>
-            candidate.naturalLineCount !== null &&
-            candidate.naturalLineCount <= MAX_CARD_DECK_LINES,
-        )
+        .find(({ naturalLineCount }) => naturalLineCount !== null && naturalLineCount <= maxLines)
 
       if (!disposed) {
         setSelectedDeck((current) =>
@@ -285,7 +286,13 @@ const ArticleGridCard = ({
       resizeObserver.disconnect()
       fonts?.removeEventListener?.("loadingdone", measureAfterFontLoad)
     }
-  }, [cardDeckCandidates, entry.cardDeckFallback, hasCardDeckCandidates, showCardSummary])
+  }, [
+    cardDeckCandidates,
+    deckLines,
+    entry.cardDeckFallback,
+    hasCardDeckCandidates,
+    showCardSummary,
+  ])
 
   const handleCoverLoad = ({ currentTarget }) => {
     if (

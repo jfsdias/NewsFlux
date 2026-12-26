@@ -45,7 +45,7 @@ const LEAD_ENTRY = Object.freeze({
   layout: "card",
   presentationClassName: "editorial-module editorial-lead",
   presenter: ArticleGridCard,
-  presenterProps: Object.freeze({ deck: "always", media: "reserve" }),
+  presenterProps: Object.freeze({ deck: "always", deckBeside: 4, media: "reserve" }),
   swipeable: true,
 })
 const TILE_MEDIA_ENTRY = Object.freeze({

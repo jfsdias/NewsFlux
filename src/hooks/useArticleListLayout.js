@@ -10,12 +10,9 @@ import { learnFromReadingState } from "@/store/readingSignalsState"
 import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
 import { readWindowSegments } from "@/utils/book-fold"
 import { detectVerticalFold } from "@/utils/desk-posture"
-import {
-  createEditorialLayoutSession,
-  EDITORIAL_MODULES,
-  getEditorialWidth,
-} from "@/utils/editorial-layout"
+import { createEditorialLayoutSession, getEditorialWidth } from "@/utils/editorial-layout"
 import { createMagazineSession } from "@/utils/feed-magazine"
+import layOutFoldPages from "@/utils/fold-pages"
 import { getListColumns } from "@/utils/list-views"
 import { announcePageScroll } from "@/utils/page-scroll"
 
@@ -122,7 +119,7 @@ const getLayoutMetrics = (layoutElement, layout) => {
   }
   if (!GRID_LAYOUTS.has(layout)) {
     // Editorial sizes its modules from the older card count; across a fold each page is a phone
-    // page, one module wide (the rows then pair up, one per page: see FOLD_PAIR below).
+    // page, one module wide (the rows then fill the two pages: see layOutFoldPages).
     const columns = Math.floor(
       (availableWidth + EDITORIAL_GAP) / (EDITORIAL_MIN_WIDTH + EDITORIAL_GAP),
     )
@@ -140,9 +137,12 @@ const getLayoutMetrics = (layoutElement, layout) => {
   }
 }
 
-// List and Editorial across a fold: their rows (entries, or editorial rows) pair up, one per page,
-// in the two-up fold grid the Card and Column layouts use, so nothing sits on the crease.
+// List across a fold: its entries pair up, one per page, in the two-up fold grid the Card and Column
+// layouts use, so nothing sits on the crease. Editorial fills the two pages (layOutFoldPages).
 const FOLD_PAIR = 2
+// How far a held story may stand from where the new arrangement put it (a font or a photo that came
+// late) before the reader is taken to have moved the list.
+const HELD_SLACK = 8
 
 const groupEntriesIntoRows = (entries, columnCount) => {
   const rows = []
@@ -225,29 +225,10 @@ const useArticleListLayout = ({
         : null,
     [cardColumnCount, editorialLayout, fitsTiles, isMagazine, layOutMagazine, layoutScopeKey],
   )
-  // Day labels stand alone. Restart pairing after each one, even after an odd day.
-  const folded = useMemo(() => {
-    if (!isFoldPaired || !editorialLayout) {
-      return null
-    }
-    const items = [],
-      indices = []
-    let pending = null
-    for (const row of editorialLayout.rows) {
-      if (row.type === EDITORIAL_MODULES.SECTION) {
-        items.push([row])
-        pending = null
-      } else if (pending) {
-        pending.push(row)
-        pending = null
-      } else {
-        pending = [row]
-        items.push(pending)
-      }
-      indices.push(items.length - 1)
-    }
-    return { items, indices }
-  }, [editorialLayout, isFoldPaired])
+  const folded = useMemo(
+    () => (isFoldPaired && editorialLayout ? layOutFoldPages(editorialLayout.rows) : null),
+    [editorialLayout, isFoldPaired],
+  )
   const toVirtualIndex = useCallback(
     (entryIndex) => {
       if (isGrid) {
@@ -281,6 +262,9 @@ const useArticleListLayout = ({
   const visibleOffsetsRef = useRef(new Map())
   // The places to restore, the best one first; the first whose story is still in the list is used.
   const pendingAnchorRef = useRef(null)
+  // The story a new arrangement was built around, until the reader moves the list: it may stand
+  // beside or below another story of its item now, and that one must not take its place.
+  const heldAnchorRef = useRef(null)
   const captureFrameRef = useRef(null)
   const restoreFrameRef = useRef(null)
 
@@ -312,7 +296,17 @@ const useArticleListLayout = ({
       }
     }
     if (offsets.size > 0) {
-      const [[entryId, offset]] = offsets
+      const held = heldAnchorRef.current
+      const heldOffset = offsets.get(held?.entryId)
+      if (held) {
+        held.offset ??= heldOffset
+        if (heldOffset === undefined || Math.abs(heldOffset - held.offset) > HELD_SLACK) {
+          heldAnchorRef.current = null
+        }
+      }
+      const [entryId, offset] = heldAnchorRef.current
+        ? [held.entryId, heldOffset]
+        : offsets.entries().next().value
       const item = scrollRoot
         .querySelector(`[data-entry-id="${CSS.escape(entryId)}"]`)
         ?.closest(VIRTUAL_ITEM)
@@ -479,7 +473,10 @@ const useArticleListLayout = ({
     // Never target above the scroller's top: a partially visible anchor is restored to the top,
     // where it stays mounted and on screen at the new width (see anchor-restore.js). Only a list
     // that takes back the very layout it had may start in the middle of an item.
-    const offset = anchor.exact ? -anchor.offset : resolveAnchorRestoreOffset(anchor.offset)
+    const offset = anchor.exact
+      ? -anchor.offset
+      : resolveAnchorRestoreOffset(anchor.itemOffset ?? anchor.offset)
+    heldAnchorRef.current = { entryId: anchor.entryId, offset: null }
 
     if (restoreFrameRef.current !== null) {
       restoreFrameRef.current.cancelled = true
