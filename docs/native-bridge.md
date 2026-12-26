@@ -269,7 +269,8 @@ the place of an older one in both: a change in the reader calls `overruleChanges
 gives its value to what waits for the same story in the reader. It is not only taken out, because the
 older one may be on its way. The values are sent one at a time, each as it is when its turn comes, and
 one that changed while it was sent goes again. The phone then sends the reader's change by itself, so
-`overruleChanges` answers with the stories it held, and the reader treats those as maybe sent.
+`overruleChanges` answers with the stories whose value it replaced, and those count as maybe sent in the
+reader.
 
 An answer of the server may be older than a choice sent while it was on its way: the queue as it was
 when the question was asked, and what changed since then in the snapshot or in the kept answer of the

@@ -230,19 +230,16 @@ const giveBackToPhone = async (refusedIds, overruled, { status, starred }) => {
   }
 }
 
-// Saves a change that is made without a connection. The phone sends by itself what it held of the same
-// stories: the server may then have this one before the reader sends it.
-const saveForLater = async (change, updates, overruled) => {
+// Saves a change that is made without a connection. Where it took the place of an older one on the
+// phone, the phone sends it by itself, and the server may have it before the reader sends it.
+const saveForLater = async (entryIds, updates, { change, overruled }) => {
+  if (!(await saveOnDevice(entryIds, updates, { mayBeTaken: false }))) {
+    return false
+  }
   const onPhone = new Set(await overruled)
-  const entryIds = change.getCurrent()
-  const groups = [
-    { ids: entryIds.filter((entryId) => !onPhone.has(entryId)), mayBeTaken: false },
-    { ids: entryIds.filter((entryId) => onPhone.has(entryId)), mayBeTaken: true },
-  ]
-  for (const { ids, mayBeTaken } of groups) {
-    if (ids.length > 0 && !(await saveOnDevice(ids, updates, { mayBeTaken }))) {
-      return false
-    }
+  const maybeSent = change.getCurrent().filter((entryId) => onPhone.has(entryId))
+  if (maybeSent.length > 0) {
+    await saveOnDevice(maybeSent, updates, { mayBeTaken: true })
   }
   return true
 }
@@ -276,7 +273,7 @@ export const withOfflineQueue = async (send, entryIds, updates) => {
       available &&
       (isAway || pendingCount > 0) &&
       (await (isAway
-        ? saveForLater(change, updates, overruled)
+        ? saveForLater(entryIds, updates, { change, overruled })
         : saveOnDevice(entryIds, updates, { mayBeTaken: true })))
     if (isOnDevice && isAway) {
       markServerUnreachable()

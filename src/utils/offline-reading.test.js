@@ -363,14 +363,21 @@ test("without a connection, what the phone also holds may reach the server from 
     globalThis.navigator.onLine = false
     const older = withOfflineQueue(() => assert.fail("sent"), [1, 2, 3], { status: "unread" })
     const newer = withOfflineQueue(() => assert.fail("sent"), [3], { status: "read" })
+    await breathe()
+    // On the device at once, however long the phone takes.
+    assert.deepEqual(calls, [
+      ["enqueue", [1, 2, 3], { status: "unread" }, { mayBeTaken: false }],
+      ["enqueue", [3], { status: "read" }, { mayBeTaken: false }],
+    ])
+
     // Whatever the phone answers first, the older change does not follow the newer one.
+    calls.length = 0
     answers[1]({ ids: [3] })
     await newer
     answers[0]({ ids: [1, 3] })
     await older
     assert.deepEqual(calls, [
       ["enqueue", [3], { status: "read" }, { mayBeTaken: true }],
-      ["enqueue", [2], { status: "unread" }, { mayBeTaken: false }],
       ["enqueue", [1], { status: "unread" }, { mayBeTaken: true }],
     ])
   } finally {

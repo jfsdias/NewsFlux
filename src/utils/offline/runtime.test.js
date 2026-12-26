@@ -1049,6 +1049,23 @@ for (const first of ["phone", "reader"]) {
   })
 }
 
+test("a change that the phone sent by itself can still be undone in the app", async () => {
+  const { runtime, server } = setup()
+  await runtime.sync()
+  const phone = createPhone(server)
+  phone.choose(1, { status: "read" })
+  await runtime.keepOutsideChange([1], { status: "read" })
+  phone.overrule(1, { status: "unread" })
+  await runtime.enqueueEntryUpdates([1], { status: "unread" })
+  await runtime.enqueueEntryUpdates([1], { status: "unread" }, { mayBeTaken: true })
+  await phone.send()
+
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  await runtime.replay()
+  assert.equal(server.entries.get(1).status, "read")
+  assert.deepEqual(await readCopy(runtime), { starred: false, status: "read", unread: 2 })
+})
+
 test("a choice made in a widget follows an older one that is on its way to the server", async () => {
   const { published, runtime, server } = setup()
   await runtime.sync()
