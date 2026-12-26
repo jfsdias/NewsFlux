@@ -292,6 +292,7 @@ test("LIST-COVER-elsewhere: other lists have none; on a wide window the header s
     ...LANDSCAPE,
     touch: true,
     userAgent: IPHONE_UA,
+    settings: { listRailButtons: ["mark-all"] },
   })
   await expect(book.locator(".app")).toHaveAttribute("data-book-fold", "synthetic")
   const sheet = book.getByRole("dialog", { name: "Look" })
@@ -312,6 +313,11 @@ test("LIST-COVER-elsewhere: other lists have none; on a wide window the header s
   }
   await book.getByRole("button", { name: "Look of this source" }).click()
   expect(await sheetPage()).toBe("left")
+  await closeSheet()
+  // With no story open the rail is on the right page, and so is what its menu opens.
+  await book.getByRole("button", { name: "More list options" }).click()
+  await book.getByRole("menuitem", { name: "Look of this source" }).click()
+  expect(await sheetPage()).toBe("right")
   await closeSheet()
   await book.goto("/sources")
   for (const [name, page] of [

@@ -106,6 +106,7 @@ It never fills cards or bars. This is a deliberate, owner-approved exception to 
 - The reader chooses under "Look" in the source's menu, or "Look of this source" in its own list (the
   menu on phones, the mark itself in the wide header): from its icon (default), one of six quiet
   colours, or none. Kept on the device (`sourceTints`) [lead].
+- An opened story without an image glows in the source's tint (section 4).
 - A text-only card of the magazine and Editorial keeps its own quiet wash by source id
   (`fallbackTint`): that is not the source's tint.
 

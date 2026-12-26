@@ -105,7 +105,7 @@ const ListOptionsMenu = ({
     }
   }
 
-  const handleClickItem = (key) => {
+  const handleClickItem = (key, event) => {
     if (key === "older" || key === "back") {
       keepOpenRef.current = true
       setView(key === "older" ? "older" : "main")
@@ -155,7 +155,7 @@ const ListOptionsMenu = ({
         break
       }
       case "look": {
-        openSourceLook(sourceFeed)
+        openSourceLook(sourceFeed, event)
 
         break
       }
