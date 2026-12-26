@@ -214,7 +214,7 @@ test("BAR-PICK: CompactNavigation renders only the picked destinations and gates
 })
 
 test("BAR-PICK: the list title picker lists hidden destinations on compact only, never duplicating All", () => {
-  const pickerPath = path.resolve("src/components/Article/ListTitlePicker.jsx")
+  const pickerPath = path.resolve("src/components/Article/ListTitlePickerContent.jsx")
   const pickerSource = fs.readFileSync(pickerPath, "utf8")
 
   // Hidden rows come from the pick, in canonical order, and only on the compact window class.

@@ -33,7 +33,7 @@ import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import { polyglotState } from "@/hooks/useLanguage"
 import useLongPressContextMenu from "@/hooks/useLongPressContextMenu"
 import useScreenWidth from "@/hooks/useScreenWidth"
-import useSourceActions from "@/hooks/useSourceActions"
+import useSourceActions, { toggleFeedPin } from "@/hooks/useSourceActions"
 import { contentState, setActiveContent } from "@/store/contentState"
 import {
   dataState,
@@ -42,7 +42,7 @@ import {
   visibleCategoriesState,
   visibleFeedsState,
 } from "@/store/dataState"
-import { settingsState, updateSettings } from "@/store/settingsState"
+import { pinnedSourcesState, settingsState, updateSettings } from "@/store/settingsState"
 import { expandedCategoriesState, setExpandedCategories } from "@/store/sidebarState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { PRODUCT_NAME } from "@/utils/constants"
@@ -315,10 +315,9 @@ const FeedMenuItem = ({
   className,
 }) => {
   const { showFeedIcon } = useStore(settingsState, { keys: ["showFeedIcon"] })
+  const pinnedSources = useStore(pinnedSourcesState)
   const { polyglot } = useStore(polyglotState)
-
   const { isBelowMedium } = useScreenWidth()
-
   const location = useLocation()
   const { dropdownProps, longPressProps } = useLongPressContextMenu()
   const navigationRef = useRef(null)
@@ -332,7 +331,6 @@ const FeedMenuItem = ({
   const retrying = retryingFeedIds?.has(String(feed.id)) ?? false
   const detailsId = `feed-health-details-${feed.id}`
   const detailsLabel = polyglot.t("sidebar.feed_update_error")
-
   useEffect(() => {
     if (!hasFeedHealthError && detailsVisible) {
       globalThis.requestAnimationFrame(() => {
@@ -367,12 +365,14 @@ const FeedMenuItem = ({
         feed,
         homePageReady,
         isHomePage,
+        isPinned: pinnedSources.includes(feed.id),
         polyglot,
         onDelete: onDeleteFeed,
         onEdit: onEditFeed,
         onMarkAllAsRead,
         onRefresh: onRefreshFeed,
         onSetHomePage: () => onSetHomePage(feedTarget, feed.title),
+        onTogglePin: toggleFeedPin,
       })}
     >
       <div className="feed-menu-item-row">

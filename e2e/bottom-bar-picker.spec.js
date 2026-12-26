@@ -284,16 +284,16 @@ test("BAR-PICK-7-corrupt-344: a corrupted stored pick falls back to the default 
 // only, through the list title picker (lead decision). No URL is opened after the start page.
 
 const TITLE_PICKER_BUTTON = ".search-and-sort-bar-compact .list-title-button"
-const PICKER_MENU_ITEMS = ".list-title-picker-popup [role='menuitem']"
+const PICKER_SHEET = ".list-title-picker-sheet"
 
 const pickerNavTestIds = (page) =>
   page
-    .locator(`${PICKER_MENU_ITEMS}[data-testid]`)
+    .locator(`${PICKER_SHEET} [data-testid]`)
     .evaluateAll((elements) => elements.map((element) => element.dataset.testid))
 
 const openTitlePicker = async (page) => {
   await page.locator(TITLE_PICKER_BUTTON).click()
-  await expect(page.locator(".list-title-picker-popup").first()).toBeVisible()
+  await expect(page.getByRole("dialog", { name: "Go to" })).toBeVisible()
 }
 
 test("BAR-PICK-8-reach-344: at 344x882 with Today and Starred hidden, both are reachable by tapping only (bar tab, then the title picker's top rows)", async ({
@@ -362,7 +362,14 @@ test("BAR-PICK-10-all-default: with the default pick, /all is reachable by tappi
   // "all" is hidden from the bar, so it appears only as the existing All folders row — no
   // duplicate nav row for it.
   expect(await pickerNavTestIds(page)).toEqual([])
-  await page.getByRole("menuitem", { name: /^All folders/u }).tap()
+  const allFoldersButton = page.getByRole("button", { name: /^All folders/u })
+  await expect
+    .poll(async () => {
+      const box = await allFoldersButton.boundingBox()
+      return box?.height ?? 0
+    })
+    .toBeGreaterThanOrEqual(44)
+  await allFoldersButton.tap()
   await expect(page).toHaveURL(/\/all$/u)
   expect(await navKeys(page)).toEqual(DEFAULT_PICK)
 })

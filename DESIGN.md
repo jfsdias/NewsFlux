@@ -311,13 +311,13 @@ remains. Warnings and errors with an error text to read keep the snackbar. Detai
 
 ### 6.2 Selectors
 
-| Choice                                                 | Control                                                                                                        |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| 2 to 4 mutually exclusive views (Unread / All / Saved) | Segmented control                                                                                              |
-| Filters that combine                                   | Chips; a chip with nothing to show is hidden, never "0" (item 3)                                               |
-| Pick one of many (a source, a folder)                  | Bottom sheet on phones, popover on wide screens; searchable over 12 items; pinned sources first (item 3, F2.4) |
-| Colour family                                          | A row of 6 swatches with the name under each, plus a live preview of a card and a button                       |
-| On / off                                               | Toggle, with the effect stated in the label                                                                    |
+| Choice                                                 | Control                                                                                                                                                                           |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2 to 4 mutually exclusive views (Unread / All / Saved) | Segmented control                                                                                                                                                                 |
+| Filters that combine                                   | Chips; a chip with nothing to show is hidden, never "0" (item 3)                                                                                                                  |
+| Pick one of many (a source, a folder)                  | Bottom sheet on phones, popover on wide screens, clear of a crease; searchable over 12 items, without accents too; pinned sources first, with a pin on each source (item 3, F2.4) |
+| Colour family                                          | A row of 6 swatches with the name under each, plus a live preview of a card and a button                                                                                          |
+| On / off                                               | Toggle, with the effect stated in the label                                                                                                                                       |
 
 Selected state is always shown by two cues (fill and check, or fill and weight), never colour alone.
 

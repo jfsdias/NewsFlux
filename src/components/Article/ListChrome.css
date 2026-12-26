@@ -83,31 +83,124 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The folder picker: a rounded glass popover. */
-.list-title-picker-popup .list-title-picker-menu.arco-dropdown-menu {
-  min-width: 260px;
-  max-width: min(420px, calc(100vw - 24px));
-  max-height: min(60vh, 420px);
-  padding: 6px;
-  overflow-y: auto;
+/* The folder picker: a rounded glass popover on wide windows, and a HomeSheet on phones. */
+.list-title-picker-popup .arco-popover-content {
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--nf-glass-border);
   border-radius: 20px;
-  /* Nearly opaque: the menu sits over bold titles, which must not read through it. */
+  /* Nearly opaque: the picker sits over bold titles, which must not read through it. */
   background-color: color-mix(in srgb, var(--nf-glass-fill-solid) 94%, transparent);
   box-shadow: var(--nf-glass-shadow);
   -webkit-backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
   backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
 }
 
-.list-title-picker-menu .arco-dropdown-menu-item {
+.list-title-picker-popup .arco-popover-inner-content {
+  padding: 0;
+}
+
+.list-title-picker-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--picker-max-height, min(65dvh, 460px));
+  padding: 6px;
+  overflow: hidden;
+}
+
+.list-title-picker-panel:focus {
+  outline: none;
+}
+
+.home-sheet.list-title-picker-sheet .arco-modal-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* With a search field the sheet keeps one height: shrinking to a few results would take the field
+   down behind the phone's keyboard, which does not resize the page. */
+.home-sheet.list-title-picker-sheet--search .arco-modal-content {
+  height: 78vh;
+  height: 78dvh;
+  max-height: none;
+}
+
+.list-title-picker-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.list-title-picker-search {
+  flex: none;
+  padding: 4px 4px 0;
+}
+
+.list-title-picker-search .arco-input-group-wrapper {
+  width: 100%;
+}
+
+.list-title-picker-search .arco-input-inner-wrapper {
+  min-height: 44px;
+  border-radius: 12px;
+}
+
+/* Shown without a hover, in the place of the magnifier, once there is something to clear. */
+.list-title-picker-search .arco-input-clear-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -12px;
+  visibility: visible;
+}
+
+.list-title-picker-search .arco-input-clear-icon ~ .arco-input-group-suffix {
+  display: none;
+}
+
+/* 16px: iOS zooms the page into a smaller field. */
+.list-title-picker-search .arco-input {
+  font-size: 16px;
+}
+
+.list-title-picker-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.list-title-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list-title-picker-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.list-title-picker-heading {
+  padding: 6px 10px 4px;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-group);
+}
+
+.list-title-picker-source-row {
   display: flex;
   align-items: center;
-  box-sizing: border-box;
-  height: auto; /* Arco fixes 36px: a long name grows its row */
-  min-height: 44px;
-  padding-block: 8px;
-  border-radius: 12px;
-  line-height: 44px;
+  gap: 4px;
+  min-width: 0;
 }
 
 .list-title-picker-item {
@@ -115,21 +208,71 @@
   flex: 1 1 auto;
   align-items: center;
   gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
   color: var(--nf-text-primary);
   font: 500 15px/20px var(--nf-font-ui);
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
-.list-title-picker-item .arco-icon {
+.list-title-picker-source-row .list-title-picker-item {
+  width: auto;
+}
+
+.list-title-picker-item:hover {
+  background-color: var(--nf-state-hover);
+}
+
+.list-title-picker-item[aria-current="page"] {
+  background-color: var(--nf-state-selected);
+  font-weight: 600;
+}
+
+.list-title-picker-item:focus-visible,
+.list-title-picker-pin:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: -2px;
+}
+
+.list-title-picker-item .arco-icon,
+.list-title-picker-source-mark {
   flex: none;
+}
+
+.list-title-picker-item > .arco-icon {
   width: 18px;
   height: 18px;
   color: var(--nf-text-secondary);
 }
 
-/* A folder name is a title: it wraps, never "...". */
+.list-title-picker-text {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* A source or folder name is a title: it wraps, never "...". */
 .list-title-picker-name {
   min-width: 0;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.list-title-picker-folder {
+  min-width: 0;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -149,10 +292,50 @@
 }
 
 .list-title-picker-check .arco-icon {
+  width: 18px;
+  height: 18px;
   color: inherit;
 }
 
-.list-title-picker-menu .list-menu-divider.arco-divider {
+.list-title-picker-pin {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--nf-text-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.list-title-picker-pin:hover {
+  background-color: var(--nf-state-hover);
+  color: var(--nf-text-primary);
+}
+
+.list-title-picker-pin[aria-pressed="true"] {
+  color: var(--nf-accent-text, var(--nf-accent));
+}
+
+.list-title-picker-pin .arco-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.list-title-picker-empty {
+  padding: 16px 12px;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-body);
+  text-align: center;
+}
+
+.list-title-picker-content .list-menu-divider.arco-divider {
   margin: 4px 10px;
   border-bottom-color: var(--nf-separator-subtle);
 }

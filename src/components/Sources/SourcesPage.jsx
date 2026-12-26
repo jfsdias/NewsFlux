@@ -46,6 +46,7 @@ import { expandedCategoriesState, setExpandedCategories } from "@/store/sidebarS
 import sourceHealthByFeedIdState from "@/store/sourceHealthState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { createEntityHomeTarget, isSameHomeTarget } from "@/utils/home-page"
+import { isSourcePinned } from "@/utils/pinned-sources"
 import { rarelyOpenedByFeed } from "@/utils/reading-affinity"
 import { getAttentionItems } from "@/utils/source-attention"
 import {
@@ -154,12 +155,14 @@ const FeedRow = ({ actions, feed, health, homeTarget, overlap, polyglot, rarely 
           feed,
           homePageReady: actions.homePageReady,
           isHomePage,
+          isPinned: isSourcePinned(actions.pinnedSources, feed.id),
           polyglot,
           onDelete: actions.handleDeleteFeed,
           onEdit: actions.handleEditFeed,
           onMarkAllAsRead: actions.handleMarkAllAsReadFeed,
           onRefresh: actions.handleRefreshFeed,
           onSetHomePage: () => actions.handleSetHomePage(feedTarget, feed.title),
+          onTogglePin: actions.handleTogglePinFeed,
         })}
       >
         <button

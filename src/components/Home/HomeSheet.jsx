@@ -1,4 +1,5 @@
 import { useStore } from "@nanostores/react"
+import classNames from "classnames"
 
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -9,10 +10,13 @@ import "./HomeSheet.css"
 /**
  * Bottom sheet on phones, centred dialog on wider screens. Built on AccessibleModal so it traps
  * focus, closes on Escape and returns focus to the control that opened it.
+ *
+ * @param {Record<string, any>} props
  */
 const HomeSheet = ({
   afterClose,
   children,
+  className,
   onClose,
   restoreFocus,
   returnFocusRef,
@@ -25,7 +29,7 @@ const HomeSheet = ({
     <AccessibleModal
       afterClose={afterClose}
       alignCenter={false}
-      className="home-sheet"
+      className={classNames("home-sheet", className)}
       closeLabel={polyglot.t("home_page.sheet_close")}
       dialogLabel={title}
       fallbackFocusSelector=".home-tools-trigger"

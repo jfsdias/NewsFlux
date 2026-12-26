@@ -110,6 +110,9 @@ export const panoramaScopesState = selectStore(
   ({ panoramaScopes }) => panoramaScopes,
 )
 
+// The sources pinned to the top of the list title picker. Same identity rule.
+export const pinnedSourcesState = selectStore(settingsState, ({ pinnedSources }) => pinnedSources)
+
 // Card, list and editorial lists fill the content area; the reader opens over them.
 export const isFullWidthArticleListLayoutState = selectStore(
   articleListLayoutState,

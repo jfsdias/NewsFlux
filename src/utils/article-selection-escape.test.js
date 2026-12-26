@@ -51,3 +51,10 @@ test("Escape from inside an overlay does not exit selection mode", () => {
   const target = { closest: () => ({}) }
   assert.equal(shouldExitArticleSelectionOnEscape({ key: "Escape", target }), false)
 })
+
+test("Escape from the list title's picker closes the picker and keeps the selection", () => {
+  const target = {
+    closest: (selector) => (selector.split(", ").includes(".list-title-picker-panel") ? {} : null),
+  }
+  assert.equal(shouldExitArticleSelectionOnEscape({ key: "Escape", target }), false)
+})
