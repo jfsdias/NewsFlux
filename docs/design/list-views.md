@@ -20,6 +20,9 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 
 ## Shared chrome
 
+- **Hide unread numbers.** Appearance can hide totals in headers, the picker, folder chips,
+  Sources and the sidebar. The bar and rail announce unread stories with a dot and a numberless
+  accessible name. Search results and explicit actions keep their counts.
 - **Title.** The view's name, 32px / 800 on wide panes (28px on short ones, 26px on phones), with a
   chevron, then a muted count ("26 unread", or "26" for All) and a quiet "Updated just now" at the
   end of the line.

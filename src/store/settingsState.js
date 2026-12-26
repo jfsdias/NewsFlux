@@ -113,6 +113,8 @@ export const panoramaScopesState = selectStore(
 // The sources pinned to the top of the list title picker. Same identity rule.
 export const pinnedSourcesState = selectStore(settingsState, ({ pinnedSources }) => pinnedSources)
 
+export const showCountsState = selectStore(settingsState, ({ hideCounts }) => !hideCounts)
+
 // The colours the reader chose for sources. Same identity rule.
 export const sourceTintsState = selectStore(settingsState, ({ sourceTints }) => sourceTints)
 

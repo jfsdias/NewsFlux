@@ -19,15 +19,15 @@ import useModalToggle from "@/hooks/useModalToggle"
 import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, setActiveContent } from "@/store/contentState"
 import { dataState, unreadTotalState } from "@/store/dataState"
+import { showCountsState } from "@/store/settingsState"
 import { narrowBookState, readerDockedState } from "@/store/splitViewState"
 import { COMPACT_NAV_DESTINATIONS, resolveCompactNavActiveKey } from "@/utils/compact-navigation"
 import {
-  formatNavigationBadge,
   formatNavigationCountLabel,
+  navigationIndicator,
   RAIL_NAVIGATION_BADGE_MAX,
 } from "@/utils/source-navigation"
 
-const railBadge = { max: RAIL_NAVIGATION_BADGE_MAX }
 // Catch up is a rail destination only: the compact tab bar keeps its five. /morning is its old
 // address (redirected), matched too so the rail never loses its place during the redirect.
 const isMorningRoute = (pathname) =>
@@ -47,6 +47,7 @@ const MediumNavigation = () => {
   // a folder, All, Today, Starred) have no other way to it at this size.
   const { setSettingsModalVisible } = useModalToggle()
   const { polyglot } = useStore(polyglotState)
+  const showCounts = useStore(showCountsState)
   const unreadTotal = useStore(unreadTotalState)
   const discoverAvailable = useDiscoverAvailable()
   const { starredCount, unreadTodayCount } = useStore(dataState, {
@@ -73,7 +74,6 @@ const MediumNavigation = () => {
       Icon: IconHome,
       to: "/",
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.HOME,
-      badge: null,
       count: 0,
       countType: "unread",
     },
@@ -83,7 +83,6 @@ const MediumNavigation = () => {
       Icon: IconUnorderedList,
       to: "/all",
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.ALL,
-      badge: formatNavigationBadge(unreadTotal, railBadge),
       count: unreadTotal,
       countType: "unread",
     },
@@ -93,7 +92,6 @@ const MediumNavigation = () => {
       Icon: IconCalendar,
       to: "/today",
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.TODAY,
-      badge: formatNavigationBadge(unreadTodayCount, railBadge),
       count: unreadTodayCount,
       countType: "unread",
     },
@@ -103,7 +101,6 @@ const MediumNavigation = () => {
       Icon: IconCheckCircle,
       to: "/catch-up",
       isActive: isMorningRoute(location.pathname),
-      badge: null,
       count: 0,
       countType: "unread",
     },
@@ -113,7 +110,6 @@ const MediumNavigation = () => {
       Icon: IconCompass,
       to: "/discover",
       isActive: location.pathname === "/discover",
-      badge: null,
       count: 0,
       countType: "unread",
     },
@@ -123,7 +119,6 @@ const MediumNavigation = () => {
       Icon: IconStar,
       to: "/starred",
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.STARRED,
-      badge: formatNavigationBadge(starredCount, railBadge),
       count: starredCount,
       countType: "items",
     },
@@ -133,7 +128,6 @@ const MediumNavigation = () => {
       Icon: IconFolder,
       to: "/sources",
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.SOURCES,
-      badge: null,
       count: 0,
       countType: "unread",
     },
@@ -148,8 +142,15 @@ const MediumNavigation = () => {
     >
       <div className="medium-navigation-items">
         {items.map((item) => {
-          const { Icon, badge, count, countType, isActive, key, label } = item
-          const accessibleName = formatNavigationCountLabel(label, count, {
+          const { Icon, count, countType, isActive, key, label } = item
+          const { badge, dot } = navigationIndicator(
+            count,
+            countType,
+            showCounts,
+            RAIL_NAVIGATION_BADGE_MAX,
+          )
+          const accessibleName = formatNavigationCountLabel(label, showCounts ? count : 0, {
+            dot,
             countType,
             polyglot,
           })
@@ -160,6 +161,7 @@ const MediumNavigation = () => {
             <>
               <span aria-hidden="true" className="medium-navigation-icon-wrapper">
                 <Icon />
+                {dot && <span aria-hidden="true" className="navigation-unread-dot" />}
                 {badge && <span className="medium-navigation-badge">{badge}</span>}
               </span>
               <span className="medium-navigation-label">{label}</span>

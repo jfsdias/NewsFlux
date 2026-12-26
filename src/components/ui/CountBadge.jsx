@@ -1,5 +1,7 @@
+import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 
+import { showCountsState } from "@/store/settingsState"
 import { formatNavigationBadge, RAIL_NAVIGATION_BADGE_MAX } from "@/utils/source-navigation"
 
 import "./CountBadge.css"
@@ -14,6 +16,9 @@ const CountBadge = ({
   showZero = false,
   srLabel,
 }) => {
+  if (!useStore(showCountsState)) {
+    return null
+  }
   const text = formatNavigationBadge(count, { max })
   const visibleText = text ?? (showZero && Number(count) === 0 ? "0" : null)
   if (visibleText === null) {

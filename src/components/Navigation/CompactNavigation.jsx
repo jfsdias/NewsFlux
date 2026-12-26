@@ -17,14 +17,14 @@ import { isPhotoSliderVisibleState } from "@/hooks/usePhotoSlider"
 import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, setActiveContent } from "@/store/contentState"
 import { dataState, unreadTotalState } from "@/store/dataState"
-import { compactNavDestinationsState } from "@/store/settingsState"
+import { compactNavDestinationsState, showCountsState } from "@/store/settingsState"
 import {
   COMPACT_NAV_DESTINATIONS,
   resolveCompactNavActiveKey,
   resolveCompactNavVisibleDestinations,
   shouldRenderCompactNavigation,
 } from "@/utils/compact-navigation"
-import { formatNavigationBadge, formatNavigationCountLabel } from "@/utils/source-navigation"
+import { formatNavigationCountLabel, navigationIndicator } from "@/utils/source-navigation"
 
 import "./CompactNavigation.css"
 
@@ -39,6 +39,7 @@ const CompactNavigation = () => {
   const navigate = useNavigate()
   const { polyglot } = useStore(polyglotState)
 
+  const showCounts = useStore(showCountsState)
   const unreadTotal = useStore(unreadTotalState)
   const { starredCount, unreadTodayCount } = useStore(dataState, {
     keys: ["starredCount", "unreadTodayCount"],
@@ -104,7 +105,6 @@ const CompactNavigation = () => {
       Icon: IconHome,
       onClick: () => handleNavigate("/"),
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.HOME,
-      badge: null,
       count: 0,
       countType: "unread",
     },
@@ -114,7 +114,6 @@ const CompactNavigation = () => {
       Icon: IconUnorderedList,
       onClick: () => handleNavigate("/all"),
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.ALL,
-      badge: formatNavigationBadge(unreadTotal),
       count: unreadTotal,
       countType: "unread",
     },
@@ -124,7 +123,6 @@ const CompactNavigation = () => {
       Icon: IconCalendar,
       onClick: () => handleNavigate("/today"),
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.TODAY,
-      badge: formatNavigationBadge(unreadTodayCount),
       count: unreadTodayCount,
       countType: "unread",
     },
@@ -134,7 +132,6 @@ const CompactNavigation = () => {
       Icon: IconStar,
       onClick: () => handleNavigate("/starred"),
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.STARRED,
-      badge: formatNavigationBadge(starredCount),
       count: starredCount,
       countType: "items",
     },
@@ -144,7 +141,6 @@ const CompactNavigation = () => {
       Icon: IconFolder,
       onClick: () => handleNavigate("/sources"),
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.SOURCES,
-      badge: null,
       count: 0,
       countType: "unread",
     },
@@ -176,8 +172,10 @@ const CompactNavigation = () => {
         onClick={handlePillTap}
       >
         {visibleItems.map((item) => {
-          const { Icon, badge, count, countType, isActive, key, label, onClick } = item
-          const accessibleName = formatNavigationCountLabel(label, count, {
+          const { Icon, count, countType, isActive, key, label, onClick } = item
+          const { badge, dot } = navigationIndicator(count, countType, showCounts)
+          const accessibleName = formatNavigationCountLabel(label, showCounts ? count : 0, {
+            dot,
             countType,
             polyglot,
           })
@@ -204,6 +202,7 @@ const CompactNavigation = () => {
             >
               <div className="compact-nav-icon-wrapper">
                 <Icon aria-hidden="true" />
+                {dot && <span aria-hidden="true" className="navigation-unread-dot" />}
                 {badge && (
                   <span aria-hidden="true" className="compact-nav-badge">
                     {badge}

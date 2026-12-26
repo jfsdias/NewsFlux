@@ -270,8 +270,10 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
 
 ### 5.2 Unread
 
-- Unread is a small accent dot, not a number [lead]. Numeric counts can be hidden globally (item 3,
-  F4.2, off by default; approved, not built yet).
+- **Hide unread numbers** in Appearance (item 3, F4.2, off by default) hides list and navigation
+  totals, including Saved. Only the bottom bar and rail keep an accent dot for unread stories [lead].
+  Search results, selections, actions, briefing, statistics, how many sources there are or fail, and
+  the app icon badge keep their numbers.
 - Nothing is ever marked read silently; filters that hide old items are view-only [owner].
 
 ### 5.3 Item actions

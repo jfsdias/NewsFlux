@@ -4,12 +4,14 @@ import { test } from "node:test"
 /* eslint-disable import/extensions -- Node's native ESM runner requires explicit extensions. */
 import {
   formatNavigationBadge,
+  formatNavigationCountLabel,
   getCurrentZeroUnreadSource,
   getGroupedUnreadNavigationFeeds,
   getMatchingCategories,
   getSearchExpandedCategoryKeys,
   getUnreadNavigationFeeds,
   getVisibleFeedSearchMatches,
+  navigationIndicator,
   RAIL_NAVIGATION_BADGE_MAX,
 } from "./source-navigation.js"
 /* eslint-enable import/extensions */
@@ -228,4 +230,14 @@ test("the medium rail caps badges at 99+, so they stay inside the 80px rail", ()
   assert.equal(formatNavigationBadge(100, rail), "99+")
   assert.equal(formatNavigationBadge(12_345, rail), "99+")
   assert.equal(formatNavigationBadge(0, rail), null)
+})
+
+test("only positive unread totals become dots, with no number in the accessible name", () => {
+  assert.deepEqual(navigationIndicator(120, "unread", true), { badge: "99+", dot: false })
+  assert.deepEqual(navigationIndicator(120, "unread", false), { badge: null, dot: true })
+  assert.deepEqual(navigationIndicator(5, "items", false), { badge: null, dot: false })
+  for (const value of [0, -1, undefined, Number.NaN]) {
+    assert.deepEqual(navigationIndicator(value, "unread", false), { badge: null, dot: false })
+  }
+  assert.equal(formatNavigationCountLabel("Today", 120, { dot: true }), "Today, unread stories")
 })

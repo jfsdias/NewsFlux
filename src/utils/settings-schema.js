@@ -223,6 +223,8 @@ const SETTINGS_SCHEMA = {
     sanitize: (value, fallback) =>
       value === null || (typeof value === "string" && value.trim()) ? value : fallback,
   },
+  // Unread and item totals in lists and navigation (DESIGN.md §5.2).
+  hideCounts: booleanSetting(false),
   // The unread total on the installed app's icon (Badging API). Opt-in.
   appIconBadge: booleanSetting(false),
   articleListLayout: enumSetting("editorial", ARTICLE_LIST_LAYOUTS),

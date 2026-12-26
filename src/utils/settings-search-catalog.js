@@ -502,6 +502,15 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
     keywords: ["banner", "thumbnail", "image", "cover"],
   },
   {
+    id: "hide-counts",
+    tabKey: APPEARANCE,
+    tabLabelKey: "settings.appearance",
+    sectionKey: "settings.section_article_list",
+    titleKey: "appearance.hide_counts_label",
+    descriptionKey: "appearance.hide_counts_description",
+    keywords: ["badges", "counts", "counters", "contadores"],
+  },
+  {
     id: "show-feed-icon",
     tabKey: APPEARANCE,
     tabLabelKey: "settings.appearance",

@@ -41,7 +41,7 @@ import {
   visibleFeedsState,
 } from "@/store/dataState"
 import { accountHighlightsState } from "@/store/highlightsState"
-import { settingsState, updateSettings } from "@/store/settingsState"
+import { settingsState, showCountsState, updateSettings } from "@/store/settingsState"
 import { expandedCategoriesState, setExpandedCategories } from "@/store/sidebarState"
 import sourceHealthByFeedIdState from "@/store/sourceHealthState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
@@ -95,22 +95,25 @@ const FeedOverlap = ({ overlap: { repeated, total }, polyglot }) => (
   </span>
 )
 
-const FilterChip = ({ count, label, pressed, statusIcon, testId, tone, onClick }) => (
-  <button
-    aria-pressed={pressed}
-    className={classNames("sources-chip", tone && count > 0 && `sources-chip--${tone}`)}
-    data-testid={testId}
-    type="button"
-    onClick={onClick}
-  >
-    <span>
-      <SourceStatusIcon status={statusIcon} />
+const FilterChip = ({ count, label, pressed, statusIcon, testId, tone, onClick }) => {
+  const showCounts = useStore(showCountsState)
+  return (
+    <button
+      aria-pressed={pressed}
+      className={classNames("sources-chip", tone && count > 0 && `sources-chip--${tone}`)}
+      data-testid={testId}
+      type="button"
+      onClick={onClick}
+    >
       <span>
-        {label} <b>{count}</b>
+        <SourceStatusIcon status={statusIcon} />
+        <span>
+          {label} {showCounts && <b>{count}</b>}
+        </span>
       </span>
-    </span>
-  </button>
-)
+    </button>
+  )
+}
 
 const FeedRow = ({ actions, feed, health, homeTarget, overlap, polyglot, rarely }) => {
   const feedTarget = createEntityHomeTarget("feed", feed.id)
