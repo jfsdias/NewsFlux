@@ -1031,6 +1031,8 @@ test("a sync keeps the read that still waits on the phone", async () => {
   const entry = await runtime.readEntry(1)
   assert.equal(entry.status, "read")
   assert.equal(entry.changed_here, true)
+  const counters = await runtime.readSnapshot("/v1/feeds/counters")
+  assert.deepEqual(counters.unreads, { 1: 2 })
 })
 
 test("a sync keeps false choices and leaves fields the phone did not change alone", async () => {
@@ -1047,6 +1049,17 @@ test("a sync keeps false choices and leaves fields the phone did not change alon
   assert.equal(first.starred, true)
   const second = await runtime.readEntry(2)
   assert.equal(second.starred, false)
+  const counters = await runtime.readSnapshot("/v1/feeds/counters")
+  assert.deepEqual(counters.unreads, { 1: 2 })
+})
+
+test("a story in both lists is counted once when a waiting change marks it read", async () => {
+  const { runtime } = setup({
+    entries: [makeEntry(1, { starred: true }), makeEntry(2)],
+    getWaitingChanges: async () => [{ id: 1, read: true }],
+  })
+  await runtime.sync()
+  assert.deepEqual(await readCopy(runtime), { starred: true, status: "read", unread: 1 })
 })
 
 test("a star after a sync survives the phone sending its waiting read", async () => {
@@ -1213,6 +1226,8 @@ test("lists asked for before a change was taken do not undo it in the copy", asy
   assert.equal(synced.status, "synced")
   const kept = await app.runtime.readEntry(1)
   assert.equal(kept.status, "read")
+  const counters = await app.runtime.readSnapshot("/v1/feeds/counters")
+  assert.deepEqual(counters.unreads, { 1: 2 })
 
   app.server.get = get
   await app.runtime.enqueueEntryUpdates([1], { starred: true })
