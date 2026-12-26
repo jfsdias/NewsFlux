@@ -1109,16 +1109,19 @@ body[arco-theme="dark"] {
     "chips hinge head-right" auto
     "left hinge right" minmax(0, 1fr)
     "foot-left hinge foot-right" auto
-    / var(--mag-spread-left) var(--mag-spread-hinge) minmax(0, 1fr);
+    / calc(var(--mag-spread-left) - env(safe-area-inset-left, 0px)) var(--mag-spread-hinge)
+    minmax(0, 1fr);
   width: auto;
   height: auto;
-  padding: 0;
+  /* The open iPhone Duo keeps its clock and battery in a strip at the side of the screen: the
+     paper runs under it, the stories and buttons do not. */
+  padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
 }
 
 @media (horizontal-viewport-segments: 2) {
   .morning-edition--spread {
     grid-template-columns:
-      env(viewport-segment-width 0 0, var(--mag-spread-left))
+      calc(env(viewport-segment-width 0 0, var(--mag-spread-left)) - env(safe-area-inset-left, 0px))
       calc(env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px))
       minmax(0, 1fr);
   }

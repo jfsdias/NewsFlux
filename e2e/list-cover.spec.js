@@ -281,6 +281,36 @@ for (const { themeMode, photo } of [
   })
 }
 
+for (const { themeMode, photo } of [
+  { themeMode: "dark", photo: "#fff" },
+  { themeMode: "light", photo: "#000" },
+]) {
+  test(`LIST-COVER-contrast-wide-${themeMode}: the header reads over the cover of a wide window`, async ({
+    mock,
+    openApp,
+  }) => {
+    const { page } = await openList(
+      { mock, openApp },
+      "/feed/21",
+      { width: 951, height: 669 },
+      { themeMode },
+      (context) => solidPhotos(context, photo),
+    )
+    await expect(column(page)).toHaveAttribute("data-list-cover", "over")
+    await expect(page.locator(`${COVER} .grid-card-bleed`)).toBeVisible()
+    for (const [selector, minimum] of [
+      [".list-title-text", 3],
+      [".list-hero-count > span:first-child", 4.5],
+      [".list-hero-count .list-header-updated", 4.5],
+      [`${COVER} .grid-card-title`, 4.5],
+    ]) {
+      expect
+        .soft(await paintedContrast(page, selector), `${selector} over ${photo}`)
+        .toBeGreaterThanOrEqual(minimum)
+    }
+  })
+}
+
 test("LIST-COVER-in-use: search and selection bring the glass back, a swipe keeps the photo", async ({
   mock,
   openApp,
