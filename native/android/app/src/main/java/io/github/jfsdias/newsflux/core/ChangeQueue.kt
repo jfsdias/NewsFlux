@@ -97,5 +97,15 @@ class ChangeQueue private constructor(private val entries: MutableList<Change>) 
         listOfNotNull(item.read?.let { Change(item.id, read = it) }, item.starred?.let { Change(item.id, starred = it) })
     }
 
+    /** The reader needs only the fields that still wait, including the one being sent. */
+    fun waitingChanges(): JSONArray = JSONArray().also { changes ->
+        for (item in entries) {
+            val change = JSONObject().put("id", item.id)
+            item.read?.let { change.put("read", it) }
+            item.starred?.let { change.put("starred", it) }
+            changes.put(change)
+        }
+    }
+
     fun toJson(): JSONArray = JSONArray().also { a -> entries.forEach { a.put(it.toJson()) } }
 }

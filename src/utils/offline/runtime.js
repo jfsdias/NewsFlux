@@ -41,6 +41,7 @@ export const createOfflineRuntime = ({
   publish,
   // The app's own answer for a snapshot path from moments ago, or undefined (see syncEntries).
   recentSnapshot = () => {},
+  getWaitingChanges = async () => [],
   // The phone app's last answer from while it was closed, `{ receivedAt, response }`, or null.
   takeArrivals = async () => null,
   now = Date.now,
@@ -509,6 +510,13 @@ export const createOfflineRuntime = ({
     }
     listRequests = new AbortController()
     takenChanges.listsAsked()
+    // The lists may still lack what waits on the phone, even if it is sent before they arrive.
+    for (const { id, read, starred } of await getWaitingChanges()) {
+      takenChanges.note([id], {
+        ...(typeof read === "boolean" && { status: read ? "read" : "unread" }),
+        ...(typeof starred === "boolean" && { starred }),
+      })
+    }
     return { isCurrent, limit, sent, signal: listRequests.signal }
   }
 

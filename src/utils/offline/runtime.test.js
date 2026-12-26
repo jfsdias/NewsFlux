@@ -119,6 +119,7 @@ const createImageCache = ({ bytes = 1000 } = {}) => {
 
 const setup = ({
   entries = [1, 2, 3].map((id) => makeEntry(id)),
+  getWaitingChanges,
   imageCache = createImageCache(),
   limit = 200,
   quota,
@@ -138,6 +139,7 @@ const setup = ({
       put: (requestPath, body, options) => server.put(requestPath, body, options),
     },
     getSessionKey: () => session.key,
+    getWaitingChanges,
     digest: async (value) => `digest:${value}`,
     getSettings: () => settings,
     getServerVersion: () => "2.2.10",
@@ -1005,6 +1007,57 @@ const createPhone = (server) => {
     },
   }
 }
+
+const syncWithWaitingRead = async () => {
+  const waiting = []
+  const { runtime, server } = setup({
+    getWaitingChanges: async () => {
+      assert.equal(server.gets.length, 0)
+      return waiting
+    },
+  })
+  await runtime.sync()
+  const phone = createPhone(server)
+  phone.choose(1, { status: "read" })
+  await runtime.keepOutsideChange([1], { status: "read" })
+  server.gets.length = 0
+  waiting.push({ id: 1, read: true })
+  await runtime.sync()
+  return { runtime, server, phone }
+}
+
+test("a sync keeps the read that still waits on the phone", async () => {
+  const { runtime } = await syncWithWaitingRead()
+  const entry = await runtime.readEntry(1)
+  assert.equal(entry.status, "read")
+  assert.equal(entry.changed_here, true)
+})
+
+test("a sync keeps false choices and leaves fields the phone did not change alone", async () => {
+  const { runtime } = setup({
+    entries: [makeEntry(1, { status: "read", starred: true }), makeEntry(2, { starred: true })],
+    getWaitingChanges: async () => [
+      { id: 1, read: false },
+      { id: 2, starred: false },
+    ],
+  })
+  await runtime.sync()
+  const first = await runtime.readEntry(1)
+  assert.equal(first.status, "unread")
+  assert.equal(first.starred, true)
+  const second = await runtime.readEntry(2)
+  assert.equal(second.starred, false)
+})
+
+test("a star after a sync survives the phone sending its waiting read", async () => {
+  const { runtime, server, phone } = await syncWithWaitingRead()
+  await runtime.enqueueEntryUpdates([1], { starred: true })
+  const before = server.entries.get(1).changed_at
+  await phone.send()
+  assert.notEqual(server.entries.get(1).changed_at, before)
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(server.puts.at(-1), { entry_ids: [1], starred: true })
+})
 
 for (const first of ["phone", "reader"]) {
   const sendAll = async (phone, runtime) => {

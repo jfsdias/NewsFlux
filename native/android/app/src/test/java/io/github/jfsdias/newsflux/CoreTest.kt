@@ -126,6 +126,25 @@ class StoreTest {
     }
 
     @Test
+    fun waitingChangesIncludeTheValueBeingSentAndTheLatestChoicePerField() {
+        val store = newStore()
+        assertEquals(0, store.getQueue().waitingChanges().length())
+        store.change(Change(1, read = true, starred = true))
+        val sending = Change(1, read = true)
+        assertEquals(sending, store.nextToSend(emptySet()))
+        store.change(Change(1, starred = false))
+        store.takeOutbox()
+        val waiting = store.getQueue().waitingChanges().getJSONObject(0)
+        assertEquals(1L, waiting.getLong("id"))
+        assertEquals(true, waiting.getBoolean("read"))
+        assertEquals(false, waiting.getBoolean("starred"))
+        store.sent(listOf(sending))
+        val left = store.getQueue().waitingChanges().getJSONObject(0)
+        assertFalse(left.has("read"))
+        assertEquals(false, left.getBoolean("starred"))
+    }
+
+    @Test
     fun sentKeepsAChoiceMadeMeanwhile() {
         val store = newStore()
         store.change(Change(1, starred = true))

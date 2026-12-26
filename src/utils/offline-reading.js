@@ -1,4 +1,4 @@
-import { callNative } from "@/platform/bridge"
+import { callNative, nativeBridge } from "@/platform/bridge"
 import { isNative } from "@/platform/runtime"
 // Offline reading entry points used by the API layer and the app shell. Everything that touches
 // IndexedDB or Cache Storage lives in ./offline/browser-runtime.js, loaded only when it is first needed.
@@ -20,7 +20,7 @@ let runtimePromise = null
 
 export const loadOfflineRuntime = () => {
   runtimePromise ??= import("./offline/browser-runtime")
-    .then(({ default: runtime }) => runtime)
+    .then(({ default: createRuntime }) => createRuntime(getWaitingChanges))
     .catch((error) => {
       runtimePromise = null
       throw error
@@ -204,6 +204,19 @@ const sendChange = async (send, change, updates, { isOnDevice }) => {
     }
     throw error
   }
+}
+
+// A phone that does not answer must not hold up the offline copy.
+const getWaitingChanges = async () => {
+  if (!nativeBridge()) {
+    return []
+  }
+  const request = callNative("getWaitingChanges")
+  if (await isLeftUnanswered(request, { limit: 2000 })) {
+    return []
+  }
+  const result = await request
+  return result?.changes ?? []
 }
 
 // The phone keeps the choices made in its widgets and notifications until it can send them. This one
