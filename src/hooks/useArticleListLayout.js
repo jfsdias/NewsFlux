@@ -30,6 +30,9 @@ const EDITORIAL_MAX_COLUMNS = 3
 // pair of tiles only where a column holds two readable headlines, whatever the size of the text.
 const MAGAZINE = "magazine"
 const OPENED_GAP = 8
+const ONE_BY_ONE = "1|false"
+// The box the virtualizer places for one item: a story, a row of them or a magazine page.
+const VIRTUAL_ITEM = '[role="list"] > * > *'
 const MAGAZINE_ROUTES = new Set(["category", "feed"])
 const MAGAZINE_TWO_COLUMNS_MIN_WIDTH = 720
 const MAGAZINE_TILES_MIN_REM = 20.5
@@ -264,7 +267,9 @@ const useArticleListLayout = ({
   )
   const [scrollRootRevision, setScrollRootRevision] = useState(0)
   const cardColumnCountRef = useRef(1)
-  const isPairedRef = useRef(false)
+  const arrangementRef = useRef(ONE_BY_ONE)
+  // Where the list was when a story opened beside it.
+  const placeLeftRef = useRef(null)
   // The list width the current rows were laid out for. Between a resize and the ResizeObserver
   // callback that regroups the rows, the old rows are laid out at the new width.
   const layoutWidthRef = useRef(null)
@@ -306,7 +311,14 @@ const useArticleListLayout = ({
     }
     if (offsets.size > 0) {
       const [[entryId, offset]] = offsets
-      visibleAnchorRef.current = { entryId, offset }
+      const item = scrollRoot
+        .querySelector(`[data-entry-id="${CSS.escape(entryId)}"]`)
+        ?.closest(VIRTUAL_ITEM)
+      visibleAnchorRef.current = {
+        entryId,
+        offset,
+        itemOffset: item ? item.getBoundingClientRect().top - rootRect.top : offset,
+      }
       visibleOffsetsRef.current = offsets
     }
 
@@ -358,15 +370,31 @@ const useArticleListLayout = ({
         current?.left === fold?.left && current?.gap === fold?.gap ? current : fold,
       )
       // Rows regroup into other columns, or pair up across the fold and part again.
-      const isPaired = Boolean(fold)
-      const regroups =
-        nextColumnCount !== cardColumnCountRef.current || isPaired !== isPairedRef.current
-      isPairedRef.current = isPaired
-      if (regroups) {
-        pendingAnchorRef.current =
-          getOpenedAnchor(scrollRoot, visibleOffsetsRef.current) ??
-          visibleAnchorRef.current ??
-          captureVisibleAnchor()
+      const isPaired = Boolean(fold) && !GRID_LAYOUTS.has(layout) && layout !== MAGAZINE
+      const arrangement = `${nextColumnCount}|${isPaired}`
+      const previous = arrangementRef.current
+      arrangementRef.current = arrangement
+      if (previous !== arrangement) {
+        const opened = getOpenedAnchor(scrollRoot, visibleOffsetsRef.current)
+        const visible = visibleAnchorRef.current ?? captureVisibleAnchor()
+        const left = placeLeftRef.current
+        const isTwoUp = previous !== ONE_BY_ONE
+        if (opened && isTwoUp) {
+          placeLeftRef.current = { arrangement: previous, openedId: opened.entryId, visible }
+        }
+        // Closing the story brings the list back exactly where it was, unless the reader left that
+        // place: scrolled away from the story beside it, or went on to others.
+        const isBack =
+          !opened &&
+          left?.arrangement === arrangement &&
+          left.visible &&
+          visibleOffsetsRef.current.has(left.openedId)
+        pendingAnchorRef.current = isBack
+          ? { entryId: left.visible.entryId, exact: true, offset: left.visible.itemOffset }
+          : (opened ?? visible)
+        if (!opened) {
+          placeLeftRef.current = null
+        }
         cardColumnCountRef.current = nextColumnCount
         setCardColumnCount(nextColumnCount)
       }
@@ -437,8 +465,9 @@ const useArticleListLayout = ({
 
     const virtualIndex = toVirtualIndex(entryIndex)
     // Never target above the scroller's top: a partially visible anchor is restored to the top,
-    // where it stays mounted and on screen at the new width (see anchor-restore.js).
-    const offset = resolveAnchorRestoreOffset(anchor.offset)
+    // where it stays mounted and on screen at the new width (see anchor-restore.js). Only a list
+    // that takes back the very layout it had may start in the middle of an item.
+    const offset = anchor.exact ? -anchor.offset : resolveAnchorRestoreOffset(anchor.offset)
 
     if (restoreFrameRef.current !== null) {
       restoreFrameRef.current.cancelled = true

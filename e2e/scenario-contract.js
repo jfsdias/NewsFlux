@@ -713,6 +713,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "FEED-MAG-elsewhere", state: "PASSED" },
   { id: "FEED-MAG-duo-cover", state: "PASSED" },
   { id: "FEED-MAG-beside", state: "PASSED" },
+  { id: "FEED-MAG-beside-magazine", state: "PASSED" },
   { id: "FEED-MAG-beside-editorial", state: "PASSED" },
   { id: "FEED-MAG-beside-list", state: "PASSED" },
   { id: "SETTINGS-PANES-704", state: "PASSED" },

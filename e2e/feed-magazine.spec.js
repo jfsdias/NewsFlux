@@ -59,7 +59,7 @@ const withStories = (context, stories) =>
         : ""
       return {
         ...base[index % base.length],
-        id: IDS[index],
+        id: FIRST_ID + index,
         hash: `magazine-${index}`,
         title,
         status: "unread",
@@ -483,37 +483,83 @@ test("FEED-MAG-beside: a story opened from two columns stays in view, marked, in
   await expect(card).toBeInViewport()
 })
 
-// The layouts whose stories only pair up across the fold: beside a story they part again.
+// Beside a story the lists of every layout become one column; closed, they are as they were. With
+// marking on scroll on, none of that movement is the reader's: it marks no other story.
 for (const [name, path, settings] of [
-  ["editorial", "/all", {}],
+  ["magazine", "/feed/21", {}],
+  ["editorial", "/today", {}],
   ["list", "/feed/21", { articleListLayout: "list" }],
 ]) {
-  test(`FEED-MAG-beside-${name}: a story opened from the right page stays in view`, async ({
+  test(`FEED-MAG-beside-${name}: a story of the right page stays in view, and closing it moves nothing`, async ({
     mock,
     openApp,
   }) => {
-    const { page } = await openMagazine({ mock, openApp }, DUO_REAL, {
+    const { cdp, page } = await openMagazine({ mock, openApp }, DUO_REAL, {
       path,
       prepare: withFold,
-      settings,
+      settings: { ...settings, markReadOnScroll: true },
+      // Each with a headline of its own: the same one twice is shown once.
+      stories: Array.from({ length: 60 }, (_, index) => {
+        const [title, photo] = STORIES[index % STORIES.length]
+        return [`${index + 1}. ${title}`, photo]
+      }),
     })
-    await page.waitForTimeout(300)
-    const id = await page.locator(".entry-list a.article-entry").evaluateAll((links) => {
+    // Slow enough for a frame to be painted between the new width and the new rows.
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 })
+    const list = page.locator(".entry-list a.article-entry")
+    const readTops = () =>
+      list.evaluateAll((links) =>
+        links
+          .map((node) => [node.dataset.entryId, node.getBoundingClientRect().top])
+          .filter(([, top]) => top > -100 && top < 669),
+      )
+    /** How far the stories that were on screen are now from where they stood. */
+    const shiftFrom = async (places) => {
+      const tops = new Map(
+        await list.evaluateAll((links) =>
+          links.map((node) => [node.dataset.entryId, node.getBoundingClientRect().top]),
+        ),
+      )
+      return Math.max(
+        ...places.map(([entryId, top]) => Math.abs((tops.get(entryId) ?? Infinity) - top)),
+      )
+    }
+    const readIds = async () => {
+      const mutations = await mock.mutations()
+      return mutations.flatMap(({ entryIds, status }) => (status === "read" ? entryIds : []))
+    }
+    await scrollTo(page, 420)
+    await page.waitForTimeout(900)
+    const id = await list.evaluateAll((links) => {
       const link = links.findLast((node) => {
         const { left, top } = node.getBoundingClientRect()
         return left > 475 && top < 610
       })
       return Number(link.dataset.entryId)
     })
+    const before = await readTops()
+    const readBefore = await readIds()
     const link = page.locator(`.entry-list a.article-entry[data-entry-id="${id}"]`)
     await link.tap({ position: { x: 40, y: 20 } })
     await expect(page.locator(".article-container")).toHaveClass(/article-container-docked/)
     await expect(link).toHaveAttribute("aria-current", "true")
-    await page.waitForTimeout(600)
-    const { bottom, top } = await boxOf(link)
+    await page.waitForTimeout(900)
+    const { top } = await boxOf(link)
     const { bottom: pills } = await boxOf(page.locator(".entry-col .list-pill-bar"))
     expect(top).toBeGreaterThanOrEqual(pills)
-    expect(bottom).toBeLessThanOrEqual(DUO_REAL.height)
+    expect(top).toBeLessThan(DUO_REAL.height / 2)
+
+    await page
+      .locator(".article-container")
+      .getByRole("button", { name: "Back to list" })
+      .first()
+      .tap()
+    await expect(page.locator(".article-container")).toHaveCount(0)
+    await expect.poll(() => shiftFrom(before)).toBeLessThanOrEqual(1.5)
+    await page.waitForTimeout(900)
+    expect(await shiftFrom(before)).toBeLessThanOrEqual(1.5)
+    const readNow = await readIds()
+    expect(readNow.filter((read) => !readBefore.includes(read) && read !== id)).toEqual([])
   })
 }
 
