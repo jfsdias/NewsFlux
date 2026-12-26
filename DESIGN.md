@@ -410,7 +410,7 @@ A change to anything in this file is done when:
 2. Playwright passes at the four sizes above, in both locales, with no element crossing the Duo
    hinge and no ellipsis on navigation titles;
 3. no raw hex outside `colors.js` and the theme files;
-4. the visual regression matrix (item 3, F4.4; approved, not built yet) is updated.
+4. the visual regression matrix (item 3, F4.4) passes against the base commit (`npm run test:visual`, `tests/aux/visual-matrix/README.md`).
 
 ## 10. Decisions log
 
