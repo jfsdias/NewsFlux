@@ -137,22 +137,48 @@ class StoreTest {
     }
 
     @Test
-    fun aChoiceInTheReaderOverrulesTheOppositeOneThatWaits() {
+    fun aChoiceInTheReaderTakesThePlaceOfAnOlderOne() {
         val store = newStore()
+        assertEquals(emptyList<Long>(), store.overrule(setOf(1), read = false, starred = null))
         store.publish(snapshot(listOf(1, 2, 3)))
         store.change(Change(1, read = true, starred = true))
         store.change(Change(2, read = true))
         store.change(Change(3, starred = true))
-        store.overrule(setOf(1, 2), read = false, starred = null)
-        val starred = listOf(Change(1, starred = true), Change(3, starred = true))
-        assertEquals(starred, store.getQueue().toList())
-        // The same choice goes on waiting, whoever sends it first.
-        store.overrule(setOf(1, 3), read = null, starred = true)
-        assertEquals(starred, store.getQueue().toList())
-        store.overrule(setOf(3), read = null, starred = false)
-        assertEquals(listOf(Change(1, starred = true)), store.getQueue().toList())
+        assertEquals(listOf(1L, 2L), store.overrule(setOf(1, 2, 3, 4), read = false, starred = null))
+        // The same choice, or one about something else, changes nothing.
+        assertEquals(emptyList<Long>(), store.overrule(setOf(1, 2, 3), read = null, starred = true))
+        val waiting = listOf(Change(1, read = false, starred = true), Change(2, read = false), Change(3, starred = true))
+        assertEquals(waiting, store.getQueue().toList())
         // What the reader shows next is no longer covered by the older choice.
         assertEquals(false, store.publish(snapshot(listOf(1, 2, 3))).story(2)?.read)
+        // The server refused it: the older choice is back.
+        assertEquals(listOf(2L), store.overrule(setOf(2), read = true, starred = null))
+        assertEquals(true, store.publish(snapshot(listOf(1, 2, 3))).story(2)?.read)
+    }
+
+    @Test
+    fun aChoiceChangedWhileItIsSentIsSentAsItIsByThen() {
+        val store = newStore()
+        store.change(Change(1, read = true, starred = true))
+        store.change(Change(2, read = true))
+        val first = Change(1, read = true)
+        assertEquals(first, store.nextToSend(emptySet()))
+        // The reader chooses otherwise while the first one is on its way.
+        store.overrule(setOf(1), read = false, starred = null)
+        store.overrule(setOf(1), read = null, starred = false)
+        store.sent(listOf(first))
+        val sent = mutableListOf(first)
+        while (true) {
+            val next = store.nextToSend(sent.toSet()) ?: break
+            store.sent(listOf(next))
+            sent.add(next)
+        }
+        assertEquals(setOf(first, Change(1, read = false), Change(1, starred = false), Change(2, read = true)), sent.toSet())
+        assertTrue(store.getQueue().isEmpty())
+        // One that the server could not take is tried once, and goes on waiting.
+        store.change(Change(3, read = true))
+        assertEquals(null, store.nextToSend(setOf(Change(3, read = true))))
+        assertEquals(listOf(Change(3, read = true)), store.getQueue().toList())
     }
 
     @Test

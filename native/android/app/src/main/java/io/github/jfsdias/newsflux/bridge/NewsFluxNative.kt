@@ -263,8 +263,8 @@ class NewsFluxNative : Plugin() {
     }
 
     /**
-     * The reader changed these stories: an older, opposite choice made outside it that
-     * still waits for the server is forgotten.
+     * The reader changed these stories: its choice takes the place of an older, opposite
+     * one made outside it that still waits for the server. Answers which stories had one.
      */
     @PluginMethod
     fun overruleChanges(call: PluginCall) {
@@ -275,8 +275,8 @@ class NewsFluxNative : Plugin() {
         }
         executor.execute {
             val stories = (0 until ids.length()).map { ids.optLong(it) }.toSet()
-            store().overrule(stories, call.getBoolean("read"), call.getBoolean("starred"))
-            call.resolve()
+            val overruled = store().overrule(stories, call.getBoolean("read"), call.getBoolean("starred"))
+            call.resolve(JSObject().put("ids", JSArray(overruled)))
         }
     }
 

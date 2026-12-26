@@ -15,7 +15,7 @@ enum Refresher {
         let deadline = Date().addingTimeInterval(seconds)
         let client = MinifluxClient(session: session)
         do {
-            try await sendWaiting(client, store: store, until: deadline)
+            try await sendWaiting(client, store: store, until: deadline, account: account)
             let waiting: [StoryChange] = store.read(.queue) ?? []
             let before = store.snapshot
             let answer = try await client.unread(timeout: max(1, deadline.timeIntervalSinceNow))
@@ -42,7 +42,8 @@ enum Refresher {
               store.read(.status, as: SharedStore.Status.self)?.refused != true else { return }
         do {
             try await sendWaiting(
-                MinifluxClient(session: session), store: store, until: Date().addingTimeInterval(seconds))
+                MinifluxClient(session: session), store: store, until: Date().addingTimeInterval(seconds),
+                account: SessionVault.load)
         } catch ServerError.refused {
             if SessionVault.load() == session { store.update(.status, SharedStore.Status()) { $0.refused = true } }
         } catch {}
@@ -101,13 +102,16 @@ enum Refresher {
             latest: Array(unread.prefix(Snapshot.maxLatest)))
     }
 
-    private static func sendWaiting(_ client: MinifluxClient, store: SharedStore, until deadline: Date) async throws {
-        for waiting in store.read(.queue, as: [StoryChange].self) ?? [] {
-            // As it is by now: while the others were sent, the reader may have chosen otherwise.
-            guard let change = store.read(.queue, as: [StoryChange].self)?.first(where: { $0.id == waiting.id })
-            else { continue }
+    /// The reader may change a story while the others are sent: its newer value then follows the older one.
+    private static func sendWaiting(
+        _ client: MinifluxClient, store: SharedStore, until deadline: Date, account: () -> Session?
+    ) async throws {
+        var tried: Set<StoryChange> = []
+        while let change = store.nextToSend(except: tried) {
+            tried.insert(change)
             let left = deadline.timeIntervalSinceNow
-            guard left > 1 else { throw ServerError.failed }
+            // What waits by now may belong to another account.
+            guard left > 1, account() == client.session else { throw ServerError.failed }
             do {
                 try await client.send(change, timeout: min(left, 10))
                 store.sent([change])

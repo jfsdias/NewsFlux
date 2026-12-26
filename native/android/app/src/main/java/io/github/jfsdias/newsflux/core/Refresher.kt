@@ -36,31 +36,21 @@ class Refresher(private val context: Context, limitMs: Long = LIMIT_MS) {
     private fun sendQueue(): Boolean {
         val session = creds.load() ?: return false
         if (store.isAuthInvalid()) return false
-        for (waiting in store.getQueue().toList()) {
-            // As it is by now: while the others were sent, the reader may have chosen otherwise.
-            val change = store.getQueue().toList().firstOrNull { it.id == waiting.id } ?: continue
-            if (leftMs() < 1_000) return false
-            val sent = ArrayList<Change>()
-            if (change.read != null) {
-                sent.add(Change(change.id, read = change.read))
-                val status = try {
-                    client.putEntries(session.server, session.token, listOf(change.id), "status", if (change.read) "read" else "unread", leftMs())
-                } catch (_: Exception) {
-                    0
-                }
-                if (!classify(status, sent, session)) return false
+        val tried = HashSet<Change>()
+        while (true) {
+            // The reader may change a story while the others are sent: its newer value then follows the older one.
+            val change = store.nextToSend(tried) ?: return true
+            tried.add(change)
+            // What waits by now may belong to another account.
+            if (leftMs() < 1_000 || !isCurrent(session)) return false
+            val (field, value) = if (change.read != null) "status" to (if (change.read) "read" else "unread") else "starred" to (change.starred == true)
+            val status = try {
+                client.putEntries(session.server, session.token, listOf(change.id), field, value, leftMs())
+            } catch (_: Exception) {
+                0
             }
-            if (change.starred != null) {
-                sent.add(Change(change.id, starred = change.starred))
-                val status = try {
-                    client.putEntries(session.server, session.token, listOf(change.id), "starred", change.starred, leftMs())
-                } catch (_: Exception) {
-                    0
-                }
-                if (!classify(status, sent, session)) return false
-            }
+            if (!classify(status, listOf(change), session)) return false
         }
-        return true
     }
 
     /**

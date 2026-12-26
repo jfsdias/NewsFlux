@@ -344,68 +344,92 @@ export const createOfflineRuntime = ({
 
   // Keeps a change that the server took: it does not wait here any more, and the copy shows it when
   // the connection goes.
-  const keepTakenChange = (entryIds, updates) =>
-    exclusive(async () => {
-      const { ids, waiting } = await reactivateFor(entryIds, updates)
-      takenChanges.note(ids, updates)
-      if (!(await isAvailable())) {
-        return
+  const takeChange = async (entryIds, updates) => {
+    const { ids, waiting } = await reactivateFor(entryIds, updates)
+    takenChanges.note(ids, updates)
+    if (!(await isAvailable())) {
+      return
+    }
+    const store = await getStore()
+    const stored = await readStored(store, ids)
+    const { status } = updates
+    const unsaved = [...stored.values()].filter(
+      ({ id }) => status && !records.get(id)?.changes.status,
+    )
+    await settleWaiting(
+      store,
+      waiting.map((change) => ({ ...change, value: updates[change.field] })),
+    )
+    await writeEntries(
+      store,
+      [...stored.values()].map((entry) => withOwnChange(entry, updates)),
+    )
+    await recount(
+      store,
+      unsaved.map((entry) => ({ feedId: entry.feed_id, from: entry.status, to: status })),
+    )
+  }
+
+  const keepTakenChange = (entryIds, updates) => exclusive(() => takeChange(entryIds, updates))
+
+  const saveChange = async (entryIds, updates, { mayBeTaken }) => {
+    await reactivate()
+    if (!(await isAvailable())) {
+      return false
+    }
+    // Lists on their way do not have this change: the sync ends, and the next one sends it first.
+    listRequests?.abort()
+    const store = await getStore()
+    const ids = [...new Set(entryIds.map(Number))]
+    const stored = await readStored(store, ids)
+    const changed = new Map()
+    const updatedEntries = []
+    for (const entryId of ids) {
+      const entry = stored.get(entryId)
+      changed.set(
+        entryId,
+        mergeEntryChange(records.get(entryId), {
+          entryId,
+          updates,
+          entry,
+          mayBeTaken,
+          now: now(),
+        }),
+      )
+      if (entry) {
+        updatedEntries.push(mayBeTaken ? withOwnChange(entry, updates) : { ...entry, ...updates })
       }
-      const store = await getStore()
-      const stored = await readStored(store, ids)
-      const { status } = updates
-      const unsaved = [...stored.values()].filter(
-        ({ id }) => status && !records.get(id)?.changes.status,
-      )
-      await settleWaiting(
-        store,
-        waiting.map((change) => ({ ...change, value: updates[change.field] })),
-      )
-      await writeEntries(
-        store,
-        [...stored.values()].map((entry) => withOwnChange(entry, updates)),
-      )
-      await recount(
-        store,
-        unsaved.map((entry) => ({ feedId: entry.feed_id, from: entry.status, to: status })),
-      )
-    })
+    }
+    await writeRecords(store, changed)
+    await writeEntries(store, updatedEntries)
+    return true
+  }
 
   // Saves a read, unread or star change on the device until the server takes it. False when there is
   // no offline copy to hold it. `mayBeTaken`: it is sent as well, or it was, without an answer yet.
   const enqueueEntryUpdates = (entryIds, updates, { mayBeTaken = false } = {}) => {
     const endInterruption = interrupt()
+    return exclusive(() => saveChange(entryIds, updates, { mayBeTaken })).finally(endInterruption)
+  }
+
+  const hasWaiting = (entryId, updates) =>
+    Object.keys(updates).some((field) => records.get(Number(entryId))?.changes[field])
+
+  // A choice made in a widget or a notification, which the phone sends. An earlier one of the same
+  // story that waits here takes its value: it may be on its way to the server, and is then followed
+  // by this one.
+  const keepOutsideChange = (entryIds, updates) => {
+    const endInterruption = interrupt()
     return exclusive(async () => {
       await reactivate()
-      if (!(await isAvailable())) {
-        return false
+      const waiting = entryIds.filter((entryId) => hasWaiting(entryId, updates))
+      const others = entryIds.filter((entryId) => !hasWaiting(entryId, updates))
+      if (waiting.length > 0) {
+        await saveChange(waiting, updates, { mayBeTaken: true })
       }
-      // Lists on their way do not have this change: the sync ends, and the next one sends it first.
-      listRequests?.abort()
-      const store = await getStore()
-      const ids = [...new Set(entryIds.map(Number))]
-      const stored = await readStored(store, ids)
-      const changed = new Map()
-      const updatedEntries = []
-      for (const entryId of ids) {
-        const entry = stored.get(entryId)
-        changed.set(
-          entryId,
-          mergeEntryChange(records.get(entryId), {
-            entryId,
-            updates,
-            entry,
-            mayBeTaken,
-            now: now(),
-          }),
-        )
-        if (entry) {
-          updatedEntries.push(mayBeTaken ? withOwnChange(entry, updates) : { ...entry, ...updates })
-        }
+      if (others.length > 0) {
+        await takeChange(others, updates)
       }
-      await writeRecords(store, changed)
-      await writeEntries(store, updatedEntries)
-      return true
     }).finally(endInterruption)
   }
 
@@ -648,6 +672,7 @@ export const createOfflineRuntime = ({
     getServerVersionForResume,
     getSummary,
     isAvailable: () => exclusive(isAvailable),
+    keepOutsideChange,
     keepTakenChange,
     readEntry,
     readEntryList,

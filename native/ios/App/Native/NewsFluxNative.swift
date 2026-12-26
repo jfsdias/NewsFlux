@@ -93,8 +93,8 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
             var starred: Bool?
         }
         guard let request: Request = decode(call) else { return invalid(call) }
-        SharedStore.shared.overrule(Set(request.ids), read: request.read, starred: request.starred)
-        call.resolve()
+        let ids = SharedStore.shared.overrule(Set(request.ids), read: request.read, starred: request.starred)
+        call.resolve(["ids": ids])
     }
 
     @objc func publishSources(_ call: CAPPluginCall) {

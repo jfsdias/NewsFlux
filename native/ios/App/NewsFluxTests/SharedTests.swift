@@ -83,22 +83,44 @@ final class SharedTests: XCTestCase {
         XCTAssertEqual(store.read(.queue, as: [StoryChange].self), [])
     }
 
-    func testAChoiceInTheReaderOverrulesTheOppositeOneThatWaits() {
+    func testAChoiceInTheReaderTakesThePlaceOfAnOlderOne() {
+        XCTAssertEqual(store.overrule([1], read: false, starred: nil), [])
         store.publish(snapshot([1, 2, 3]))
         store.change(StoryChange(id: 1, read: true, starred: true))
         store.change(StoryChange(id: 2, read: true))
         store.change(StoryChange(id: 3, starred: true))
-        store.overrule([1, 2], read: false, starred: nil)
-        XCTAssertEqual(
-            store.read(.queue, as: [StoryChange].self), [StoryChange(id: 1, starred: true), StoryChange(id: 3, starred: true)])
-        // The same choice goes on waiting, whoever sends it first.
-        store.overrule([1, 3], read: nil, starred: true)
-        XCTAssertEqual(
-            store.read(.queue, as: [StoryChange].self), [StoryChange(id: 1, starred: true), StoryChange(id: 3, starred: true)])
-        store.overrule([3], read: nil, starred: false)
-        XCTAssertEqual(store.read(.queue, as: [StoryChange].self), [StoryChange(id: 1, starred: true)])
+        XCTAssertEqual(store.overrule([1, 2, 3, 4], read: false, starred: nil), [1, 2])
+        // The same choice, or one about something else, changes nothing.
+        XCTAssertEqual(store.overrule([1, 2, 3], read: nil, starred: true), [])
+        let waiting = [StoryChange(id: 1, read: false, starred: true), StoryChange(id: 2, read: false), StoryChange(id: 3, starred: true)]
+        XCTAssertEqual(store.read(.queue, as: [StoryChange].self)?.sorted { $0.id < $1.id }, waiting)
         // What the reader shows next is no longer covered by the older choice.
         XCTAssertEqual(store.publish(snapshot([1, 2, 3])).story(2)?.read, false)
+        // The server refused it: the older choice is back.
+        XCTAssertEqual(store.overrule([2], read: true, starred: nil), [2])
+        XCTAssertEqual(store.publish(snapshot([1, 2, 3])).story(2)?.read, true)
+    }
+
+    func testAChoiceChangedWhileItIsSentIsSentAsItIsByThen() {
+        store.change(StoryChange(id: 1, read: true, starred: true))
+        store.change(StoryChange(id: 2, read: true))
+        let first = StoryChange(id: 1, read: true)
+        XCTAssertEqual(store.nextToSend(except: []), first)
+        // The reader chooses otherwise while the first one is on its way.
+        _ = store.overrule([1], read: false, starred: nil)
+        _ = store.overrule([1], read: nil, starred: false)
+        store.sent([first])
+        var sent = [first]
+        while let next = store.nextToSend(except: Set(sent)) {
+            store.sent([next])
+            sent.append(next)
+        }
+        XCTAssertEqual(Set(sent), [first, StoryChange(id: 1, read: false), StoryChange(id: 1, starred: false), StoryChange(id: 2, read: true)])
+        XCTAssertEqual(store.read(.queue, as: [StoryChange].self), [])
+        // One that the server could not take is tried once, and goes on waiting.
+        store.change(StoryChange(id: 3, read: true))
+        XCTAssertNil(store.nextToSend(except: [StoryChange(id: 3, read: true)]))
+        XCTAssertEqual(store.read(.queue, as: [StoryChange].self), [StoryChange(id: 3, read: true)])
     }
 
     func testFirstRunRecordsWithoutNews() {

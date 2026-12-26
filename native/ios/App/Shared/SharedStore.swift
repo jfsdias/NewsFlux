@@ -139,19 +139,25 @@ final class SharedStore: @unchecked Sendable {
         }
     }
 
-    /// The reader chose for these stories: what waits here and says the opposite is older, and must
-    /// not reach the server after that choice.
-    func overrule(_ ids: Set<Int>, read: Bool?, starred: Bool?) {
-        guard let waiting: [StoryChange] = self.read(.queue), waiting.contains(where: { ids.contains($0.id) }) else { return }
-        update(.queue, [StoryChange]()) { queue in
-            queue = queue.compactMap { item in
-                guard ids.contains(item.id) else { return item }
-                var rest = item
-                if let read, item.read != read { rest.read = nil }
-                if let starred, item.starred != starred { rest.starred = nil }
-                return rest.read == nil && rest.starred == nil ? nil : rest
+    /// The reader chose for these stories: its choice takes the place of an older, opposite one that
+    /// waits here, which may be on its way to the server. Returns the stories that had one.
+    func overrule(_ ids: Set<Int>, read: Bool?, starred: Bool?) -> [Int] {
+        guard let queue: [StoryChange] = self.read(.queue), queue.contains(where: { ids.contains($0.id) }) else { return [] }
+        return update(.queue, queue) { queue in
+            let newer = queue.filter { ids.contains($0.id) }.compactMap { item -> StoryChange? in
+                let change = StoryChange(
+                    id: item.id, read: item.read == nil || item.read == read ? nil : read,
+                    starred: item.starred == nil || item.starred == starred ? nil : starred)
+                return change.values.isEmpty ? nil : change
             }
+            queue = Self.merge(queue, newer)
+            return newer.map(\.id)
         }
+    }
+
+    /// The next value to send, one at a time and as it is by now; nil when all were `tried`.
+    func nextToSend(except tried: Set<StoryChange>) -> StoryChange? {
+        (read(.queue, as: [StoryChange].self) ?? []).flatMap(\.values).first { !tried.contains($0) }
     }
 
     func takeOutbox() -> [StoryChange] {

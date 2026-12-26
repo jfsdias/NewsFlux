@@ -51,6 +51,9 @@ const runtime = {
   keepTakenChange: async (entryIds, updates) => {
     calls.push(["taken", entryIds, updates])
   },
+  keepOutsideChange: async (entryIds, updates) => {
+    calls.push(["outside", entryIds, updates])
+  },
   discardChanges: async (entryIds, updates) => {
     calls.push(["discard", entryIds, updates])
   },
@@ -346,14 +349,70 @@ test("the phone hears of a change before it is sent, or saved for later", async 
   }
 })
 
-test("with offline reading off, a choice from outside matters only to one that still waits", async () => {
+test("a refused change gives the phone back the choice that it had replaced there", async () => {
+  connectBridge({
+    // Only the first of these stories waits on the phone, with the opposite value.
+    overruleChanges: async (choice) => {
+      calls.push(["overrule", choice])
+      return { ids: [1] }
+    },
+  })
+  try {
+    const refused = Object.assign(new Error("Request failed"), { status: 500 })
+    for (const [updates, sent, back] of [
+      [{ status: "unread" }, { read: false }, { read: true }],
+      [{ starred: true }, { starred: true }, { starred: false }],
+    ]) {
+      calls.length = 0
+      await assert.rejects(
+        withOfflineQueue(() => Promise.reject(refused), [1, 2], updates),
+        (error) => error === refused,
+      )
+      await breathe()
+      assert.deepEqual(calls, [
+        ["overrule", { ids: [1, 2], ...sent }],
+        ["overrule", { ids: [1], ...back }],
+      ])
+    }
+
+    // One that waits for the connection was not refused.
+    calls.length = 0
+    await withOfflineQueue(() => Promise.reject(noConnection()), [1], { status: "unread" })
+    await breathe()
+    assert.deepEqual(
+      calls.map(([name]) => name),
+      ["overrule", "enqueue"],
+    )
+  } finally {
+    connectBridge(null)
+  }
+})
+
+test("with offline reading off, a choice from outside matters only to one that may still wait", async () => {
   globalThis.__offlineSettings.offlineArticleLimit = 0
   await keepOutsideChange([1], { starred: true })
   assert.deepEqual(calls, [])
 
-  setPendingEntryChanges(new Map([[1, { starred: false }]]))
+  // Known before anything opened the copy.
+  rememberWaitingChanges(true)
   await keepOutsideChange([1], { starred: true })
-  assert.deepEqual(calls, [["taken", [1], { starred: true }]])
+  assert.deepEqual(calls, [["outside", [1], { starred: true }]])
+})
+
+test("what a choice from outside held up goes right after it", async () => {
+  const stop = startOfflineReading({ ready: unanswered(), onReconnected: () => {} })
+  try {
+    offlineState.setKey("available", true)
+    setPendingEntryChanges(new Map([[2, { status: "read" }]]))
+    await keepOutsideChange([1], { status: "read" })
+    await breathe()
+    assert.deepEqual(
+      calls.map(([name]) => name),
+      ["outside", "replay", "sync"],
+    )
+  } finally {
+    stop()
+  }
 })
 
 test("clearing resets the visible state and the stored copy", async () => {
@@ -1055,7 +1114,7 @@ test("a choice made outside the reader replaces an earlier one that is on its wa
   const taken = keepOutsideChange([1], { status: "read" })
   await breathe()
   await taken
-  assert.deepEqual(calls, [["taken", [1], { status: "read" }]])
+  assert.deepEqual(calls, [["outside", [1], { status: "read" }]])
 
   calls.length = 0
   await pass(t, 1000)
