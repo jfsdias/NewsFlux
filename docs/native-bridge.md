@@ -6,6 +6,8 @@ The reader only calls it through `src/platform/`. This file is the contract: cha
 Rules for both systems
 
 - Platform parts never show a server address, account, token or article text in logs.
+- `setSession`, `clearSession`, `keepArticles` and `hideCounts` take effect in the order they were
+  called: a change of account forgets the choices that go with it, and the reader sends them again.
 - Every method resolves or rejects; a feature the system lacks resolves `{ available: false }` or
   rejects with code `UNAVAILABLE`. Bad arguments reject with `INVALID_ARGUMENT`.
 - Native code talks only HTTPS. It refuses redirects to another origin and never sends a credential

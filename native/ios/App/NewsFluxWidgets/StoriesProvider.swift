@@ -53,20 +53,23 @@ struct StoriesEntry: TimelineEntry {
         return copy
     }
 
-    static let sample = StoriesEntry(
-        heading: "Essentials",
-        stories: [
-            Story(
-                id: 1, title: "The stories that matter most, chosen from your own sources", source: "NewsFlux",
-                feedId: 0, publishedAt: "", url: "", excerpt: "", image: "", starred: false, read: false),
-            Story(
-                id: 2, title: "Save one for later, or mark it as read", source: "NewsFlux", feedId: 0,
-                publishedAt: "", url: "", excerpt: "", image: "", starred: true, read: false),
-            Story(
-                id: 3, title: "Listen without opening the app", source: "NewsFlux", feedId: 0, publishedAt: "",
-                url: "", excerpt: "", image: "", starred: false, read: false),
-        ],
-        unread: 12)
+    /// The gallery shows what the reader would get, numbers hidden or not.
+    static var sample: StoriesEntry {
+        StoriesEntry(
+            heading: "Essentials",
+            stories: [
+                Story(
+                    id: 1, title: "The stories that matter most, chosen from your own sources", source: "NewsFlux",
+                    feedId: 0, publishedAt: "", url: "", excerpt: "", image: "", starred: false, read: false),
+                Story(
+                    id: 2, title: "Save one for later, or mark it as read", source: "NewsFlux", feedId: 0,
+                    publishedAt: "", url: "", excerpt: "", image: "", starred: true, read: false),
+                Story(
+                    id: 3, title: "Listen without opening the app", source: "NewsFlux", feedId: 0, publishedAt: "",
+                    url: "", excerpt: "", image: "", starred: false, read: false),
+            ],
+            unread: 12, hideCounts: SharedStore.shared.hidesCounts)
+    }
 }
 
 struct StoriesProvider: AppIntentTimelineProvider {

@@ -55,12 +55,12 @@ struct SourceProvider: AppIntentTimelineProvider {
         ).illustrated(for: context.family)
     }
 
-    private static let sample: StoriesEntry = {
+    private static var sample: StoriesEntry {
         var entry = StoriesEntry.sample
         entry.source = SourceEntity(Source(id: 0, title: "Your source", category: ""))
         entry.heading = "Your source"
         return entry
-    }()
+    }
 }
 
 struct SourceControlConfiguration: ControlConfigurationIntent {

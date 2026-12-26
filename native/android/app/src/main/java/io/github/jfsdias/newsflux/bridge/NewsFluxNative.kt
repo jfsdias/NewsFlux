@@ -78,6 +78,12 @@ class NewsFluxNative : Plugin() {
     }
 
     private val executor = Executors.newCachedThreadPool()
+
+    /**
+     * Changing the account clears what belongs to it, so that and the choices that go
+     * with it run one after the other, in the order the reader sent them.
+     */
+    private val accountQueue = Executors.newSingleThreadExecutor()
     private val client = MinifluxClient()
 
     override fun load() {
@@ -184,7 +190,7 @@ class NewsFluxNative : Plugin() {
         val server = call.getString("server", "") ?: ""
         val token = call.getString("token", "") ?: ""
         val readerUrl = call.getString("readerUrl", "") ?: ""
-        executor.execute {
+        accountQueue.execute {
             if (!client.isValidHttpsAddress(server) || token.isEmpty()) {
                 call.reject("INVALID_ARGUMENT: server must be an HTTPS address without credentials and token must not be empty", "INVALID_ARGUMENT")
                 return@execute
@@ -220,7 +226,7 @@ class NewsFluxNative : Plugin() {
 
     @PluginMethod
     fun clearSession(call: PluginCall) {
-        executor.execute {
+        accountQueue.execute {
             creds().clear()
             store().clearAll()
             Listen.stop()
@@ -360,7 +366,7 @@ class NewsFluxNative : Plugin() {
     @PluginMethod
     fun keepArticles(call: PluginCall) {
         val on = call.getBoolean("on", false) ?: false
-        executor.execute {
+        accountQueue.execute {
             store().setKeepArticles(on)
             call.resolve()
         }
@@ -377,7 +383,7 @@ class NewsFluxNative : Plugin() {
             call.reject("INVALID_ARGUMENT: on must be a boolean", "INVALID_ARGUMENT")
             return
         }
-        executor.execute {
+        accountQueue.execute {
             if (store().setHideCounts(on)) {
                 Widgets.refreshAll(requireContext())
             }

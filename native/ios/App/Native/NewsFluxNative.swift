@@ -126,13 +126,16 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
 
     @objc func keepArticles(_ call: CAPPluginCall) {
         guard let on = call.getBool("on") else { return invalid(call) }
-        SharedStore.shared.save(.keep, on)
-        if !on {
-            Background.cancelPictures()
-            SharedStore.shared.remove(.articles)
-            SharedStore.shared.pictures.clear()
+        // After a change of account that was sent first, which forgets this choice.
+        Task { @MainActor in
+            SharedStore.shared.save(.keep, on)
+            if !on {
+                Background.cancelPictures()
+                SharedStore.shared.remove(.articles)
+                SharedStore.shared.pictures.clear()
+            }
+            call.resolve()
         }
-        call.resolve()
     }
 
     @objc func hideCounts(_ call: CAPPluginCall) {
