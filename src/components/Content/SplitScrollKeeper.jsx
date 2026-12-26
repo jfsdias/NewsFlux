@@ -1,5 +1,7 @@
 import { Component } from "react"
 
+import { announcePageScroll } from "@/utils/page-scroll"
+
 /**
  * @typedef {{ getScroller: () => HTMLElement | null, isSplit: boolean, storyId?: number }} Props
  * @typedef {{ element?: HTMLElement, offset: number, top: number, width: number }} Snapshot
@@ -71,6 +73,7 @@ class SplitScrollKeeper extends Component {
     }
     const { origin } = this
     this.origin = null
+    announcePageScroll(scroller)
     if (
       !this.props.isSplit &&
       origin &&

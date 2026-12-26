@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 
 import { LIST_HEADER_INSET_PROPERTY } from "@/hooks/useListHeaderInset"
+import { announcePageScroll } from "@/utils/page-scroll"
 
 /**
  * @param {HTMLElement | null} scroller
@@ -18,6 +19,7 @@ const reveal = (scroller, entryId) => {
   // The glass list header overlays the top of a touch list; a row must clear it.
   const headerInset =
     Number.parseFloat(getComputedStyle(scroller).getPropertyValue(LIST_HEADER_INSET_PROPERTY)) || 0
+  announcePageScroll(scroller)
   if (rowBox.top < scrollerBox.top + headerInset) {
     scroller.scrollTop += rowBox.top - scrollerBox.top - headerInset
   } else if (rowBox.bottom > scrollerBox.bottom) {

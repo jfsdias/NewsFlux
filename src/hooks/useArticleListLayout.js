@@ -17,6 +17,7 @@ import {
 } from "@/utils/editorial-layout"
 import { createMagazineSession } from "@/utils/feed-magazine"
 import { getListColumns } from "@/utils/list-views"
+import { announcePageScroll } from "@/utils/page-scroll"
 
 // Column and Card lay their entries out in rows of one to three cards.
 const GRID_LAYOUTS = new Set(["card", "column"])
@@ -494,6 +495,7 @@ const useArticleListLayout = ({
         return
       }
       restoreFrameRef.current = null
+      announcePageScroll(scrollRootElementRef.current)
       virtualizerRef.current?.scrollToIndex(virtualIndex, { align: "start", offset })
       scheduleAnchorCapture()
     })

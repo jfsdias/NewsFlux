@@ -109,6 +109,11 @@ for (const [name, path, articleListLayout] of [
   })
 }
 
+const lastStatus = async (mock) => {
+  const mutations = await mock.mutations()
+  return mutations.at(-1)?.status
+}
+
 const openScrolled = async ({ mock, openApp }, path, distance) => {
   await mock.dataset("lists")
   const { context, page } = await openApp({
@@ -218,4 +223,65 @@ test("READ-SCROLL-momentum: a story that leaves from below while the list still 
   for (let index = 0; index < passed; index++) {
     expect(read).toContain(7001 + index)
   }
+})
+
+test("READ-SCROLL-next: going to the next story does not mark the ones the list leaves above", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("lists")
+  const { context, page } = await openApp({
+    path: null,
+    width: 951,
+    height: 669,
+    touch: true,
+    settings: { articleListLayout: "column", markReadBy: "manually", markReadOnScroll: true },
+  })
+  await context.addInitScript(() => {
+    Object.defineProperty(globalThis, "viewport", {
+      configurable: true,
+      value: { segments: [new DOMRect(0, 0, 475, 669), new DOMRect(475, 0, 476, 669)] },
+    })
+  })
+  await withWords(context)
+  await page.goto("/all")
+  // The reader looks at the first stories, opens the fourth beside them and goes on from there.
+  await page.locator('a.article-entry[data-entry-id="7004"]').tap()
+  await expect(page.locator(".article-content")).toBeVisible()
+  await page.waitForTimeout(700)
+  for (let step = 0; step < 6; step++) {
+    await page.keyboard.press("j")
+    await page.waitForTimeout(700)
+  }
+  await expect(page).toHaveURL(/7010$/)
+  // The list did move: the first stories are above it.
+  const top = await page
+    .locator(SCROLLER)
+    .first()
+    .evaluate((root) => root.scrollTop)
+  expect(top).toBeGreaterThan(300)
+  expect(await readEntryIds(mock)).toEqual([])
+
+  // The reader's own scroll marks again.
+  await page.locator(SCROLLER).first().hover()
+  await page.mouse.wheel(0, 600)
+  await page.waitForTimeout(700)
+  expect(await readEntryIds(mock)).not.toEqual([])
+})
+
+test("READ-SCROLL-kept: a story set back to unread stays unread after a reload", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("lists")
+  const { page } = await openApp({ path: "/all", ...AIR, settings: { markReadBy: "view" } })
+  await page.locator("a.article-entry").first().tap()
+  await expect(page.locator(".article-content")).toBeVisible()
+  await expect.poll(() => lastStatus(mock)).toBe("read")
+  await page.keyboard.press("m")
+  await expect.poll(() => lastStatus(mock)).toBe("unread")
+  await page.reload()
+  await expect(page.locator(".article-content")).toBeVisible()
+  await page.waitForTimeout(1500)
+  expect(await lastStatus(mock)).toBe("unread")
 })

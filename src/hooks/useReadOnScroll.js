@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
 
 import { markEntriesAsRead } from "@/hooks/useEntryActions"
+import { PAGE_SCROLL_EVENT } from "@/utils/page-scroll"
 
 const READ_UPDATE_BATCH_DELAY_MS = 50
 
@@ -101,15 +102,36 @@ const useReadOnScroll = (rootRef, entries) => {
     rootWidthRef.current = root.clientWidth
     lastScrollRef.current.stopListening?.()
     const lastScroll = { at: -Infinity, stopListening: null }
+    // The app's own scroll (to the next story, back to a place) lasts while its events follow each
+    // other; the reader's hand ends it.
+    let pageScrollAt = -Infinity
+    const listeners = new AbortController()
+    const options = { capture: true, passive: true, signal: listeners.signal }
+    const notePageScroll = () => {
+      pageScrollAt = performance.now()
+      lastScroll.at = -Infinity
+    }
+    const endPageScroll = () => {
+      pageScrollAt = -Infinity
+    }
     const noteScroll = ({ target }) => {
-      if (target === root) {
-        lastScroll.at = performance.now()
+      if (target !== root) {
+        return
+      }
+      const now = performance.now()
+      if (now - pageScrollAt < SCROLL_RECENT_MS) {
+        pageScrollAt = now
+      } else {
+        lastScroll.at = now
       }
     }
     // In the capture phase, before the virtual list hears the scroll: it takes rows out at once.
-    root.addEventListener("scroll", noteScroll, { capture: true, passive: true })
-    lastScroll.stopListening = () =>
-      root.removeEventListener("scroll", noteScroll, { capture: true })
+    root.addEventListener("scroll", noteScroll, options)
+    root.addEventListener(PAGE_SCROLL_EVENT, notePageScroll, options)
+    for (const type of SCROLL_INPUTS) {
+      root.addEventListener(type, endPageScroll, options)
+    }
+    lastScroll.stopListening = () => listeners.abort()
     lastScrollRef.current = lastScroll
     observerRef.current = new IntersectionObserver(
       (observerEntries, observer) => {

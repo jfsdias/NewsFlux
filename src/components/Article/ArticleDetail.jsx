@@ -38,6 +38,7 @@ import FadeTransition from "@/components/ui/FadeTransition"
 import useArticleSummary from "@/hooks/useArticleSummary"
 import useArticleTranslation from "@/hooks/useArticleTranslation"
 import { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
+import useKeptUnread from "@/hooks/useKeptUnread"
 import { polyglotState } from "@/hooks/useLanguage"
 import usePullToNext from "@/hooks/usePullToNext"
 import useReaderCommands from "@/hooks/useReaderCommands"
@@ -186,6 +187,10 @@ const ArticleDetail = forwardRef((_, ref) => {
   const optimizedReadingScope = `${sessionRevision}:${location.key}:${activeContent.id}`
   const canOptimizeReading = !isArticleBodyPending && Boolean(renderableContentHtml)
   const optimizedReading = canOptimizeReading && optimizedReadingKey === optimizedReadingScope
+  const { isKeptUnread, noteFailedMark } = useKeptUnread({
+    entry: activeContent,
+    visitKey: `${location.key}:${routeEntryId}`,
+  })
 
   useEffect(() => {
     if (!routeEntryId) {
@@ -227,8 +232,9 @@ const ArticleDetail = forwardRef((_, ref) => {
         }
 
         readPresentationRef.current.handled = true
-        if (markReadBy === "view" && currentActiveContent.status === "unread") {
+        if (markReadBy === "view" && currentActiveContent.status === "unread" && !isKeptUnread()) {
           updateEntriesStatusOptimistically([currentActiveContent], "read", () => {
+            noteFailedMark()
             Message.error(polyglot.t("content.mark_as_read_error"))
           })
         }
@@ -243,7 +249,16 @@ const ArticleDetail = forwardRef((_, ref) => {
       }
       document.removeEventListener("visibilitychange", scheduleReadCheck)
     }
-  }, [activeContent, location.pathname, markReadBy, polyglot, routeEntryId, sessionRevision])
+  }, [
+    activeContent,
+    isKeptUnread,
+    location.pathname,
+    markReadBy,
+    noteFailedMark,
+    polyglot,
+    routeEntryId,
+    sessionRevision,
+  ])
 
   const {
     completePhotoSliderClose,
