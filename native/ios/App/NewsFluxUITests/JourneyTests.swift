@@ -132,7 +132,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(appears(reader, within: 30), "NewsFlux is not in the share sheet")
         sleep(2)
         reader.tap()
-        let find = app.buttons["Find feeds"].firstMatch
+        let find = app.buttons["Find sources"].firstMatch
         XCTAssertTrue(appears(find, within: 30), "The share screen did not open")
         shoot("33-share-to-newsflux")
         find.tap()
