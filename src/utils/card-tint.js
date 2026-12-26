@@ -137,6 +137,10 @@ const describeTint = (oklch, source) => {
 export const fallbackTint = (feedId) =>
   describeTint(FALLBACK_TINTS[normalizeFeedIndex(feedId)], "feed")
 
+/** A source's own colours: from the key colour of its icon, or from a hue the reader picked. */
+export const tintFromRgb = (rgb) => describeTint(clampTint(srgbToOklch(rgb)), "source")
+export const tintFromHue = (hue) => describeTint({ l: 0.27, c: 0.05, h: hue }, "source")
+
 /**
  * The card's colours: from the image's key colour when there is one, clamped deep and quiet;
  * otherwise the feed's fallback. Returns hex `tint`, `onTint` (text), `accent`, `lightTint` (the

@@ -43,8 +43,8 @@ A mark is drawn with the CSS Custom Highlight API: layer `nf-highlight` for a pa
 highlight set after the text's first layout, so the set is applied after a frame. The rules and the
 storage are in [HIGHLIGHTS_STORAGE](../HIGHLIGHTS_STORAGE.md); the code is in `src/components/Highlights/`.
 
-**No image:** the hero is a soft glow (two radial gradients in the feed's colour, `fallbackTint` by feed
-id, over the page), never a flat grey block, at a shorter height (`clamp(200px, 36vh, 320px)`).
+**No image:** the hero is a soft glow (two radial gradients in the source's own colour, DESIGN.md
+§2.3, or without one `fallbackTint` by feed id, over the page), never a flat grey block, at a shorter height (`clamp(200px, 36vh, 320px)`).
 
 ## Text sheet ("Aa")
 

@@ -198,12 +198,52 @@ test("LIST-COVER-no-photo: without a first photo the list opens as before", asyn
   mock,
   openApp,
 }) => {
-  const { page } = await openList({ mock, openApp }, "/feed/21", AIR, {}, withoutPhotos)
-  await expect(page.locator(".list-header-favicon")).toBeVisible()
+  const { page } = await openList(
+    { mock, openApp },
+    "/feed/21",
+    AIR,
+    { pureBlack: true },
+    withoutPhotos,
+  )
+  const mark = page.locator(".list-header-favicon")
+  await expect(mark).toBeVisible()
   await expect(page.locator(".editorial-section-title").first()).toBeVisible()
   await expect(page.locator(COVER)).toHaveCount(0)
   await expect(column(page)).not.toHaveAttribute("data-list-cover")
   await expect.poll(() => headerGlass(page)).toBe(true)
+
+  // The mark wears the colour of the source's icon, with a halo on pure black: the reader can pick
+  // another one or none, and the choice stays.
+  const plate = () => mark.evaluate((node) => node.style.getPropertyValue("--source-tint-accent"))
+  const halo = () => mark.evaluate((node) => getComputedStyle(node).boxShadow)
+  await expect(mark).toHaveAttribute("data-source-tint", "")
+  await expect.poll(halo).not.toBe("none")
+  const fromIcon = await plate()
+  const choose = async (name) => {
+    await page.getByRole("button", { name: "More list options" }).click()
+    await page.getByRole("menuitem", { name: "Look of this source" }).click()
+    const sheet = page.getByRole("dialog", { name: "Look" })
+    const choice = sheet.getByRole("radio", { name })
+    await choice.click()
+    await expect(choice).toBeChecked()
+    for (const target of await sheet.getByRole("radio").all()) {
+      const { height } = await target.boundingBox()
+      expect(height).toBeGreaterThanOrEqual(44)
+    }
+    await sheet.getByRole("button", { name: "Close" }).click()
+    await expect(sheet).toHaveCount(0)
+  }
+  await choose("Pink")
+  await expect.poll(plate).not.toBe(fromIcon)
+  await choose("No color")
+  await expect(mark).not.toHaveAttribute("data-source-tint")
+  await expect.poll(halo).toBe("none")
+  const kept = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem("settings") ?? "{}").sourceTints)
+  await expect.poll(kept).toEqual({ 21: "off" })
+  await choose("From its icon")
+  await expect.poll(plate).toBe(fromIcon)
+  await expect.poll(kept).toEqual({})
 })
 
 test("LIST-COVER-failed: a photo that does not load moves nothing", async ({ mock, openApp }) => {

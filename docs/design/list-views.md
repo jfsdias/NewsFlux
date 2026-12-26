@@ -41,8 +41,9 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 - **Hero (folder and feed views; not in Editorial, whose first story carries the photo: Cover,
   below).** The newest story's image fills the top of the column and fades
   into the page with a mask gradient; over it sit a glass folder icon (or the feed's favicon), the
-  name with the picker, and "%{smart_count} article |||| %{smart_count} articles". No image: a
-  gradient from the feed or folder tint. The hero scrolls away with the list; the pill bar under it
+  name with the picker, and "%{smart_count} article |||| %{smart_count} articles". No image: the
+  plain surface. In a source's hero and in its phone header, the plate round the favicon wears the
+  source's colour (`SourceHeaderMark`, DESIGN.md §2.3). The hero scrolls away with the list; the pill bar under it
   sticks to the top edge (glass, opaque under `prefers-reduced-transparency`).
 - **Control rail (MEDIUM and DESKTOP window classes, list column only).** Round 44px glass
   buttons, 8px apart, vertically centred on the trailing edge of the list column, never over the

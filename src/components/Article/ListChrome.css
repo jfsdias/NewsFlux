@@ -531,7 +531,7 @@ body[arco-theme="dark"]
     height: 18px;
   }
 
-  .app:not([data-window-class="COMPACT"]) .list-hero-favicon {
+  .app:not([data-window-class="COMPACT"]) .list-hero-icon .source-mark {
     width: 20px;
     height: 20px;
   }
@@ -619,27 +619,10 @@ body[arco-theme="dark"]
   padding: max(56px, calc(var(--list-clock, 0px) + 16px)) calc(var(--list-gutter-end, 12px) + 4px)
     8px 16px;
   overflow: hidden;
-  /* No image: the folder's or feed's own tint, fading into the page. */
-  background-image: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--list-hero-tint, var(--nf-accent)) 85%, transparent) 0%,
-    color-mix(in srgb, var(--list-hero-tint, var(--nf-accent)) 35%, transparent) 55%,
-    transparent 100%
-  );
-}
-
-body:not([arco-theme="dark"]) .list-hero:not(.list-hero-has-image) {
-  background-image: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--list-hero-tint, var(--nf-accent)) 30%, transparent) 0%,
-    color-mix(in srgb, var(--list-hero-tint, var(--nf-accent)) 10%, transparent) 60%,
-    transparent 100%
-  );
 }
 
 .list-hero-has-image {
   min-height: 230px;
-  background-image: none;
 }
 
 .list-hero-media {
@@ -699,11 +682,6 @@ body:not([arco-theme="dark"]) .list-hero:not(.list-hero-has-image) {
 .list-hero-icon .arco-icon {
   width: 22px;
   height: 22px;
-}
-
-.list-hero-favicon {
-  width: 28px;
-  height: 28px;
 }
 
 .list-hero-count {

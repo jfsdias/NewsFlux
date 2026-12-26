@@ -17,6 +17,7 @@ const HomeSheet = ({
   afterClose,
   children,
   className,
+  fallbackFocusSelector = ".home-tools-trigger",
   onClose,
   restoreFocus,
   returnFocusRef,
@@ -32,7 +33,7 @@ const HomeSheet = ({
       className={classNames("home-sheet", className)}
       closeLabel={polyglot.t("home_page.sheet_close")}
       dialogLabel={title}
-      fallbackFocusSelector=".home-tools-trigger"
+      fallbackFocusSelector={fallbackFocusSelector}
       footer={null}
       restoreFocus={restoreFocus}
       returnFocusRef={returnFocusRef}

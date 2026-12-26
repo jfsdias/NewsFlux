@@ -1,21 +1,24 @@
 import { useMemo } from "react"
 
 import useCardTint from "@/hooks/useCardTint"
+import useSourceTint from "@/hooks/useSourceTint"
 import { hexToRgb, srgbToOklch } from "@/utils/card-tint"
 import { resolveBodyLinkColor } from "@/utils/immersive-reader"
 import { READER_THEME_OPTIONS } from "@/utils/reader-themes"
 
 /**
  * What the immersive reader takes from a story's own colour (Catch up's card tint, sampled lazily
- * from the hero image once per session and cached, or the feed's stable fallback): the links, in one
- * shade per reading theme, and the glow of a hero without an image. The page itself wears the
- * reading theme. Returns CSS custom properties for the reader.
+ * from the hero image once per session and cached; without one, the source's own colour, else the
+ * feed's stable fallback): the links, in one shade per reading theme, and the glow of a hero without
+ * an image. The page itself wears the reading theme. Returns CSS custom properties for the reader.
  *
  * @param {object | null} entry
  * @param {{ enabled?: boolean }} [options]
  */
 const useReaderTint = (entry, { enabled = true } = {}) => {
-  const cardTint = useCardTint(enabled ? entry : null)
+  const storyTint = useCardTint(enabled ? entry : null)
+  const hasOwnColour = !storyTint || storyTint.source === "image" || storyTint.pending
+  const cardTint = useSourceTint(hasOwnColour ? null : entry.feed) ?? storyTint
   const tint = cardTint?.tint ?? null
   const source = cardTint?.source ?? null
   const accent = cardTint?.accent ?? null

@@ -113,6 +113,9 @@ export const panoramaScopesState = selectStore(
 // The sources pinned to the top of the list title picker. Same identity rule.
 export const pinnedSourcesState = selectStore(settingsState, ({ pinnedSources }) => pinnedSources)
 
+// The colours the reader chose for sources. Same identity rule.
+export const sourceTintsState = selectStore(settingsState, ({ sourceTints }) => sourceTints)
+
 // Card, list and editorial lists fill the content area; the reader opens over them.
 export const isFullWidthArticleListLayoutState = selectStore(
   articleListLayoutState,

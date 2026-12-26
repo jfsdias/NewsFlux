@@ -7,6 +7,7 @@ import {
   IconHistory,
   IconLeft,
   IconMore,
+  IconPalette,
   IconRefresh,
   IconSearch,
   IconSettings,
@@ -15,6 +16,7 @@ import classNames from "classnames"
 import { useEffect, useId, useRef, useState } from "react"
 
 import useModalToggle, { openSettingsTab } from "@/hooks/useModalToggle"
+import { openSourceLook } from "@/store/sourceLookState"
 import { AGE_BASED_READ_PRESETS } from "@/utils/age-based-mark-read"
 import { SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
 
@@ -44,6 +46,7 @@ const ListOptionsMenu = ({
   showDateFilter,
   sortIcon,
   sortValue,
+  sourceFeed,
   triggerRef,
   onEnterSelection,
   markAllAction,
@@ -151,6 +154,11 @@ const ListOptionsMenu = ({
 
         break
       }
+      case "look": {
+        openSourceLook(sourceFeed)
+
+        break
+      }
       case "settings": {
         setSettingsModalVisible(true)
 
@@ -170,7 +178,7 @@ const ListOptionsMenu = ({
     ["search"],
     ["refresh", "mark-all", "select"],
     ["date", "sort", "older"],
-    ["history", "settings", "choose-buttons"],
+    ["look", "history", "settings", "choose-buttons"],
   ]
   const activeKeys = keys ?? [
     "refresh",
@@ -179,6 +187,7 @@ const ListOptionsMenu = ({
     "date",
     "sort",
     "older",
+    "look",
     "history",
     "settings",
   ]
@@ -272,6 +281,18 @@ const ListOptionsMenu = ({
               <ListMenuItem
                 icon={<IconHistory aria-hidden="true" />}
                 label={polyglot.t("sidebar.history")}
+              />
+            </Menu.Item>
+          )
+        )
+      }
+      case "look": {
+        return (
+          sourceFeed && (
+            <Menu.Item key="look" aria-haspopup="dialog">
+              <ListMenuItem
+                icon={<IconPalette aria-hidden="true" />}
+                label={polyglot.t("article_list.menu_source_look")}
               />
             </Menu.Item>
           )
