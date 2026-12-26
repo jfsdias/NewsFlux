@@ -81,14 +81,14 @@ struct ShareView: View {
                     Text("Follow this site in NewsFlux").font(.title3.bold())
                     Text(address).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
                     if model.waiting {
-                        Label("Ready. Open NewsFlux to choose the feed.", systemImage: "checkmark.circle")
+                        Label("Ready. Open NewsFlux to choose the source.", systemImage: "checkmark.circle")
                     } else {
-                        Button(action: open) { Text("Find feeds").frame(maxWidth: .infinity) }
+                        Button(action: open) { Text("Find sources").frame(maxWidth: .infinity) }
                             .buttonStyle(.borderedProminent).controlSize(.large)
                     }
                 } else if model.ready {
                     Text("There is no web address here").font(.title3.bold())
-                    Text("Share a page or a feed to follow it in NewsFlux.").foregroundStyle(.secondary)
+                    Text("Share a page to follow it in NewsFlux.").foregroundStyle(.secondary)
                 }
                 Spacer()
             }
