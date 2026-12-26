@@ -181,19 +181,24 @@ test("a failed lead photo is followed by another large one, never by a thumbnail
   assert.equal(container.querySelectorAll(".home-essentials-lead").length, 0)
 })
 
-test("a photo of unknown size leads only when its file is large and not a strip", async () => {
-  for (const [naturalWidth, naturalHeight, leads] of [
+test("a loaded photo leads only when its file is large and not a strip, whatever its feed says", async () => {
+  for (const [naturalWidth, naturalHeight, leads, declared] of [
     [1200, 800, 1],
     [600, 1000, 1],
     [480, 320, 0],
     [120, 90, 0],
     [900, 100, 0],
+    [0, 0, 0],
+    [1200, 800, 1, { height: 800, width: 1200 }],
+    [120, 80, 0, { height: 800, width: 1200 }],
   ]) {
     const { container } = await mountEssentials([
       makeEntry({
         id: 40,
         title: "Orchard census begins",
-        candidates: [{ kind: "content-image", src: "https://example.invalid/unsized.jpg" }],
+        candidates: [
+          { kind: "content-image", src: "https://example.invalid/loaded.jpg", ...declared },
+        ],
       }),
     ])
     const img = container.querySelector("img.home-essentials-lead-photo")

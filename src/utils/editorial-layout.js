@@ -246,13 +246,23 @@ export const withLargePhotosOnly = (entry) => ({
   ),
 })
 
-/** The large-photo rule again, with the size of the loaded file: many feeds give none, or a wrong one. */
-export const isLoadedPhotoLarge = (candidate, { fileWidth, height, width }) =>
-  getPhotoSize({
-    coverCardCandidates: [
-      { ...candidate, height: width > 0 ? (fileWidth * height) / width : height, width: fileWidth },
-    ],
-  }) === PHOTO_SIZES.LARGE
+/**
+ * The large-photo rule for a loaded file, by its own pixels: many feeds give no size, or a wrong one.
+ * Where the site offers several files, the browser may rightly pick one below the full width.
+ */
+export const isLoadedPhotoLarge = (
+  candidate,
+  { fileWidth, height, width },
+  rules = EDITORIAL_RULES,
+) => {
+  const minWidth = candidate.picture ? rules.mediumPhotoMinWidth : rules.strongImageMinWidth
+  const aspectRatio = width / height
+  return (
+    fileWidth >= minWidth &&
+    aspectRatio >= rules.photoMinAspect &&
+    aspectRatio <= rules.photoMaxAspect
+  )
+}
 
 const padDatePart = (value) => String(value).padStart(2, "0")
 
