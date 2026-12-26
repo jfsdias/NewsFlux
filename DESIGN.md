@@ -99,7 +99,8 @@ Consequences builders must handle:
 Each source has a tint taken from its icon (overridable, or off) [owner, item 3]. It appears only as
 the identity mark in the source's own header and, in the Black theme, as a soft halo behind that mark.
 It never fills cards or bars. This is a deliberate, owner-approved exception to the research's
-"never tint with publisher colour" rule, capped at the header.
+"never tint with publisher colour" rule, capped at the header. (Approved, not built: current code
+uses `fallbackTint(feedId)` with no icon extraction, per-source override or off switch.)
 
 ### 2.4 Story colour (the reader)
 
@@ -117,7 +118,8 @@ An opened story takes the colour of its links from its own lead image [owner]. D
   open. No control for it, and no extra word spacing: it looked worse in every font [lead]. Headings and
   code keep their own, and scripts with joined letters get none.
 - Bold in an article asks for weight 600, never 500: the reading fonts have only 400 and 700 files, so
-  500 shows the regular face [owner: real bold, not simulated].
+  500 shows the regular face [owner: real bold, not simulated]. (`ReaderTypography.css` uses 600;
+  two rules in `ArticleDetail.css` still use 500.)
 - Titles in navigation are **never** cut with an ellipsis: feed names, folder names, headlines
   [owner]. They wrap, in lists, headers and the folder picker.
 - Text follows the size set in the phone, up to 200%. At that size a row wraps: a button goes to the next
@@ -230,7 +232,8 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
   design in `docs/superpowers/specs/2026-12-20-prominence-score-design.md`]. The score changes a
   card's size, never its position in a source's feed.
 - The same rules apply to Home and to a single source's feed [owner]. In a source's feed the cards
-  do not repeat the source (item 3, F3.1).
+  do not repeat the source (item 3, F3.1; currently applied on compact widths and in the magazine
+  layout, not yet on wide Column or Card lists).
 - **The feed of one source or one folder is a magazine, not a list** [owner, 2026-12-25: "A, with
   the rounded corners of C"]. Each story has a shape by its photo and its score: a cover, posters,
   pairs of tiles, wide photos that dissolve into the text, pages of text. Each takes its own photo's
@@ -243,14 +246,16 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
   `docs/design/list-views.md` ("Cover").
 - **Editorial becomes the default layout** [owner, 2026-12-20: the default changes from
   `column` to `editorial`; `column` and `card` stay as choices].
-- Text-only sources show two excerpt lines by default, per-source configurable [owner, item 3].
+- Text-only sources show two excerpt lines by default, per-source configurable [owner, item 3]
+  (approved, not built: `summaryLines` is currently a global setting with default 4, shown in
+  Settings only for the Column layout, with no per-source control).
 - Day sections use calm labels ("Today", "Yesterday", a date) and are never sticky.
 - No empty image frames, ever. Sizes are decided before images load (no layout shift).
 
 ### 5.2 Unread
 
 - Unread is a small accent dot, not a number [lead]. Numeric counts can be hidden globally (item 3,
-  F4.2, off by default).
+  F4.2, off by default; approved, not built yet).
 - Nothing is ever marked read silently; filters that hide old items are view-only [owner].
 
 ### 5.3 Item actions
@@ -319,7 +324,10 @@ Selected state is always shown by two cues (fill and check, or fill and weight),
 
 ### 6.3 Settings
 
-Three groups, in this order [lead]:
+Today, Settings uses up to nine tabs in `src/utils/settings-navigation.js` (General, Reading, AI &
+Summaries when available, Offline & Data, Appearance, Feeds, Categories, Hotkeys, and Discover when
+enabled; Feeds and Hotkeys are hidden below medium width). Grouping them into three groups in this
+order remains the approved direction [lead]:
 
 1. **Appearance:** theme (Dark, Black, Light, system), colour family, layout and density, language.
 2. **Reading:** the reading-sheet defaults, immersive reader, progress line, image dimming,
@@ -383,12 +391,13 @@ A change to anything in this file is done when:
 2. Playwright passes at the four sizes above, in both locales, with no element crossing the Duo
    hinge and no ellipsis on navigation titles;
 3. no raw hex outside `colors.js` and the theme files;
-4. the visual regression matrix (item 3, F4.4) is updated.
+4. the visual regression matrix (item 3, F4.4; approved, not built yet) is updated.
 
 ## 10. Decisions log
 
 2026-12-20, owner: documents approved; `editorial` becomes the default layout; the bottom bar
-shrinks to a pill on scroll; no family retints the grey ramps; Red stays. No rule is open.
+shrinks to a pill on scroll; no family retints the grey ramps; Red stays. All rules are approved;
+the item-3 rules marked "approved, not built" above are waiting for implementation.
 
 2026-12-23, lead: closing visual pass (DESIGN-CLOSE-00 to -02, results in the roadmap). A medium
 story alone in its row keeps the image beside the text at every width; only the cells of a pair put
