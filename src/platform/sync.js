@@ -120,14 +120,14 @@ const syncSources = () => {
   })
 }
 
-// Full texts of what arrives while the app is closed follow the offline reading choice.
-const syncOfflineChoice = () => {
+// Phone choices (offline texts and hidden counts) stay in step with the reader and reset with the account.
+const syncChoice = (method, read) => {
   let sent = null
   const send = () => {
-    const on = settingsState.get().offlineArticleLimit > 0 && isValidAuth(authState.get())
+    const on = Boolean(read(settingsState.get())) && isValidAuth(authState.get())
     if (on !== sent) {
       sent = on
-      void callNative("keepArticles", { on })
+      void callNative(method, { on })
     }
   }
   settingsState.subscribe(send)
@@ -367,7 +367,8 @@ const syncLaunches = () => {
 const startNativeSync = () => {
   syncSession()
   syncSources()
-  syncOfflineChoice()
+  syncChoice("keepArticles", ({ offlineArticleLimit }) => offlineArticleLimit > 0)
+  syncChoice("hideCounts", ({ hideCounts }) => hideCounts)
   syncServerAccess()
   syncChanges()
   syncReading()

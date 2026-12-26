@@ -564,6 +564,27 @@ final class SharedTests: XCTestCase {
         XCTAssertEqual(settings.times.map { $0.hour }, [7, 12, 18])
     }
 
+    func testHideCountsIsFalseAtFirstKeptAndGoneWithAccount() {
+        XCTAssertFalse(store.hidesCounts)
+        XCTAssertFalse(store.setHidesCounts(false))
+        XCTAssertTrue(store.setHidesCounts(true))
+        XCTAssertTrue(store.hidesCounts)
+        XCTAssertFalse(store.setHidesCounts(true))
+        store.clearAccount(includingSettings: false)
+        XCTAssertFalse(store.hidesCounts)
+        XCTAssertTrue(store.setHidesCounts(true))
+        XCTAssertTrue(store.setHidesCounts(false))
+        XCTAssertFalse(store.hidesCounts)
+    }
+
+    func testDigestBodyWithAndWithoutTotal() {
+        let snap = snapshot([1, 2, 3, 4], unread: 12)
+        XCTAssertEqual(DigestText.body(snap, hideCounts: false), "12 unread\nStory 1\nStory 2")
+        XCTAssertEqual(DigestText.body(snap, hideCounts: true), "Story 1\nStory 2")
+        XCTAssertEqual(DigestText.body(nil, hideCounts: true), DigestText.fallback)
+        XCTAssertEqual(DigestText.body(snapshot([], unread: 0), hideCounts: true), DigestText.fallback)
+    }
+
     // MARK: Summaries by the phone
 
     func testAStoryNeverReachesTheInstructionsOfTheModel() {

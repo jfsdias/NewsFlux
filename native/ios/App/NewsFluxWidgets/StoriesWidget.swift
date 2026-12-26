@@ -129,11 +129,18 @@ private struct Heading: View {
             Link(destination: entry.home.link) {
                 HStack(spacing: 6) {
                     SourceIcon(entry: entry)
-                    // The name of a source is never cut: the count gets shorter, then the letters smaller.
-                    ViewThatFits(in: .horizontal) {
-                        line("\(entry.unread) unread", .subheadline).fixedSize()
-                        line("\(entry.unread)", .subheadline).fixedSize()
-                        line("\(entry.unread)", .caption)
+                    if entry.hideCounts {
+                        ViewThatFits(in: .horizontal) {
+                            title(.subheadline).fixedSize()
+                            title(.caption)
+                        }
+                    } else {
+                        // The name of a source is never cut: the count gets shorter, then the letters smaller.
+                        ViewThatFits(in: .horizontal) {
+                            line("\(entry.unread) unread", .subheadline).fixedSize()
+                            line("\(entry.unread)", .subheadline).fixedSize()
+                            line("\(entry.unread)", .caption)
+                        }
                     }
                 }
             }
@@ -142,10 +149,14 @@ private struct Heading: View {
         }
     }
 
+    private func title(_ style: Font.TextStyle) -> some View {
+        Text(entry.heading).font(.system(style, weight: .bold)).foregroundStyle(Color.accentColor)
+            .multilineTextAlignment(.leading).widgetAccentable()
+    }
+
     private func line(_ count: String, _ style: Font.TextStyle) -> some View {
         HStack(spacing: 8) {
-            Text(entry.heading).font(.system(style, weight: .bold)).foregroundStyle(Color.accentColor)
-                .multilineTextAlignment(.leading).widgetAccentable()
+            title(style)
             Text(count).font(.caption2).foregroundStyle(.secondary).fixedSize()
                 .accessibilityLabel("\(entry.unread) unread")
         }
@@ -213,9 +224,11 @@ private struct SmallView: View {
                     // One source: its name and count matter more than one story's age.
                     HStack(spacing: 6) {
                         SourceIcon(entry: entry)
-                        Text("\(entry.unread) unread").font(.caption2.weight(.semibold))
-                            .foregroundStyle(picture == nil ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.white))
-                            .widgetAccentable()
+                        if !entry.hideCounts {
+                            Text("\(entry.unread) unread").font(.caption2.weight(.semibold))
+                                .foregroundStyle(picture == nil ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.white))
+                                .widgetAccentable()
+                        }
                     }
                 }
                 Spacer(minLength: 0)
@@ -358,7 +371,7 @@ private struct RectangularView: View {
                     Text(story.title).font(.caption2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading) {
                         Text(entry.heading).font(.headline).widgetAccentable()
-                        Text("\(entry.unread) unread stories").font(.caption)
+                        Text(entry.hideCounts ? "Unread stories" : "\(entry.unread) unread stories").font(.caption)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -374,8 +387,13 @@ private struct RectangularView: View {
 private struct InlineView: View {
     let entry: StoriesEntry
 
+    private var text: String {
+        if entry.hideCounts { return entry.heading }
+        return entry.source == nil ? "\(entry.unread) unread" : "\(entry.unread) · \(entry.heading)"
+    }
+
     var body: some View {
-        Label(entry.source == nil ? "\(entry.unread) unread" : "\(entry.unread) · \(entry.heading)", systemImage: "newspaper")
+        Label(text, systemImage: "newspaper")
             .widgetURL(entry.home.link)
     }
 }
@@ -383,18 +401,44 @@ private struct InlineView: View {
 private struct CircularView: View {
     let entry: StoriesEntry
 
+    private var accessibilityText: String {
+        let state = entry.hideCounts
+            ? (entry.unread > 0 ? "Unread stories" : "Nothing unread")
+            : "\(entry.unread) unread stories"
+        return entry.source == nil ? state : "\(entry.heading), \(state)"
+    }
+
     var body: some View {
         ZStack {
             AccessoryWidgetBackground()
-            VStack(spacing: 0) {
-                if entry.icon == nil { Image(systemName: "newspaper").font(.caption).widgetAccentable() } else {
-                    SourceIcon(entry: entry, side: 14)
+            if entry.hideCounts {
+                Group {
+                    if entry.icon == nil {
+                        Image(systemName: "newspaper").font(.title3).widgetAccentable()
+                    } else {
+                        SourceIcon(entry: entry, side: 24)
+                    }
                 }
-                Text(entry.unread, format: .number.notation(.compactName)).font(.headline).minimumScaleFactor(0.6)
+                .overlay(alignment: .topTrailing) {
+                    if entry.unread > 0 {
+                        Circle()
+                            .fill(Color.accentColor)
+                            .frame(width: 6, height: 6)
+                            .offset(x: 3, y: -3)
+                            .widgetAccentable()
+                    }
+                }
+            } else {
+                VStack(spacing: 0) {
+                    if entry.icon == nil { Image(systemName: "newspaper").font(.caption).widgetAccentable() } else {
+                        SourceIcon(entry: entry, side: 14)
+                    }
+                    Text(entry.unread, format: .number.notation(.compactName)).font(.headline).minimumScaleFactor(0.6)
+                }
             }
         }
         .accessibilityElement()
-        .accessibilityLabel(entry.source == nil ? "\(entry.unread) unread stories" : "\(entry.heading), \(entry.unread) unread stories")
+        .accessibilityLabel(accessibilityText)
         .widgetURL(entry.home.link)
         .containerBackground(.clear, for: .widget)
     }

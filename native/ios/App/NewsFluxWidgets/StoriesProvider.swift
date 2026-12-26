@@ -30,6 +30,7 @@ struct StoriesEntry: TimelineEntry {
     var icon: UIImage?
     var stories: [Story] = []
     var unread = 0
+    var hideCounts = false
     var pictures: [Int: UIImage] = [:]
     var status = Status.ready
 
@@ -89,11 +90,14 @@ struct StoriesProvider: AppIntentTimelineProvider {
 
     private func entry(_ configuration: StoriesConfiguration, _ context: Context) async -> StoriesEntry {
         let heading = configuration.list == .essentials ? "Essentials" : "Latest"
+        let hideCounts = SharedStore.shared.hidesCounts
         guard let snapshot = SharedStore.shared.snapshot else {
-            return StoriesEntry(heading: heading, status: SessionVault.load() == nil ? .signedOut : .ready)
+            return StoriesEntry(
+                heading: heading, hideCounts: hideCounts, status: SessionVault.load() == nil ? .signedOut : .ready)
         }
         let stories = configuration.list == .essentials ? snapshot.upNext : snapshot.latest.filter { !$0.read }
-        return await StoriesEntry(heading: heading, stories: Array(stories.prefix(8)), unread: snapshot.unread)
-            .illustrated(for: context.family)
+        return await StoriesEntry(
+            heading: heading, stories: Array(stories.prefix(8)), unread: snapshot.unread, hideCounts: hideCounts
+        ).illustrated(for: context.family)
     }
 }

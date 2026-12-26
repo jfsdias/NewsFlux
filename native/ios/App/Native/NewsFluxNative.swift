@@ -10,7 +10,7 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     let jsName = "NewsFluxNative"
     let pluginMethods: [CAPPluginMethod] = [
         "setSession", "clearSession", "publishSnapshot", "getSnapshot", "getWaitingChanges", "overruleChanges",
-        "publishSources", "setQuickSources", "keepArticles", "takeArticles",
+        "publishSources", "setQuickSources", "keepArticles", "hideCounts", "takeArticles",
         "fetchImage", "request", "speechStart", "speechPause",
         "speechResume", "speechStop", "speechSkip", "speechSetRate", "speechState", "share", "saveFile", "haptic",
         "keepAwake", "setReading", "setAppearance", "notificationStatus", "requestNotifications", "setNotifications",
@@ -133,6 +133,17 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
             SharedStore.shared.pictures.clear()
         }
         call.resolve()
+    }
+
+    @objc func hideCounts(_ call: CAPPluginCall) {
+        guard let raw = call.dictionaryRepresentation["on"] as? NSNumber,
+              CFGetTypeID(raw) == CFBooleanGetTypeID(),
+              let on = call.getBool("on")
+        else { return invalid(call) }
+        Task { @MainActor in
+            Hub.shared.setHideCounts(on)
+            call.resolve()
+        }
     }
 
     @objc func takeArticles(_ call: CAPPluginCall) {

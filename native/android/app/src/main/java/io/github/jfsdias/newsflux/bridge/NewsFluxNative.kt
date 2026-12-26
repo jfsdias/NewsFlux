@@ -367,6 +367,25 @@ class NewsFluxNative : Plugin() {
     }
 
     /**
+     * Whether widgets and the digest notification hide unread numbers. Rejects
+     * a missing or non-boolean `on`; reloads widgets only when it changed.
+     */
+    @PluginMethod
+    fun hideCounts(call: PluginCall) {
+        val on = call.data.opt("on") as? Boolean
+        if (on == null) {
+            call.reject("INVALID_ARGUMENT: on must be a boolean", "INVALID_ARGUMENT")
+            return
+        }
+        executor.execute {
+            if (store().setHideCounts(on)) {
+                Widgets.refreshAll(requireContext())
+            }
+            call.resolve()
+        }
+    }
+
+    /**
      * The kept answer once: when it arrived and its JSON text exactly as the
      * server sent it; empty when there is none.
      */

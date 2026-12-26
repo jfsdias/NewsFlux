@@ -92,6 +92,7 @@ class SourceWidget : GlanceAppWidget() {
                         // The title published now, else the one saved with the choice.
                         title = store.getSources().firstOrNull { it.id == sourceId }?.title ?: savedTitle,
                         shown = shown(context, sourceId),
+                        hideCounts = store.isHideCounts(),
                     )
                 }
                 var failed by remember(sourceId) { mutableStateOf(false) }
@@ -121,7 +122,7 @@ class SourceWidget : GlanceAppWidget() {
                         )
                         else -> {
                             // The heading says which source this is in every state.
-                            SourceHeader(context, sourceId, data.title, data.answer)
+                            SourceHeader(context, sourceId, data.title, data.answer, data.hideCounts)
                             when {
                                 !data.signedIn -> Message(R.string.widget_signed_out, openLink("home"))
                                 data.answer == null && failed -> Message(R.string.widget_not_updated, actionRunCallback<SourceRefreshAction>())
@@ -138,7 +139,13 @@ class SourceWidget : GlanceAppWidget() {
     }
 
     /** What the Store held while drawing, read again when [Widgets.version] changes. */
-    private data class SourceData(val signedIn: Boolean, val answer: SourceAnswer?, val title: String, val shown: Shown)
+    private data class SourceData(
+        val signedIn: Boolean,
+        val answer: SourceAnswer?,
+        val title: String,
+        val shown: Shown,
+        val hideCounts: Boolean,
+    )
 
     /**
      * Icon, whole source title and unread total in one touch target that opens the
@@ -146,7 +153,7 @@ class SourceWidget : GlanceAppWidget() {
      * size only the title and the total, so that the title has room.
      */
     @Composable
-    private fun SourceHeader(context: Context, sourceId: Long, title: String, answer: SourceAnswer?) {
+    private fun SourceHeader(context: Context, sourceId: Long, title: String, answer: SourceAnswer?, hideCounts: Boolean) {
         val wide = LocalSize.current.width >= WidgetSizes.WIDE.width
         val version by Widgets.version.collectAsState()
         // Read again when the version changes: an icon that arrived meanwhile appears.
@@ -167,7 +174,7 @@ class SourceWidget : GlanceAppWidget() {
                     Spacer(GlanceModifier.width(8.dp))
                 }
                 Text(title, style = TextStyle(GlanceTheme.colors.onSurface, 16.sp, FontWeight.Bold))
-                if (answer != null) {
+                if (answer != null && !hideCounts) {
                     Spacer(GlanceModifier.width(8.dp))
                     Text("${answer.total}", style = TextStyle(GlanceTheme.colors.onSurfaceVariant, 14.sp))
                 }

@@ -38,16 +38,20 @@ struct SourceProvider: AppIntentTimelineProvider {
     }
 
     private func entry(_ configuration: SourceConfiguration, _ context: Context) async -> StoriesEntry {
-        guard SessionVault.load() != nil else { return StoriesEntry(heading: "Source", home: .home, status: .signedOut) }
+        let hideCounts = SharedStore.shared.hidesCounts
+        guard SessionVault.load() != nil else {
+            return StoriesEntry(heading: "Source", home: .home, hideCounts: hideCounts, status: .signedOut)
+        }
         guard let source = configuration.source else {
-            return StoriesEntry(heading: "Source", home: Launch(route: "/sources", action: ""), status: .choose)
+            return StoriesEntry(
+                heading: "Source", home: Launch(route: "/sources", action: ""), hideCounts: hideCounts, status: .choose)
         }
         async let icon = SourceStories.icon(source.id)
         let answer = await SourceStories.load(source.id)
         return await StoriesEntry(
             heading: source.name, home: .source(source.id), source: source, icon: icon,
             stories: Array((answer?.unread ?? []).prefix(8)), unread: answer?.total ?? 0,
-            status: answer?.gone == true ? .gone : .ready
+            hideCounts: hideCounts, status: answer?.gone == true ? .gone : .ready
         ).illustrated(for: context.family)
     }
 

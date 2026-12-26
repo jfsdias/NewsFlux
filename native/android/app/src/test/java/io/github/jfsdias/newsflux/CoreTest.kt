@@ -532,6 +532,22 @@ class NotificationsTest {
         assertEquals(4, Pictures.sample(1600, 900, 192))
         assertEquals(1, Pictures.sample(-1, -1, 192))
     }
+
+    @Test
+    fun digestTextHidesUnreadCountWhenAsked() {
+        val snap = Snapshot(
+            updatedAt = "2026-12-21T10:00:00Z",
+            unread = 12,
+            essentials = listOf(
+                Story(1, "First", "Feed", 1, "", "", "", "", false, false),
+                Story(2, "Read", "Feed", 1, "", "", "", "", false, true),
+                Story(3, "Second", "Feed", 1, "", "", "", "", false, false),
+            ),
+            latest = emptyList(),
+        )
+        assertEquals("12 unread" to "First\nSecond", Notifier.digestText(snap, hideCounts = false))
+        assertEquals("Open NewsFlux to see what is new." to "First\nSecond", Notifier.digestText(snap, hideCounts = true))
+    }
 }
 
 class FeedRoutesTest {
@@ -1235,5 +1251,22 @@ class IconMenuTest {
         assertEquals(listOf(source(1)), store.getQuickSources())
         store.clearAccount(includingSettings = false)
         assertTrue(store.getQuickSources().isEmpty())
+    }
+}
+
+class HideCountsStoreTest {
+    @Test
+    fun hideCountsIsFalseAtFirstKeptAndGoneWithTheAccount() {
+        val store = Store(MemoryKv())
+        assertFalse(store.isHideCounts())
+        assertFalse(store.setHideCounts(false))
+        assertTrue(store.setHideCounts(true))
+        assertTrue(store.isHideCounts())
+        assertFalse(store.setHideCounts(true))
+        store.clearAccount(includingSettings = false)
+        assertFalse(store.isHideCounts())
+        assertTrue(store.setHideCounts(true))
+        assertTrue(store.setHideCounts(false))
+        assertFalse(store.isHideCounts())
     }
 }
