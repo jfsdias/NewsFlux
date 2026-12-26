@@ -26,7 +26,7 @@ import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, filteredEntriesState } from "@/store/contentState"
 import { unreadTotalState, visibleCategoriesState } from "@/store/dataState"
 import { morningDeskModeState, setMorningDeskMode } from "@/store/morningEditionState"
-import { settingsState } from "@/store/settingsState"
+import { settingsState, showCountsState } from "@/store/settingsState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import { canOfferDeskToggle, isDeskSwapped, resolveDeskMode } from "@/utils/desk-posture"
@@ -111,6 +111,7 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
   const entries = useStore(filteredEntriesState)
   const categories = useStore(visibleCategoriesState)
   const unreadTotal = useStore(unreadTotalState)
+  const showCounts = useStore(showCountsState)
   const { handleToggleStarred } = useEntryActions()
 
   const [sessionIds, setSessionIds] = useState(null)
@@ -670,7 +671,7 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
       {polyglot.t("morning_edition.title")}
     </Heading>
   )
-  const dateline = unreadTotal > 0 && (
+  const dateline = showCounts && unreadTotal > 0 && (
     <p className="morning-dateline">
       {polyglot.t("morning_edition.new_count", { smart_count: unreadTotal })}
     </p>

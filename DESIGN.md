@@ -271,8 +271,8 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
 
 ### 5.2 Unread
 
-- **Hide unread numbers** in Appearance (item 3, F4.2, off by default) hides list and navigation
-  totals, including Saved. Only the bottom bar and rail keep an accent dot for unread stories [lead].
+- **Hide unread numbers** in Appearance (item 3, F4.2, off by default) hides list, navigation
+  and Catch up totals, including Saved. Only the bottom bar and rail keep an accent dot for unread stories [lead].
   Search results, selections, actions, briefing, statistics, how many sources there are or fail, and
   the app icon badge keep their numbers.
 - Nothing is ever marked read silently; filters that hide old items are view-only [owner].

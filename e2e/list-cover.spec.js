@@ -516,5 +516,17 @@ for (const phone of PHONES.slice(0, 2)) {
     await choose("Automatic")
     await expect.poll(() => lines()).toBe(2)
     await expect.poll(kept).toEqual({})
+
+    // "None" also takes away the line under a large photo.
+    for (const [settings, count] of [
+      [{}, 1],
+      [{ excerptLinesBySource: { 21: 0 } }, 0],
+    ]) {
+      const { page: photos } = await openList({ mock, openApp }, "/feed/21", phone, settings)
+      await expect(photos.locator(`${COVER} .grid-card-cover-ready`)).toBeVisible()
+      await expect(photos.locator(`${COVER} .grid-card-summary[data-card-deck-text]`)).toHaveCount(
+        count,
+      )
+    }
   })
 }

@@ -175,10 +175,16 @@ const checkHiddenCounts = async (openApp, viewport) => {
   await expect(page.locator(".sources-category-name").first()).toBeVisible()
   // How many sources there are is not an unread number, and stays.
   await expect(page.locator(".sources-category-meta").first()).toHaveText(/^\d+ sources?$/)
-  await expect(page.locator(".sources-page .count-badge, .sources-chip b")).toHaveCount(0)
+  await expect(page.getByTestId("mode-all")).toContainText(/\d/)
+  await expect(page.getByTestId("filter-error")).toContainText(/\d/)
+  await expect(page.getByTestId("mode-unread")).not.toContainText(/\d/)
+  await expect(page.locator(".sources-page .count-badge")).toHaveCount(0)
   await page.screenshot({
     path: test.info().outputPath(`hidden-sources-${viewport.width}.png`),
   })
+  await page.locator(".sources-page").getByText("Catch up", { exact: true }).click()
+  await expect(page.locator(".morning-title")).toBeVisible()
+  await expect(page.locator(".morning-heading")).not.toContainText(/\d/)
 }
 
 test("BAR-PICK-3: toggling a row in the Bottom bar picker changes the bar and survives a reload", async ({

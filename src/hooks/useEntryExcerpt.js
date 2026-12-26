@@ -33,7 +33,8 @@ const extractTextFromHtml = (html) => {
 /** The excerpt is one sentence; a source given three lines or more shows the ones after it too. */
 const useEntryExcerpt = ({ content, feed, feed_id: feedId, previewLongText, previewText }) => {
   const lines = getExcerptLinesChoice(useStore(excerptLinesBySourceState), feedId ?? feed?.id)
-  const excerpt = (lines > 2 && previewLongText) || previewText
+  const isLong = lines > 2 && previewLongText?.length > previewText?.length
+  const excerpt = isLong ? previewLongText : previewText
   return useMemo(
     () => (typeof excerpt === "string" ? excerpt : extractTextFromHtml(content)),
     [content, excerpt],

@@ -95,25 +95,22 @@ const FeedOverlap = ({ overlap: { repeated, total }, polyglot }) => (
   </span>
 )
 
-const FilterChip = ({ count, label, pressed, statusIcon, testId, tone, onClick }) => {
-  const showCounts = useStore(showCountsState)
-  return (
-    <button
-      aria-pressed={pressed}
-      className={classNames("sources-chip", tone && count > 0 && `sources-chip--${tone}`)}
-      data-testid={testId}
-      type="button"
-      onClick={onClick}
-    >
+const FilterChip = ({ count, label, pressed, statusIcon, testId, tone, onClick }) => (
+  <button
+    aria-pressed={pressed}
+    className={classNames("sources-chip", tone && count > 0 && `sources-chip--${tone}`)}
+    data-testid={testId}
+    type="button"
+    onClick={onClick}
+  >
+    <span>
+      <SourceStatusIcon status={statusIcon} />
       <span>
-        <SourceStatusIcon status={statusIcon} />
-        <span>
-          {label} {showCounts && <b>{count}</b>}
-        </span>
+        {label} {count !== undefined && <b>{count}</b>}
       </span>
-    </button>
-  )
-}
+    </span>
+  </button>
+)
 
 const FeedRow = ({ actions, feed, health, homeTarget, overlap, polyglot, rarely }) => {
   const feedTarget = createEntityHomeTarget("feed", feed.id)
@@ -340,6 +337,7 @@ const SourcesPage = () => {
   const feedsGroupedById = useStore(feedsGroupedByIdState)
   const expandedCategories = useStore(expandedCategoriesState)
   const { showUnreadFeedsOnly } = useStore(settingsState, { keys: ["showUnreadFeedsOnly"] })
+  const showCounts = useStore(showCountsState)
   const { setAddFeedModalVisible } = useModalToggle()
   const { refreshFeedData } = useAppData()
   const discoverAvailable = useDiscoverAvailable()
@@ -514,7 +512,7 @@ const SourcesPage = () => {
             onClick={() => selectFilter(SOURCE_HEALTH_FILTERS.ALL)}
           />
           <FilterChip
-            count={counts.unread}
+            count={showCounts ? counts.unread : undefined}
             label={polyglot.t("sources.filter_unread")}
             pressed={activeFilter === "unread"}
             testId="mode-unread"
