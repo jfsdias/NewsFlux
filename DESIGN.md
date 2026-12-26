@@ -410,13 +410,15 @@ A change to anything in this file is done when:
 2. Playwright passes at the four sizes above, in both locales, with no element crossing the Duo
    hinge and no ellipsis on navigation titles;
 3. no raw hex outside `colors.js` and the theme files;
-4. the visual regression matrix (item 3, F4.4; approved, not built yet) is updated.
+4. the visual regression matrix (item 3, F4.4) was run against the base commit (`npm run test:visual`,
+   `tests/aux/visual-matrix/README.md`) and every difference it shows is intended.
 
 ## 10. Decisions log
 
 2026-12-20, owner: documents approved; `editorial` becomes the default layout; the bottom bar
-shrinks to a pill on scroll; no family retints the grey ramps; Red stays. All rules are approved;
-the item-3 rules marked "approved, not built" above are waiting for implementation.
+shrinks to a pill on scroll; no family retints the grey ramps; Red stays. All rules are approved.
+The item-3 rules, approved before they were built, are all in place since 2026-12-26: pinned sources,
+the source's colour, hidden numbers, excerpt lines and the visual matrix.
 
 2026-12-23, lead: closing visual pass (DESIGN-CLOSE-00 to -02, results in the roadmap). A medium
 story alone in its row keeps the image beside the text at every width; only the cells of a pair put

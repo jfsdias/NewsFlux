@@ -1,11 +1,15 @@
 /* eslint-disable unicorn/prefer-switch -- request routing mixes equality and regular-expression tests */
 import { createServer } from "node:http"
+import process from "node:process"
 import { deflateSync } from "node:zlib"
 
 /**
  * Synthetic Miniflux used by the e2e suite. It implements only the endpoints NewsFlux calls and a
  * control API under /__e2e/ to reset state, inject failures and inspect requests. No real data.
  */
+
+const FIXED_NOW = process.env.E2E_FIXED_NOW ? Date.parse(process.env.E2E_FIXED_NOW) : null
+const currentNow = () => (Number.isFinite(FIXED_NOW) ? FIXED_NOW : Date.now())
 
 const BASE_ENTRY_COUNT = 150
 const INJECTED_ID_BASE = 1000
@@ -819,7 +823,7 @@ const discoverHeadlines = ({ region, topic, editions, stale }) => {
         source_url: `https://www.${source.host}`,
         source_host: source.host,
         link: `https://news.example.invalid/articles/${region}-${topic}-${index}`,
-        published_at: new Date(Date.now() - (index + 1) * 17 * MINUTE).toISOString(),
+        published_at: new Date(currentNow() - (index + 1) * 17 * MINUTE).toISOString(),
         topic,
         region,
         lang: region === "BR" ? "pt-BR" : "en-US",
@@ -829,7 +833,7 @@ const discoverHeadlines = ({ region, topic, editions, stale }) => {
   return {
     items,
     editions,
-    fetched_at: new Date(Date.now() - (stale ? 95 : 2) * MINUTE).toISOString(),
+    fetched_at: new Date(currentNow() - (stale ? 95 : 2) * MINUTE).toISOString(),
     stale,
   }
 }
@@ -1194,7 +1198,7 @@ const buildTriageLowVocabDataset = (now) => {
 
 const createMockMiniflux = ({ port }) => {
   const imageBase = `http://127.0.0.1:${port}`
-  const now = Date.now()
+  const now = currentNow()
   const defaultFeeds = buildFeeds(now)
   const pristineFeeds = structuredClone(defaultFeeds)
   let categories = defaultCategories
@@ -1206,22 +1210,22 @@ const createMockMiniflux = ({ port }) => {
   // Swaps the whole synthetic account for a named dataset until the next reset.
   const useDataset = (name) => {
     if (name === "morning") {
-      const datasetNow = Date.now()
+      const datasetNow = currentNow()
       categories = morningCategories
       feeds = buildMorningFeeds(datasetNow)
       entries = buildMorningEntries(datasetNow, feeds, imageBase)
     } else if (name === "lists") {
-      const datasetNow = Date.now()
+      const datasetNow = currentNow()
       categories = morningCategories
       feeds = buildMorningFeeds(datasetNow)
       entries = buildListEntries(datasetNow, feeds, imageBase)
     } else if (name === "immersive") {
-      const datasetNow = Date.now()
+      const datasetNow = currentNow()
       categories = morningCategories
       feeds = buildMorningFeeds(datasetNow)
       entries = buildImmersiveEntries(datasetNow, feeds, imageBase)
     } else if (name === "sidebar") {
-      const datasetNow = Date.now()
+      const datasetNow = currentNow()
       categories = sidebarCategories
       feeds = buildSidebarFeeds(datasetNow)
       entries = buildEntries(datasetNow, feeds, imageBase)
@@ -1293,7 +1297,7 @@ const createMockMiniflux = ({ port }) => {
     }
     for (const [index, feed] of defaultFeeds.entries()) {
       Object.assign(feed, structuredClone(pristineFeeds[index]), {
-        checked_at: new Date().toISOString(),
+        checked_at: new Date(currentNow()).toISOString(),
       })
     }
   }
@@ -1314,7 +1318,7 @@ const createMockMiniflux = ({ port }) => {
     } else if (state === "paused") {
       feed.disabled = true
     } else if (state === "stale") {
-      feed.checked_at = new Date(Date.now() - 9 * 24 * 60 * MINUTE).toISOString()
+      feed.checked_at = new Date(currentNow() - 9 * 24 * 60 * MINUTE).toISOString()
     } else if (state === "ok") {
       Object.assign(feed, { parsing_error_count: 0, parsing_error_message: "", disabled: false })
     }
@@ -1345,7 +1349,7 @@ const createMockMiniflux = ({ port }) => {
   }
 
   const refreshFeed = (feed) => {
-    feed.checked_at = new Date().toISOString()
+    feed.checked_at = new Date(currentNow()).toISOString()
     if (refreshOutcomes[feed.id] === "keep") {
       feed.parsing_error_count += 1
     } else {
@@ -1363,7 +1367,7 @@ const createMockMiniflux = ({ port }) => {
     const feed = feeds[feedId - 1] ?? feeds[0]
     for (let index = 0; index < count; index += 1) {
       const id = INJECTED_ID_BASE + entries.length + index
-      const stamp = new Date(Date.now() - age * MINUTE - (title ? index * 1000 : 0)).toISOString()
+      const stamp = new Date(currentNow() - age * MINUTE - (title ? index * 1000 : 0)).toISOString()
       entries.unshift({
         id,
         user_id: 1,
@@ -1461,11 +1465,11 @@ const createMockMiniflux = ({ port }) => {
     } else if (pathname === "/__e2e/dataset") {
       useDataset(searchParams.get("name"))
     } else if (pathname === "/__e2e/triage") {
-      const dataset = buildTriageDataset(Date.now())
+      const dataset = buildTriageDataset(currentNow())
       feeds = [...defaultFeeds, dataset.feed]
       entries = dataset.entries
     } else if (pathname === "/__e2e/triage-lowvocab") {
-      const dataset = buildTriageLowVocabDataset(Date.now())
+      const dataset = buildTriageLowVocabDataset(currentNow())
       feeds = [...defaultFeeds, dataset.feed]
       entries = dataset.entries
     } else if (pathname === "/__e2e/inject") {
@@ -2046,7 +2050,7 @@ const createMockMiniflux = ({ port }) => {
         title: new URL(origin).hostname,
         site_url: origin,
         feed_url: payload.feed_url,
-        checked_at: new Date().toISOString(),
+        checked_at: new Date(currentNow()).toISOString(),
         parsing_error_count: 0,
         parsing_error_message: "",
         disabled: false,
@@ -2108,7 +2112,7 @@ const createMockMiniflux = ({ port }) => {
           entry.status = payload.status ?? entry.status
           entry.starred = typeof payload.starred === "boolean" ? payload.starred : entry.starred
           // Miniflux moves this time with every change, whoever made it.
-          entry.changed_at = new Date().toISOString()
+          entry.changed_at = new Date(currentNow()).toISOString()
         }
       }
       response.writeHead(204, CORS_HEADERS)

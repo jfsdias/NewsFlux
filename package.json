@@ -23,6 +23,7 @@
     "test:research": "node --test \"research/*/*.test.js\"",
     "test:e2e": "node scripts/build-and-run-e2e.js",
     "test:list-cover": "playwright test --config=tests/aux/playwright/playwright.list-cover.config.js",
+    "test:visual": "node tests/aux/visual-matrix/run.js",
     "test:e2e:run": "node scripts/run-verified-e2e.js",
     "test:e2e:stability": "node scripts/build-and-run-e2e.js --stability",
     "test:fonts": "node --test \"scripts/*font*.test.js\"",
