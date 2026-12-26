@@ -14,27 +14,17 @@ const jsonReportPath = path.join(resultsRoot, "results.json")
 
 const parseArgs = (argv) => {
   const options = {
-    apiPort: Number(process.env.E2E_API_PORT ?? 4700),
-    appPort: Number(process.env.E2E_APP_PORT ?? 4701),
     base: process.env.VISUAL_MATRIX_BASE ?? null,
-    skipBaseBuild: false,
-    skipCurrentBuild: false,
+    port: process.env.VISUAL_MATRIX_PORT ?? "4700",
   }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (arg === "--base" && argv[index + 1]) {
       options.base = argv[index + 1]
       index += 1
-    } else if (arg === "--api-port" && argv[index + 1]) {
-      options.apiPort = Number(argv[index + 1])
+    } else if (arg === "--port" && argv[index + 1]) {
+      options.port = argv[index + 1]
       index += 1
-    } else if (arg === "--app-port" && argv[index + 1]) {
-      options.appPort = Number(argv[index + 1])
-      index += 1
-    } else if (arg === "--skip-current-build") {
-      options.skipCurrentBuild = true
-    } else if (arg === "--skip-base-build") {
-      options.skipBaseBuild = true
     } else {
       throw new Error(`Unknown option: ${arg}`)
     }
@@ -79,7 +69,7 @@ const buildApp = (cwd) =>
     env: { ...process.env, VITE_DISCOVER: "1" },
   })
 
-const runPlaywright = ({ buildDir, updateSnapshots, apiPort, appPort }) => {
+const runPlaywright = ({ buildDir, port, updateSnapshots }) => {
   const args = ["playwright", "test", `--config=${configPath}`, "--project=chromium"]
   if (updateSnapshots) {
     args.push("--update-snapshots")
@@ -89,9 +79,8 @@ const runPlaywright = ({ buildDir, updateSnapshots, apiPort, appPort }) => {
     cwd: repoRoot,
     env: {
       ...process.env,
-      E2E_API_PORT: String(apiPort),
-      E2E_APP_PORT: String(appPort),
       E2E_BUILD_DIR: buildDir,
+      VISUAL_MATRIX_PORT: port,
     },
   })
 }
@@ -208,32 +197,26 @@ try {
   const resolvedNodeModules = realpathSync(nodeModulesPath)
   symlinkSync(resolvedNodeModules, path.join(baseWorktree, "node_modules"))
 
-  if (!options.skipBaseBuild) {
-    console.log("[visual-matrix] Building base commit...")
-    baseBuildMs = buildApp(baseWorktree).durationMs
-  }
+  console.log("[visual-matrix] Building base commit...")
+  baseBuildMs = buildApp(baseWorktree).durationMs
 
   console.log("[visual-matrix] Capturing base screenshots...")
   baseRunMs = runPlaywright({
-    apiPort: options.apiPort,
-    appPort: options.appPort,
     buildDir: path.join(baseWorktree, "build"),
+    port: options.port,
     updateSnapshots: true,
   }).durationMs
 } finally {
   cleanup()
 }
 
-if (!options.skipCurrentBuild) {
-  console.log("\n[visual-matrix] Building current worktree...")
-  currentBuildMs = buildApp(repoRoot).durationMs
-}
+console.log("\n[visual-matrix] Building current worktree...")
+currentBuildMs = buildApp(repoRoot).durationMs
 
 console.log("[visual-matrix] Comparing current worktree against base snapshots...")
 const compareRun = runPlaywright({
-  apiPort: options.apiPort,
-  appPort: options.appPort,
   buildDir: path.join(repoRoot, "build"),
+  port: options.port,
   updateSnapshots: false,
 })
 currentRunMs = compareRun.durationMs

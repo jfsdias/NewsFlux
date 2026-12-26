@@ -7,16 +7,17 @@ written to ignored folders (`test-results/visual-matrix/` and `playwright-report
 
 ## Run
 
-On a shared Mac, run one Playwright job at a time under the heavy lock:
-
 ```bash
-lockf -k /tmp/nf-heavy.lock npm run test:visual
+npm run test:visual
 ```
+
+It takes three to four minutes: two builds, and the shots of each in two lanes side by side. Nothing
+else heavy should run at the same time.
 
 Optional flags:
 
 - `--base <git-ref>`: compare against a specific commit or ref (defaults to `git merge-base HEAD origin/main`).
-- `--api-port <port>` / `--app-port <port>`: mock API and app server ports (defaults `4700` / `4701`).
+- `--port <port>`: the first of the four ports it uses, two for each lane (defaults to `4700`).
 
 ## Matrix
 
@@ -44,7 +45,12 @@ Optional flags:
 - Sheets wait for motion to stop via `click({ trial: true })` on their close/back button before
   capturing; `networkidle`, `document.fonts.ready`, image `decode()`, and two animation frames
   are awaited before every shot.
-- Pixel comparison uses `maxDiffPixels: 0` unless an antialiasing threshold is explicitly noted here.
+- Every shot is compared twice. No pixel may change a lot (`threshold: 0.2`, Playwright's default,
+  which alone would miss a surface that turned a little lighter), and at most 1,000 may change at all
+  (`threshold: 0`). Two equal builds differ in up to 370 pixels, on the edges of letters and icons.
+  So a change of colour that is both slight and smaller than about 32 by 32 px goes unseen.
+- Both builds use this worktree's `node_modules`, mock server and spec, so an update of a
+  dependency does not show up as a difference.
 
 ## Output
 

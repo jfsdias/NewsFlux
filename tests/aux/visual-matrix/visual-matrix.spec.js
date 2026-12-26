@@ -7,26 +7,39 @@ import { MATRIX_ROWS } from "./matrix.js"
 
 const FIXED_NOW = process.env.E2E_FIXED_NOW ?? "2026-12-20T22:30:00.000Z"
 const TIMEZONE_ID = "Etc/GMT"
-const SHOT_OPTIONS = { animations: "disabled", caret: "hide" }
+const QUIET_MS = 250
+
+// Two equal builds differ in up to 200 pixels of a shot, on the edges of letters and icons, by at
+// most a tenth of the colour range. So no pixel may change a lot, and only a handful may change a
+// little: a surface one step lighter is tens of thousands of them.
+const TOLERANCES = [
+  { maxDiffPixels: 0, threshold: 0.2 },
+  { maxDiffPixels: 1000, threshold: 0 },
+]
 
 test.use({ essentials: true })
 
+// Resolves once the page has asked for nothing for a while. A page that leaves takes its unfinished
+// requests with it, and not every one of them reports an end.
 const trackNetwork = (page) => {
-  let inflight = 0
-  let lastFinishedAt = Date.now()
-  const onRequest = () => {
-    inflight += 1
+  const inflight = new Set()
+  let lastChangeAt = Date.now()
+  const onDone = (request) => {
+    inflight.delete(request)
+    lastChangeAt = Date.now()
   }
-  const onDone = () => {
-    inflight = Math.max(0, inflight - 1)
-    lastFinishedAt = Date.now()
-  }
-  page.on("request", onRequest)
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      inflight.clear()
+    }
+    inflight.add(request)
+    lastChangeAt = Date.now()
+  })
   page.on("requestfinished", onDone)
   page.on("requestfailed", onDone)
   return async () => {
     await expect
-      .poll(() => inflight === 0 && Date.now() - lastFinishedAt >= 80, {
+      .poll(() => inflight.size === 0 && Date.now() - lastChangeAt >= QUIET_MS, {
         intervals: [25],
         timeout: 10_000,
       })
@@ -101,7 +114,9 @@ const openAt = async (openApp, row, targetPath, settings) => {
 
 const shoot = async (page, waitForQuiet, name) => {
   await waitForSettled(page, waitForQuiet)
-  await expect.soft(page).toHaveScreenshot(`${name}.png`, SHOT_OPTIONS)
+  for (const tolerance of TOLERANCES) {
+    await expect.soft(page).toHaveScreenshot(`${name}.png`, tolerance)
+  }
 }
 
 for (const row of MATRIX_ROWS) {
