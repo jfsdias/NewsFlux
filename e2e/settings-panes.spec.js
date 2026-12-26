@@ -8,6 +8,8 @@ import { expect, test } from "./support/fixtures.js"
 
 const FOLD_UPRIGHT = { width: 704, height: 933 }
 const FOLD_SIDEWAYS = { width: 933, height: 704 }
+const TABLET_UPRIGHT = { width: 820, height: 1180 }
+const TABLET_SIDEWAYS = { width: 1180, height: 820 }
 
 const openSettings = async (openApp, size, options = {}) => {
   const app = await openApp({ path: "/settings", ...size, touch: true, ...options })
@@ -34,6 +36,16 @@ const sidewaysOverflow = (dialog) =>
       .filter((element) => element.getBoundingClientRect().right > innerWidth + 1)
       .map((element) => element.textContent),
   ])
+
+/** Selected values that do not fit their select. */
+const cutValues = (dialog) =>
+  dialog
+    .locator(".setting-control .arco-select-view-value")
+    .evaluateAll((nodes) =>
+      nodes
+        .filter((node) => node.scrollWidth > node.clientWidth + 1)
+        .map((node) => node.textContent),
+    )
 
 test("SETTINGS-PANES-704: on the upright Fold the list opens one page at a time, on the whole screen", async ({
   openApp,
@@ -107,6 +119,17 @@ test("SETTINGS-PANES-turn: turning the Fold keeps the open page, or goes to the 
   await page.setViewportSize(FOLD_SIDEWAYS)
   await expect(dialog.getByRole("tab", { selected: true })).toHaveText("Appearance")
 
+  // The page is the same one, with the text half typed in it and the cursor there.
+  await row(dialog, "reading").tap()
+  const word = dialog.getByRole("textbox", { name: "Word or phrase" })
+  await word.fill("half typed")
+  await page.setViewportSize(FOLD_UPRIGHT)
+  await expect(dialog.getByRole("heading", { name: "Reading & gestures", level: 1 })).toBeVisible()
+  await expect(dialog.locator("input:focus")).toHaveValue("half typed")
+  await page.setViewportSize(FOLD_SIDEWAYS)
+  await expect(dialog.getByRole("tab", { selected: true })).toHaveText("Reading & gestures")
+  await expect(dialog.locator("input:focus")).toHaveValue("half typed")
+
   // The table of sources is only for wide windows; the upright one has the Sources page.
   await row(dialog, "feeds").tap()
   await expect(dialog.getByRole("tabpanel", { name: "Sources", exact: true })).toBeVisible()
@@ -118,6 +141,15 @@ test("SETTINGS-PANES-turn: turning the Fold keeps the open page, or goes to the 
   await expect(dialog.getByRole("tab", { selected: true })).toHaveText("General")
   await page.setViewportSize(FOLD_UPRIGHT)
   await expect(view).toHaveAttribute("data-settings-page", "list")
+
+  // A tablet turns across the desktop width: the dialog's tabs open the same page, both ways.
+  await row(dialog, "appearance").tap()
+  await page.setViewportSize(TABLET_SIDEWAYS)
+  await expect(dialog.locator(".custom-tabs")).toBeVisible()
+  await expect(dialog.getByRole("tab", { selected: true })).toHaveText("Appearance")
+  await dialog.getByRole("tab", { name: "Categories" }).tap()
+  await page.setViewportSize(TABLET_UPRIGHT)
+  await expect(view).toHaveAttribute("data-settings-page", "categories")
   expect(errors).toEqual([])
 })
 
@@ -202,6 +234,28 @@ test("SETTINGS-PANES-half-open: a Fold held as a book gives each page its own pa
     expect(list.x + list.width, key).toBeLessThanOrEqual(300)
     expect(panel.x, key).toBeGreaterThanOrEqual(316)
     expect(await sidewaysOverflow(dialog), key).toEqual([])
+    // The window is wide and its pages are not: the selects go by the page.
+    for (const rootSize of ["", "24px"]) {
+      await page.evaluate((value) => (document.documentElement.style.fontSize = value), rootSize)
+      expect(await cutValues(dialog), `${key} ${rootSize}`).toEqual([])
+    }
+    await page.evaluate(() => (document.documentElement.style.fontSize = ""))
   }
   expect(errors).toEqual([])
+})
+
+test("SETTINGS-PANES-loading: a Settings slow to arrive can be closed", async ({ openApp }) => {
+  const { page } = await openApp({ path: null, ...FOLD_SIDEWAYS, touch: true })
+  let release
+  const held = new Promise((resolve) => (release = resolve))
+  await page.route(/\/SettingsTabs-[^/]*\.js/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto("/settings")
+  const dialog = page.getByRole("dialog", { name: "Settings" })
+  await expect(dialog.getByRole("status")).toContainText("Loading settings")
+  await dialog.getByRole("button", { name: "Close Settings" }).tap()
+  await expect(dialog).toBeHidden()
+  release()
 })

@@ -1,5 +1,6 @@
 import { IconClose, IconLeft, IconRight, IconSearch } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
+import classNames from "classnames"
 import { useEffect, useMemo, useRef, useState } from "react"
 
 import TAB_CONTENT from "./SettingsTabContent"
@@ -297,62 +298,63 @@ const SettingsCompact = ({
     </div>
   )
 
-  if (isTwoPane) {
-    return (
-      <div
-        className="settings-compact settings-compact--two-pane"
-        data-settings-page={shownPage}
-        style={
-          bookFold && {
-            "--settings-list-width": `${bookFold.leftWidth}px`,
-            "--settings-fold-gap": `${bookFold.rightLeft - bookFold.leftWidth}px`,
-          }
+  // One tree for one and two panes: turning the device keeps the page mounted, with what is typed,
+  // focused and scrolled in it.
+  return (
+    <div
+      className={classNames("settings-compact", { "settings-compact--two-pane": isTwoPane })}
+      data-settings-page={shownPage ?? "list"}
+      style={
+        bookFold && {
+          "--settings-list-width": `${bookFold.leftWidth}px`,
+          "--settings-fold-gap": `${bookFold.rightLeft - bookFold.leftWidth}px`,
         }
-      >
-        <div className="settings-compact-pane settings-compact-pane--list">
+      }
+    >
+      {(isTwoPane || !activeCategory) && (
+        <div key="list" className="settings-compact-pane settings-compact-pane--list">
           <div className="settings-compact-bar">{closeButton}</div>
           <div className="settings-compact-scroll">
-            <h1 className="settings-compact-title">{settingsLabel}</h1>
+            <h1
+              ref={isTwoPane ? undefined : titleRef}
+              className="settings-compact-title"
+              tabIndex={isTwoPane ? undefined : -1}
+            >
+              {settingsLabel}
+            </h1>
             {list}
           </div>
         </div>
-        <div className="settings-compact-pane settings-compact-pane--page">
+      )}
+      {activeCategory && (
+        <div key="page" className="settings-compact-pane settings-compact-pane--page">
           <div className="settings-compact-bar">
-            <h2 ref={titleRef} className="settings-compact-page-title" tabIndex={-1}>
-              {pageTitle}
-            </h2>
+            {isTwoPane ? (
+              <h2 ref={titleRef} className="settings-compact-page-title" tabIndex={-1}>
+                {pageTitle}
+              </h2>
+            ) : (
+              <button
+                aria-label={polyglot.t("settings.back_to", { name: settingsLabel })}
+                className="settings-compact-back"
+                type="button"
+                onClick={() => onPageChange(null)}
+              >
+                <IconLeft aria-hidden="true" />
+                <span>{settingsLabel}</span>
+              </button>
+            )}
           </div>
           <div ref={scrollRef} className="settings-compact-scroll">
+            {!isTwoPane && (
+              <h1 ref={titleRef} className="settings-compact-title" tabIndex={-1}>
+                {pageTitle}
+              </h1>
+            )}
             {panel}
           </div>
         </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="settings-compact" data-settings-page={shownPage ?? "list"}>
-      <div className="settings-compact-bar">
-        {activeCategory ? (
-          <button
-            aria-label={polyglot.t("settings.back_to", { name: settingsLabel })}
-            className="settings-compact-back"
-            type="button"
-            onClick={() => onPageChange(null)}
-          >
-            <IconLeft aria-hidden="true" />
-            <span>{settingsLabel}</span>
-          </button>
-        ) : (
-          closeButton
-        )}
-      </div>
-      <div ref={scrollRef} className="settings-compact-scroll">
-        <h1 ref={titleRef} className="settings-compact-title" tabIndex={-1}>
-          {pageTitle ?? settingsLabel}
-        </h1>
-        {panel ?? list}
-      </div>
+      )}
     </div>
   )
 }

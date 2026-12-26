@@ -5,10 +5,17 @@ import { Component, lazy, Suspense } from "react"
 import { polyglotState } from "@/hooks/useLanguage"
 import { loadSettingsTabs } from "@/utils/settings-loader"
 
-const SettingsLoadingState = ({ label }) => (
-  <div aria-busy="true" className="settings-modal-loading" role="status">
-    <Spin aria-hidden="true" />
-    <span>{label}</span>
+// Full screen, Settings brings its own way out; until it arrives, this one shows after a moment
+// (Main.css). The desktop dialog has its cross.
+const SettingsLoadingState = ({ closeLabel, label, onClose }) => (
+  <div className="settings-modal-loading">
+    <div aria-busy="true" className="settings-modal-loading-status" role="status">
+      <Spin aria-hidden="true" />
+      <span>{label}</span>
+    </div>
+    <Button className="settings-modal-loading-close" onClick={onClose}>
+      {closeLabel}
+    </Button>
   </div>
 )
 
@@ -86,7 +93,11 @@ class SettingsTabsBoundary extends Component {
     }
 
     return (
-      <Suspense fallback={<SettingsLoadingState label={loadingLabel} />}>
+      <Suspense
+        fallback={
+          <SettingsLoadingState closeLabel={closeLabel} label={loadingLabel} onClose={onClose} />
+        }
+      >
         <LazySettingsTabs
           activeTab={activeTab}
           compactPage={compactPage}

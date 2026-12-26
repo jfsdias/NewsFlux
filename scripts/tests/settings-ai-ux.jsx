@@ -11,6 +11,7 @@ import { createRoot } from "react-dom/client"
 import SettingsTabs from "@/components/Settings/SettingsTabs"
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import { polyglotState } from "@/hooks/useLanguage"
+import useSettingsPanes from "@/hooks/useSettingsPanes"
 import phrases from "@/locales/en-US.json"
 import { authState } from "@/store/authState"
 import { updateSettings } from "@/store/settingsState"
@@ -225,16 +226,23 @@ const Harness = () => {
   // Article intelligence lives on the AI & summaries tab since the Reading split; this harness
   // runs with the AI build flag on and a provisioned key, so the tab is registered.
   const [tab, setTab] = useState("ai-summaries")
+  // The same full-screen geometry as SettingsModal (Main.jsx) under the desktop width.
+  const { isPaged } = useSettingsPanes()
   return (
     // onCancel counts requests to close the settings (Escape, close button) for the Escape tests.
     <AccessibleModal
       visible
-      className="settings-modal"
+      className={isPaged ? "settings-modal settings-modal--compact" : "settings-modal"}
+      closable={!isPaged}
       closeLabel="Close settings"
       dialogLabel="Settings"
       footer={null}
       title={null}
-      wrapClassName="settings-modal-wrapper"
+      wrapClassName={
+        isPaged
+          ? "settings-modal-wrapper settings-modal-wrapper--compact"
+          : "settings-modal-wrapper"
+      }
       onCancel={countSettingsCancel}
     >
       <SettingsTabs activeTab={tab} onTabChange={setTab} />

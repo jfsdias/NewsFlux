@@ -87,7 +87,8 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
   }, [])
 
   useEffect(() => {
-    if (resolvedActiveTab === activeTab) {
+    // The paged layout answers for its own page: one it cannot show goes back to the list.
+    if (isPaged || resolvedActiveTab === activeTab) {
       return
     }
 
@@ -103,7 +104,7 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
         tabTitle?.closest('[role="tab"]')?.focus()
       })
     }
-  }, [activeTab, onTabChange, resolvedActiveTab])
+  }, [activeTab, isPaged, onTabChange, resolvedActiveTab])
 
   useEffect(() => {
     if (hasSearchQuery || !pendingTargetRef.current) {

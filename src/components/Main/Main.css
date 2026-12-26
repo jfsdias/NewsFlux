@@ -26,8 +26,18 @@
 }
 
 .settings-modal-loading {
-  gap: 12px;
   color: var(--color-text-2);
+}
+
+.settings-modal-loading-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-modal-loading-close {
+  display: none;
 }
 
 .settings-modal-load-error-title {
@@ -238,6 +248,24 @@
 .settings-modal--compact :is(.settings-modal-loading, .settings-modal-load-error) {
   min-height: 0;
   height: 100%;
+}
+
+/* Loading takes an instant almost always: the way out shows only when it does not. */
+.settings-modal--compact .settings-modal-loading-close {
+  display: inline-block;
+  margin-top: 24px;
+  min-height: var(--mobile-form-control-size);
+  animation: settings-modal-loading-close 0s 1s both;
+}
+
+@keyframes settings-modal-loading-close {
+  from {
+    visibility: hidden;
+  }
+
+  to {
+    visibility: visible;
+  }
 }
 
 @media screen and (max-width: 768px) {

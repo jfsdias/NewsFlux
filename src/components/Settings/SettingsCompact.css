@@ -72,6 +72,14 @@
   font: var(--nf-type-title-xl);
 }
 
+.settings-compact-pane {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
 /* ---------- two panes: the list and, beside it, the open page ---------- */
 .settings-compact--two-pane {
   display: grid;
@@ -79,28 +87,21 @@
   column-gap: var(--settings-fold-gap, 0px);
 }
 
-.settings-compact-pane {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-.settings-compact-pane--page {
+.settings-compact--two-pane .settings-compact-pane--page {
   border-left: 1px solid var(--nf-separator-subtle);
 }
 
 /* The bar of the second pane carries its title; the window's edge is on its other side. */
-.settings-compact-pane--page > .settings-compact-bar {
+.settings-compact--two-pane > .settings-compact-pane--page > .settings-compact-bar {
   padding-right: calc(16px + env(safe-area-inset-right, 0px));
   padding-left: 16px;
 }
 
-.settings-compact-pane--list .settings-compact-title {
+.settings-compact--two-pane .settings-compact-pane--list .settings-compact-title {
   padding-right: 16px;
 }
 
-.settings-compact-pane--page .settings-compact-panel {
+.settings-compact--two-pane .settings-compact-panel {
   padding-top: 8px;
   padding-left: 16px;
 }
@@ -117,7 +118,9 @@
   outline-offset: 2px;
 }
 
-.settings-compact-pane--list :is(.settings-compact-search-wrap, .settings-compact-list) {
+.settings-compact--two-pane
+  .settings-compact-pane--list
+  :is(.settings-compact-search-wrap, .settings-compact-list) {
   margin-left: calc(16px + env(safe-area-inset-left, 0px));
 }
 
@@ -344,8 +347,21 @@
   margin: -11px -2px -11px 0;
 }
 
-/* Selects join them only when the title keeps at least 120px; on phones they stay full width. */
-@media (min-width: 440px) {
+/* The whole control is the select: the longest value, a font's name, needs it. */
+.settings-compact .setting-control > .input-select {
+  margin-left: 0;
+  width: 100%;
+  max-width: none;
+}
+
+/* Each page measures itself: the half-open Fold has two narrow ones in a wide window. */
+.settings-compact-panel {
+  container-type: inline-size;
+}
+
+/* Selects sit beside their title only when it keeps at least 120px; on narrower pages (most phones)
+   they stay under it, full width. */
+@container (min-width: 408px) {
   .settings-compact .setting-row:has(> .setting-control > .input-select) {
     flex-direction: row;
     align-items: flex-start;
@@ -357,11 +373,9 @@
     width: min(11.5rem, calc(100% - 132px));
   }
 
-  /* The whole control is the select: the longest value, a font's name, needs it. */
-  .settings-compact .setting-control > .input-select {
-    margin-left: 0;
-    width: 100%;
-    max-width: none;
+  /* The summary's language has the longest values. */
+  .settings-compact .setting-row > .setting-control:has(> .ai-language-select) {
+    width: min(13.75rem, calc(100% - 132px));
   }
 }
 
@@ -381,11 +395,8 @@
   max-width: none;
 }
 
-/* The theme colours stay on one line: beside their title they need more than the Duo's page has. */
-.settings-compact-panel {
-  container-type: inline-size;
-}
-
+/* The theme colours go under their title, for the line's whole width: beside it they need more than
+   the Duo's page has. */
 @container (max-width: 500px) {
   .settings-compact .setting-row:has(> .setting-control > .theme-color-options) {
     flex-direction: column;
