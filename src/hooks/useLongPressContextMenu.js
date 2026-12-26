@@ -6,6 +6,21 @@ const CONTEXT_MENU_OPEN_EVENT = "reactflux:context-menu-open"
 const LONG_PRESS_DELAY_MS = 500
 const MOVE_TOLERANCE_PX = 10
 
+/**
+ * Arco focuses the menu's story again when an item is picked, and a plain `focus()` scrolls it into
+ * view: with the story cut by the top of the list, the list jumped half a screen. The focus stays,
+ * the scrolling does not.
+ */
+const focusWithoutScrolling = (element) => {
+  if (!element) {
+    return
+  }
+  element.focus = (options) =>
+    HTMLElement.prototype.focus.call(element, { ...options, preventScroll: true })
+  // Arco focuses it in this same task, right after `onClickMenuItem`.
+  queueMicrotask(() => delete element.focus)
+}
+
 const useLongPressContextMenu = ({ disabled = false } = {}) => {
   const activePressRef = useRef(null)
   const contextMenuIdRef = useRef(Symbol("context-menu"))
@@ -67,6 +82,11 @@ const useLongPressContextMenu = ({ disabled = false } = {}) => {
       )
     },
     [disabled],
+  )
+
+  const handleMenuItemClick = useCallback(
+    () => focusWithoutScrolling(contextMenuTargetRef.current),
+    [],
   )
 
   const dismiss = useCallback(() => handlePopupVisibleChange(false), [handlePopupVisibleChange])
@@ -220,6 +240,7 @@ const useLongPressContextMenu = ({ disabled = false } = {}) => {
       onVisibleChange: handlePopupVisibleChange,
       triggerProps: { getTargetDOMNode: () => contextMenuTargetRef.current },
     },
+    menuProps: { onClickMenuItem: handleMenuItemClick },
     longPressProps: {
       onClickCapture: handleClickCapture,
       onContextMenu: handleContextMenu,

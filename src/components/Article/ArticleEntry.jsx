@@ -203,7 +203,7 @@ const ArticleEntry = ({
     handleToggleStatus,
     handleOpenLinkExternally,
   } = useEntryActions()
-  const { dropdownProps, longPressProps, openContextMenu } = useLongPressContextMenu({
+  const { dropdownProps, longPressProps, menuProps, openContextMenu } = useLongPressContextMenu({
     disabled: !enableContextMenu,
   })
   const hasCoarsePointer = useStore(hasCoarsePointerState)
@@ -521,7 +521,7 @@ const ArticleEntry = ({
         trigger="contextMenu"
         triggerProps={cardActionTriggerProps}
         droplist={
-          <Menu className="mobile-action-menu" id={contextMenuId}>
+          <Menu {...menuProps} className="mobile-action-menu" id={contextMenuId}>
             <Menu.Item key={menuOpenAction.key} onClick={menuOpenAction.onClick}>
               <div className="settings-menu-item">
                 <span>{menuOpenAction.label}</span>

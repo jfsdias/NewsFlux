@@ -83,11 +83,16 @@ const boxes = async (page) => ({
   title: await boxOf(page, `${COVER} .grid-card-title`),
 })
 
+// Chromium loses the reply to an evaluation right after a scroll about 3 times in 1,000, while the
+// page goes on working: ask again instead of waiting for it.
 const headerGlass = (page) =>
-  page.locator(HEADER).evaluate((element) => {
-    const { backdropFilter } = getComputedStyle(element)
-    return backdropFilter !== "none"
-  })
+  Promise.race([
+    page.locator(HEADER).evaluate((element) => {
+      const { backdropFilter } = getComputedStyle(element)
+      return backdropFilter !== "none"
+    }),
+    page.waitForTimeout(2000).then(() => null),
+  ])
 
 const scrollTo = (page, top) =>
   page.locator(".entry-list").evaluate((element, value) => {
@@ -198,7 +203,7 @@ test("LIST-COVER-no-photo: without a first photo the list opens as before", asyn
   await expect(page.locator(".editorial-section-title").first()).toBeVisible()
   await expect(page.locator(COVER)).toHaveCount(0)
   await expect(column(page)).not.toHaveAttribute("data-list-cover")
-  expect(await headerGlass(page)).toBe(true)
+  await expect.poll(() => headerGlass(page)).toBe(true)
 })
 
 test("LIST-COVER-failed: a photo that does not load moves nothing", async ({ mock, openApp }) => {
