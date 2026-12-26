@@ -1,9 +1,11 @@
-import { execFileSync, spawnSync } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs"
+import { createRequire } from "node:module"
 import os from "node:os"
 import path from "node:path"
 import process from "node:process"
 import { fileURLToPath } from "node:url"
+import { stripVTControlCharacters } from "node:util"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, "../../..")
@@ -36,31 +38,47 @@ const git = (args, cwd = repoRoot) => execFileSync("git", args, { cwd, encoding:
 
 const resolveBaseCommit = (explicitBase) => {
   if (explicitBase) {
-    return git(["rev-parse", "--verify", explicitBase])
+    return git(["rev-parse", "--verify", `${explicitBase}^{commit}`])
   }
   try {
     return git(["merge-base", "HEAD", "origin/main"])
   } catch {
-    return git(["rev-parse", "HEAD"])
+    throw new Error("There is no origin/main to compare with. Name the base: --base <git-ref>")
   }
 }
 
-const runStep = (
+// A signal stops the step under way; the temporary worktree is then removed as after any failure.
+let runningChild = null
+let stoppedBy = null
+for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    stoppedBy ??= signal
+    runningChild?.kill("SIGINT")
+  })
+}
+
+const runStep = async (
   command,
   args,
   { cwd = repoRoot, env = process.env, allowFailure = false } = {},
 ) => {
   const started = Date.now()
-  const result = spawnSync(command, args, {
-    cwd,
-    env,
-    stdio: "inherit",
+  const status = await new Promise((resolve, reject) => {
+    runningChild = spawn(command, args, { cwd, env, stdio: "inherit" })
+    runningChild.on("error", reject)
+    runningChild.on("exit", (code) => resolve(code ?? 1))
+    if (stoppedBy) {
+      runningChild.kill("SIGINT")
+    }
   })
-  const durationMs = Date.now() - started
-  if (!allowFailure && result.status !== 0) {
-    throw new Error(`${command} ${args.join(" ")} exited with code ${result.status ?? 1}`)
+  runningChild = null
+  if (stoppedBy) {
+    throw new Error(`Stopped by ${stoppedBy}`)
   }
-  return { status: result.status ?? 1, durationMs }
+  if (!allowFailure && status !== 0) {
+    throw new Error(`${command} ${args.join(" ")} exited with code ${status}`)
+  }
+  return { status, durationMs: Date.now() - started }
 }
 
 const buildApp = (cwd) =>
@@ -70,75 +88,56 @@ const buildApp = (cwd) =>
   })
 
 const runPlaywright = ({ buildDir, port, updateSnapshots }) => {
-  const args = ["playwright", "test", `--config=${configPath}`, "--project=chromium"]
+  const cli = createRequire(import.meta.url).resolve("@playwright/test/cli")
+  const args = [cli, "test", `--config=${configPath}`, "--project=chromium"]
   if (updateSnapshots) {
     args.push("--update-snapshots")
   }
-  return runStep("npx", args, {
+  return runStep(process.execPath, args, {
     allowFailure: !updateSnapshots,
-    cwd: repoRoot,
-    env: {
-      ...process.env,
-      E2E_BUILD_DIR: buildDir,
-      VISUAL_MATRIX_PORT: port,
-    },
+    env: { ...process.env, E2E_BUILD_DIR: buildDir, VISUAL_MATRIX_PORT: port },
   })
 }
 
-const collectComparisonSummary = () => {
-  if (!existsSync(jsonReportPath)) {
-    return { totalTests: 0, passedTests: 0, failedTests: 0, changedShots: [] }
-  }
+// Playwright numbers a second comparison of the same shot: "home.png", "home-1.png".
+const getShotName = (name) => name.replace(/(?:-\d+)?(?:-(?:actual|diff))?\.png$/, "")
+
+const readComparison = () => {
   const report = JSON.parse(readFileSync(jsonReportPath, "utf8"))
   const changedShots = new Set()
-  let totalTests = 0
-  let passedTests = 0
-  let failedTests = 0
+  const cutShort = []
+  let passed = 0
+  let total = 0
 
   const visitSuite = (suite) => {
-    for (const spec of suite.specs ?? []) {
-      for (const testEntry of spec.tests ?? []) {
-        totalTests += 1
-        const lastResult = testEntry.results?.at(-1)
-        if (lastResult?.status === "passed") {
-          passedTests += 1
-        } else {
-          failedTests += 1
+    for (const { tests, title } of suite.specs ?? []) {
+      const result = tests.at(-1)?.results.at(-1)
+      total += 1
+      passed += Number(result?.status === "passed")
+      for (const { name } of result?.attachments ?? []) {
+        if (/-(?:actual|diff)\.png$/.test(name)) {
+          changedShots.add(getShotName(name))
         }
-        for (const result of testEntry.results ?? []) {
-          for (const attachment of result.attachments ?? []) {
-            if (
-              attachment.name?.endsWith("-diff.png") ||
-              attachment.name?.endsWith("-actual.png")
-            ) {
-              const shot = attachment.name.replace(/-(?:diff|actual)\.png$/, ".png")
-              changedShots.add(shot)
-            }
-          }
-          for (const error of result.errors ?? []) {
-            const match = String(error.message ?? "").match(/([\w.-]+\.png)/)
-            if (match) {
-              changedShots.add(match[1])
-            }
-          }
-        }
+      }
+      // Any other failure ends the row: the shots after it were not compared.
+      const failure = (result?.errors ?? []).find(
+        ({ message }) => !/toHaveScreenshot/.test(message),
+      )
+      if (failure || !["failed", "passed"].includes(result?.status)) {
+        const reason = failure
+          ? stripVTControlCharacters(failure.message).split("\n", 1)[0]
+          : (result?.status ?? "not run")
+        cutShort.push(`${title}: ${reason}`)
       }
     }
     for (const child of suite.suites ?? []) {
       visitSuite(child)
     }
   }
-
   for (const suite of report.suites ?? []) {
     visitSuite(suite)
   }
-
-  return {
-    totalTests,
-    passedTests,
-    failedTests,
-    changedShots: [...changedShots].toSorted(),
-  }
+  return { changedShots: [...changedShots].toSorted(), cutShort, passed, total }
 }
 
 const removeWorktree = (worktreeDir) => {
@@ -156,90 +155,84 @@ const removeWorktree = (worktreeDir) => {
   rmSync(worktreeDir, { force: true, recursive: true })
 }
 
-const options = parseArgs(process.argv.slice(2))
-const totalStarted = Date.now()
-
-runStep("node", ["--test", path.join(here, "matrix.test.js")])
-
-rmSync(resultsRoot, { force: true, recursive: true })
-rmSync(reportRoot, { force: true, recursive: true })
-
-const baseCommit = resolveBaseCommit(options.base)
-let baseWorktree = null
-let baseBuildMs = 0
-let baseRunMs = 0
-let currentBuildMs = 0
-let currentRunMs = 0
-let comparisonResult
-
-const cleanup = () => {
-  removeWorktree(baseWorktree)
-  baseWorktree = null
+const captureBase = async (baseCommit, port) => {
+  const worktree = mkdtempSync(path.join(os.tmpdir(), "nf-visual-base-"))
+  try {
+    console.log(`\n[visual-matrix] Base ${baseCommit.slice(0, 8)} in ${worktree}`)
+    git(["worktree", "add", "--detach", worktree, baseCommit])
+    symlinkSync(
+      realpathSync(path.join(repoRoot, "node_modules")),
+      path.join(worktree, "node_modules"),
+    )
+    console.log("[visual-matrix] Building the base...")
+    const build = await buildApp(worktree)
+    console.log("[visual-matrix] Taking the base shots...")
+    const shots = await runPlaywright({
+      buildDir: path.join(worktree, "build"),
+      port,
+      updateSnapshots: true,
+    })
+    return { buildMs: build.durationMs, shotsMs: shots.durationMs }
+  } finally {
+    removeWorktree(worktree)
+  }
 }
 
-process.on("SIGINT", () => {
-  cleanup()
-  process.exitCode = 130
-})
-process.on("SIGTERM", () => {
-  cleanup()
-  process.exitCode = 143
-})
+const compareCurrent = async (port) => {
+  console.log("\n[visual-matrix] Building this worktree...")
+  const build = await buildApp(repoRoot)
+  // The report of the base shots must not stand in for the comparison.
+  rmSync(jsonReportPath, { force: true })
+  console.log("[visual-matrix] Comparing this worktree with the base...")
+  const shots = await runPlaywright({
+    buildDir: path.join(repoRoot, "build"),
+    port,
+    updateSnapshots: false,
+  })
+  if (!existsSync(jsonReportPath)) {
+    throw new Error("The comparison did not run: Playwright left no report")
+  }
+  return { buildMs: build.durationMs, shotsMs: shots.durationMs, status: shots.status }
+}
+
+const formatTime = (ms) => `${(ms / 1000).toFixed(1)}s`
+
+const main = async () => {
+  const started = Date.now()
+  const { base: explicitBase, port } = parseArgs(process.argv.slice(2))
+  const baseCommit = resolveBaseCommit(explicitBase)
+  await runStep(process.execPath, ["--test", path.join(here, "matrix.test.js")])
+  rmSync(resultsRoot, { force: true, recursive: true })
+  rmSync(reportRoot, { force: true, recursive: true })
+
+  const base = await captureBase(baseCommit, port)
+  const current = await compareCurrent(port)
+  const { changedShots, cutShort, passed, total } = readComparison()
+
+  console.log("\n[visual-matrix] Summary")
+  console.log(`  Base commit:    ${baseCommit}`)
+  console.log(
+    `  Timings:        base build ${formatTime(base.buildMs)}, base shots ${formatTime(base.shotsMs)}, current build ${formatTime(current.buildMs)}, compare shots ${formatTime(current.shotsMs)}, total ${formatTime(Date.now() - started)}`,
+  )
+  console.log(`  Matrix rows:    ${passed}/${total} passed`)
+  console.log(`  Changed shots:  ${changedShots.length}`)
+  for (const shot of changedShots) {
+    console.log(`    - ${shot}`)
+  }
+  if (cutShort.length > 0) {
+    console.log(`  Rows cut short, not fully compared: ${cutShort.length}`)
+    for (const row of cutShort) {
+      console.log(`    - ${row}`)
+    }
+  }
+  console.log(`  Base shots:     ${path.join(resultsRoot, "snapshots")}`)
+  console.log(`  HTML report:    ${path.join(reportRoot, "index.html")}`)
+  process.exitCode = current.status
+}
 
 try {
-  baseWorktree = mkdtempSync(path.join(os.tmpdir(), "nf-visual-base-"))
-  console.log(
-    `\n[visual-matrix] Creating temporary base worktree at ${baseWorktree} (${baseCommit.slice(0, 8)})`,
-  )
-  git(["worktree", "add", "--detach", baseWorktree, baseCommit])
-
-  const nodeModulesPath = path.join(repoRoot, "node_modules")
-  const resolvedNodeModules = realpathSync(nodeModulesPath)
-  symlinkSync(resolvedNodeModules, path.join(baseWorktree, "node_modules"))
-
-  console.log("[visual-matrix] Building base commit...")
-  baseBuildMs = buildApp(baseWorktree).durationMs
-
-  console.log("[visual-matrix] Capturing base screenshots...")
-  baseRunMs = runPlaywright({
-    buildDir: path.join(baseWorktree, "build"),
-    port: options.port,
-    updateSnapshots: true,
-  }).durationMs
-} finally {
-  cleanup()
-}
-
-console.log("\n[visual-matrix] Building current worktree...")
-currentBuildMs = buildApp(repoRoot).durationMs
-
-console.log("[visual-matrix] Comparing current worktree against base snapshots...")
-const compareRun = runPlaywright({
-  buildDir: path.join(repoRoot, "build"),
-  port: options.port,
-  updateSnapshots: false,
-})
-currentRunMs = compareRun.durationMs
-comparisonResult = collectComparisonSummary()
-
-const totalMs = Date.now() - totalStarted
-const fmt = (ms) => `${(ms / 1000).toFixed(1)}s`
-
-console.log("\n[visual-matrix] Summary")
-console.log(`  Base commit:    ${baseCommit}`)
-console.log(
-  `  Timings:        base build ${fmt(baseBuildMs)}, base shots ${fmt(baseRunMs)}, current build ${fmt(currentBuildMs)}, compare shots ${fmt(currentRunMs)}, total ${fmt(totalMs)}`,
-)
-console.log(
-  `  Matrix rows:    ${comparisonResult.passedTests}/${comparisonResult.totalTests} passed`,
-)
-console.log(`  Changed shots:  ${comparisonResult.changedShots.length}`)
-for (const shot of comparisonResult.changedShots) {
-  console.log(`    - ${shot}`)
-}
-console.log(`  Snapshots dir:  ${path.join(resultsRoot, "snapshots")}`)
-console.log(`  HTML report:    ${path.join(reportRoot, "index.html")}`)
-
-if (compareRun.status !== 0) {
-  process.exitCode = compareRun.status
+  await main()
+} catch (error) {
+  console.error(`\n[visual-matrix] ${error.message}`)
+  process.exitCode = stoppedBy ? 128 + os.constants.signals[stoppedBy] : 1
 }

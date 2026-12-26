@@ -12,11 +12,12 @@ npm run test:visual
 ```
 
 It takes three to four minutes: two builds, and the shots of each in two lanes side by side. Nothing
-else heavy should run at the same time.
+else heavy should run at the same time. It builds this worktree into its `build/`.
 
 Optional flags:
 
-- `--base <git-ref>`: compare against a specific commit or ref (defaults to `git merge-base HEAD origin/main`).
+- `--base <git-ref>`: compare against a specific commit or ref (defaults to
+  `git merge-base HEAD origin/main`; without an `origin/main` it is required).
 - `--port <port>`: the first of the four ports it uses, two for each lane (defaults to `4700`).
 
 ## Matrix
@@ -32,9 +33,9 @@ Optional flags:
   - `magazine` (`/feed/21`, `lists` dataset)
   - `all` (`/all`, `lists` dataset)
   - `title-picker` (`/all` with the title picker sheet/popover open, `lists` dataset, pinned sources `[21, 25]`)
-  - `story` (`/all/entry/601`, `immersive` dataset)
   - `sources` (`/sources`, `lists` dataset)
   - `settings-appearance` (`/settings` → Appearance, `lists` dataset)
+  - `story` (`/all/entry/601`, `immersive` dataset)
   - `catch-up` (`/catch-up`, `morning` dataset)
 
 ## Stability
@@ -42,15 +43,20 @@ Optional flags:
 - Fixed clock (`E2E_FIXED_NOW=2026-12-20T22:30:00.000Z`) in both the synthetic Miniflux mock and
   Playwright `page.clock.setFixedTime`, with `timezoneId: "Etc/GMT"`.
 - `animations: "disabled"` and `caret: "hide"` in `toHaveScreenshot`.
-- Sheets wait for motion to stop via `click({ trial: true })` on their close/back button before
-  capturing; `networkidle`, `document.fonts.ready`, image `decode()`, and two animation frames
-  are awaited before every shot.
+- Before every shot: no request for 250 ms, `document.fonts.ready`, every image on screen decoded, and
+  two animation frames. A sheet has also stopped moving (a trial click on its close or back button; the
+  title picker's popover, two equal positions in a row).
 - Every shot is compared twice. No pixel may change a lot (`threshold: 0.2`, Playwright's default,
-  which alone would miss a surface that turned a little lighter), and at most 1,000 may change at all
+  which alone would miss a surface that turned a little lighter), and at most 1,000 may change a little
   (`threshold: 0`). Two equal builds differ in up to 370 pixels, on the edges of letters and icons.
-  So a change of colour that is both slight and smaller than about 32 by 32 px goes unseen.
 - Both builds use this worktree's `node_modules`, mock server and spec, so an update of a
   dependency does not show up as a difference.
+
+## What it does not see
+
+- Anything below the first screen: a shot is what a phone shows without scrolling.
+- A slight change of colour in fewer than 1,000 pixels: a mark of about 32 by 32 px, or a hairline.
+- What Playwright takes for antialiasing, which it leaves out of both comparisons.
 
 ## Output
 

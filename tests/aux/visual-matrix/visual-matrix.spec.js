@@ -3,15 +3,15 @@ import process from "node:process"
 import { IPHONE_UA } from "../../../e2e/support/duo.js"
 import { expect, test } from "../../../e2e/support/fixtures.js"
 
-import { MATRIX_ROWS } from "./matrix.js"
+import { MATRIX_ROWS, SURFACES } from "./matrix.js"
 
 const FIXED_NOW = process.env.E2E_FIXED_NOW ?? "2026-12-20T22:30:00.000Z"
 const TIMEZONE_ID = "Etc/GMT"
 const QUIET_MS = 250
 
-// Two equal builds differ in up to 200 pixels of a shot, on the edges of letters and icons, by at
-// most a tenth of the colour range. So no pixel may change a lot, and only a handful may change a
-// little: a surface one step lighter is tens of thousands of them.
+// Two equal builds differ in up to 370 pixels of a shot, on the edges of letters and icons, by less
+// than a fifth of the colour range. So no pixel may change a lot, and only a few may change a little:
+// a surface one step lighter is tens of thousands of them.
 const TOLERANCES = [
   { maxDiffPixels: 0, threshold: 0.2 },
   { maxDiffPixels: 1000, threshold: 0 },
@@ -133,19 +133,25 @@ for (const row of MATRIX_ROWS) {
       themeMode: row.theme.themeMode,
     }
 
+    const taken = []
+    const take = async (page, waitForQuiet, surface) => {
+      taken.push(surface)
+      await shoot(page, waitForQuiet, `${row.slug}--${surface}`)
+    }
+
     await mock.dataset("lists")
     const listsApp = await openAt(openApp, row, "/", settings)
     const { page, waitForQuiet } = listsApp
     await expect(page.locator(".home-essentials-item").first()).toBeVisible()
-    await shoot(page, waitForQuiet, `${row.slug}--home`)
+    await take(page, waitForQuiet, "home")
 
     await page.goto("/feed/21")
     await expect(page.locator(".entry-list a.article-entry").first()).toBeVisible()
-    await shoot(page, waitForQuiet, `${row.slug}--magazine`)
+    await take(page, waitForQuiet, "magazine")
 
     await page.goto("/all")
     await expect(page.locator(".entry-list a.article-entry").first()).toBeVisible()
-    await shoot(page, waitForQuiet, `${row.slug}--all`)
+    await take(page, waitForQuiet, "all")
 
     await page.locator(".list-title-button").click()
     if (row.size.width < 600) {
@@ -158,30 +164,31 @@ for (const row of MATRIX_ROWS) {
       await expect(popup.locator(".list-title-picker-panel")).toBeVisible()
       await waitForBoxSteady(popup)
     }
-    await shoot(page, waitForQuiet, `${row.slug}--title-picker`)
+    await take(page, waitForQuiet, "title-picker")
 
     await page.goto("/sources")
     await expect(page.locator(".sources-category").first()).toBeVisible()
-    await shoot(page, waitForQuiet, `${row.slug}--sources`)
+    await take(page, waitForQuiet, "sources")
 
     await page.goto("/settings")
     await expect(page.locator(".settings-compact")).toBeVisible()
     await page.locator(".settings-compact-back").first().click({ trial: true })
     await page.locator('[data-settings-tab-key="appearance"]').click()
     await expect(page.locator('[data-settings-panel-key="appearance"]')).toBeVisible()
-    await shoot(page, waitForQuiet, `${row.slug}--settings-appearance`)
+    await take(page, waitForQuiet, "settings-appearance")
     await listsApp.context.close()
 
     await mock.dataset("immersive")
     const storyApp = await openAt(openApp, row, "/all/entry/601", settings)
     await expect(storyApp.page.locator(".article-container .article-body")).toBeVisible()
-    await shoot(storyApp.page, storyApp.waitForQuiet, `${row.slug}--story`)
+    await take(storyApp.page, storyApp.waitForQuiet, "story")
     await storyApp.context.close()
 
     await mock.dataset("morning")
     const catchUpApp = await openAt(openApp, row, "/catch-up", settings)
     await expect(catchUpApp.page.locator('[data-testid="magazine-page"]').first()).toBeVisible()
-    await shoot(catchUpApp.page, catchUpApp.waitForQuiet, `${row.slug}--catch-up`)
+    await take(catchUpApp.page, catchUpApp.waitForQuiet, "catch-up")
     await catchUpApp.context.close()
+    expect(taken).toEqual(SURFACES)
   })
 }

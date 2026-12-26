@@ -20,14 +20,15 @@ export const ACCENTS = Object.freeze(["Blue", "Red", "Green", "Violet"])
 
 export const LANGUAGES = Object.freeze(["en-US", "pt-BR"])
 
+// In the order they are taken.
 export const SURFACES = Object.freeze([
   "home",
   "magazine",
   "all",
   "title-picker",
-  "story",
   "sources",
   "settings-appearance",
+  "story",
   "catch-up",
 ])
 
