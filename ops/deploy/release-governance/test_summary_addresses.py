@@ -52,9 +52,10 @@ FAKE_DOCKER = textwrap.dedent(r'''
           if [[ "$1" == -e ]]; then vars+=("$2"); shift 2; else shift; fi
         done
         shift 2 # container, python
-        # As in the container: the probe sees the service's own environment.
+        # As in the container: the probe sees what it needs of the service's own environment, the default model included.
+        default="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["env"].get("NEWSFLUX_AI_DEFAULT_MODEL_ID", ""))' "$FAKE_STATE")"
         cd "$FAKE_STUBS" && exec env NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER=npm \
-          NEWSFLUX_AI_LITELLM_BASE_URL=https://litellm.old.test "${vars[@]}" "$FAKE_PYTHON" "$@" ;;
+          NEWSFLUX_AI_LITELLM_BASE_URL=https://litellm.old.test NEWSFLUX_AI_DEFAULT_MODEL_ID="$default" "${vars[@]}" "$FAKE_PYTHON" "$@" ;;
       inspect)
         case "$args" in
           *State.Health.Status*) echo healthy ;;
@@ -131,6 +132,8 @@ def gateway_getter(base, peer, key):
         if base == os.environ.get("FAKE_LITELLM_REFUSES"):
             raise RuntimeError(f"HTTP_403 {{key}}")
         if path == "/model/info":
+            if os.environ.get("FAKE_MODEL_INFO_TIMES_OUT"):
+                raise TimeoutError
             return MODELS
         assert path == "/v1/models"
         return {{"data": [{{"id": name}} for name in MODELS]}}
@@ -142,13 +145,15 @@ MODELS = {{
     "embedder": Model(mode="embedding", provider_identity="mistral"),
     "backup": Model(mode="chat", provider_identity="openrouter"),
     "unknown": Model(mode="chat", provider_identity=None),
+    "spare": Model(mode="chat", provider_identity="nvidia"),
+    **{{f"extra-{{n}}": Model(mode="chat", provider_identity="nvidia") for n in (1, 2, 3)}},
 }}
 
 def _parse_model_info(document):
     return document
 
 def discovered_model_id(alias):
-    return "gw-00000000000" + "abde"[list(MODELS).index(alias)]
+    return "gw-00000000000" + "abdef123"[list(MODELS).index(alias)]
 ''',
     "services/article_intel_summary/cost_authority.py": f'''
 def effective_virtual_key(values):
@@ -305,6 +310,56 @@ class SummaryAddressesTests(unittest.TestCase):
         code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID="")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.live(), {**expected, "NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID": ""})
+
+    def test_more_than_one_backup_is_checked_one_by_one(self):
+        default = {"SUMMARY_SET_DEFAULT_MODEL_ID": "gw-00000000000a"}
+        good, spare = "gw-00000000000d", "gw-00000000000f"
+        for refused, reason in (
+            # One that cannot back up refuses the whole list, wherever it stands: the default, an embedder, not
+            # listed, provider unknown.
+            *((f"{good},gw-00000000000{end}", f"SUMMARY_FALLBACK_MODEL_REFUSED=gw-00000000000{end}\n") for end in "abce"),
+            (f"gw-00000000000c,{good}", "SUMMARY_FALLBACK_MODEL_REFUSED=gw-00000000000c\n"),
+            (f"{good},{good}", "CODE=INPUT_INVALID"),
+            (f"{good},", "CODE=INPUT_INVALID"),
+            (f"{good}, {spare}", "CODE=INPUT_INVALID"),
+            (",".join(f"gw-00000000000{end}" for end in "df1234"), "CODE=INPUT_INVALID"),
+        ):
+            with self.subTest(refused=refused):
+                code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID=refused, **default)
+                self.assertIn(reason, out)
+                self.assertEqual((code, self.live()), (1, OLD))
+
+        code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID=f"{good},{spare}", **default)
+        self.assertEqual(code, 0, out)
+        self.assertIn("SUMMARY_FALLBACK_MODEL=PASS mode=chat providers=known models=2", out)
+        self.assertEqual(self.live()["NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID"], f"{good},{spare}")
+
+        # Only the backups change: they are checked against the default already running.
+        five = ",".join(f"gw-00000000000{end}" for end in "df123")
+        code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID=five)
+        self.assertEqual((code, self.live()["NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID"]), (0, five), out)
+
+        # The running list is also checked when only the default changes.
+        code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_MODEL_ID=spare)
+        self.assertIn(f"SUMMARY_FALLBACK_MODEL_REFUSED={spare}\nSUMMARY_FALLBACK_MODEL=FAIL", out)
+        self.assertEqual(code, 1)
+
+    def test_a_refusal_tells_the_backup_from_the_default_and_from_a_silent_gateway(self):
+        backup = {"SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID": "gw-00000000000d"}
+        for running, named in ((None, "NONE"), ("gw-00000000000c", "gw-00000000000c"), ("gw-00000000000e", "gw-00000000000e")):
+            env = {**OLD, "NEWSFLUX_AI_DEFAULT_MODEL_ID": running} if running else OLD
+            self.state.write_text(json.dumps({"id": "container", "env": env}))
+            with self.subTest(running=running):
+                code, out = self.op("preflight-summary-addresses", **backup)
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"SUMMARY_DEFAULT_MODEL_REFUSED={named}\nSUMMARY_FALLBACK_MODEL=FAIL", out)
+                self.assertNotIn("SUMMARY_FALLBACK_MODEL_REFUSED", out)
+        with self.subTest("the gateway does not answer"):
+            code, out = self.op("preflight-summary-addresses", SUMMARY_SET_DEFAULT_MODEL_ID="gw-00000000000a",
+                                FAKE_MODEL_INFO_TIMES_OUT="1", **backup)
+            self.assertEqual(code, 1, out)
+            self.assertIn("SUMMARY_FALLBACK_MODEL=FAIL TimeoutError", out)
+            self.assertNotIn("REFUSED", out)
 
     def test_a_limit_that_would_switch_off_the_free_legacy_model_is_refused(self):
         for authority, value, expected in (("", "26", 1), ("", "25", 0), ("litellm_key", "40", 0)):
