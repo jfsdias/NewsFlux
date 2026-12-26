@@ -47,7 +47,7 @@ than 20.5rem has no tiles, so large text gets the whole width.
   (`FEED-MAG-contrast-*` measures what is painted).
 - Until the photo arrives, or if it never does, the card shows the source's own colour at the same
   size: nothing moves.
-- A photo that arrives smaller than 300px is shown at its own size over that colour, not stretched.
+- A photo whose file is narrower than 300px is shown at its own size over that colour, not stretched.
 - Text cards the score did not choose stay on the theme's neutral card surface.
 
 ## Wide windows
@@ -58,7 +58,11 @@ page is about one screen high, with the cover at the left. The gap between the c
 crease; nothing textual or interactive stands there. The header stands on the cover alone and
 scrolls with it; the status pills stay pinned.
 
-New stories start new pages, so the ones on screen stay put. The magazine is at most 1180px wide.
+Stories already placed stay on their page and side. New ones after them start new pages; new ones on
+top get pages of their own, or join the first page when they are few. A story that appears among the
+others (a repeated one opened, a muted one restored) joins the column of the story before it: the
+order of the list comes before the balance of the page. A page with one block only keeps to one side
+of a fold, and fills the row on a window without one. The magazine is at most 1180px wide.
 
 ## Unread, read, selected
 

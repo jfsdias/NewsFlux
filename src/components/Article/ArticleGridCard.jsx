@@ -10,6 +10,7 @@ import TimeLabel from "@/components/ui/TimeLabel"
 import useDateLabels from "@/hooks/useDateLabels"
 import useSourceOnlyRevision from "@/hooks/useSourceOnlyRevision"
 import { articleGridCardSettingsState } from "@/store/settingsState"
+import { getLoadedFileWidth } from "@/utils/images"
 import EMPTY_PICTURE_SRC from "@/utils/responsive-cover-placeholder"
 
 import "./ArticleGridCard.css"
@@ -205,7 +206,7 @@ const ArticleGridCard = ({
   )
   const isReady = aspectRatio !== null || loadedCover !== null
   // Its size is only known now: too small for a large frame, it is shown at its own size.
-  const isTooSmall = bleed && loadedCover !== null && loadedCover.width < MIN_BLEED_PHOTO_WIDTH
+  const isTooSmall = bleed && loadedCover !== null && loadedCover.fileWidth < MIN_BLEED_PHOTO_WIDTH
   const shouldCrop = shouldCropCover(aspectRatio) && !isTooSmall
   const hasCover = !failedCover && media !== "none" && currentCover !== null
   // Once a card has a cover candidate its frame stays, even when every candidate fails: a
@@ -287,6 +288,7 @@ const ArticleGridCard = ({
       failedSources: previous.candidateKey === candidateKey ? previous.failedSources : [],
       loaded: {
         displayed: currentTarget.currentSrc,
+        fileWidth: getLoadedFileWidth(currentTarget),
         height: naturalHeight,
         src: currentCover.src,
         width: naturalWidth,

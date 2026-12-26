@@ -87,9 +87,9 @@ const ListControlRail = ({
   const railMoreTriggerRef = useRef(null)
   const isSourceView = infoFrom === "category" || infoFrom === "feed"
   const showCount = isArticleListReady && !articleListError && count >= 0
-  // The editorial layout shows the first story's photo in the story itself (FeedMagazineItem).
-  const showsPhotos = useStore(articleListLayoutState) === "editorial"
-  const hero = isSourceView && !showsPhotos ? pickHeroImage(listEntries) : null
+  // The magazine shows the first story's photo in the story itself (FeedMagazineItem).
+  const isMagazine = useStore(articleListLayoutState) === "editorial" && !filterString?.trim()
+  const hero = isSourceView && !isMagazine ? pickHeroImage(listEntries) : null
   const sourceTint = fallbackTint(Number(id)).tint
   const sortIcon =
     orderDirection === "desc" ? (

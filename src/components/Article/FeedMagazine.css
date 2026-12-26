@@ -267,6 +267,11 @@
   gap: var(--feedmag-gap);
 }
 
+/* The partner is gone: the other story fills the row. */
+.feedmag-pair-alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .feedmag-tile {
   --feedmag-overlap: 34px;
   --feedmag-fade: 90px;
@@ -382,8 +387,10 @@
   padding-bottom: var(--feedmag-gap);
 }
 
+/* A page with stories for one side only. Over a fold it keeps to that side: a full-width card would
+   put its text on the crease. */
 .feedmag-page:not(:has(> .feedmag-column + .feedmag-column)) {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: var(--list-fold-left, minmax(0, 1fr));
 }
 
 .feedmag-page-cover {

@@ -115,8 +115,9 @@ const decideShapes = (rows, { cover, decisions, rules, tiles }) => {
       pairs = 0
       decisions.set(row.entry.id, { shape: MAGAZINE_SHAPES.WIDE })
     } else if (waiting) {
-      decisions.set(waiting.entry.id, { shape, mate: row.entry.id })
-      decisions.set(row.entry.id, { shape, mate: waiting.entry.id })
+      const pair = waiting.entry.id
+      decisions.set(pair, { shape, mate: row.entry.id, pair })
+      decisions.set(row.entry.id, { shape, mate: pair, pair })
       waiting = null
       pairs += 1
     } else {
@@ -159,10 +160,12 @@ export const composeMagazine = (
 
   const blocks = []
   let isFirst = true
-  const push = (type, cells) => {
+  // A tile whose partner is gone keeps the key and the frame of the pair, so its card stays mounted.
+  const push = (type, cells, pair = null) => {
     blocks.push({
       type,
-      key: `story-${cells[0].entry.id}`,
+      key: `story-${pair ?? cells[0].entry.id}`,
+      paired: pair !== null,
       cells: cells.map((cell) => toCell(cell)),
     })
     isFirst = false
@@ -174,14 +177,14 @@ export const composeMagazine = (
       blocks.push({ type: EDITORIAL_MODULES.SECTION, key: row.key, dayKey: row.dayKey })
       continue
     }
-    const { mate, shape } = decisions.get(row.entry.id)
+    const { mate, pair, shape } = decisions.get(row.entry.id)
     if (shape === MAGAZINE_SHAPES.TILE) {
       const next = rows[index + 1]
       if (next?.entry && next.entry.id === mate) {
-        push(MAGAZINE_PAIR, [row, next])
+        push(MAGAZINE_PAIR, [row, next], pair)
         index += 1
       } else {
-        push(MAGAZINE_SHAPES.WIDE, [row])
+        push(MAGAZINE_SHAPES.WIDE, [row], pair)
       }
     } else if (shape === MAGAZINE_SHAPES.COVER && !isFirst) {
       push(MAGAZINE_SHAPES.POSTER, [row])
@@ -252,9 +255,47 @@ const fillPages = (units, rules) => {
   return pages
 }
 
+const isInOrder = (places) =>
+  places.every(
+    ({ column, page }, index) =>
+      index === 0 ||
+      page > places[index - 1].page ||
+      (page === places[index - 1].page && column >= places[index - 1].column),
+  )
+
 /**
- * Lays blocks out in pages of two columns, read down the left one and then down the right one. The
- * stories already placed (`previous`) stay on their page and side; new ones start a new page.
+ * Where every unit goes, in display order. Stories already placed stay where they are. New ones at
+ * either end get pages of their own; new ones among them (a repeated story opened, a muted one
+ * restored) join the column of the story before them, so the order of the list always holds.
+ */
+const assignPlaces = (units, previous, rules) => {
+  const known = units.map(({ ids }) => previous?.get(ids.find((id) => previous.has(id))) ?? null)
+  const placed = known.filter(Boolean)
+  const paginate = (run, start) =>
+    fillPages(run, rules).flatMap((page, index) => {
+      const turn = splitPage(page)
+      return page.map((_, position) => ({ column: position < turn ? 0 : 1, page: start + index }))
+    })
+  if (placed.length === 0 || !isInOrder(placed)) {
+    return paginate(units, 0)
+  }
+  const first = known.findIndex(Boolean)
+  const last = known.findLastIndex(Boolean)
+  const lead = units.slice(0, first)
+  // A few new stories on top join the first page: alone they would leave one half empty.
+  const isShortLead = lead.length < 2 || sumHeights(lead) < rules.pageHeight / 2
+  const leadPages = isShortLead ? 0 : fillPages(lead, rules).length
+  const places = isShortLead
+    ? lead.map(() => known[first])
+    : paginate(lead, known[first].page - leadPages)
+  for (const place of known.slice(first, last + 1)) {
+    places.push(place ?? places.at(-1))
+  }
+  return [...places, ...paginate(units.slice(last + 1), known[last].page + 1)]
+}
+
+/**
+ * Lays blocks out in pages of two columns, read down the left one and then down the right one.
  *
  * @param {Array<any>} blocks - Blocks of composeMagazine.
  * @param {object} [options]
@@ -262,44 +303,36 @@ const fillPages = (units, rules) => {
  * @param {typeof MAGAZINE_RULES} [options.rules]
  */
 export const paginateMagazine = (blocks, { previous = null, rules = MAGAZINE_RULES } = {}) => {
-  const places = new Map()
-  const pages = []
-  const place = (unit, page, column) => {
-    pages[page] ??= [[], []]
-    pages[page][column].push(unit)
-    for (const id of unit.ids) {
-      places.set(id, { column, page })
-    }
-  }
   const units = toUnits(blocks, rules)
-  const knownPlace = ({ ids }) => previous?.get(ids.find((id) => previous.has(id)))
-  const fresh = units.filter((unit) => !knownPlace(unit))
-  for (const unit of units) {
-    const known = knownPlace(unit)
-    if (known) {
-      place(unit, known.page, known.column)
+  const pages = new Map()
+  for (const [index, { column, page }] of assignPlaces(units, previous, rules).entries()) {
+    if (!pages.has(page)) {
+      pages.set(page, [[], []])
     }
-  }
-  const start = previous?.size ? Math.max(...[...previous.values()].map(({ page }) => page)) + 1 : 0
-  for (const [index, page] of fillPages(fresh, rules).entries()) {
-    const turn = splitPage(page)
-    for (const [position, unit] of page.entries()) {
-      place(unit, start + index, position < turn ? 0 : 1)
-    }
+    pages.get(page)[column].push(units[index])
   }
 
+  const places = new Map()
   const items = []
-  for (const columns of pages) {
-    const filled = columns?.filter((column) => column.length > 0) ?? []
-    if (filled.length > 0) {
-      const flat = filled.map((column) => column.flatMap((unit) => unit.blocks))
-      items.push({
-        type: "page",
-        key: `page-${filled[0][0].id}`,
-        columns: flat,
-        cover: flat[0].some(({ type }) => type === MAGAZINE_SHAPES.COVER),
-      })
+  for (const [page, sides] of pages) {
+    const all = sides.flat()
+    // One side lost all its stories: the others share the page again.
+    const turn = sides.every((side) => side.length > 0) ? sides[0].length : splitPage(all)
+    const columns = [all.slice(0, turn), all.slice(turn)].filter((side) => side.length > 0)
+    for (const [column, side] of columns.entries()) {
+      for (const id of side.flatMap(({ ids }) => ids)) {
+        places.set(id, { column, page })
+      }
     }
+    items.push({
+      type: "page",
+      // Not a story's id: the page stays the same when its first story leaves.
+      key: `page-${page}`,
+      columns: columns.map((side) => side.flatMap((unit) => unit.blocks)),
+      cover: columns[0].some((unit) =>
+        unit.blocks.some(({ type }) => type === MAGAZINE_SHAPES.COVER),
+      ),
+    })
   }
   return { items, places }
 }

@@ -195,3 +195,79 @@ test("opening the phone lays the same stories out in columns; the index finds ea
   assert.deepEqual([...open.indexByEntryId.values()], [0, 0, 0, 0])
   assert.equal(getCoverKey(session([row(5, "row", {})], { scopeKey: "b" }).items), null)
 })
+
+const paged = (session, rows, tiles = true) =>
+  session(rows, { columns: 2, cover: true, scopeKey: "feed-1", tiles }).items
+const many = (count) =>
+  Array.from({ length: count }, (_, index) => row(index + 1, index ? "row" : "lead"))
+
+test("pages keep the order when stories leave, come back or open among the others", () => {
+  // A small generator with a fixed seed: the same lists on every run.
+  let seed = 7
+  const random = (limit) => {
+    seed = (seed * 48_271) % 2_147_483_647
+    return seed % limit
+  }
+  for (let round = 0; round < 300; round += 1) {
+    const session = createMagazineSession()
+    const all = many(8 + random(40))
+    for (let step = 0; step < 4; step += 1) {
+      const chance = random(4)
+      const rows = all.filter(() => random(4) >= chance)
+      const items = paged(session, rows)
+      assert.deepEqual(
+        idsOf(items),
+        rows.map(({ entry }) => entry.id),
+      )
+      assert.equal(new Set(items.map(({ key }) => key)).size, items.length)
+      for (const { columns } of items) {
+        const cells = columns.flat().reduce((sum, block) => sum + (block.cells ? 1 : 0), 0)
+        assert.equal(columns.length, Math.min(2, cells))
+      }
+    }
+  }
+})
+
+test("a story that comes back among the others joins their page; the rest stay where they were", () => {
+  const session = createMagazineSession()
+  const rows = many(30)
+  const gone = rows.filter(({ entry }) => entry.id !== 3)
+  const before = paged(session, gone)
+  const after = paged(session, rows)
+  assert.deepEqual(idsOf(after), idsOf(paged(createMagazineSession(), rows)))
+  assert.deepEqual(after.slice(1), before.slice(1))
+})
+
+test("new stories on top: a few join the first page, many get pages of their own", () => {
+  const rows = many(12)
+  const session = createMagazineSession()
+  const before = paged(session, rows)
+  const few = paged(session, [row(90), ...rows])
+  assert.equal(few.length, before.length)
+  assert.equal(few[0].key, before[0].key)
+  const fresh = Array.from({ length: 14 }, (_, index) => row(100 + index))
+  const list = [...fresh, row(90), ...rows]
+  const lots = paged(session, list)
+  assert.deepEqual(
+    idsOf(lots),
+    list.map(({ entry }) => entry.id),
+  )
+  assert.ok(lots.length > few.length)
+  assert.equal(lots.at(-1).key, few.at(-1).key)
+})
+
+test("a page and a pair keep their keys when their first story leaves", () => {
+  const session = createMagazineSession()
+  const rows = many(12)
+  const before = paged(session, rows)
+  const after = paged(session, rows.slice(1))
+  assert.deepEqual(
+    after.map(({ key }) => key),
+    before.map(({ key }) => key),
+  )
+  const pair = composeMagazine([row(1), row(2)])
+  const alone = composeMagazine([row(2)], { previous: pair.decisions })
+  assert.deepEqual(shapes(alone), [["wide", 2]])
+  assert.equal(alone.blocks[0].key, pair.blocks[0].key)
+  assert.equal(alone.blocks[0].paired, true)
+})

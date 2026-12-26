@@ -99,6 +99,26 @@ const parseSrcSetCandidates = (srcSet) => {
   return candidates
 }
 
+/**
+ * The width in pixels of the file an <img> shows. With `srcset`, `naturalWidth` is the width the
+ * page asked for: a 1200px file in a 200px slot says 200.
+ */
+export const getLoadedFileWidth = (image) => {
+  const { currentSrc, naturalWidth } = image
+  const owners = [image, ...(image.closest("picture")?.querySelectorAll("source") ?? [])]
+  for (const { srcset } of owners) {
+    const loaded = parseSrcSetCandidates(srcset ?? "").find(
+      ({ source }) =>
+        URL.canParse(source, image.baseURI) && new URL(source, image.baseURI).href === currentSrc,
+    )
+    if (loaded) {
+      const { type, value } = loaded.descriptor
+      return Math.max(naturalWidth, type === "w" ? value : naturalWidth * value)
+    }
+  }
+  return naturalWidth
+}
+
 const parseImageDimension = (value) => {
   const normalizedValue = typeof value === "string" ? value.trim() : ""
   if (!/^\d+(?:\.\d+)?$/.test(normalizedValue)) {

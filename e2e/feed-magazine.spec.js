@@ -190,11 +190,10 @@ for (const phone of [AIR, FOLD, DUO]) {
       () => document.documentElement.scrollWidth - globalThis.innerWidth,
     )
     expect(overflow).toBeLessThanOrEqual(0)
-    const radius = await page
-      .locator(".feedmag-tile .grid-card-content")
-      .first()
-      .evaluate((element) => getComputedStyle(element).borderRadius)
-    expect(radius).toBe("20px")
+    await expect(page.locator(".feedmag-tile .grid-card-content").first()).toHaveCSS(
+      "border-radius",
+      "20px",
+    )
   })
 }
 
@@ -377,6 +376,85 @@ test("FEED-MAG-select: the checkbox stands clear of the text and a tap on the ph
   await expect(tile.locator('input[type="checkbox"]')).toBeChecked()
   // The photo stays in its colours: the mark is the ring.
   await expect(tile.locator(".grid-card-cover")).toBeVisible()
+})
+
+/** Replaces the stories of the feed: each item overrides the fields of one unread story. */
+const onlyStories = (items) => (context) =>
+  context.route(/\/v1\/feeds\/\d+\/entries(\?|$)/, async (route) => {
+    const response = await route.fetch()
+    const {
+      entries: [base],
+    } = await response.json()
+    const { origin } = new URL(route.request().url())
+    const entries = items.map((item, index) => ({
+      ...base,
+      id: FIRST_ID + index,
+      hash: `only-${index}`,
+      status: "unread",
+      enclosures: [],
+      url: `https://example.invalid/only-${index}`,
+      title: `The river and the people who live beside it, part ${index + 1}`,
+      published_at: new Date(Date.now() - index * 60_000).toISOString(),
+      ...item,
+      content: `${item.photo?.(origin) ?? ""}<p>Some words about the river go here.</p>`,
+    }))
+    await route.fulfill({ response, json: { entries, total: entries.length } })
+  })
+
+const openStories = (fixtures, size, items, settings) =>
+  openMagazine(fixtures, size, {
+    settings,
+    prepare: async (context) => {
+      if (size === DUO_OPEN) {
+        await withFold(context)
+      }
+      await onlyStories(items)(context)
+    },
+  })
+
+test("FEED-MAG-one-story: a single story on an open Duo keeps to one side of the crease", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openStories({ mock, openApp }, DUO_OPEN, [{}])
+  await expect(page.locator(".feedmag-column")).toHaveCount(1)
+  const card = await page.locator(".feedmag-cell").boundingBox()
+  expect(card.x + card.width).toBeLessThanOrEqual(CREASE.left)
+})
+
+test("FEED-MAG-repeated: a repeated story opens beside the first one, in the order of the list", async ({
+  mock,
+  openApp,
+}) => {
+  const items = Array.from({ length: 12 }, () => ({}))
+  const twice = { title: "The same story twice", url: "https://example.invalid/twice" }
+  items[1] = twice
+  items[2] = twice
+  const { page } = await openStories({ mock, openApp }, DUO_OPEN, items, {
+    removeDuplicates: "title",
+  })
+  const ids = items.map((_, index) => FIRST_ID + index)
+  const shown = async () => {
+    const stories = await readStories(page)
+    return stories.map(({ id }) => id)
+  }
+  await expect.poll(shown).toEqual(ids.filter((id) => id !== FIRST_ID + 2))
+  await page.locator(".article-duplicates-toggle").first().tap()
+  await expect.poll(shown).toEqual(ids)
+})
+
+/** The common WordPress markup: a small slot, a large file. */
+const smallSlotPhoto = (origin) =>
+  `<figure><img src="${origin}/img/1.svg?w=200&h=133" width="200" height="133" srcset="${origin}/img/1.svg?w=1200&h=800 1200w" sizes="(max-width: 200px) 100vw, 200px" alt=""></figure>`
+
+test("FEED-MAG-srcset: a large file declared for a small slot fills its frame", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openStories({ mock, openApp }, AIR, [{ photo: smallSlotPhoto }])
+  const cover = page.locator(".feedmag-cell-cover .grid-card-cover")
+  await expect(page.locator(".feedmag-cell-cover .grid-card-bleed")).toBeAttached()
+  await expect(cover).toHaveCSS("object-fit", "cover")
 })
 
 test("FEED-MAG-large-text: no tiles, no broken words, nothing wider than the phone", async ({

@@ -83,8 +83,11 @@ const Block = ({ block, renderEntry }) => {
       shape={isPair ? MAGAZINE_SHAPES.TILE : block.type}
     />
   ))
-  return isPair ? (
-    <div className="feedmag-pair" role="presentation">
+  return block.paired ? (
+    <div
+      className={classNames("feedmag-pair", { "feedmag-pair-alone": !isPair })}
+      role="presentation"
+    >
       {stories}
     </div>
   ) : (
@@ -109,8 +112,8 @@ const FeedMagazineItem = ({ coverOffset, item, renderEntry }) => {
         role="presentation"
         style={item.cover ? { "--list-cover-offset": `${coverOffset}px` } : undefined}
       >
-        {item.columns.map((blocks) => (
-          <div key={blocks[0].key} className="feedmag-column" role="presentation">
+        {item.columns.map((blocks, side) => (
+          <div key={side} className="feedmag-column" role="presentation">
             {blocks.map((block) => (
               <Block key={block.key} block={block} renderEntry={renderEntry} />
             ))}
