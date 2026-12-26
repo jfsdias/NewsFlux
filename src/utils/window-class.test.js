@@ -134,6 +134,10 @@ test("WINDOW-CLASS: the on-screen keyboard is not another window", () => {
   const closedFold = { width: 475, height: 751 }
   const overKeyboard = { width: 475, height: 418 }
   assert.equal(isKeyboardResize(closedFold, overKeyboard, true), true)
+  // During a multi-step open or close the baseline stays at the full height.
+  assert.equal(isKeyboardResize(closedFold, { width: 475, height: 620 }, true), true)
+  assert.equal(isKeyboardResize(closedFold, closedFold, true), false)
+  assert.equal(isKeyboardResize(closedFold, { width: 933, height: 704 }, true), false)
   // No field has the focus: a split screen, for one.
   assert.equal(isKeyboardResize(closedFold, overKeyboard, false), false)
   // The keyboard goes away, and a phone is turned with a field focused.

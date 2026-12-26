@@ -12,12 +12,9 @@ const getWindowDimensions = () => {
   }
 }
 
-const getInitialWindowClass = () => {
-  return classifyWindowClass(getWindowDimensions())
-}
+let measured = getWindowDimensions()
 
-// eslint-disable-next-line import/prefer-default-export
-export const windowClassState = atom(getInitialWindowClass())
+export const windowClassState = atom(classifyWindowClass(measured))
 
 const isTypingOnTouch = () =>
   Boolean(
@@ -25,15 +22,15 @@ const isTypingOnTouch = () =>
     document.activeElement?.matches("input, textarea, [contenteditable]"),
   )
 
-let measured = getWindowDimensions()
+// Posture and navigation must use the same last full window, even for a reader mounted mid-resize.
+export const getLayoutDimensions = () => {
+  const next = getWindowDimensions()
+  return isKeyboardResize(measured, next, isTypingOnTouch()) ? measured : next
+}
 
 const updateWindowClassState = () => {
-  const dimensions = getWindowDimensions()
-  if (isKeyboardResize(measured, dimensions, isTypingOnTouch())) {
-    return
-  }
-  measured = dimensions
-  const nextClass = classifyWindowClass(dimensions)
+  measured = getLayoutDimensions()
+  const nextClass = classifyWindowClass(measured)
   if (windowClassState.get() !== nextClass) {
     windowClassState.set(nextClass)
   }

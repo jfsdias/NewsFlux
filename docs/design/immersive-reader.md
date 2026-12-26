@@ -93,7 +93,9 @@ reflows, again when a font that had to be fetched arrives.
 
 The same buttons, in the same order, in one of two shapes. `isReaderBarLayout` decides and puts
 `imm-chrome--bar` on the controls. Only the text's side padding repeats the rule in CSS, so the text
-reflows once when the width changes and the reading position survives folding:
+reflows once when the width changes and the reading position survives folding. The reader and
+navigation use the last full window while a focused field on a touch screen reduces only the
+height. Width and fold changes still take effect immediately.
 
 - **Bottom bar:** reader up to 520px wide, window taller than 480px. One capsule, 10px from the
   sides and 10px above the safe area, 44px buttons without their own disc. Body text scrolls under
