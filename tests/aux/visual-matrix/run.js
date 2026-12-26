@@ -7,6 +7,8 @@ import process from "node:process"
 import { fileURLToPath } from "node:url"
 import { stripVTControlCharacters } from "node:util"
 
+import { MATRIX_ROWS } from "./matrix.js"
+
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, "../../..")
 const configPath = path.join(here, "playwright.config.js")
@@ -48,12 +50,23 @@ const resolveBaseCommit = (explicitBase) => {
 }
 
 // A signal stops the step under way; the temporary worktree is then removed as after any failure.
+// Each step has a process group of its own and only ever gets SIGINT: the one signal on which
+// Playwright takes its servers down, whatever reached this process and its group.
 let runningChild = null
 let stoppedBy = null
+const stopChild = () => {
+  try {
+    process.kill(-runningChild.pid, "SIGINT")
+  } catch {
+    // It has ended, or never started.
+  }
+}
 for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     stoppedBy ??= signal
-    runningChild?.kill("SIGINT")
+    if (runningChild) {
+      stopChild()
+    }
   })
 }
 
@@ -64,11 +77,11 @@ const runStep = async (
 ) => {
   const started = Date.now()
   const status = await new Promise((resolve, reject) => {
-    runningChild = spawn(command, args, { cwd, env, stdio: "inherit" })
+    runningChild = spawn(command, args, { cwd, detached: true, env, stdio: "inherit" })
     runningChild.on("error", reject)
     runningChild.on("exit", (code) => resolve(code ?? 1))
     if (stoppedBy) {
-      runningChild.kill("SIGINT")
+      stopChild()
     }
   })
   runningChild = null
@@ -136,6 +149,10 @@ const readComparison = () => {
   }
   for (const suite of report.suites ?? []) {
     visitSuite(suite)
+  }
+  if (total !== MATRIX_ROWS.length) {
+    const reason = stripVTControlCharacters(report.errors?.[0]?.message ?? "no reason given")
+    throw new Error(`The comparison did not run: ${total} rows reported. ${reason}`)
   }
   return { changedShots: [...changedShots].toSorted(), cutShort, passed, total }
 }

@@ -43,7 +43,7 @@ Optional flags:
 - Fixed clock (`E2E_FIXED_NOW=2026-12-20T22:30:00.000Z`) in both the synthetic Miniflux mock and
   Playwright `page.clock.setFixedTime`, with `timezoneId: "Etc/GMT"`.
 - `animations: "disabled"` and `caret: "hide"` in `toHaveScreenshot`.
-- Before every shot: no request for 250 ms, `document.fonts.ready`, every image on screen decoded, and
+- Before every shot: no request for 250 ms, `document.fonts.ready`, every image on screen loaded, and
   two animation frames. A sheet has also stopped moving (a trial click on its close or back button; the
   title picker's popover, two equal positions in a row).
 - Every shot is compared twice. No pixel may change a lot (`threshold: 0.2`, Playwright's default,
