@@ -111,7 +111,6 @@
   "src/hooks/useArticleSummary.js",
   "src/hooks/useArticleTranslation.js",
   "src/hooks/useBottomBarPill.js",
-  "src/hooks/useCardTint.js",
   "src/hooks/useContentHotkeys.js",
   "src/hooks/useDiscoverAutoRefresh.js",
   "src/hooks/useDiscoverHeadlines.js",

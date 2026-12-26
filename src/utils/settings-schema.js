@@ -54,6 +54,7 @@ import {
   SUMMARY_ENGINE_SERVER,
   SUMMARY_ENGINES,
 } from "@/utils/shortcut-summary"
+import { sanitizeSourceTints } from "@/utils/source-tint"
 
 const FONT_FAMILY_MIGRATIONS = {
   "'Noto Sans SC', sans-serif": "'Noto Sans', 'Noto Sans SC', sans-serif",
@@ -306,6 +307,8 @@ const SETTINGS_SCHEMA = {
   removeDuplicates: enumSetting("url", ["none", "hash", "title", "url"]),
   showCardSummary: booleanSetting(true),
   showDetailedRelativeTime: booleanSetting(false),
+  // Source ids whose colour the reader chose or turned off; the others take it from their icon.
+  sourceTints: { defaultValue: {}, sanitize: sanitizeSourceTints },
   summaryLines: numberSetting(4, 0, 4, { integer: true }),
   showEstimatedReadingTime: booleanSetting(false),
   showFeedIcon: booleanSetting(true),

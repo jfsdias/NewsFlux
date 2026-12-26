@@ -2,6 +2,7 @@ import { authState, normalizeAuthValue, resetAuth, setAuth } from "@/store/authS
 import { resetContent } from "@/store/contentState"
 import { commitIdentityData, resetData, setVerifiedServer } from "@/store/dataState"
 import { resetFeedIcons } from "@/store/feedIconsState"
+import { sourceLookState } from "@/store/sourceLookState"
 import { getAuthSessionKey } from "@/utils/auth"
 import { clearPanoramaCache } from "@/utils/home-panorama-cache"
 import { clearNotificationSaves } from "@/utils/notification-saves"
@@ -12,6 +13,7 @@ export const resetSessionData = () => {
   resetContent()
   resetData()
   resetFeedIcons()
+  sourceLookState.set(null)
 }
 
 // Logging out, or losing the session, also removes the articles saved for offline reading, the

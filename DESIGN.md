@@ -99,8 +99,16 @@ Consequences builders must handle:
 Each source has a tint taken from its icon (overridable, or off) [owner, item 3]. It appears only as
 the identity mark in the source's own header and, in the Black theme, as a soft halo behind that mark.
 It never fills cards or bars. This is a deliberate, owner-approved exception to the research's
-"never tint with publisher colour" rule, capped at the header. (Approved, not built: current code
-uses `fallbackTint(feedId)` with no icon extraction, per-source override or off switch.)
+"never tint with publisher colour" rule, capped at the header.
+
+- The mark is the plate round the icon (`SourceHeaderMark`). An icon that is black, white or grey, or
+  that cannot be read, has no tint: the plate stays neutral, no colour is invented [lead].
+- The reader chooses under "Look" in the source's menu, or "Look of this source" in its own list (the
+  menu on phones, the mark itself in the wide header): from its icon (default), one of six quiet
+  colours, or none. Kept on the device (`sourceTints`) [lead].
+- An opened story without an image glows in the source's tint (section 4).
+- A text-only card of the magazine and Editorial keeps its own quiet wash by source id
+  (`fallbackTint`): that is not the source's tint.
 
 ### 2.4 Story colour (the reader)
 

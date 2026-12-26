@@ -1,0 +1,55 @@
+/* The plate round a source's icon in its own header. Its colour is the source's, never a bar's or a
+   card's (DESIGN.md §2.3). */
+.source-header-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--nf-separator-subtle);
+  border-radius: 12px;
+  background-color: var(--nf-surface-raised);
+  /* Sizes the letters of a source without an icon to the 28px mark. */
+  font-size: 1.25rem;
+  transition:
+    background-color 200ms ease-out,
+    border-color 200ms ease-out;
+}
+
+button.source-header-mark {
+  position: relative;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* The 44px touch area round the smaller plate of the wide header. */
+button.source-header-mark::after {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  content: "";
+}
+
+.source-header-mark[data-source-tint] {
+  border-color: color-mix(in srgb, var(--source-tint-accent) 45%, transparent);
+  background-color: color-mix(in oklab, var(--source-tint-accent) 28%, var(--source-tint));
+}
+
+body:not([arco-theme="dark"]) .source-header-mark[data-source-tint] {
+  border-color: color-mix(in oklab, var(--source-tint-accent) 60%, var(--source-tint-light));
+  background-color: color-mix(in oklab, var(--source-tint-accent) 30%, var(--source-tint-light));
+}
+
+/* On the Black theme's pure black, a soft halo behind the mark. */
+:root[data-pure-black] body[arco-theme="dark"] .source-header-mark[data-source-tint] {
+  box-shadow: 0 0 28px 4px color-mix(in srgb, var(--source-tint-accent) 32%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .source-header-mark {
+    transition: none;
+  }
+}

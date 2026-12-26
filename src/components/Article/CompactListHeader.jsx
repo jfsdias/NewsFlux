@@ -10,7 +10,7 @@ import ListOptionsMenu from "./ListOptionsMenu.jsx"
 import { CompactSearchPanel } from "./ListSearch.jsx"
 import ListTitlePicker from "./ListTitlePicker.jsx"
 
-import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import SourceHeaderMark from "@/components/ui/SourceHeaderMark"
 import UndoSlot from "@/components/ui/UndoSlot"
 import useDateLabels from "@/hooks/useDateLabels"
 import { setActiveContent } from "@/store/contentState"
@@ -106,7 +106,7 @@ const CompactListHeader = ({
           {/* The source's name owns the title row; its count sits with "Updated …" below. */}
           <div className="list-header-row">
             {showFeedIcon && infoFrom === "feed" && feed && (
-              <FeedSourceMark className="list-header-favicon" feed={feed} size={28} />
+              <SourceHeaderMark className="list-header-favicon" feed={feed} />
             )}
             <div ref={compactTitleRef} className="list-header-title">
               <ListTitlePicker
@@ -138,6 +138,7 @@ const CompactListHeader = ({
               showDateFilter={showDateFilter}
               sortIcon={sortIcon}
               sortValue={sortLabel}
+              sourceFeed={infoFrom === "feed" ? feed : null}
               triggerRef={selectionTriggerRef}
               dateValue={
                 filterDate ? formatListDate(filterDate) : polyglot.t("article_list.menu_date_any")

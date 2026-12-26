@@ -1,3 +1,4 @@
+import { IPHONE_UA, LANDSCAPE } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
 import { paintedContrast, solidPhotos } from "./support/painted-contrast.js"
 
@@ -121,7 +122,9 @@ for (const phone of PHONES) {
     expect(next.top).toBeLessThan(phone.height - 200)
 
     // One photo, one name: the header has the icon and the name, the stories no longer repeat them.
-    const icon = await boxOf(page, ".list-header-favicon")
+    const plate = await boxOf(page, ".list-header-favicon")
+    expect([plate.right - plate.left, plate.bottom - plate.top]).toEqual([40, 40])
+    const icon = await boxOf(page, ".list-header-favicon .source-mark")
     expect([icon.right - icon.left, icon.bottom - icon.top]).toEqual([28, 28])
     await expect(page.locator(`${COVER} .grid-card-cover`)).toHaveCount(1)
     const names = page.locator(".entry-list").getByText("Morning Lantern", { exact: true })
@@ -198,12 +201,52 @@ test("LIST-COVER-no-photo: without a first photo the list opens as before", asyn
   mock,
   openApp,
 }) => {
-  const { page } = await openList({ mock, openApp }, "/feed/21", AIR, {}, withoutPhotos)
-  await expect(page.locator(".list-header-favicon")).toBeVisible()
+  const { page } = await openList(
+    { mock, openApp },
+    "/feed/21",
+    AIR,
+    { pureBlack: true },
+    withoutPhotos,
+  )
+  const mark = page.locator(".list-header-favicon")
+  await expect(mark).toBeVisible()
   await expect(page.locator(".editorial-section-title").first()).toBeVisible()
   await expect(page.locator(COVER)).toHaveCount(0)
   await expect(column(page)).not.toHaveAttribute("data-list-cover")
   await expect.poll(() => headerGlass(page)).toBe(true)
+
+  // The mark wears the colour of the source's icon, with a halo on pure black: the reader can pick
+  // another one or none, and the choice stays.
+  const plate = () => mark.evaluate((node) => node.style.getPropertyValue("--source-tint-accent"))
+  const halo = () => mark.evaluate((node) => getComputedStyle(node).boxShadow)
+  await expect(mark).toHaveAttribute("data-source-tint", "")
+  await expect.poll(halo).not.toBe("none")
+  const fromIcon = await plate()
+  const choose = async (name) => {
+    await page.getByRole("button", { name: "More list options" }).click()
+    await page.getByRole("menuitem", { name: "Look of this source" }).click()
+    const sheet = page.getByRole("dialog", { name: "Look" })
+    const choice = sheet.getByRole("radio", { name })
+    await choice.click()
+    await expect(choice).toBeChecked()
+    for (const target of await sheet.getByRole("radio").all()) {
+      const { height } = await target.boundingBox()
+      expect(height).toBeGreaterThanOrEqual(44)
+    }
+    await sheet.getByRole("button", { name: "Close" }).click()
+    await expect(sheet).toHaveCount(0)
+  }
+  await choose("Pink")
+  await expect.poll(plate).not.toBe(fromIcon)
+  await choose("No color")
+  await expect(mark).not.toHaveAttribute("data-source-tint")
+  await expect.poll(halo).toBe("none")
+  const kept = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem("settings") ?? "{}").sourceTints)
+  await expect.poll(kept).toEqual({ 21: "off" })
+  await choose("From its icon")
+  await expect.poll(plate).toBe(fromIcon)
+  await expect.poll(kept).toEqual({})
 })
 
 test("LIST-COVER-failed: a photo that does not load moves nothing", async ({ mock, openApp }) => {
@@ -244,6 +287,52 @@ test("LIST-COVER-elsewhere: other lists have none; on a wide window the header s
   const beside = await boxOf(wide.page, ".feedmag-column + .feedmag-column a.article-entry")
   await wide.page.touchscreen.tap(beside.left + 30, beside.top + 30)
   await expect(wide.page).toHaveURL(/\/feed\/21\/entry\/\d+$/)
+
+  // On the open Duo the header's mark opens the sheet, and the sheet is on the page that asked for it.
+  const { page: book } = await openApp({
+    path: "/feed/21",
+    ...LANDSCAPE,
+    touch: true,
+    userAgent: IPHONE_UA,
+    settings: { listRailButtons: ["mark-all"] },
+  })
+  await expect(book.locator(".app")).toHaveAttribute("data-book-fold", "synthetic")
+  const sheet = book.getByRole("dialog", { name: "Look" })
+  const closeSheet = async () => {
+    await sheet.getByRole("button", { name: "Close" }).click()
+    await expect(sheet).toHaveCount(0)
+  }
+  // The page its choices are on, all clear of the crease, once the sheet stands still.
+  const sheetPage = async () => {
+    await sheet.getByRole("button", { name: "Close" }).click({ trial: true })
+    return await sheet.getByRole("radio").evaluateAll((nodes) => {
+      const edges = nodes.map((node) => node.getBoundingClientRect())
+      if (edges.every(({ left, right }) => left >= 0 && right <= 467)) {
+        return "left"
+      }
+      return edges.every(({ left, right }) => left >= 483 && right <= 951) ? "right" : "across"
+    })
+  }
+  await book.getByRole("button", { name: "Look of this source" }).click()
+  expect(await sheetPage()).toBe("left")
+  await closeSheet()
+  // With no story open the rail is on the right page, and so is what its menu opens.
+  await book.getByRole("button", { name: "More list options" }).click()
+  await book.getByRole("menuitem", { name: "Look of this source" }).click()
+  expect(await sheetPage()).toBe("right")
+  await closeSheet()
+  await book.goto("/sources")
+  for (const [name, page] of [
+    ["Cities", "right"],
+    ["Kitchen", "left"],
+  ]) {
+    const category = book.getByRole("region", { name })
+    await category.getByRole("button", { name: `Expand ${name}` }).click()
+    await category.locator(".sources-feed .sources-more").first().click()
+    await book.getByRole("menuitem", { name: "Look" }).click()
+    expect(await sheetPage()).toBe(page)
+    await closeSheet()
+  }
 })
 
 for (const { themeMode, photo } of [

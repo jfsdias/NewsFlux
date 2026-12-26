@@ -23,12 +23,12 @@ import ListTitlePicker from "./ListTitlePicker.jsx"
 import SidebarTrigger from "./SidebarTrigger.jsx"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
-import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import SourceHeaderMark from "@/components/ui/SourceHeaderMark"
 import useDateLabels from "@/hooks/useDateLabels"
 import { setActiveContent } from "@/store/contentState"
 import { articleListLayoutState } from "@/store/settingsState"
+import { openSourceLook } from "@/store/sourceLookState"
 import { isArticleListDateFilterActive } from "@/utils/article-list-filter-scope"
-import { fallbackTint } from "@/utils/card-tint"
 import { LIST_RAIL_BUTTON_ORDER, resolveListRailVisibleButtons } from "@/utils/list-rail-buttons"
 import { pickHeroImage } from "@/utils/list-views"
 
@@ -90,7 +90,6 @@ const ListControlRail = ({
   // The magazine shows the first story's photo in the story itself (FeedMagazineItem).
   const isMagazine = useStore(articleListLayoutState) === "editorial" && !filterString?.trim()
   const hero = isSourceView && !isMagazine ? pickHeroImage(listEntries) : null
-  const sourceTint = fallbackTint(Number(id)).tint
   const sortIcon =
     orderDirection === "desc" ? (
       <IconSortDescending aria-hidden="true" />
@@ -120,7 +119,7 @@ const ListControlRail = ({
   const railMoreActive =
     (!showRailButton("search") && !!filterString) ||
     (!showRailButton("date") && isArticleListDateFilterActive({ from: infoFrom, filterDate }))
-  const railMoreKeys = [...hiddenRailKeys, "choose-buttons"]
+  const railMoreKeys = [...hiddenRailKeys, "look", "choose-buttons"]
   const railButtons = (
     <>
       {showRailButton("search") && (
@@ -187,6 +186,7 @@ const ListControlRail = ({
             showDateFilter={showDateFilter}
             sortIcon={sortIcon}
             sortValue={sortLabel}
+            sourceFeed={infoFrom === "feed" ? feed : undefined}
             triggerRef={railMoreTriggerRef}
             dateValue={
               filterDate ? formatListDate(filterDate) : polyglot.t("article_list.menu_date_any")
@@ -225,10 +225,7 @@ const ListControlRail = ({
   return (
     <>
       {isSourceView ? (
-        <header
-          className={classNames("list-hero", { "list-hero-has-image": Boolean(hero) })}
-          style={{ "--list-hero-tint": sourceTint }}
-        >
+        <header className={classNames("list-hero", { "list-hero-has-image": Boolean(hero) })}>
           {hero && (
             <div aria-hidden="true" className="list-hero-media">
               <img key={hero.src} alt="" decoding="async" src={hero.src} />
@@ -236,13 +233,18 @@ const ListControlRail = ({
           )}
           <div className="list-hero-body">
             <SidebarTrigger />
-            <span aria-hidden="true" className="list-hero-icon">
-              {infoFrom === "feed" && feed ? (
-                <FeedSourceMark className="list-hero-favicon" feed={feed} size={28} />
-              ) : (
+            {infoFrom === "feed" && feed ? (
+              <SourceHeaderMark
+                className="list-hero-icon"
+                feed={feed}
+                label={polyglot.t("article_list.menu_source_look")}
+                onClick={(event) => openSourceLook(feed, event)}
+              />
+            ) : (
+              <span aria-hidden="true" className="list-hero-icon">
                 <IconFolder />
-              )}
-            </span>
+              </span>
+            )}
             {titleLine}
             <p className="list-hero-count">
               {showCount && <span>{getCountLabel()}</span>}

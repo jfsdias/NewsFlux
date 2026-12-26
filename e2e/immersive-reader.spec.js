@@ -568,7 +568,8 @@ test("IMMERSIVE-5: without an image the hero glows in the feed's colour, never a
   ]) {
     const { page, errors } = await openReader(openApp, mock, { entry, viewport })
     await expect(hero(page)).toHaveAttribute("data-image", "none")
-    await expect(articleContent(page)).toHaveAttribute("data-tint-source", "feed")
+    // The colour of the source's own icon.
+    await expect(articleContent(page)).toHaveAttribute("data-tint-source", "source")
     const glow = page.getByTestId("immersive-hero-fallback")
     await expect(glow).toBeVisible()
     const backgroundImage = await glow.evaluate((node) => getComputedStyle(node).backgroundImage)

@@ -6,6 +6,7 @@ import {
   IconHome,
   IconMinusCircle,
   IconMobile,
+  IconPalette,
   IconPushpin,
   IconRefresh,
   IconRight,
@@ -13,6 +14,7 @@ import {
 
 import { callNative } from "@/platform/bridge"
 import { addableItemsState } from "@/store/nativeAppState"
+import { openSourceLook } from "@/store/sourceLookState"
 
 const MenuItem = Menu.Item
 
@@ -87,6 +89,12 @@ export const buildFeedActionsMenu = ({
 
     <MenuItem key="edit-feed" onClick={() => onEdit(feed)}>
       <MenuRow icon={<IconEdit />}>{polyglot.t("sidebar.context_menu.edit_feed")}</MenuRow>
+    </MenuItem>
+
+    <MenuItem key="look-feed" onClick={(event) => openSourceLook(feed, event)}>
+      <MenuRow icon={<IconPalette aria-hidden="true" />}>
+        {polyglot.t("sidebar.context_menu.look_feed")}
+      </MenuRow>
     </MenuItem>
 
     <MenuItem key="refresh-feed" onClick={() => onRefresh(feed)}>

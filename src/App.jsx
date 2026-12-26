@@ -14,6 +14,7 @@ import Main from "./components/Main/Main"
 import CompactNavigation from "./components/Navigation/CompactNavigation"
 import MediumNavigation from "./components/Navigation/MediumNavigation"
 import Sidebar from "./components/Sidebar/Sidebar"
+import SourceLookSheet from "./components/Sources/SourceLookSheet"
 import OfflineStatus from "./components/ui/OfflineStatus"
 import DesktopSidebarContext from "./contexts/desktop-sidebar-context"
 import useArticleFontStylesheet from "./hooks/useArticleFontStylesheet"
@@ -221,6 +222,7 @@ const App = () => {
             <MediumNavigation />
             <CompactNavigation />
             <OfflineStatus />
+            <SourceLookSheet />
             {isNative && <ListenBar />}
           </div>
         </DesktopSidebarContext.Provider>
