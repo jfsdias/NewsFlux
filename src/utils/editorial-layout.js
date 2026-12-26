@@ -238,6 +238,20 @@ export const getPhotoSize = (entry, rules = EDITORIAL_RULES) => {
   return largestWidth >= rules.mediumPhotoMinWidth ? PHOTO_SIZES.MEDIUM : PHOTO_SIZES.SMALL
 }
 
+/** The entry with only the photos that may cross the page, so a failed one is never followed by a thumbnail. */
+export const withLargePhotosOnly = (entry) => ({
+  ...entry,
+  coverCardCandidates: getCoverCandidates(entry).filter(
+    (candidate) => getPhotoSize({ coverCardCandidates: [candidate] }) === PHOTO_SIZES.LARGE,
+  ),
+})
+
+/** Whether a loaded photo is too small for the page's width, or a strip: many feeds give no size. */
+export const isUnfitLargePhoto = ({ fileWidth, height, width }, rules = EDITORIAL_RULES) =>
+  fileWidth < rules.mediumPhotoMinWidth ||
+  width / height < rules.photoMinAspect ||
+  width / height > rules.photoMaxAspect
+
 const padDatePart = (value) => String(value).padStart(2, "0")
 
 /** Local calendar day (YYYY-MM-DD) of a date value, or "undated". */

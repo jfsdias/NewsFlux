@@ -63,6 +63,154 @@
   font-weight: 400;
 }
 
+/* Essential #1 as a magazine lead (when its photo passes getPhotoSize === "large"). */
+.home-essentials-item.home-essentials-lead {
+  display: block;
+  padding: 0;
+  container: home-essentials-lead / inline-size;
+}
+
+.home-essentials-lead-layout {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-essentials-lead-media {
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 40dvh;
+  overflow: hidden;
+  border-radius: 0;
+  background-color: var(--nf-surface-media, var(--color-fill-2));
+}
+
+/* Soft fade at the lower edge into the card's neutral surface (never a photo tint). */
+.home-essentials-lead-media::after {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 40%;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--nf-surface-content, var(--color-bg-1)) 65%, transparent) 68%,
+    var(--nf-surface-content, var(--color-bg-1)) 98%,
+    var(--nf-surface-content, var(--color-bg-1)) 100%
+  );
+  content: "";
+  pointer-events: none;
+}
+
+.home-essentials-lead-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+  opacity: 0;
+  transition: opacity var(--nf-motion-medium, 220ms) ease-out;
+}
+
+.home-essentials-lead-photo-cropped {
+  object-fit: cover;
+}
+
+.home-essentials-lead-photo-ready {
+  opacity: 1;
+}
+
+.home-essentials-lead-copy {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 10px;
+  padding: 10px 16px 8px;
+}
+
+.home-essentials-lead .home-essentials-number {
+  font: var(--nf-type-title-l);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-essentials-lead .home-essentials-title {
+  margin: -8px 0;
+  padding: 8px 0;
+  font: var(--nf-type-title-l);
+  text-wrap: pretty;
+}
+
+.home-essentials-lead.read .home-essentials-title {
+  font-weight: 400;
+}
+
+/* One primary link covers both the photo and the headline; secondary controls sit above it. */
+.home-essentials-lead .home-essentials-title::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  content: "";
+}
+
+.home-essentials-lead .home-balance-reason,
+.home-essentials-lead button.home-essentials-sources,
+.home-essentials-lead .home-coverage-panel {
+  position: relative;
+  z-index: 2;
+}
+
+.home-essentials-lead + .home-essentials-item::before {
+  left: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-essentials-lead-photo {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .home-essentials-lead-media::after {
+    display: none;
+  }
+}
+
+/* Wide cards without a fold (open Fold landscape, desktop): photo beside its text at >= 640px. */
+@container home-essentials-lead (min-width: 640px) {
+  .home-essentials-lead-layout {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .home-essentials-lead-media {
+    flex: 0 0 46%;
+    width: 46%;
+    max-width: 46%;
+    aspect-ratio: 16 / 9;
+    max-height: 40dvh;
+  }
+
+  .home-essentials-lead-media::after {
+    inset: 0 -1px 0 auto;
+    width: 28%;
+    height: auto;
+    background: linear-gradient(
+      to right,
+      transparent 0%,
+      color-mix(in srgb, var(--nf-surface-content, var(--color-bg-1)) 65%, transparent) 68%,
+      var(--nf-surface-content, var(--color-bg-1)) 98%,
+      var(--nf-surface-content, var(--color-bg-1)) 100%
+    );
+  }
+
+  .home-essentials-lead-copy {
+    flex: 1 1 0;
+    align-content: center;
+    min-width: 0;
+    padding: 16px 20px;
+  }
+}
+
 .home-essentials-title:focus-visible,
 .home-essentials-sources:focus-visible,
 .home-essentials-others a:focus-visible,
@@ -497,4 +645,114 @@ button.home-essentials-sources {
   justify-content: flex-start;
   margin-top: 12px;
   border-top: 0;
+}
+
+/*
+ * Open book with a lead: the lead fills the left page and items 2-5 stack in one rounded card on
+ * the right page, clear of the crease and the right safe-area strip.
+ */
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .home-essentials-list:has(> .home-essentials-lead) {
+  grid-template-columns: minmax(0, var(--home-fold-col)) minmax(0, 1fr);
+  /* The last row takes what a tall lead needs, so items 2-5 stay one card with no gaps. */
+  grid-template-rows: repeat(3, auto) 1fr;
+  row-gap: 0;
+  column-gap: var(--home-fold-gap);
+  align-items: start;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .home-essentials-item.home-essentials-lead {
+  grid-column: 1;
+  grid-row: 1 / span 4;
+  align-self: stretch;
+  overflow: hidden;
+  padding: 0;
+  border-radius: var(--nf-radius-card, 8px);
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .home-essentials-lead-layout {
+  height: 100%;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .home-essentials-lead-media {
+  flex: 1 0 auto;
+  max-height: 40dvh;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .home-essentials-list:has(> .home-essentials-lead)
+  > .home-essentials-item:not(.home-essentials-lead) {
+  grid-column: 2;
+  border-radius: 0;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .home-essentials-list:has(> .home-essentials-lead)
+  > .home-essentials-lead
+  + .home-essentials-item {
+  border-start-start-radius: var(--nf-radius-card, 8px);
+  border-start-end-radius: var(--nf-radius-card, 8px);
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .home-essentials-list:has(> .home-essentials-lead)
+  > .home-essentials-item:not(.home-essentials-lead):last-child {
+  border-end-start-radius: var(--nf-radius-card, 8px);
+  border-end-end-radius: var(--nf-radius-card, 8px);
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .home-essentials-list:has(> .home-essentials-lead)
+  > .home-essentials-item:not(.home-essentials-lead)
+  + .home-essentials-item::before {
+  display: block;
+}
+
+/* Home beside an open story on the open book: one column on the left page, stacked like a phone. */
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .entry-col-split
+  .home-essentials-list:has(> .home-essentials-lead) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: none;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .entry-col-split
+  .home-essentials-item.home-essentials-lead,
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .entry-col-split
+  .home-essentials-list:has(> .home-essentials-lead)
+  > .home-essentials-item:not(.home-essentials-lead) {
+  grid-column: 1;
+  grid-row: auto;
+  align-self: auto;
+  border-radius: 0;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .entry-col-split
+  .home-essentials-item.home-essentials-lead {
+  border-start-start-radius: var(--nf-radius-card, 8px);
+  border-start-end-radius: var(--nf-radius-card, 8px);
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .entry-col-split
+  .home-essentials-list:has(> .home-essentials-lead)
+  > .home-essentials-item:last-child {
+  border-end-start-radius: var(--nf-radius-card, 8px);
+  border-end-end-radius: var(--nf-radius-card, 8px);
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .entry-col-split .home-essentials-lead-media {
+  flex: 0 0 auto;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .entry-col-split
+  .home-essentials-list:has(> .home-essentials-lead)
+  > .home-essentials-lead
+  + .home-essentials-item::before {
+  display: block;
+  left: 0;
 }

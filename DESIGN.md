@@ -248,6 +248,15 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
 - Text-only sources show two excerpt lines by default, per-source configurable [owner, item 3]
   (approved, not built: `summaryLines` is currently a global setting with default 4, shown in
   Settings only for the Column layout, with no per-source control).
+- **Home Essentials #1 becomes a magazine lead** [owner, 2026-12-26] when its photo passes the large-photo rule
+  (`getPhotoSize === "large"`): full-width photo (16:9 on phones, capped at 40% of the window
+  height, rounded only by the card's corners and fading at its lower edge into the card's neutral
+  surface), larger whole headline (`--nf-type-title-l`) on the neutral surface below, and items 2
+  to 5 staying the compact numbered list in the same rounded card. Photo and headline share one
+  primary link (`alt=""`). On the open book, the lead fills the left page and items 2 to 5 stack on
+  the right, clear of the crease and safe-area strip; on wide cards without a fold (at least 640 px
+  wide), the photo stands beside its text. No photo, a small photo or a photo that fails to load
+  keeps today's row with no empty frame.
 - Day sections use calm labels ("Today", "Yesterday", a date) and are never sticky.
 - No empty image frames, ever. Sizes are decided before images load (no layout shift).
 

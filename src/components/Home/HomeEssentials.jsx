@@ -1,5 +1,6 @@
 import { IconInfoCircle, IconSound } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
+import classNames from "classnames"
 import { useId, useMemo, useRef, useState } from "react"
 
 import EssentialsBriefing from "./EssentialsBriefing"
@@ -11,51 +12,178 @@ import SourceChip from "./HomeSourceChip"
 import HomeSourceRecommendations from "./HomeSourceRecommendations"
 import { HomeToolsSheet, HomeToolsTrigger } from "./HomeTools"
 
+import ResponsiveCover from "@/components/Article/ResponsiveCover"
+import useEntryCover from "@/hooks/useEntryCover"
 import useSourceNames from "@/hooks/useHomeSourceNames"
 import listenToEssentials from "@/platform/listen"
 import { isNative } from "@/platform/runtime"
 import { homeEssentialsEnabledState, setHomeEssentialsEnabled } from "@/store/homeEssentialsState"
+import {
+  getPhotoSize,
+  isUnfitLargePhoto,
+  PHOTO_SIZES,
+  withLargePhotosOnly,
+} from "@/utils/editorial-layout"
 import { buildHomeBriefingView, indexEntriesById } from "@/utils/home-briefing-view"
 import { getEditorialTitle } from "@/utils/home-editorial-intelligence"
 import { countEssentialSources } from "@/utils/home-essentials"
+import { getLoadedFileWidth } from "@/utils/images"
+import EMPTY_PICTURE_SRC from "@/utils/responsive-cover-placeholder"
 import buildSourceReview from "@/utils/source-review"
 
 import "./HomeEssentials.css"
 
 const INFO_KEYS = [1, 2, 3, 4, 5, 6].map((number) => `home_page.essentials_info_${number}`)
+// Same crop range as ArticleGridCard: extreme ratios stay letterboxed instead of cropped.
+const MIN_LEAD_CROP_RATIO = 2 / 3
+const MAX_LEAD_CROP_RATIO = 3
 
-const EssentialItem = ({ articleActivation, item, polyglot, resolveSource, title }) => {
+const getAspectRatio = (width, height) => {
+  const numericWidth = Number(width)
+  const numericHeight = Number(height)
+  if (
+    !Number.isFinite(numericWidth) ||
+    numericWidth <= 0 ||
+    !Number.isFinite(numericHeight) ||
+    numericHeight <= 0
+  ) {
+    return null
+  }
+  return numericWidth / numericHeight
+}
+
+const shouldCropLead = (aspectRatio) =>
+  aspectRatio !== null && aspectRatio >= MIN_LEAD_CROP_RATIO && aspectRatio <= MAX_LEAD_CROP_RATIO
+
+const EssentialMeta = ({ articleActivation, item, polyglot, resolveSource }) => {
   const { feed, name } = resolveSource(item.entry)
   const count = item.others.length
   return (
-    <li className={`home-essentials-item ${item.entry.status === "read" ? "read" : "unread"}`}>
-      <span aria-hidden="true" className="home-essentials-number">
-        {item.number}
-      </span>
-      <div className="home-essentials-body">
-        <a {...articleActivation.getPrimaryLinkProps(item.entry)} className="home-essentials-title">
-          {title}
-        </a>
-        {item.balanceReason && (
-          <details className="home-balance-reason">
-            <summary>{polyglot.t("home_page.balance_why")}</summary>
-            <p>{polyglot.t(`home_page.${item.balanceReason}`)}</p>
-          </details>
-        )}
-        {count > 0 ? (
-          <HomeCoverage
-            articleActivation={articleActivation}
-            entry={item.entry}
-            others={item.others}
-            polyglot={polyglot}
-            reason={item.reason}
-            variant="essentials"
-          />
-        ) : (
-          <span className="home-essentials-sources home-essentials-sources-static">
-            <SourceChip feed={feed} name={name} />
+    <>
+      {item.balanceReason && (
+        <details className="home-balance-reason">
+          <summary>{polyglot.t("home_page.balance_why")}</summary>
+          <p>{polyglot.t(`home_page.${item.balanceReason}`)}</p>
+        </details>
+      )}
+      {count > 0 ? (
+        <HomeCoverage
+          articleActivation={articleActivation}
+          entry={item.entry}
+          others={item.others}
+          polyglot={polyglot}
+          reason={item.reason}
+          variant="essentials"
+        />
+      ) : (
+        <span className="home-essentials-sources home-essentials-sources-static">
+          <SourceChip feed={feed} name={name} />
+        </span>
+      )}
+    </>
+  )
+}
+
+const EssentialItem = ({ articleActivation, item, polyglot, resolveSource, title }) => (
+  <li className={`home-essentials-item ${item.entry.status === "read" ? "read" : "unread"}`}>
+    <span aria-hidden="true" className="home-essentials-number">
+      {item.number}
+    </span>
+    <div className="home-essentials-body">
+      <a {...articleActivation.getPrimaryLinkProps(item.entry)} className="home-essentials-title">
+        {title}
+      </a>
+      <EssentialMeta
+        articleActivation={articleActivation}
+        item={item}
+        polyglot={polyglot}
+        resolveSource={resolveSource}
+      />
+    </div>
+  </li>
+)
+
+// Essential #1 is a magazine lead only while a large photo of its entry loads; once each has failed,
+// or turned out small or a strip, it is the compact row, with no empty frame.
+const EssentialLeadItem = ({ articleActivation, item, polyglot, resolveSource, title }) => {
+  const { cover, onError, onLoad } = useEntryCover(withLargePhotosOnly(item.entry))
+  const [loadedMeta, setLoadedMeta] = useState(null)
+
+  if (!cover) {
+    return (
+      <EssentialItem
+        articleActivation={articleActivation}
+        item={item}
+        polyglot={polyglot}
+        resolveSource={resolveSource}
+        title={title}
+      />
+    )
+  }
+
+  const loaded = loadedMeta?.src === cover.src ? loadedMeta : null
+  const aspectRatio = getAspectRatio(loaded?.width ?? cover.width, loaded?.height ?? cover.height)
+  const isReady = aspectRatio !== null || loaded !== null
+  const shouldCrop = shouldCropLead(aspectRatio)
+
+  const handleLoad = (event) => {
+    onLoad(event)
+    const { currentTarget } = event
+    if (cover.picture?.emptyFallback && currentTarget.currentSrc.startsWith(EMPTY_PICTURE_SRC)) {
+      return
+    }
+    const height = currentTarget.naturalHeight
+    const width = currentTarget.naturalWidth
+    if (isUnfitLargePhoto({ fileWidth: getLoadedFileWidth(currentTarget), height, width })) {
+      onError()
+      return
+    }
+    setLoadedMeta({ height, src: cover.src, width })
+  }
+
+  return (
+    <li
+      className={`home-essentials-item home-essentials-lead ${item.entry.status === "read" ? "read" : "unread"}`}
+    >
+      <div className="home-essentials-lead-layout">
+        <div className="home-essentials-lead-media">
+          <ResponsiveCover picture={cover.picture}>
+            <img
+              alt=""
+              decoding="async"
+              height={cover.height || undefined}
+              sizes={cover.picture?.sizes}
+              src={cover.src}
+              srcSet={cover.picture?.srcSet}
+              width={cover.width || undefined}
+              className={classNames("home-essentials-lead-photo", {
+                "home-essentials-lead-photo-ready": isReady,
+                "home-essentials-lead-photo-cropped": shouldCrop,
+              })}
+              onError={onError}
+              onLoad={handleLoad}
+            />
+          </ResponsiveCover>
+        </div>
+        <div className="home-essentials-lead-copy">
+          <span aria-hidden="true" className="home-essentials-number">
+            {item.number}
           </span>
-        )}
+          <div className="home-essentials-body">
+            <a
+              {...articleActivation.getPrimaryLinkProps(item.entry)}
+              className="home-essentials-title"
+            >
+              {title}
+            </a>
+            <EssentialMeta
+              articleActivation={articleActivation}
+              item={item}
+              polyglot={polyglot}
+              resolveSource={resolveSource}
+            />
+          </div>
+        </div>
       </div>
     </li>
   )
@@ -68,16 +196,20 @@ const EssentialsList = ({ articleActivation, items, polyglot }) => {
   return (
     <div className="home-essentials-card">
       <ol aria-label={polyglot.t("home_page.essentials")} className="home-essentials-list">
-        {items.map((item) => (
-          <EssentialItem
-            key={item.entry.id}
-            articleActivation={articleActivation}
-            item={item}
-            polyglot={polyglot}
-            resolveSource={resolveSource}
-            title={getEditorialTitle(item.entry, polyglot.t("article_card.untitled_article"))}
-          />
-        ))}
+        {items.map((item) => {
+          const isLead = item.number === 1 && getPhotoSize(item.entry) === PHOTO_SIZES.LARGE
+          const Item = isLead ? EssentialLeadItem : EssentialItem
+          return (
+            <Item
+              key={item.entry.id}
+              articleActivation={articleActivation}
+              item={item}
+              polyglot={polyglot}
+              resolveSource={resolveSource}
+              title={getEditorialTitle(item.entry, polyglot.t("article_card.untitled_article"))}
+            />
+          )
+        })}
       </ol>
     </div>
   )
