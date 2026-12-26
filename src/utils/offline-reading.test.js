@@ -425,6 +425,43 @@ test("a refused change gives the phone back the choice that it had replaced ther
   }
 })
 
+test("a refused change leaves alone what was chosen before the phone answered", async () => {
+  const refused = Object.assign(new Error("Request failed"), { status: 500 })
+  const refuse = () => Promise.reject(refused)
+  const newerChoices = {
+    "the same choice again, taken by the server": () =>
+      withOfflineQueue(async () => "taken", [1], { starred: true }),
+    "a choice in a widget": () => keepOutsideChange([1], { starred: true }),
+  }
+  for (const [name, chooseAgain] of Object.entries(newerChoices)) {
+    const answers = []
+    connectBridge({
+      overruleChanges: (choice) => {
+        calls.push(["overrule", choice])
+        return new Promise((resolve) => {
+          answers.push(resolve)
+        })
+      },
+    })
+    try {
+      calls.length = 0
+      await assert.rejects(withOfflineQueue(refuse, [1, 2], { starred: true }))
+      await chooseAgain()
+      for (const answer of answers) {
+        answer({ ids: [1, 2] })
+      }
+      await breathe()
+      assert.deepEqual(
+        calls.filter(([call, choice]) => call === "overrule" && choice.starred === false),
+        [["overrule", { ids: [2], starred: false }]],
+        name,
+      )
+    } finally {
+      connectBridge(null)
+    }
+  }
+})
+
 test("with offline reading off, a choice from outside matters only to one that may still wait", async () => {
   globalThis.__offlineSettings.offlineArticleLimit = 0
   await keepOutsideChange([1], { starred: true })

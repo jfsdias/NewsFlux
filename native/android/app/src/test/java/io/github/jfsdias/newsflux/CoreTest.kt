@@ -126,6 +126,19 @@ class StoreTest {
     }
 
     @Test
+    fun theReaderIsToldTheLastOfSeveralChoices() {
+        val store = newStore()
+        store.change(Change(2, starred = true))
+        store.change(Change(1, starred = false))
+        store.change(Change(1, read = true))
+        store.change(Change(1, starred = true))
+        assertEquals(
+            listOf(Change(2, starred = true), Change(1, read = true, starred = true)),
+            ChangeQueue.of(store.takeOutbox()).toList(),
+        )
+    }
+
+    @Test
     fun waitingChangesIncludeTheValueBeingSentAndTheLatestChoicePerField() {
         val store = newStore()
         assertEquals(0, store.getQueue().waitingChanges().length())
