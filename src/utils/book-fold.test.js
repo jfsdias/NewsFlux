@@ -9,6 +9,7 @@ const {
   isIPhone,
   isSyntheticBookFold,
   readWindowSegments,
+  setNativeFold,
   syntheticFoldSegments,
 } = await import(new URL("book-fold.js", import.meta.url))
 
@@ -398,7 +399,7 @@ test("BOOK-FOLD-15: the open Duo gets the fold where WebKit reports one segment"
   }
 })
 
-test("BOOK-FOLD-16: a half-open Duo that reports two segments keeps the real ones", () => {
+test("BOOK-FOLD-16: a half-open Duo keeps the real fold, from the browser or from the app", () => {
   const segments = [
     { x: 0, y: 0, width: 465, height: 669 },
     { x: 486, y: 0, width: 465, height: 669 },
@@ -411,4 +412,12 @@ test("BOOK-FOLD-16: a half-open Duo that reports two segments keeps the real one
     viewport: { segments },
   })
   assert.deepEqual(readWindowSegments(halfOpen), { segments, synthetic: false })
+
+  // The app knows the posture while the page still reports one segment.
+  const inApp = onIos27({ width: 951, height: 669 })
+  const bounds = { left: 465, right: 486, top: 0, bottom: 669 }
+  setNativeFold({ posture: "half-opened", axis: "vertical", bounds })
+  assert.deepEqual(readWindowSegments(inApp), { segments, synthetic: false })
+  setNativeFold({ posture: "flat", axis: "vertical", bounds })
+  assert.equal(readWindowSegments(inApp).synthetic, true)
 })
