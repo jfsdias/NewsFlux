@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useRef } from "react"
 
 const STORAGE_KEY = "newsflux.keptUnread"
+const MAX_KEPT = 20
 
+/** @returns {string[]} The visits whose story the reader set back to unread, the latest last. */
 const readKept = () => {
   try {
-    return globalThis.sessionStorage?.getItem(STORAGE_KEY) ?? null
+    const kept = JSON.parse(globalThis.sessionStorage?.getItem(STORAGE_KEY) ?? "[]")
+    return Array.isArray(kept) ? kept : []
   } catch {
-    return null
+    return []
   }
 }
 
-const writeKept = (key) => {
+const setKept = (visitKey, isKept) => {
+  const others = readKept().filter((key) => key !== visitKey)
+  const kept = isKept ? [...others, visitKey].slice(-MAX_KEPT) : others
   try {
-    if (key === null) {
-      globalThis.sessionStorage?.removeItem(STORAGE_KEY)
-    } else {
-      globalThis.sessionStorage?.setItem(STORAGE_KEY, key)
-    }
+    globalThis.sessionStorage?.setItem(STORAGE_KEY, JSON.stringify(kept))
   } catch {
     // Private mode or a full quota: the choice lasts until the page reloads.
   }
@@ -41,15 +42,11 @@ const useKeptUnread = ({ entry: { id, status }, visitKey }) => {
     if (last.id !== id || last.status === status) {
       return
     }
-    if (status === "unread" && failedIdRef.current !== id) {
-      writeKept(visitKey)
-    } else if (readKept() === visitKey) {
-      writeKept(null)
-    }
+    setKept(visitKey, status === "unread" && failedIdRef.current !== id)
     failedIdRef.current = null
   }, [id, status, visitKey])
 
-  const isKeptUnread = useCallback(() => readKept() === visitKey, [visitKey])
+  const isKeptUnread = useCallback(() => readKept().includes(visitKey), [visitKey])
   const noteFailedMark = useCallback(() => {
     failedIdRef.current = id
   }, [id])

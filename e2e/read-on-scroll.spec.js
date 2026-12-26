@@ -69,6 +69,19 @@ const readEntryIds = async (mock) => {
   const mutations = await mock.mutations()
   return mutations.filter(({ status }) => status === "read").flatMap(({ entryIds }) => entryIds)
 }
+/** What the scroll itself marked, once no more marks come: a busy machine sends them late. */
+const readOnceQuiet = async (page, mock) => {
+  let ids = await readEntryIds(mock)
+  for (let quiet = 0; quiet < 3; quiet++) {
+    await page.waitForTimeout(300)
+    const next = await readEntryIds(mock)
+    if (next.length !== ids.length) {
+      quiet = -1
+    }
+    ids = next
+  }
+  return ids
+}
 
 // Marking on scroll is on. What a mute takes away pulls the stories under it up: nobody read them.
 for (const [name, path, articleListLayout] of [
@@ -92,7 +105,7 @@ for (const [name, path, articleListLayout] of [
     await expect(page.locator("a.article-entry").first()).toBeVisible()
     await page.waitForTimeout(500)
     await scrollBy(page, 900)
-    const before = await readEntryIds(mock)
+    const before = await readOnceQuiet(page, mock)
     expect(before.length).toBeGreaterThan(0)
 
     await muteWords(
@@ -134,7 +147,7 @@ test("READ-SCROLL-star: starring a story that starts above the screen does not m
   openApp,
 }) => {
   const page = await openScrolled({ mock, openApp }, "/all", 600)
-  const before = await readEntryIds(mock)
+  const before = await readOnceQuiet(page, mock)
   // The first story in view starts 30px above the top of the list.
   const id = await page
     .locator(SCROLLER)
@@ -149,7 +162,7 @@ test("READ-SCROLL-star: starring a story that starts above the screen does not m
       return Number(link.dataset.entryId)
     }, before)
   await page.waitForTimeout(700)
-  const passed = await readEntryIds(mock)
+  const passed = await readOnceQuiet(page, mock)
   expect(passed).not.toContain(id)
   await page.locator(`a.article-entry[data-entry-id="${id}"]`).evaluate((node) =>
     node.dispatchEvent(
@@ -181,7 +194,7 @@ test("READ-SCROLL-shift: a section that folds away above marks nothing", async (
 }) => {
   const page = await openScrolled({ mock, openApp }, "/", 1200)
   await page.waitForTimeout(600)
-  const before = await readEntryIds(mock)
+  const before = await readOnceQuiet(page, mock)
   await page
     .locator(SCROLLER)
     .first()
@@ -219,7 +232,7 @@ test("READ-SCROLL-momentum: a story that leaves from below while the list still 
       return Number(first.dataset.entryId) - 7001
     })
   expect(passed).toBeGreaterThan(9)
-  const read = await readEntryIds(mock)
+  const read = await readOnceQuiet(page, mock)
   for (let index = 0; index < passed; index++) {
     expect(read).toContain(7001 + index)
   }

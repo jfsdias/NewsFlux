@@ -131,6 +131,8 @@ const useReadOnScroll = (rootRef, entries) => {
     for (const type of SCROLL_INPUTS) {
       root.addEventListener(type, endPageScroll, options)
     }
+    // The drawn scrollbar stands beside the scroller, not in it.
+    root.closest("[data-simplebar]")?.addEventListener("pointerdown", endPageScroll, options)
     lastScroll.stopListening = () => listeners.abort()
     lastScrollRef.current = lastScroll
     observerRef.current = new IntersectionObserver(
