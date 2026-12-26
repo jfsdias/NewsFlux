@@ -23,17 +23,10 @@ const box = async (locator) => {
   return rect
 }
 
-// Chromium has the Viewport Segments API; the synthetic fold is for a browser without it.
-const hideSegmentsApi = () =>
-  Object.defineProperty(globalThis, "viewport", { configurable: true, value: undefined })
-
 // Opens Home with the entries held back; `release` lets them through.
 const openHeld = async (openApp, options, { essentials = false, headline = HEADLINE } = {}) => {
   const opened = await openApp({ path: null, touch: true, settings: SETTINGS, ...options })
   const { context, page } = opened
-  if (options.userAgent) {
-    await context.addInitScript(hideSegmentsApi)
-  }
   if (essentials) {
     await context.addInitScript(() => localStorage.setItem("home-essentials-enabled", "1"))
   }

@@ -6,7 +6,7 @@ import { detectVerticalFold } from "@/utils/desk-posture"
 const SEGMENTS_QUERIES = ["(horizontal-viewport-segments: 2)", "(vertical-viewport-segments: 2)"]
 
 /**
- * The open book: a vertical fold from the Viewport Segments API or, where the browser has none, the
+ * The open book: a vertical fold from the Viewport Segments API or, where it reports none, the
  * synthetic fold (utils/book-fold.js). `{ leftWidth, hingeLeft, hingeWidth, rightLeft, rightWidth,
  * synthetic }` in CSS px from the window's left edge, or null.
  */

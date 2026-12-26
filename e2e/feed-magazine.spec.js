@@ -412,6 +412,7 @@ const openStories = (fixtures, size, items, settings) =>
     },
   })
 
+const boxOf = (locator) => locator.evaluate((node) => node.getBoundingClientRect().toJSON())
 // Measured on iOS 27.3: the clock's strip takes 84px of the right page.
 const DUO_REAL = { bottom: 34, height: 669, right: 84, top: 0, width: 951 }
 
@@ -428,7 +429,6 @@ test("FEED-MAG-duo-cover: beside a tall right page the cover is one screen high 
   ])
   const { page } = await openMagazine({ mock, openApp }, DUO_REAL, { prepare: withFold, stories })
   const cover = page.locator(".feedmag-cell-cover")
-  const boxOf = (locator) => locator.evaluate((node) => node.getBoundingClientRect().toJSON())
   await expect(cover).toBeVisible()
   await expect
     .poll(async () => {

@@ -9,13 +9,12 @@ const {
   isIPhone,
   isSyntheticBookFold,
   readWindowSegments,
+  setNativeFold,
   syntheticFoldSegments,
 } = await import(new URL("book-fold.js", import.meta.url))
 
 // The iPhone Duo open flat in landscape, the app full screen (the owner's capture: 951x669 CSS px).
-// WebKit has no Viewport Segments API.
 const DUO_FULL = {
-  segmentsApi: false,
   iPhone: true,
   touch: true,
   width: 951,
@@ -158,19 +157,21 @@ test("BOOK-FOLD-6: portrait never gets the fold", () => {
 })
 
 test("BOOK-FOLD-7: where the Viewport Segments API exists, the real segments decide", () => {
-  assert.equal(isBookFoldWindow({ ...DUO_FULL, segmentsApi: true }), false)
-
-  const chromium = fakeWindow({
-    width: 951,
-    height: 669,
-    screenWidth: 951,
-    screenHeight: 669,
-    viewport: { segments: [{ x: 0, y: 0, width: 951, height: 669 }] },
-  })
-  assert.equal(hasViewportSegmentsApi(chromium), true)
-  assert.equal(isSyntheticBookFold(chromium), false)
-  // One segment is no fold.
-  assert.equal(readWindowSegments(chromium), null)
+  // One segment is no fold, on any device but the Duo (BOOK-FOLD-15).
+  for (const userAgent of [ANDROID_UA, WINDOWS_UA, IPAD_UA]) {
+    const flat = fakeWindow({
+      width: 951,
+      height: 669,
+      screenWidth: 951,
+      screenHeight: 669,
+      userAgent,
+      platform: "",
+      viewport: { segments: [{ x: 0, y: 0, width: 951, height: 669 }] },
+    })
+    assert.equal(hasViewportSegmentsApi(flat), true)
+    assert.equal(isSyntheticBookFold(flat), false)
+    assert.equal(readWindowSegments(flat), null)
+  }
 
   const surfaceDuo = fakeWindow({
     width: 1114,
@@ -360,4 +361,63 @@ test("BOOK-FOLD-14: only the Duo itself gets the fold among the review's windows
     ),
     false,
   )
+})
+
+/*
+ * BOOK-FOLD-15: what the iPhone Duo reports on iOS 27.3, measured in the app on 2026-12-26: the
+ * Viewport Segments API exists and gives one segment while the phone lies flat, and `screen` keeps
+ * the size of the cover screen (466x678) after the phone is opened.
+ */
+const onIos27 = (size) =>
+  fakeWindow({
+    screenWidth: 466,
+    screenHeight: 678,
+    viewport: { segments: [{ x: 0, y: 0, ...size }] },
+    ...size,
+  })
+
+test("BOOK-FOLD-15: the open Duo gets the fold where WebKit reports one segment", () => {
+  const open = onIos27({ width: 951, height: 669 })
+  assert.equal(hasViewportSegmentsApi(open), true)
+  assert.deepEqual(readWindowSegments(open), {
+    segments: syntheticFoldSegments({ width: 951, height: 669 }),
+    synthetic: true,
+  })
+  // The screen of the open phone, where iOS gives that one.
+  assert.equal(
+    isSyntheticBookFold(Object.assign(open, { screen: { width: 669, height: 951 } })),
+    true,
+  )
+  // Upright, closed (either way up) and in Split View there is no page on each side.
+  for (const [width, height] of [
+    [669, 951],
+    [466, 678],
+    [678, 466],
+    [475, 669],
+  ]) {
+    assert.equal(readWindowSegments(onIos27({ width, height })), null, `${width}x${height}`)
+  }
+})
+
+test("BOOK-FOLD-16: a half-open Duo keeps the real fold, from the browser or from the app", () => {
+  const segments = [
+    { x: 0, y: 0, width: 465, height: 669 },
+    { x: 486, y: 0, width: 465, height: 669 },
+  ]
+  const halfOpen = fakeWindow({
+    width: 951,
+    height: 669,
+    screenWidth: 466,
+    screenHeight: 678,
+    viewport: { segments },
+  })
+  assert.deepEqual(readWindowSegments(halfOpen), { segments, synthetic: false })
+
+  // The app knows the posture while the page still reports one segment.
+  const inApp = onIos27({ width: 951, height: 669 })
+  const bounds = { left: 465, right: 486, top: 0, bottom: 669 }
+  setNativeFold({ posture: "half-opened", axis: "vertical", bounds })
+  assert.deepEqual(readWindowSegments(inApp), { segments, synthetic: false })
+  setNativeFold({ posture: "flat", axis: "vertical", bounds })
+  assert.equal(readWindowSegments(inApp).synthetic, true)
 })
