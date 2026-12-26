@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 155
+export const E2E_SCENARIO_CONTRACT_VERSION = 156
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -713,6 +713,8 @@ export const EXPECTED_SCENARIOS = [
   { id: "FEED-MAG-swipe", state: "PASSED" },
   { id: "FEED-MAG-select", state: "PASSED" },
   { id: "FEED-MAG-one-story", state: "PASSED" },
+  { id: "FEED-MAG-resume-duo-open", state: "PASSED" },
+  { id: "FEED-MAG-resume-phone", state: "PASSED" },
   { id: "FEED-MAG-repeated", state: "PASSED" },
   { id: "FEED-MAG-repeated-phone", state: "PASSED" },
   { id: "FEED-MAG-srcset", state: "PASSED" },

@@ -10,6 +10,19 @@ import { continuityFingerprint } from "@/utils/continuity-fingerprint"
 import createThrottle from "@/utils/throttle"
 
 const CAPTURE_THROTTLE_MS = 400
+// How long to wait for the story to be on the page, and then for the rows around it to settle.
+const RESUME_WAIT_MS = 2000
+const RESUME_SETTLE_MS = 500
+const VIRTUAL_ITEM = '[role="list"] > * > *'
+
+const findStory = (root, entryId) =>
+  root?.querySelector(`[data-entry-id="${CSS.escape(entryId)}"]`) ?? null
+
+/** How far below the top of its virtual item a story starts: a magazine page holds many. */
+const getPlaceInItem = (story) => {
+  const item = story.closest(VIRTUAL_ITEM)
+  return item ? story.getBoundingClientRect().top - item.getBoundingClientRect().top : 0
+}
 
 export default function useListContinuity({
   account,
@@ -31,6 +44,8 @@ export default function useListContinuity({
   const captureRevision = useRef(-1)
   const scopeRef = useRef(null)
   const accountRef = useRef(null)
+  const resumeFrameRef = useRef(null)
+  useEffect(() => () => globalThis.cancelAnimationFrame(resumeFrameRef.current), [snapshot])
   useEffect(() => {
     const current = ++generation.current
     canCapture.current = false
@@ -153,12 +168,47 @@ export default function useListContinuity({
     }
     canCapture.current = false
     suspendReadOnScroll()
-    virtualizerRef.current?.scrollToIndex(toVirtualIndex(index), {
-      align: "start",
-      offset: candidate.offset,
-    })
+    const root = scrollRef.current
+    let deadline = performance.now() + RESUME_WAIT_MS
+    let isFound = false
+    let lastPlace = null
+    let placeInItem = 0
+    const scroll = () =>
+      virtualizerRef.current?.scrollToIndex(toVirtualIndex(index), {
+        align: "start",
+        offset: placeInItem + candidate.offset,
+      })
+    // The item has to be there before the story can be found in it. The reader's touch ends this.
+    const follow = () => {
+      const now = performance.now()
+      if (canCapture.current || now > deadline || !root?.isConnected) {
+        return
+      }
+      const story = findStory(root, candidate.entryId)
+      if (story) {
+        if (!isFound) {
+          isFound = true
+          deadline = now + RESUME_SETTLE_MS
+        }
+        const nextPlaceInItem = getPlaceInItem(story)
+        const place = story.getBoundingClientRect().top - root.getBoundingClientRect().top
+        if (Math.abs(nextPlaceInItem - placeInItem) > 1) {
+          placeInItem = nextPlaceInItem
+          scroll()
+        } else if (place === lastPlace && Math.abs(place + candidate.offset) > 1) {
+          // It came to rest elsewhere: the button that brought it here is gone, and the list with
+          // it moved up.
+          root.scrollTop += place + candidate.offset
+        }
+        lastPlace = place
+      }
+      resumeFrameRef.current = globalThis.requestAnimationFrame(follow)
+    }
+    scroll()
+    globalThis.cancelAnimationFrame(resumeFrameRef.current)
+    resumeFrameRef.current = globalThis.requestAnimationFrame(follow)
     setCandidate(null)
-  }, [candidate, index, suspendReadOnScroll, toVirtualIndex, virtualizerRef])
+  }, [candidate, index, scrollRef, suspendReadOnScroll, toVirtualIndex, virtualizerRef])
   // A list opens at its first story: a place still on that one is less than half a screen away, not
   // worth a button that pushes the list down.
   return { canResume: index > 0, resume }

@@ -684,6 +684,53 @@ for (const [name, path, settings] of [
   })
 }
 
+for (const [name, phone, prepare, distance] of [
+  ["duo-open", DUO_OPEN, withFold, 760],
+  ["phone", AIR, undefined, 1130],
+]) {
+  test(`FEED-MAG-resume-${name}: going back to the place in the list finds the story exactly there`, async ({
+    mock,
+    openApp,
+  }) => {
+    const stories = Array.from({ length: 24 }, (_, index) => [
+      `Story ${index + 1} walks slowly along the quiet river before the morning bells`,
+      "none",
+    ])
+    const { page } = await openMagazine({ mock, openApp }, phone, { prepare, stories })
+    const list = page.locator(SCROLLER).first()
+    const placeOfFirst = () =>
+      list.evaluate((root) => {
+        const { bottom, top } = root.getBoundingClientRect()
+        const story = [...root.querySelectorAll("a.article-entry")].find((link) => {
+          const box = link.getBoundingClientRect()
+          return box.bottom > top && box.top < bottom
+        })
+        return {
+          id: story.dataset.entryId,
+          inItem:
+            story.getBoundingClientRect().top -
+            story.closest('[role="list"] > * > *').getBoundingClientRect().top,
+          top: story.getBoundingClientRect().top - top,
+        }
+      })
+    await list.hover()
+    await page.mouse.wheel(0, distance)
+    await page.waitForTimeout(900)
+    const left = await placeOfFirst()
+    // On two columns the story is well inside its page: the page's own top is another place.
+    if (name === "duo-open") {
+      expect(left.inItem).toBeGreaterThan(200)
+    }
+
+    await page.reload()
+    await page.getByRole("button", { name: "Resume list position" }).click()
+    await page.waitForTimeout(900)
+    const back = await placeOfFirst()
+    expect(back.id).toBe(left.id)
+    expect(Math.abs(back.top - left.top)).toBeLessThanOrEqual(2)
+  })
+}
+
 test("FEED-MAG-one-story: a single story on an open Duo keeps to one side of the crease", async ({
   mock,
   openApp,
