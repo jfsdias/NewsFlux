@@ -294,7 +294,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 152)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 153)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -351,7 +351,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SETTINGS-")).length, 7)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SOURCES-")).length, 15)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("WIDE-SPLIT-")).length, 6)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-BOOK-")).length, 17)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-BOOK-")).length, 18)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-SPLIT-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("WIDE-SOURCES-")).length, 1)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-MUTE-")).length, 6)

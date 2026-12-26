@@ -171,10 +171,13 @@ const payloadOf = (url) => {
   return { parsed, payload: JSON.parse(parsed.searchParams.get("text")) }
 }
 
-// Summaries are off in this build: no engine setting, no Summarize, nothing launched or sent.
+// Summaries are off in this build: no engine setting, no Summarize in the story, nothing launched or
+// sent. On the open Duo the page of Catch up stands beside the story and keeps its own buttons.
 const expectSummariesOff = async (page, errors, requests) => {
   await expect(page.locator(".article-title")).toContainText(TITLE)
-  await expect(page.getByRole("button", { name: "Summarize", exact: true })).toHaveCount(0)
+  await expect(
+    page.locator(".article-container").getByRole("button", { name: "Summarize", exact: true }),
+  ).toHaveCount(0)
   await expect(page.getByTestId("article-intelligence-summary")).toHaveCount(0)
   expect(await launches(page)).toEqual([])
   expect(requests).toEqual([])

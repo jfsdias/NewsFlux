@@ -1,19 +1,20 @@
 /**
- * The open book without the Viewport Segments API: a synthetic vertical fold for the iPhone Duo (a
- * foldable iPhone) opened flat in landscape: 951x669 CSS px, the crease at x = 475.5, in WebKit,
- * which reports no segments. Pure functions: the window-like object is passed in.
+ * The open book where the browser does not report it: a synthetic vertical fold for the iPhone Duo
+ * (a foldable iPhone) opened flat in landscape: 951x669 CSS px, the crease at x = 475.5. WebKit had
+ * no Viewport Segments API; since iOS 27.3 at the latest it has one, and gives a single segment
+ * while the phone lies flat. Pure functions: the window-like object is passed in.
  *
  * The synthetic fold is for that one device. It applies only when every condition holds, so an iPad,
  * a Mac, an Android phone or tablet, an ordinary touch screen and a Split View window never get it:
- * - the browser exposes no Viewport Segments API (where it does, the real segments decide);
+ * - the browser reports no fold of its own: two real segments, or the app's half-open posture, win;
  * - an iPhone: the user agent (or navigator.platform) says iPhone, and not Android. An iPad reports
  *   "Macintosh" or "iPad", an Android device "Android", a desktop browser neither;
  * - a touch screen;
  * - landscape (the window wider than tall);
- * - the Duo's screen: DUO_SCREEN_LONG x DUO_SCREEN_SHORT, within SCREEN_WIDTH_TOLERANCE. No other
- *   iPhone comes near (the widest, a Pro Max, is 440 wide in portrait), and an ordinary 951x720
- *   touch screen is not the Duo's;
- * - the window covers the screen: its width matches the screen's long side (within
+ * - one of the Duo's two screens, within SCREEN_WIDTH_TOLERANCE: the inner one, or the cover, whose
+ *   size `screen` keeps after the phone is opened (measured in the app on iOS 27.3). No other iPhone
+ *   comes near either, and an ordinary 951x720 touch screen is not the Duo's;
+ * - the window covers the inner screen: its width matches the long side (within
  *   SCREEN_WIDTH_TOLERANCE) and its height at most BROWSER_CHROME_ALLOWANCE short of the short side
  *   (Safari's toolbars; a home-screen app covers it exactly). Split View and Slide Over windows do
  *   not cover the screen.
@@ -24,13 +25,19 @@
 
 import { readViewportSegments } from "./desk-posture.js" // eslint-disable-line import/extensions
 
-// The iPhone Duo's screen in CSS px (the owner's capture of 2026-12-18).
+// The iPhone Duo's inner screen in CSS px (the owner's capture of 2026-12-18), and its cover.
 export const DUO_SCREEN_LONG = 951
 export const DUO_SCREEN_SHORT = 669
+export const DUO_COVER_LONG = 678
+export const DUO_COVER_SHORT = 466
 export const SCREEN_WIDTH_TOLERANCE = 2
 export const BROWSER_CHROME_ALLOWANCE = 96
 
 const isNear = (value, target) => Math.abs(value - target) <= SCREEN_WIDTH_TOLERANCE
+
+const isDuoScreen = (long, short) =>
+  (isNear(long, DUO_SCREEN_LONG) && isNear(short, DUO_SCREEN_SHORT)) ||
+  (isNear(long, DUO_COVER_LONG) && isNear(short, DUO_COVER_SHORT))
 
 // The half-open fold the Android app reports: `{ axis, bounds }`, or null. A foldable held flat is one
 // surface, as the Viewport Segments API has it.
@@ -90,21 +97,12 @@ export const hasTouchscreen = (win) =>
   )
 
 /**
- * @param {{ segmentsApi: boolean, iPhone: boolean, touch: boolean, width: number,
- *   height: number, screenWidth: number, screenHeight: number }} window the window's size, its
- *   screen's and the device's signals
+ * @param {{ iPhone: boolean, touch: boolean, width: number, height: number, screenWidth: number,
+ *   screenHeight: number }} window the window's size, its screen's and the device's signals
  * @returns {boolean} whether the window is the iPhone Duo opened flat in landscape, full screen
  */
-export const isBookFoldWindow = ({
-  segmentsApi,
-  iPhone,
-  touch,
-  width,
-  height,
-  screenWidth,
-  screenHeight,
-}) => {
-  if (segmentsApi || !iPhone || !touch) {
+export const isBookFoldWindow = ({ iPhone, touch, width, height, screenWidth, screenHeight }) => {
+  if (!iPhone || !touch) {
     return false
   }
   const w = Number(width)
@@ -117,13 +115,10 @@ export const isBookFoldWindow = ({
   if (w <= h) {
     return false
   }
-  if (!isNear(screenLong, DUO_SCREEN_LONG) || !isNear(screenShort, DUO_SCREEN_SHORT)) {
-    return false
-  }
-  const coversWidth = Math.abs(w - screenLong) <= SCREEN_WIDTH_TOLERANCE
   const coversHeight =
-    h <= screenShort + SCREEN_WIDTH_TOLERANCE && screenShort - h <= BROWSER_CHROME_ALLOWANCE
-  return coversWidth && coversHeight
+    h <= DUO_SCREEN_SHORT + SCREEN_WIDTH_TOLERANCE &&
+    DUO_SCREEN_SHORT - h <= BROWSER_CHROME_ALLOWANCE
+  return isDuoScreen(screenLong, screenShort) && isNear(w, DUO_SCREEN_LONG) && coversHeight
 }
 
 const toSegment = (x, width, height) => ({ x, y: 0, width, height })
@@ -138,7 +133,6 @@ export const syntheticFoldSegments = ({ width, height }) => {
 }
 
 const describeWindow = (win) => ({
-  segmentsApi: hasViewportSegmentsApi(win),
   iPhone: isIPhone(win),
   touch: hasTouchscreen(win),
   width: win?.innerWidth,
@@ -148,8 +142,8 @@ const describeWindow = (win) => ({
 })
 
 /**
- * The window's segments as plain rects ({ x, y, width, height }): the API's where it exists, the
- * synthetic fold where the heuristic applies, otherwise (one segment, no fold) null. The detectors in desk-posture.js
+ * The window's segments as plain rects ({ x, y, width, height }): the API's where it reports a fold,
+ * the synthetic fold where the heuristic applies, otherwise null. The detectors in desk-posture.js
  * read either.
  *
  * @returns {{ segments: Array<object>, synthetic: boolean } | null}
@@ -165,9 +159,6 @@ export const readWindowSegments = (win) => {
       height: Number(win?.innerHeight),
     })
     return segments ? { segments, synthetic: false } : null
-  }
-  if (hasViewportSegmentsApi(win)) {
-    return null
   }
   const description = describeWindow(win)
   return isBookFoldWindow(description)

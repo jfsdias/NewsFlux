@@ -236,18 +236,22 @@ final class JourneyTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         sleep(3)
         shoot("24-open-catch-up")
+        // Flat and wide the phone is a book: the story opens on one page, and offers to take both.
+        let web = app.webViews.firstMatch
+        web.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.55)).tap()
+        XCTAssertTrue(appears(page("Full screen"), within: 30), "The story did not open beside Catch up")
+        shoot("29-open-catch-up-story")
         app.terminate()
         app.launch()
         XCTAssertTrue(appears(listen), "Home did not load on the open phone")
         sleep(2)
         shoot("25-open-home")
         hinge.angle = 0
-        let page = app.webViews.firstMatch
         let end = Date().addingTimeInterval(30)
-        while page.frame.width > 500, Date() < end { sleep(2) }
+        while web.frame.width > 500, Date() < end { sleep(2) }
         sleep(2)
         shoot("26-closed-again")
-        XCTAssertLessThan(page.frame.width, 500, "The page kept the open width")
+        XCTAssertLessThan(web.frame.width, 500, "The page kept the open width")
     }
 
     /// Turns notifications on in Settings, asks for a test one and opens the story from it.

@@ -5,8 +5,9 @@ import { cards, customizeText, hitExtents } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
- * DUO-BOOK / DUO-SPLIT: the iPhone Duo (a foldable phone, WebKit, no Viewport Segments API), from
- * the owner's capture (diagnosis of 2026-12-18).
+ * DUO-BOOK / DUO-SPLIT: the iPhone Duo (a foldable phone, WebKit), from the owner's capture
+ * (diagnosis of 2026-12-18). Playwright's WebKit has no Viewport Segments API; iOS 27.3 has one,
+ * with a single segment while the phone lies flat (DUO-BOOK-15).
  *
  * DUO-BOOK (open flat in landscape, the app full screen, 951x669 with touch): a synthetic fold sits
  * on the crease at x = 475.5 (utils/book-fold.js) and feeds the paths the real segments feed. The
@@ -19,8 +20,7 @@ import { expect, test } from "./support/fixtures.js"
  * The list runs under the floating glass bar instead of stopping at a hard line above it, and the
  * reader's hero is low enough for the headline to show early. 390x844 is the phone control.
  *
- * These scenarios run in WebKit, the iPhone's engine: the heuristic only applies where the browser
- * has no Viewport Segments API, and Chromium has one.
+ * These scenarios run in WebKit, the iPhone's engine: the heuristic is the iPhone's alone.
  */
 
 test.use({ browserName: "webkit", launchOptions: {} })
@@ -1066,6 +1066,46 @@ test.describe("DUO-BOOK only the iPhone Duo gets the synthetic fold (WebKit)", (
       await expect(page.locator(".app")).not.toHaveAttribute("data-book-fold", /.*/)
       expect(pageErrors(errors)).toEqual([])
     }
+  })
+})
+
+test.describe("DUO-BOOK as iOS 27.3 reports the open phone (WebKit)", () => {
+  test("DUO-BOOK-15: [touch] one flat segment and the size of the cover screen still make a book", async ({
+    openApp,
+  }) => {
+    // What the phone app and the simulator report: `screen` keeps the cover's size once opened.
+    const { context, page, errors } = await openApp({
+      path: null,
+      ...BOOK,
+      screen: { width: 466, height: 678 },
+      settings: { ...SETTINGS, articleListLayout: "editorial" },
+    })
+    await context.addInitScript(() => {
+      Object.defineProperty(globalThis, "viewport", {
+        configurable: true,
+        value: {
+          get segments() {
+            return [new DOMRect(0, 0, innerWidth, innerHeight)]
+          },
+        },
+      })
+    })
+    await page.goto("/feed/1")
+    await expect(cards(page).first()).toBeVisible()
+    expect(await page.evaluate(() => [screen.width, globalThis.viewport.segments.length])).toEqual([
+      466, 1,
+    ])
+    await expect(page.locator(".app")).toHaveAttribute("data-book-fold", "synthetic")
+    expect(await targetsInBand(page)).toEqual([])
+    expect(await textAcrossFold(page, ".entry-list")).toEqual([])
+
+    await cards(page).first().click()
+    await expect(reader(page)).toBeVisible()
+    const list = await boxOf(entryColumn(page))
+    const story = await boxOf(reader(page))
+    expect(list.right).toBeLessThanOrEqual(Math.ceil(FOLD))
+    expect(story.left).toBeGreaterThanOrEqual(Math.floor(FOLD))
+    expect(pageErrors(errors)).toEqual([])
   })
 })
 
