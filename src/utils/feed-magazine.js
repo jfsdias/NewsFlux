@@ -359,17 +359,25 @@ const indexItems = (items) => {
 export const getCoverKey = (items) =>
   items[0]?.cover || items[0]?.type === MAGAZINE_SHAPES.COVER ? items[0].key : null
 
-/** Keeps the last result of a scope, so a list keeps its shapes and pages while it stays open. */
+/**
+ * Keeps the shapes and pages of a scope, so a list keeps them while it stays open. Those of a wide
+ * window wait while the list is one column beside a story, and are there again when it closes.
+ */
 export const createMagazineSession = () => {
-  /** @type {Record<string, any> | null} */
-  let last = null
+  /** @type {string | null | undefined} */
+  let scope
+  /** @type {Map<boolean | undefined, Record<string, any>>} */
+  let byTiles = new Map()
   /**
    * @param {Array<any>} rows - Rows of assignEditorialLayout, narrow width.
    * @param {{ columns?: number, cover?: boolean, scopeKey?: string | null, tiles?: boolean }} [options]
    */
   return (rows, { columns = 1, cover, scopeKey = null, tiles } = {}) => {
-    const key = `${scopeKey}|${tiles}`
-    const known = last?.key === key ? last : null
+    if (scope !== scopeKey) {
+      scope = scopeKey
+      byTiles = new Map()
+    }
+    const known = byTiles.get(tiles)
     const { blocks, decisions } = composeMagazine(rows, {
       cover,
       previous: known?.decisions,
@@ -377,9 +385,9 @@ export const createMagazineSession = () => {
     })
     const paged =
       columns > 1
-        ? paginateMagazine(blocks, { previous: known?.columns === columns ? known.places : null })
-        : { items: blocks, places: null }
-    last = { columns, decisions, key, places: paged.places }
+        ? paginateMagazine(blocks, { previous: known?.places })
+        : { items: blocks, places: known?.places }
+    byTiles.set(tiles, { decisions, places: paged.places })
     return { items: paged.items, indexByEntryId: indexItems(paged.items) }
   }
 }

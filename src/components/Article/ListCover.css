@@ -110,8 +110,7 @@
   background-image: linear-gradient(
     to bottom,
     color-mix(in srgb, var(--nf-surface-content) 66%, transparent) 0,
-    color-mix(in srgb, var(--nf-surface-content) 60%, transparent) 60%,
-    color-mix(in srgb, var(--nf-surface-content) 48%, transparent) 100%
+    color-mix(in srgb, var(--nf-surface-content) 64%, transparent) 100%
   );
   content: "";
 }
@@ -120,7 +119,8 @@
   pointer-events: auto;
 }
 
-.entry-col--rail[data-list-cover] .list-hero-count {
+.entry-col--rail[data-list-cover] .list-hero-count,
+.entry-col--rail[data-list-cover] .list-hero-count .list-header-updated {
   color: var(--nf-text-primary);
 }
 
@@ -130,7 +130,7 @@
   background-color: transparent;
   background-image: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--nf-surface-content) 48%, transparent),
+    color-mix(in srgb, var(--nf-surface-content) 64%, transparent),
     transparent
   );
   -webkit-backdrop-filter: none;

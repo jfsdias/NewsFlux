@@ -1007,6 +1007,8 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     })
     expect(Math.abs(starts.header - starts.story)).toBeLessThan(2)
 
+    // WebKit reports a request cut by leaving the page as an error of the page.
+    await page.waitForLoadState("networkidle")
     await page.goto("/discover")
     const row = page.locator(".discover-row:not(.discover-row--skeleton)").first()
     await expect(row).toBeVisible()

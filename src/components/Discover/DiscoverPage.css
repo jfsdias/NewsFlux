@@ -314,7 +314,10 @@
 }
 
 .app[data-book-fold] .discover-page {
-  --discover-left: calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px) - 12px);
+  --discover-left: calc(
+    var(--nf-fold-left) - var(--medium-navigation-width, 0px) - env(safe-area-inset-left, 0px) -
+      12px
+  );
 }
 .app[data-book-fold] .discover-header {
   margin-inline: 0;

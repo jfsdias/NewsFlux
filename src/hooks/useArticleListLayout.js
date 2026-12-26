@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import useProminence from "./useProminence"
 
 import { getProminenceWindow } from "@/apis/entries"
+import { contentState } from "@/store/contentState"
 import { feedMarkCountsState, ownerMarkByIdState } from "@/store/ownerMarksState"
 import { learnFromReadingState } from "@/store/readingSignalsState"
 import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
@@ -28,6 +29,10 @@ const EDITORIAL_MAX_COLUMNS = 3
 // The magazine (one source or folder in the editorial layout): two columns from this width, and a
 // pair of tiles only where a column holds two readable headlines, whatever the size of the text.
 const MAGAZINE = "magazine"
+const OPENED_GAP = 8
+const ONE_BY_ONE = "1|false"
+// The box the virtualizer places for one item: a story, a row of them or a magazine page.
+const VIRTUAL_ITEM = '[role="list"] > * > *'
 const MAGAZINE_ROUTES = new Set(["category", "feed"])
 const MAGAZINE_TWO_COLUMNS_MIN_WIDTH = 720
 const MAGAZINE_TILES_MIN_REM = 20.5
@@ -54,6 +59,19 @@ const setRefValue = (ref, value) => {
 }
 
 const getLayoutElement = (scrollRoot) => scrollRoot?.closest?.(".entry-list") ?? scrollRoot
+
+// The story just opened beside the list, which its page took a column from: it stays where it was
+// tapped, below the pinned header and high enough to be seen whole.
+const getOpenedAnchor = (scrollRoot, offsets) => {
+  const entryId = Number(contentState.get().activeContent?.id)
+  const offset = offsets.get(entryId)
+  if (offset === undefined) {
+    return null
+  }
+  const header = scrollRoot.closest(".entry-col")?.querySelector(".list-pill-bar")
+  const top = (header?.offsetHeight ?? 0) + OPENED_GAP
+  return { entryId, offset: Math.max(top, Math.min(offset, scrollRoot.clientHeight / 3)) }
+}
 
 // A vertical hinge (two side-by-side segments, real or the synthetic open book) the list's content
 // crosses: { left, gap } puts a two-up grid's gap over it, or null. Only when the list itself crosses
@@ -249,12 +267,18 @@ const useArticleListLayout = ({
   )
   const [scrollRootRevision, setScrollRootRevision] = useState(0)
   const cardColumnCountRef = useRef(1)
+  const arrangementRef = useRef(ONE_BY_ONE)
+  // Where the list was when a story opened beside it.
+  const placeLeftRef = useRef(null)
   // The list width the current rows were laid out for. Between a resize and the ResizeObserver
   // callback that regroups the rows, the old rows are laid out at the new width.
   const layoutWidthRef = useRef(null)
   const scrollRootElementRef = useRef(null)
   const virtualizerRef = useRef(null)
   const visibleAnchorRef = useRef(null)
+  // Where every story on screen stood at the last capture, by its id.
+  const visibleOffsetsRef = useRef(new Map())
+  // The places to restore, the best one first; the first whose story is still in the list is used.
   const pendingAnchorRef = useRef(null)
   const captureFrameRef = useRef(null)
   const restoreFrameRef = useRef(null)
@@ -276,19 +300,27 @@ const useArticleListLayout = ({
     }
 
     const rootRect = scrollRoot.getBoundingClientRect()
-    const entryElements = scrollRoot.querySelectorAll("[data-entry-id]")
-
-    for (const element of entryElements) {
+    const offsets = new Map()
+    for (const element of scrollRoot.querySelectorAll("[data-entry-id]")) {
       const elementRect = element.getBoundingClientRect()
-      const isVisible = elementRect.bottom > rootRect.top && elementRect.top < rootRect.bottom
-      if (isVisible) {
-        const anchor = {
-          entryId: Number(element.dataset.entryId),
-          offset: elementRect.top - rootRect.top,
+      if (elementRect.bottom > rootRect.top && elementRect.top < rootRect.bottom) {
+        const entryId = Number(element.dataset.entryId)
+        if (!offsets.has(entryId)) {
+          offsets.set(entryId, elementRect.top - rootRect.top)
         }
-        visibleAnchorRef.current = anchor
-        return anchor
       }
+    }
+    if (offsets.size > 0) {
+      const [[entryId, offset]] = offsets
+      const item = scrollRoot
+        .querySelector(`[data-entry-id="${CSS.escape(entryId)}"]`)
+        ?.closest(VIRTUAL_ITEM)
+      visibleAnchorRef.current = {
+        entryId,
+        offset,
+        itemOffset: item ? item.getBoundingClientRect().top - rootRect.top : offset,
+      }
+      visibleOffsetsRef.current = offsets
     }
 
     return visibleAnchorRef.current
@@ -302,7 +334,7 @@ const useArticleListLayout = ({
         return
       }
 
-      pendingAnchorRef.current = visibleAnchorRef.current
+      pendingAnchorRef.current = [visibleAnchorRef.current].filter(Boolean)
       scrollRootElementRef.current = element
       setScrollRootRevision((revision) => revision + 1)
     },
@@ -338,8 +370,44 @@ const useArticleListLayout = ({
       setFoldGrid((current) =>
         current?.left === fold?.left && current?.gap === fold?.gap ? current : fold,
       )
-      if (nextColumnCount !== cardColumnCountRef.current) {
-        pendingAnchorRef.current = visibleAnchorRef.current ?? captureVisibleAnchor()
+      // Rows regroup into other columns, or pair up across the fold and part again.
+      const isPaired = Boolean(fold) && !GRID_LAYOUTS.has(layout) && layout !== MAGAZINE
+      const arrangement = `${nextColumnCount}|${isPaired}`
+      const previous = arrangementRef.current
+      arrangementRef.current = arrangement
+      if (previous !== arrangement) {
+        const opened = getOpenedAnchor(scrollRoot, visibleOffsetsRef.current)
+        const visible = visibleAnchorRef.current ?? captureVisibleAnchor()
+        const left = placeLeftRef.current
+        if (opened && previous !== ONE_BY_ONE) {
+          placeLeftRef.current = {
+            arrangement: previous,
+            layout,
+            openedId: opened.entryId,
+            visible,
+            widthBeside: width,
+          }
+        }
+        // Closing the story brings the list back exactly where it was, unless the reader left that
+        // place: scrolled away from the story beside it, went on to others, or closed it on a
+        // window of another shape.
+        const isBack =
+          !opened &&
+          left?.visible &&
+          left.arrangement === arrangement &&
+          left.layout === layout &&
+          left.widthBeside === layoutWidthRef.current &&
+          visibleOffsetsRef.current.has(left.openedId)
+        pendingAnchorRef.current = [
+          isBack && { entryId: left.visible.entryId, exact: true, offset: left.visible.itemOffset },
+          opened,
+          visible,
+          // The story it would go by may be gone by now, muted or read: any other on screen does.
+          ...[...visibleOffsetsRef.current].map(([entryId, offset]) => ({ entryId, offset })),
+        ].filter(Boolean)
+        if (!opened) {
+          placeLeftRef.current = null
+        }
         cardColumnCountRef.current = nextColumnCount
         setCardColumnCount(nextColumnCount)
       }
@@ -395,23 +463,22 @@ const useArticleListLayout = ({
       return
     }
 
-    const anchor = pendingAnchorRef.current ?? visibleAnchorRef.current
+    const indexById = new Map(entries.map((entry, index) => [Number(entry.id), index]))
+    const anchor = [...(pendingAnchorRef.current ?? []), visibleAnchorRef.current].find(
+      (candidate) => candidate && indexById.has(candidate.entryId),
+    )
     pendingAnchorRef.current = null
-    if (!anchor || !Number.isFinite(anchor.entryId)) {
+    if (!anchor) {
       scheduleAnchorCapture()
       return
     }
-
-    const entryIndex = entries.findIndex((entry) => Number(entry.id) === anchor.entryId)
-    if (entryIndex === -1) {
-      scheduleAnchorCapture()
-      return
-    }
+    const entryIndex = indexById.get(anchor.entryId)
 
     const virtualIndex = toVirtualIndex(entryIndex)
     // Never target above the scroller's top: a partially visible anchor is restored to the top,
-    // where it stays mounted and on screen at the new width (see anchor-restore.js).
-    const offset = resolveAnchorRestoreOffset(anchor.offset)
+    // where it stays mounted and on screen at the new width (see anchor-restore.js). Only a list
+    // that takes back the very layout it had may start in the middle of an item.
+    const offset = anchor.exact ? -anchor.offset : resolveAnchorRestoreOffset(anchor.offset)
 
     if (restoreFrameRef.current !== null) {
       restoreFrameRef.current.cancelled = true

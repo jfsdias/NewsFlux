@@ -255,8 +255,8 @@
 
 /* The open book: the dialog keeps to the right page, clear of the crease. */
 body:has(.app[data-book-fold]) .arco-modal.home-page-picker-modal {
-  left: calc(var(--nf-fold-right) / 2);
-  width: calc(100vw - var(--nf-fold-right) - 32px);
+  left: calc((var(--nf-fold-right) - env(safe-area-inset-right, 0px)) / 2);
+  width: calc(100vw - var(--nf-fold-right) - 32px - env(safe-area-inset-right, 0px));
 }
 
 @media (prefers-reduced-motion: reduce) {

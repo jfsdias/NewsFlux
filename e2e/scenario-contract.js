@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 153
+export const E2E_SCENARIO_CONTRACT_VERSION = 154
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -692,6 +692,8 @@ export const EXPECTED_SCENARIOS = [
   { id: "LIST-COVER-elsewhere", state: "PASSED" },
   { id: "LIST-COVER-contrast-dark", state: "PASSED" },
   { id: "LIST-COVER-contrast-light", state: "PASSED" },
+  { id: "LIST-COVER-contrast-wide-dark", state: "PASSED" },
+  { id: "LIST-COVER-contrast-wide-light", state: "PASSED" },
   { id: "LIST-COVER-in-use", state: "PASSED" },
   { id: "FEED-MAG-420", state: "PASSED" },
   { id: "FEED-MAG-475", state: "PASSED" },
@@ -709,6 +711,14 @@ export const EXPECTED_SCENARIOS = [
   { id: "FEED-MAG-srcset", state: "PASSED" },
   { id: "FEED-MAG-large-text", state: "PASSED" },
   { id: "FEED-MAG-elsewhere", state: "PASSED" },
+  { id: "FEED-MAG-duo-cover", state: "PASSED" },
+  { id: "FEED-MAG-beside", state: "PASSED" },
+  { id: "FEED-MAG-beside-magazine", state: "PASSED" },
+  { id: "FEED-MAG-beside-editorial", state: "PASSED" },
+  { id: "FEED-MAG-beside-list", state: "PASSED" },
+  { id: "FEED-MAG-beside-gone-magazine", state: "PASSED" },
+  { id: "FEED-MAG-beside-gone-card", state: "PASSED" },
+  { id: "FEED-MAG-beside-turned", state: "PASSED" },
   { id: "SETTINGS-PANES-704", state: "PASSED" },
   { id: "SETTINGS-PANES-933", state: "PASSED" },
   { id: "SETTINGS-PANES-turn", state: "PASSED" },
@@ -782,6 +792,17 @@ export const EXPECTED_SCENARIOS = [
   { id: "DUO-CATCH-3", state: "PASSED" },
   { id: "DUO-CATCH-4", state: "PASSED" },
   { id: "DUO-CATCH-5", state: "PASSED" },
+  { id: "DUO-STRIP-home", state: "PASSED" },
+  { id: "DUO-STRIP-feed", state: "PASSED" },
+  { id: "DUO-STRIP-today", state: "PASSED" },
+  { id: "DUO-STRIP-sources", state: "PASSED" },
+  { id: "DUO-STRIP-discover", state: "PASSED" },
+  { id: "DUO-STRIP-catch-up", state: "PASSED" },
+  { id: "DUO-STRIP-settings", state: "PASSED" },
+  { id: "DUO-STRIP-sheet-summary", state: "PASSED" },
+  { id: "DUO-STRIP-sheet-text", state: "PASSED" },
+  { id: "DUO-STRIP-sheet-more", state: "PASSED" },
+  { id: "DUO-STRIP-first-steps", state: "PASSED" },
   { id: "READER-STYLE-1-420", state: "PASSED" },
   { id: "READER-STYLE-2-416", state: "PASSED" },
   { id: "READER-STYLE-3-951", state: "PASSED" },

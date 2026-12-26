@@ -150,6 +150,16 @@
   opacity: 0.62;
 }
 
+/* The story open beside the list. */
+.feedmag-card.selected .grid-card-content::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 3px var(--nf-accent);
+  content: "";
+  pointer-events: none;
+}
+
 /* ---------- photos ---------- */
 /* White on the photo's darkened colour, in the light theme too. */
 .feedmag-photo,
@@ -402,6 +412,17 @@
   flex-direction: column;
   gap: var(--feedmag-gap);
   min-width: 0;
+}
+
+/* Beside a taller column the cover is one screen high, so its headline is on the first one, and it
+   stays in view while the other column goes by. */
+.feedmag-page-cover:has(> .feedmag-column + .feedmag-column)
+  > .feedmag-column:first-child
+  > .feedmag-cell-cover:last-child {
+  position: sticky;
+  top: 0;
+  flex: 0 0 auto;
+  min-height: min(100%, 100dvh);
 }
 
 /* The cover touches the edge of the page; the cards keep the same gap on every side. */

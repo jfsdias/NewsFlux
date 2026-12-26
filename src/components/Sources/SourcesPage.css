@@ -812,7 +812,10 @@ button.sources-category-chevron:focus-visible {
 }
 
 .app[data-book-fold] .sources-page {
-  --sources-left: calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px) - 10px);
+  --sources-left: calc(
+    var(--nf-fold-left) - var(--medium-navigation-width, 0px) - env(safe-area-inset-left, 0px) -
+      10px
+  );
 }
 .app[data-book-fold] .sources-header {
   margin-inline: 0;

@@ -196,8 +196,8 @@
 
 /* The open book: the sheet stays on the page of the story it sums up, clear of the crease. */
 body:has(.app[data-book-fold]) .arco-modal-wrapper.summary-sheet-wrap .arco-modal {
-  left: 16px;
-  max-width: calc(var(--nf-fold-left) - 32px);
+  left: calc(16px + env(safe-area-inset-left, 0px));
+  max-width: calc(var(--nf-fold-left) - 32px - env(safe-area-inset-left, 0px));
   margin-left: 0;
 }
 

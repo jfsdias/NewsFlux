@@ -291,3 +291,19 @@ test("a story between two mates, or a first mate that returns, leaves every bloc
     ["story-1", "story-2"],
   )
 })
+
+test("the pages of a wide window are the same after a story was read beside the list", () => {
+  const session = createMagazineSession()
+  const rows = many(14)
+  paged(session, rows)
+  // Loaded later: pages of their own, which a fresh layout would divide otherwise.
+  const longer = many(40)
+  const before = paged(session, longer)
+  assert.notDeepEqual(before, paged(createMagazineSession(), longer))
+  for (const tiles of [true, false]) {
+    session(longer, { cover: true, scopeKey: "feed-1", tiles })
+    assert.deepEqual(paged(session, longer), before)
+  }
+  session(longer, { cover: true, scopeKey: "feed-2", tiles: true })
+  assert.deepEqual(paged(session, longer), paged(createMagazineSession(), longer))
+})

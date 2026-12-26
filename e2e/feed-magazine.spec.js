@@ -37,7 +37,7 @@ const FIRST_ID = 9001
 const IDS = STORIES.map((_, index) => FIRST_ID + index)
 const PHOTO_SIZES = { large: [1200, 800], small: [150, 100] }
 
-const withStories = (context) =>
+const withStories = (context, stories) =>
   context.route(/\/v1\/((feeds|categories)\/\d+\/)?entries(\?|$)/, async (route) => {
     if (route.request().method() !== "GET") {
       await route.fallback()
@@ -52,14 +52,14 @@ const withStories = (context) =>
     }
     const { origin } = new URL(route.request().url())
     const now = Date.now()
-    const entries = STORIES.map(([title, photo], index) => {
+    const entries = stories.map(([title, photo], index) => {
       const [width, height] = PHOTO_SIZES[photo] ?? []
       const figure = width
         ? `<figure><img src="${origin}/img/${index + 1}.svg?w=${width}&h=${height}" width="${width}" height="${height}" alt=""></figure>`
         : ""
       return {
         ...base[index % base.length],
-        id: IDS[index],
+        id: FIRST_ID + index,
         hash: `magazine-${index}`,
         title,
         status: "unread",
@@ -93,8 +93,8 @@ const withFold = (context) =>
 
 const openMagazine = async (
   { mock, openApp },
-  { height, top, width } = AIR,
-  { path = "/feed/21", prepare, settings } = {},
+  { bottom = 24, height, right = 0, top, width } = AIR,
+  { path = "/feed/21", prepare, settings, stories = STORIES } = {},
 ) => {
   await mock.dataset("lists")
   const { context, page } = await openApp({
@@ -104,10 +104,10 @@ const openMagazine = async (
     touch: true,
     settings: { markReadBy: "manually", themeMode: "dark", ...settings },
   })
-  await withStories(context)
+  await withStories(context, stories)
   await prepare?.(context)
   const cdp = await context.newCDPSession(page)
-  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, bottom: 24 } })
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom, right, top } })
   await page.goto(path)
   await expect(page.locator(".entry-list a.article-entry").first()).toBeVisible()
   return { cdp, page }
@@ -411,6 +411,278 @@ const openStories = (fixtures, size, items, settings) =>
       await onlyStories(items)(context)
     },
   })
+
+const boxOf = (locator) => locator.evaluate((node) => node.getBoundingClientRect().toJSON())
+// Measured on iOS 27.3: the clock's strip takes 84px of the right page.
+const DUO_REAL = { bottom: 34, height: 669, right: 84, top: 0, width: 951 }
+
+test("FEED-MAG-duo-cover: beside a tall right page the cover is one screen high and stays in view", async ({
+  mock,
+  openApp,
+}) => {
+  // Headlines too long for tiles: every story of the right page takes its whole width.
+  const stories = STORIES.map(([title], index) => [
+    index === 0
+      ? title
+      : `${title}, and what ten years of patient measuring say about the next ten`,
+    "large",
+  ])
+  const { page } = await openMagazine({ mock, openApp }, DUO_REAL, { prepare: withFold, stories })
+  const cover = page.locator(".feedmag-cell-cover")
+  await expect(cover).toBeVisible()
+  await expect
+    .poll(async () => {
+      const { bottom } = await boxOf(cover.locator(".article-entry-title"))
+      return bottom
+    })
+    .toBeLessThan(DUO_REAL.height - DUO_REAL.bottom)
+  const { height } = await boxOf(page.locator(".feedmag-page-cover"))
+  expect(height).toBeGreaterThan(DUO_REAL.height + 40)
+  await scrollTo(page, 40)
+  await expect
+    .poll(async () => {
+      const { top } = await boxOf(cover)
+      return Math.round(top)
+    })
+    .toBe(0)
+})
+
+test("FEED-MAG-beside: a story opened from two columns stays in view, marked, in the one beside it", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openMagazine({ mock, openApp }, DUO_REAL, { prepare: withFold })
+  const [id] = IDS.slice(9)
+  const card = page.locator(`.feedmag-cell:has(a.article-entry[data-entry-id="${id}"])`)
+  await scrollTo(page, 714)
+  await expect(card).toBeInViewport()
+  await card.locator("a.article-entry").tap()
+  await expect(page.locator(".article-container")).toHaveClass(/article-container-docked/)
+  await expect(page.locator(".feedmag-page")).toHaveCount(0)
+  await expect(card.locator("a.article-entry")).toHaveAttribute("aria-current", "true")
+  const isWhole = () =>
+    card.evaluate((node, bottom) => {
+      const box = node.getBoundingClientRect()
+      const pills = document.querySelector(".entry-col .list-pill-bar").getBoundingClientRect()
+      return box.top >= pills.bottom && box.bottom <= bottom
+    }, DUO_REAL.height)
+  await expect.poll(isWhole).toBe(true)
+  const ring = await card
+    .locator(".grid-card-content")
+    .evaluate((node) => getComputedStyle(node, "::after").boxShadow)
+  expect(ring).toContain("inset")
+  await page.waitForTimeout(600)
+  expect(await isWhole()).toBe(true)
+
+  await page
+    .locator(".article-container")
+    .getByRole("button", { name: "Back to list" })
+    .first()
+    .tap()
+  await expect(page.locator(".feedmag-page").first()).toBeVisible()
+  await expect(card).toBeInViewport()
+})
+
+// Each with a headline of its own: the same one twice is shown once.
+const LONG_LIST = Array.from({ length: 60 }, (_, index) => {
+  const [title, photo] = STORIES[index % STORIES.length]
+  return [`word${index + 1} ${title}`, photo]
+})
+/** The stories on screen, top to bottom as the list has them. */
+const idsOnScreen = (page) =>
+  page.locator(".entry-list a.article-entry").evaluateAll((links) =>
+    links
+      .filter((node) => {
+        const { bottom, top } = node.getBoundingClientRect()
+        return bottom > 0 && top < innerHeight
+      })
+      .map((node) => Number(node.dataset.entryId)),
+  )
+const openBeside = async (page) => {
+  await scrollTo(page, 900)
+  await page.waitForTimeout(400)
+  const before = await idsOnScreen(page)
+  const id = before.at(-1)
+  await page
+    .locator(`.entry-list a.article-entry[data-entry-id="${id}"]`)
+    .tap({ position: { x: 40, y: 20 } })
+  await expect(page.locator(".article-container")).toHaveClass(/article-container-docked/)
+  await page.waitForTimeout(400)
+  return before
+}
+const closeStory = async (page) => {
+  await page
+    .locator(".article-container")
+    .getByRole("button", { name: "Back to list" })
+    .first()
+    .tap()
+  await expect(page.locator(".article-container")).toHaveCount(0)
+  await page.waitForTimeout(600)
+}
+
+for (const [name, path, settings] of [
+  ["magazine", "/feed/21", {}],
+  ["card", "/feed/21", { articleListLayout: "card" }],
+]) {
+  test(`FEED-MAG-beside-gone-${name}: closing a story finds its place though the first one on screen was muted`, async ({
+    mock,
+    openApp,
+  }) => {
+    const { page } = await openMagazine({ mock, openApp }, DUO_REAL, {
+      path,
+      prepare: withFold,
+      settings,
+      stories: LONG_LIST,
+    })
+    const before = await openBeside(page)
+    const [gone] = before
+    await page.evaluate(
+      (word) => {
+        const value = JSON.stringify([
+          {
+            id: "m1",
+            kind: "word",
+            term: word,
+            label: word,
+            createdAt: Date.now(),
+            expiresAt: Date.now() + 1e8,
+          },
+        ])
+        localStorage.setItem("mutes-v1", value)
+        globalThis.dispatchEvent(
+          new StorageEvent("storage", {
+            key: "mutes-v1",
+            newValue: value,
+            storageArea: localStorage,
+          }),
+        )
+      },
+      `word${gone - FIRST_ID + 1}`,
+    )
+    await page.waitForTimeout(600)
+    await closeStory(page)
+    const after = await idsOnScreen(page)
+    expect(after).not.toContain(gone)
+    expect(after.length).toBeGreaterThan(1)
+    expect(after.filter((id) => before.includes(id)).length).toBeGreaterThan(0)
+  })
+}
+
+test("FEED-MAG-beside-turned: a story closed upright leaves the list where it is when the Duo turns", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openMagazine({ mock, openApp }, DUO_REAL, {
+    path: "/today",
+    prepare: async (context) => {
+      await withFold(context)
+      // Upright the fold lies across: one page.
+      await context.addInitScript(() => {
+        const flat = globalThis.viewport
+        Object.defineProperty(globalThis, "viewport", {
+          configurable: true,
+          get: () => (innerWidth > innerHeight ? flat : undefined),
+        })
+      })
+    },
+    stories: LONG_LIST,
+  })
+  const before = await openBeside(page)
+  const opened = before.at(-1)
+  await page.setViewportSize({ height: DUO_REAL.width, width: DUO_REAL.height })
+  await page.waitForTimeout(400)
+  await closeStory(page)
+  // Read on, with that story now at the top of the screen.
+  const link = page.locator(`.entry-list a.article-entry[data-entry-id="${opened}"]`)
+  await link.evaluate((node) => {
+    let scroller = node.parentElement
+    while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) {
+      scroller = scroller.parentElement
+    }
+    scroller.scrollTop += node.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+  })
+  await page.waitForTimeout(500)
+  await page.setViewportSize({ height: DUO_REAL.height, width: DUO_REAL.width })
+  await page.waitForTimeout(800)
+  const { y } = await link.boundingBox()
+  expect(y).toBeLessThan(DUO_REAL.height / 3)
+})
+
+// Beside a story the lists of every layout become one column; closed, they are as they were. With
+// marking on scroll on, none of that movement is the reader's: it marks no other story.
+for (const [name, path, settings] of [
+  ["magazine", "/feed/21", {}],
+  ["editorial", "/today", {}],
+  ["list", "/feed/21", { articleListLayout: "list" }],
+]) {
+  test(`FEED-MAG-beside-${name}: a story of the right page stays in view, and closing it moves nothing`, async ({
+    mock,
+    openApp,
+  }) => {
+    const { cdp, page } = await openMagazine({ mock, openApp }, DUO_REAL, {
+      path,
+      prepare: withFold,
+      settings: { ...settings, markReadOnScroll: true },
+      stories: LONG_LIST,
+    })
+    // Slow enough for a frame to be painted between the new width and the new rows.
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 })
+    const list = page.locator(".entry-list a.article-entry")
+    const readTops = () =>
+      list.evaluateAll((links) =>
+        links
+          .map((node) => [node.dataset.entryId, node.getBoundingClientRect().top])
+          .filter(([, top]) => top > -100 && top < 669),
+      )
+    /** How far the stories that were on screen are now from where they stood. */
+    const shiftFrom = async (places) => {
+      const tops = new Map(
+        await list.evaluateAll((links) =>
+          links.map((node) => [node.dataset.entryId, node.getBoundingClientRect().top]),
+        ),
+      )
+      return Math.max(
+        ...places.map(([entryId, top]) => Math.abs((tops.get(entryId) ?? Infinity) - top)),
+      )
+    }
+    const readIds = async () => {
+      const mutations = await mock.mutations()
+      return mutations.flatMap(({ entryIds, status }) => (status === "read" ? entryIds : []))
+    }
+    await scrollTo(page, 420)
+    await page.waitForTimeout(900)
+    const id = await list.evaluateAll((links) => {
+      const link = links.findLast((node) => {
+        const { left, top } = node.getBoundingClientRect()
+        return left > 475 && top < 610
+      })
+      return Number(link.dataset.entryId)
+    })
+    const before = await readTops()
+    const readBefore = await readIds()
+    const link = page.locator(`.entry-list a.article-entry[data-entry-id="${id}"]`)
+    await link.tap({ position: { x: 40, y: 20 } })
+    await expect(page.locator(".article-container")).toHaveClass(/article-container-docked/)
+    await expect(link).toHaveAttribute("aria-current", "true")
+    await page.waitForTimeout(900)
+    const { top } = await boxOf(link)
+    const { bottom: pills } = await boxOf(page.locator(".entry-col .list-pill-bar"))
+    expect(top).toBeGreaterThanOrEqual(pills)
+    expect(top).toBeLessThan(DUO_REAL.height / 2)
+
+    await page
+      .locator(".article-container")
+      .getByRole("button", { name: "Back to list" })
+      .first()
+      .tap()
+    await expect(page.locator(".article-container")).toHaveCount(0)
+    await expect.poll(() => shiftFrom(before)).toBeLessThanOrEqual(1.5)
+    await page.waitForTimeout(900)
+    expect(await shiftFrom(before)).toBeLessThanOrEqual(1.5)
+    const readNow = await readIds()
+    expect(readNow.filter((read) => !readBefore.includes(read) && read !== id)).toEqual([])
+  })
+}
 
 test("FEED-MAG-one-story: a single story on an open Duo keeps to one side of the crease", async ({
   mock,
