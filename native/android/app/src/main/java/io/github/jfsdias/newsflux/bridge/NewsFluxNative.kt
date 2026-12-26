@@ -273,11 +273,10 @@ class NewsFluxNative : Plugin() {
             call.reject("INVALID_ARGUMENT: ids must be an array", "INVALID_ARGUMENT")
             return
         }
-        executor.execute {
-            val stories = (0 until ids.length()).map { ids.optLong(it) }.toSet()
-            val overruled = store().overrule(stories, call.getBoolean("read"), call.getBoolean("starred"))
-            call.resolve(JSObject().put("ids", JSArray(overruled)))
-        }
+        // On the thread that the calls arrive on, one after the other: the last one must win.
+        val stories = (0 until ids.length()).map { ids.optLong(it) }.toSet()
+        val overruled = store().overrule(stories, call.getBoolean("read"), call.getBoolean("starred"))
+        call.resolve(JSObject().put("ids", JSArray(overruled)))
     }
 
     // --------------------------------------------------------------- sources

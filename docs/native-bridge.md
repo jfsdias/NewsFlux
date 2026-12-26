@@ -268,7 +268,8 @@ The reader has a queue of its own for what is done in it without a connection
 the place of an older one in both: a change in the reader calls `overruleChanges`, and `storiesChanged`
 gives its value to what waits for the same story in the reader. It is not only taken out, because the
 older one may be on its way. The values are sent one at a time, each as it is when its turn comes, and
-one that changed while it was sent goes again.
+one that changed while it was sent goes again. The phone then sends the reader's change by itself, so
+`overruleChanges` answers with the stories it held, and the reader treats those as maybe sent.
 
 An answer of the server may be older than a choice sent while it was on its way: the queue as it was
 when the question was asked, and what changed since then in the snapshot or in the kept answer of the

@@ -143,7 +143,7 @@ final class SharedStore: @unchecked Sendable {
     /// waits here, which may be on its way to the server. Returns the stories that had one.
     func overrule(_ ids: Set<Int>, read: Bool?, starred: Bool?) -> [Int] {
         guard let queue: [StoryChange] = self.read(.queue), queue.contains(where: { ids.contains($0.id) }) else { return [] }
-        return update(.queue, queue) { queue in
+        return update(.queue, [StoryChange]()) { queue in
             let newer = queue.filter { ids.contains($0.id) }.compactMap { item -> StoryChange? in
                 let change = StoryChange(
                     id: item.id, read: item.read == nil || item.read == read ? nil : read,

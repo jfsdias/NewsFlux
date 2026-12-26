@@ -349,6 +349,35 @@ test("the phone hears of a change before it is sent, or saved for later", async 
   }
 })
 
+test("without a connection, what the phone also holds may reach the server from there", async () => {
+  const answers = []
+  connectBridge({
+    overruleChanges: () => {
+      const { promise, resolve } = Promise.withResolvers()
+      answers.push(resolve)
+      return promise
+    },
+  })
+  try {
+    offlineState.setKey("available", true)
+    globalThis.navigator.onLine = false
+    const older = withOfflineQueue(() => assert.fail("sent"), [1, 2, 3], { status: "unread" })
+    const newer = withOfflineQueue(() => assert.fail("sent"), [3], { status: "read" })
+    // Whatever the phone answers first, the older change does not follow the newer one.
+    answers[1]({ ids: [3] })
+    await newer
+    answers[0]({ ids: [1, 3] })
+    await older
+    assert.deepEqual(calls, [
+      ["enqueue", [3], { status: "read" }, { mayBeTaken: true }],
+      ["enqueue", [2], { status: "unread" }, { mayBeTaken: false }],
+      ["enqueue", [1], { status: "unread" }, { mayBeTaken: true }],
+    ])
+  } finally {
+    connectBridge(null)
+  }
+})
+
 test("a refused change gives the phone back the choice that it had replaced there", async () => {
   connectBridge({
     // Only the first of these stories waits on the phone, with the opposite value.

@@ -230,6 +230,23 @@ const giveBackToPhone = async (refusedIds, overruled, { status, starred }) => {
   }
 }
 
+// Saves a change that is made without a connection. The phone sends by itself what it held of the same
+// stories: the server may then have this one before the reader sends it.
+const saveForLater = async (change, updates, overruled) => {
+  const onPhone = new Set(await overruled)
+  const entryIds = change.getCurrent()
+  const groups = [
+    { ids: entryIds.filter((entryId) => !onPhone.has(entryId)), mayBeTaken: false },
+    { ids: entryIds.filter((entryId) => onPhone.has(entryId)), mayBeTaken: true },
+  ]
+  for (const { ids, mayBeTaken } of groups) {
+    if (ids.length > 0 && !(await saveOnDevice(ids, updates, { mayBeTaken }))) {
+      return false
+    }
+  }
+  return true
+}
+
 /**
  * Takes in a choice made outside the reader, in a widget or a notification. The phone sends it. Here
  * it takes the place of an earlier one of the same story, and the copy shows it.
@@ -258,7 +275,9 @@ export const withOfflineQueue = async (send, entryIds, updates) => {
     const isOnDevice =
       available &&
       (isAway || pendingCount > 0) &&
-      (await saveOnDevice(entryIds, updates, { mayBeTaken: !isAway }))
+      (await (isAway
+        ? saveForLater(change, updates, overruled)
+        : saveOnDevice(entryIds, updates, { mayBeTaken: true })))
     if (isOnDevice && isAway) {
       markServerUnreachable()
       sendWaitingSoon()
