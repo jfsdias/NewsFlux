@@ -78,10 +78,11 @@ remain rows and read stories become briefs. Search and history supply no scores.
 Wide panes pair adjacent mediums within a block.
 
 Across the open iPhone Duo every row is as wide as a phone's, and the rows fill two pages
-(`src/utils/fold-pages.js`): down the left one, then down the right one, until the right page is
-about as tall as the left. A lead therefore has as many stories beside it as fit, if the day has
-them. The order never changes, a day label starts a new pair of pages, and rows loaded later change
-at most the last pair of pages.
+(`src/utils/fold-pages.js`): down the left one, then down the right one, as long as one more story
+there brings the two pages closer in height. A lead therefore has as many stories beside it as fit,
+if the day has them, and a tall story at the end can reach some 200 px below it. The order never
+changes, a day label starts a new pair of pages, and rows loaded later change at most the last pair
+of pages.
 
 Constants live in `EDITORIAL_RULES` in `src/utils/editorial-layout.js`; changing them is an owner
 decision, not a refactor.

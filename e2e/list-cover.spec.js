@@ -659,4 +659,29 @@ test("LIST-WIDE-466: a list opened and closed with the Duo keeps the story that 
       })
       .toBe(true)
   }
+
+  // A slow finger on the open Duo, a few pixels a frame: from here on the list is where it left it.
+  await page.setViewportSize(LANDSCAPE)
+  await expect(page.locator(".article-fold-pair").first()).toBeVisible()
+  await expect(story).toBeInViewport({ ratio: 1 })
+  await scroller.evaluate(async (node) => {
+    for (let step = 0; step < 24; step += 1) {
+      node.scrollTop += 5
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      })
+    }
+  })
+  const firstInView = () =>
+    scroller.evaluate((node) => {
+      const { top } = node.getBoundingClientRect()
+      return [...node.querySelectorAll("a.article-entry")].find(
+        (link) => link.getBoundingClientRect().bottom > top,
+      )?.dataset.entryId
+    })
+  const left = await firstInView()
+  expect(left).not.toBe(id)
+  await page.setViewportSize(closed)
+  await expect(page.locator(".article-fold-pair")).toHaveCount(0)
+  await expect.poll(firstInView).toBe(left)
 })
