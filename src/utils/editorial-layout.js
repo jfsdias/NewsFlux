@@ -33,6 +33,10 @@ export const EDITORIAL_RULES = Object.freeze({
   strongImageMinWidth: 560,
   strongImageMinAspect: 1.15,
   strongImageMaxAspect: 2.4,
+  // The magazine's photos (getPhotoSize).
+  mediumPhotoMinWidth: 320,
+  photoMinAspect: 0.5,
+  photoMaxAspect: 2.8,
   // The list pane is "wide" when it fits this many card-grid columns (two 300 px columns).
   wideMinColumns: 2,
 })
@@ -148,11 +152,10 @@ const hasSmallImageHint = (candidate) => {
   return GIF_PATTERN.test(path) || SMALL_IMAGE_HINT_PATTERN.test(`${path} ${candidate.alt ?? ""}`)
 }
 
-/** Classifies the entry's best cover as strong (lead/tile), thumb (row thumbnail) or none. */
-export const getEditorialImageClass = (entry, rules = EDITORIAL_RULES) => {
+const measureCover = (entry) => {
   const candidate = getCoverCandidates(entry).find((item) => item?.src)
   if (!candidate) {
-    return EDITORIAL_IMAGE_CLASSES.NONE
+    return null
   }
 
   const width = toPositiveNumber(candidate.width)
@@ -172,34 +175,67 @@ export const getEditorialImageClass = (entry, rules = EDITORIAL_RULES) => {
   }
   const largestWidth = Math.max(width ?? 0, resolutionHint ?? 0, urlWidth ?? 0)
 
-  if (aspectRatio !== null) {
-    return largestWidth >= rules.strongImageMinWidth &&
-      aspectRatio >= rules.strongImageMinAspect &&
-      aspectRatio <= rules.strongImageMaxAspect
-      ? EDITORIAL_IMAGE_CLASSES.STRONG
-      : EDITORIAL_IMAGE_CLASSES.THUMB
+  return {
+    aspectRatio,
+    largestWidth,
+    // Unknown size. Feeds rarely size their images (no width/height on the first <img>, Miniflux
+    // enclosures carry none), so the entry's own primary image, or the image a feed marks as
+    // primary, is trusted with a lead unless something says it is small: any known dimension
+    // (attribute, srcset or URL) below the threshold, an icon/logo/avatar/emoji/tracking-pixel hint
+    // in its URL or alt text, or a GIF (usually an animation or a pixel, rarely a photo).
+    trusted:
+      aspectRatio === null &&
+      largestWidth === 0 &&
+      !height &&
+      !urlHeight &&
+      (PRIMARY_IMAGE_KINDS.has(candidate.kind) || isFeedPreferred(candidate)) &&
+      !hasSmallImageHint(candidate),
   }
+}
 
-  if (largestWidth >= rules.strongImageMinWidth) {
-    return EDITORIAL_IMAGE_CLASSES.STRONG
+/** Classifies the entry's best cover as strong (lead/tile), thumb (row thumbnail) or none. */
+export const getEditorialImageClass = (entry, rules = EDITORIAL_RULES) => {
+  const cover = measureCover(entry)
+  if (!cover) {
+    return EDITORIAL_IMAGE_CLASSES.NONE
   }
+  const { aspectRatio, largestWidth, trusted } = cover
+  const strong =
+    trusted ||
+    (largestWidth >= rules.strongImageMinWidth &&
+      (aspectRatio === null ||
+        (aspectRatio >= rules.strongImageMinAspect && aspectRatio <= rules.strongImageMaxAspect)))
+  return strong ? EDITORIAL_IMAGE_CLASSES.STRONG : EDITORIAL_IMAGE_CLASSES.THUMB
+}
 
-  // Unknown size. Feeds rarely size their images (no width/height on the first <img>, Miniflux
-  // enclosures carry none), so the entry's own primary image, or the image a feed marks as
-  // primary, is trusted with a lead unless something says it is small: any known dimension
-  // (attribute, srcset or URL) below the threshold, an icon/logo/avatar/emoji/tracking-pixel hint
-  // in its URL or alt text, or a GIF (usually an animation or a pixel, rarely a photo).
+export const PHOTO_SIZES = Object.freeze({
+  LARGE: "large",
+  MEDIUM: "medium",
+  NONE: "none",
+  SMALL: "small",
+})
+
+/**
+ * How large the entry's photo may be shown in the magazine (feed-magazine.js): across the page,
+ * in half of it, or only as a small inset. Its frames crop to any shape, so a square or upright
+ * photo counts too; a strip or a banner does not.
+ */
+export const getPhotoSize = (entry, rules = EDITORIAL_RULES) => {
+  const cover = measureCover(entry)
+  if (!cover) {
+    return PHOTO_SIZES.NONE
+  }
+  const { aspectRatio, largestWidth, trusted } = cover
   if (
-    largestWidth === 0 &&
-    !height &&
-    !urlHeight &&
-    (PRIMARY_IMAGE_KINDS.has(candidate.kind) || isFeedPreferred(candidate)) &&
-    !hasSmallImageHint(candidate)
+    aspectRatio !== null &&
+    (aspectRatio < rules.photoMinAspect || aspectRatio > rules.photoMaxAspect)
   ) {
-    return EDITORIAL_IMAGE_CLASSES.STRONG
+    return PHOTO_SIZES.SMALL
   }
-
-  return EDITORIAL_IMAGE_CLASSES.THUMB
+  if (trusted || largestWidth >= rules.strongImageMinWidth) {
+    return PHOTO_SIZES.LARGE
+  }
+  return largestWidth >= rules.mediumPhotoMinWidth ? PHOTO_SIZES.MEDIUM : PHOTO_SIZES.SMALL
 }
 
 const padDatePart = (value) => String(value).padStart(2, "0")

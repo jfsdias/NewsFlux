@@ -271,6 +271,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("READER-STYLE-") &&
         !id.startsWith("CLOCK-BAND-") &&
         !id.startsWith("LIST-COVER-") &&
+        !id.startsWith("FEED-MAG-") &&
         !id.startsWith("HOME-SKEL-") &&
         !id.startsWith("HOME-RANK-RETRY-") &&
         !id.startsWith("READER-TRACKING-") &&
@@ -293,7 +294,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 151)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 152)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -367,6 +368,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-CATCH-")).length, 5)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("CLOCK-BAND-")).length, 11)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-COVER-")).length, 11)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FEED-MAG-")).length, 16)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-HOLD-")).length, 17)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-SUMMARIZE-")).length, 9)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("CATCH-UP-")).length, 1)

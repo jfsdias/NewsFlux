@@ -23,6 +23,7 @@ import ArticleListItem from "./ArticleListItem"
 import ArticleRowCard from "./ArticleRowCard"
 import ArticleTileCard from "./ArticleTileCard"
 import EditorialListRow from "./EditorialListRow"
+import FeedMagazineItem from "./FeedMagazineItem"
 import LoadingCards from "./LoadingCards"
 import LoadMoreSentinel from "./LoadMoreSentinel"
 
@@ -63,8 +64,8 @@ import {
 } from "@/store/settingsState"
 import createArticleListSnapshotIdentity from "@/utils/article-list-snapshot-identity"
 import getDuplicateToggleLabel from "@/utils/duplicate-toggle-label"
+import { getCoverKey } from "@/utils/feed-magazine"
 import { getHomeIdentityKey } from "@/utils/home-page"
-import pickListCover from "@/utils/list-cover"
 import listErrorMessage from "@/utils/list-error-message"
 
 import "./ArticleList.css"
@@ -281,6 +282,7 @@ const ArticleList = forwardRef(
       cardColumnCount,
       foldGrid,
       isFoldPaired,
+      isMagazine,
       scrollRootRevision,
       handleVirtualizerScroll,
       setScrollRoot,
@@ -401,13 +403,11 @@ const ArticleList = forwardRef(
       scrollRootRevision,
     })
 
-    // Phones: the first story's photo opens the list of one source or folder, behind the header.
-    const coverKey = isEditorialLayout
-      ? pickListCover({ ...listState, isCompact, isFoldPaired, rows: virtualItems })
-      : null
+    // The first story's photo opens the list of one source or folder, behind the header.
+    const coverKey = isMagazine ? getCoverKey(virtualItems) : null
     useListCoverEdge({ coverKey, listElement, scrollRootRef: cardsRef, scrollRootRevision })
-    // There the header, which stays on screen, names the one source of every story.
-    const hideSource = isCompact && listState.infoFrom === "feed"
+    // The header names the one source of every story.
+    const hideSource = (isCompact || isMagazine) && listState.infoFrom === "feed"
 
     const canPullToRefresh = isCompactRows && !selectionMode && Boolean(refreshArticleList)
     const emptyHintKey = getEmptyHintKey(emptyState?.reason, listState.infoFrom, canPullToRefresh)
@@ -488,8 +488,12 @@ const ArticleList = forwardRef(
     return (
       <AdaptiveScrollArea
         ref={scrollAreaRef}
-        className={`entry-list entry-list-layout-${articleListLayout}${header ? " entry-list-with-chrome" : ""}`}
         scrollableNodeProps={{ ref: setScrollRoot, tabIndex: 0 }}
+        style={isMagazine ? foldStyle : undefined}
+        className={classNames("entry-list", `entry-list-layout-${articleListLayout}`, {
+          "entry-list-magazine": isMagazine,
+          "entry-list-with-chrome": header,
+        })}
       >
         {/* The space above and below the rows (and the glass header's reserve) is in flow, not
             padding on the scroller: virtua takes its viewport from the scroller's content box. */}
@@ -565,6 +569,17 @@ const ArticleList = forwardRef(
               onScroll={handleVirtualizerScroll}
             >
               {(item, index) => {
+                if (isMagazine) {
+                  return (
+                    <FeedMagazineItem
+                      key={item.key}
+                      coverOffset={startMargin}
+                      item={item}
+                      renderEntry={renderEditorialEntry}
+                    />
+                  )
+                }
+
                 // List and Editorial across a vertical fold: two rows side by side, one per page,
                 // the gap over the crease (useArticleListLayout pairs them).
                 if (isFoldPaired) {
@@ -595,11 +610,8 @@ const ArticleList = forwardRef(
                   return (
                     <EditorialListRow
                       key={item.key}
-                      coverOffset={startMargin}
-                      coverSection={item.key === coverKey ? virtualItems[0] : null}
                       renderEntry={renderEditorialEntry}
                       row={item}
-                      underCover={coverKey !== null && index === 0}
                     />
                   )
                 }

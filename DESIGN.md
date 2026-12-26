@@ -231,10 +231,14 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
   card's size, never its position in a source's feed.
 - The same rules apply to Home and to a single source's feed [owner]. In a source's feed the cards
   do not repeat the source (item 3, F3.1).
-- **On phones, the list of one source or one folder opens on its first story's photo** [owner,
-  2026-12-25], as an opened story does: from the top edge of the screen, behind the clock and the
-  header, fading into the page under the headline. It stays a list, never one story at a time, and
-  the photo is shown once. A source's favicon stands beside its name in the header. Without a large
+- **The feed of one source or one folder is a magazine, not a list** [owner, 2026-12-25: "A, with
+  the rounded corners of C"]. Each story has a shape by its photo and its score: a cover, posters,
+  pairs of tiles, wide photos that dissolve into the text, pages of text. Each takes its own photo's
+  colour: this is the one place where a story colours a surface of the feed. The order never
+  changes, headlines are whole, and it is never one story at a time
+  (`docs/design/FEED_MAGAZINE.md`). Once approved on the phones, the look goes to the other lists.
+- **It opens on its first story's photo** [owner, 2026-12-25], as an opened story does: from the top
+  edge of the screen, behind the clock and the header. The photo is shown once. A source's favicon stands beside its name in the header. Without a large
   first photo nothing takes its place: no enlarged icon, no source colour. Details in
   `docs/design/list-views.md` ("Cover").
 - **Editorial becomes the default layout** [owner, 2026-12-20: the default changes from
@@ -392,3 +396,6 @@ it above.
 
 2026-12-25, owner: a cover for the lists of one source and one folder on phones (section 5.1), chosen
 from before and after pictures.
+
+2026-12-25, owner: the feed of one source or folder becomes a magazine (section 5.1), chosen from
+three mockups. The rule that no surface of a list takes a story's colour no longer applies there.
