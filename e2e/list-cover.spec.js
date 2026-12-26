@@ -203,7 +203,7 @@ test("LIST-COVER-no-photo: without a first photo the list opens as before", asyn
   await expect(page.locator(".editorial-section-title").first()).toBeVisible()
   await expect(page.locator(COVER)).toHaveCount(0)
   await expect(column(page)).not.toHaveAttribute("data-list-cover")
-  expect(await headerGlass(page)).toBe(true)
+  await expect.poll(() => headerGlass(page)).toBe(true)
 })
 
 test("LIST-COVER-failed: a photo that does not load moves nothing", async ({ mock, openApp }) => {

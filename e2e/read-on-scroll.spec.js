@@ -192,3 +192,30 @@ test("READ-SCROLL-shift: a section that folds away above marks nothing", async (
   await page.waitForTimeout(900)
   expect(await readEntryIds(mock)).toEqual(before)
 })
+
+test("READ-SCROLL-momentum: a story that leaves from below while the list still rolls loses no mark", async ({
+  mock,
+  openApp,
+}) => {
+  const page = await openScrolled({ mock, openApp }, "/all", 0)
+  // After the finger lifts the list rolls on without any touch.
+  const rolling = scrollBy(page, 1920)
+  await page.waitForTimeout(500)
+  await muteWords(page, ["word39"])
+  await rolling
+  const passed = await page
+    .locator(SCROLLER)
+    .first()
+    .evaluate((root) => {
+      const { top } = root.getBoundingClientRect()
+      const first = [...root.querySelectorAll("a.article-entry")].find(
+        (node) => node.getBoundingClientRect().bottom > top,
+      )
+      return Number(first.dataset.entryId) - 7001
+    })
+  expect(passed).toBeGreaterThan(9)
+  const read = await readEntryIds(mock)
+  for (let index = 0; index < passed; index++) {
+    expect(read).toContain(7001 + index)
+  }
+})

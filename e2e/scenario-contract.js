@@ -294,6 +294,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "READ-SCROLL-mute-home", state: "PASSED" },
   { id: "READ-SCROLL-star", state: "PASSED" },
   { id: "READ-SCROLL-shift", state: "PASSED" },
+  { id: "READ-SCROLL-momentum", state: "PASSED" },
   { id: "PROMINENCE-430-en-US", state: "PASSED" },
   { id: "PROMINENCE-951-en-US", state: "PASSED" },
   { id: "PROMINENCE-884-en-US", state: "PASSED" },

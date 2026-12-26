@@ -12,7 +12,7 @@ const VISIBLE_SHARE = 0.2
 // A story that leaves the screen later than this after the last scroll was moved by the page.
 const SCROLL_RECENT_MS = 500
 
-const hasJustScrolled = ({ at }) => performance.now() - at < SCROLL_RECENT_MS
+const hasJustScrolled = ({ at }, now = performance.now()) => now - at < SCROLL_RECENT_MS
 
 const isOnScreen = (element, rootRect) => {
   const { bottom, height, top } = element.getBoundingClientRect()
@@ -38,10 +38,12 @@ const useReadOnScroll = (rootRef, entries) => {
   // A story that leaves the list (muted, read elsewhere) pulls the ones under it up without a
   // scroll: until the rows settle or the reader scrolls, none of that movement is the reader's.
   const settleRef = useRef(null)
-  const entryIdsRef = useRef(new Set())
+  const entryIdsRef = useRef([])
   const entryByElementRef = useRef(new Map())
   const wasVisibleRef = useRef(new WeakSet())
-  const lastScrollRef = useRef({ at: 0, stopListening: null })
+  // Every story that was on screen at some time, by id.
+  const seenIdsRef = useRef(new Set())
+  const lastScrollRef = useRef({ at: -Infinity, stopListening: null })
   const pendingEntriesRef = useRef(new Map())
   const flushTimerRef = useRef(null)
 
@@ -52,16 +54,24 @@ const useReadOnScroll = (rootRef, entries) => {
     markEntriesAsRead(entries)
   }, [])
 
-  // Keeps up with what is on screen when it was the page that moved the stories. Marks nothing.
-  const noteLayout = useCallback((observerEntries) => {
-    for (const { isIntersecting, target } of observerEntries) {
-      if (isIntersecting) {
-        wasVisibleRef.current.add(target)
-      } else {
-        wasVisibleRef.current.delete(target)
-      }
-    }
+  const noteVisible = useCallback((element) => {
+    wasVisibleRef.current.add(element)
+    seenIdsRef.current.add(entryByElementRef.current.get(element)?.id)
   }, [])
+
+  // Keeps up with what is on screen when it was the page that moved the stories. Marks nothing.
+  const noteLayout = useCallback(
+    (observerEntries) => {
+      for (const { isIntersecting, target } of observerEntries) {
+        if (isIntersecting) {
+          noteVisible(target)
+        } else {
+          wasVisibleRef.current.delete(target)
+        }
+      }
+    },
+    [noteVisible],
+  )
 
   const queueEntry = useCallback(
     (entry) => {
@@ -90,9 +100,11 @@ const useReadOnScroll = (rootRef, entries) => {
     observerRootRef.current = root
     rootWidthRef.current = root.clientWidth
     lastScrollRef.current.stopListening?.()
-    const lastScroll = { at: 0, stopListening: null }
-    const noteScroll = () => {
-      lastScroll.at = performance.now()
+    const lastScroll = { at: -Infinity, stopListening: null }
+    const noteScroll = ({ target }) => {
+      if (target === root) {
+        lastScroll.at = performance.now()
+      }
     }
     // In the capture phase, before the virtual list hears the scroll: it takes rows out at once.
     root.addEventListener("scroll", noteScroll, { capture: true, passive: true })
@@ -107,7 +119,8 @@ const useReadOnScroll = (rootRef, entries) => {
         const isMovedByLayout =
           settleRef.current ||
           root.clientWidth !== rootWidthRef.current ||
-          !hasJustScrolled(lastScroll)
+          // By the time they were seen, not the time they are told: a busy page tells late.
+          !hasJustScrolled(lastScroll, observerEntries[0].time)
         rootWidthRef.current = root.clientWidth
         if (isMovedByLayout) {
           noteLayout(observerEntries)
@@ -116,7 +129,7 @@ const useReadOnScroll = (rootRef, entries) => {
         for (const observerEntry of observerEntries) {
           const element = observerEntry.target
           if (observerEntry.isIntersecting) {
-            wasVisibleRef.current.add(element)
+            noteVisible(element)
             continue
           }
 
@@ -137,7 +150,7 @@ const useReadOnScroll = (rootRef, entries) => {
     )
 
     return observerRef.current
-  }, [noteLayout, queueEntry, rootRef])
+  }, [noteLayout, noteVisible, queueEntry, rootRef])
 
   const observeRead = useCallback(
     (element, entry) => {
@@ -178,8 +191,18 @@ const useReadOnScroll = (rootRef, entries) => {
 
   useLayoutEffect(() => {
     const previousIds = entryIdsRef.current
-    entryIdsRef.current = new Set(entries.map(({ id }) => id))
-    if ([...previousIds].every((id) => entryIdsRef.current.has(id))) {
+    entryIdsRef.current = entries.map(({ id }) => id)
+    const ids = new Set(entryIdsRef.current)
+    const visibleIds = new Set(
+      [...entryByElementRef.current]
+        .filter(([element]) => wasVisibleRef.current.has(element))
+        .map(([, { id }]) => id),
+    )
+    const lastVisible = previousIds.findLastIndex((id) => visibleIds.has(id))
+    // One that leaves from further down moves nothing the reader sees. Home shows its stories in
+    // sections, not in this order: there, one that was on screen before may be above it now.
+    const isAbove = (id, index) => index <= lastVisible || seenIdsRef.current.has(id)
+    if (!previousIds.some((id, index) => !ids.has(id) && isAbove(id, index))) {
       return
     }
     settleRef.current?.cancel()
