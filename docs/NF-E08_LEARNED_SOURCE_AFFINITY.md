@@ -1,6 +1,6 @@
 # NF-E08 Learned source affinity
 
-- Status: IN_PROGRESS. NF-0901 (this document and [ADR 0002](./adr/0002-reading-signals-service.md)), NF-0902 (#326), NF-0903 (#327, #328, #339) and NF-0904 (#330, "Your reading" page) are merged; NF-0905 waits for the 14-day owner validation. The owner accepted ADR 0002 on 2026-11-27. Each later story still needs its own PR and gate.
+- Status: IN_PROGRESS. NF-0901 (this document and [ADR 0002](./adr/0002-reading-signals-service.md)), NF-0902 (#326), NF-0903 (#327, #328, #339) and NF-0904 (#330, "Your reading" page) are merged; NF-0905 is partial (the `learned` weight in `scoreHomeStory` is wired since #370 when "Learn from my reading" is on; the Home tools off switch, boosted-card reasons and the 14-day owner validation remain open). The owner accepted ADR 0002 on 2026-11-27. Each later story still needs its own PR and gate.
 - Date: 2026-11-27
 - Owner direction: learning runs server-side on the owner's OMV host, in its own service; Home stays the only personalized surface.
 - Unblocks: §3.9 "User-controlled learned relevance", §3.14 STATS-03 (behavioral analytics), the NF-E06 "telemetry-gated relevance review" and part of DISC-03 (similar-feed suggestions).
@@ -60,7 +60,7 @@ Impressions reuse the `IntersectionObserver` pattern of `useReadOnScroll`; read 
 
 ## Home use
 
-- **For you:** Home highlights and category strips may apply a bounded multiplier (at most ±30% of the existing V1 score) from affinity. Each boosted card shows its reason, for example "You open most stories you see from this source". A Home tools switch turns learned weighting off without deleting data.
+- **For you:** Home highlights and category strips may apply a bounded multiplier (at most ±30% of the existing V1 score) from affinity. Each boosted card shows its reason, for example "You open most stories you see from this source". A Home tools switch turns learned weighting off without deleting data. (Current state: `scoreHomeStory` applies the `learned` weight since #370 when learning is on; the per-card reason on Home Essentials and the Home tools switch are not built yet.)
 - **Panorama:** a separate band per panorama scope (local, national, world) that shows the stories covered by the most distinct outlets in the window, using NF-E05 Story Groups. No affinity weight.
 
 ## Transparency and control
@@ -107,7 +107,7 @@ Impressions reuse the `IntersectionObserver` pattern of `useReadOnScroll`; read 
 | NF-0902 | `reading_signals` service: SQLite aggregate store, Miniflux-token auth reuse, counters/affinity/reset/export API, tests, image, compose profile off by default, outside release governance | 0901                | Unit tests; no entry-level fields accepted; reset/export verified                                                                          |
 | NF-0903 | Client instrumentation: opt-in setting, impression/open/read-to-end capture, local daily aggregation and batched flush, pause/reset                                                        | 0902                | E2E: no requests when off; no Miniflux mutations; All/Unread order unchanged; counts match fixtures on narrow, wide and foldable viewports |
 | NF-0904 | "Your reading" transparency page                                                                                                                                                           | 0903                | **Owner validation:** after at least 14 days of data the table matches intuition, or the rule is adjusted before any ranking               |
-| NF-0905 | Home "For you" weighting with reasons and off switch                                                                                                                                       | 0904                | Bounded multiplier; reason on every boosted card; off restores V1 output exactly                                                           |
+| NF-0905 | Home "For you" weighting with reasons and off switch (partial: weight wired in #370; card reason and Home tools switch not built yet)                                                      | 0904                | Bounded multiplier; reason on every boosted card; off restores V1 output exactly                                                           |
 | NF-0906 | Home panorama band                                                                                                                                                                         | NF-E05 Story Groups | Deterministic; expand every source; no affinity weight                                                                                     |
 | NF-0907 | Source suggestions and "rarely opened" health hints                                                                                                                                        | 0904                | Suggest-only; links to existing Add feed and FILTER-RULES-01; no silent unsubscribe or pause                                               |
 

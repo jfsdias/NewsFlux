@@ -401,7 +401,7 @@ The formal audit reviewed 13 commits from `3b2b08fb6036ef94f92a757ac6f3df889be85
 
 ### Separate Docker publishing identity finding
 
-`DOCKER_PUBLISHING_IDENTITY_01` is `BACKLOG_HOLD` / `HOLD_ARCHITECTURE_AUDIT_REQUIRED`. The existing publishing workflows still guard for `electh/ReactFlux` and target `electh/reactflux`, so they do not enable publishing for `jfsdias/NewsFlux`. A future bounded architecture audit must decide whether a GitHub/Docker Hub publishing pipeline is wanted given production's self-hosted exact-SHA local-image model. Do not enable publishing, change repository guards or destination, add credentials, or alter release topology without that decision.
+`DOCKER_PUBLISHING_IDENTITY_01` is `BACKLOG_HOLD` / `HOLD_ARCHITECTURE_AUDIT_REQUIRED`. Ten files in `.github/workflows/` contain eleven `github.repository == 'electh/ReactFlux'` guards (`deploy-docker.yml` and `dockerhub-description.yml` target `electh/reactflux`, and `docker-compose.yml` sets `image: electh/reactflux`), so publishing remains disabled for `jfsdias/NewsFlux`. A future bounded architecture audit must decide whether a GitHub/Docker Hub publishing pipeline is wanted given production's self-hosted exact-SHA local-image model. Do not enable publishing, change repository guards or destination, add credentials, or alter release topology without that decision.
 
 #### Historical next-track decision matrix (post-PR #129)
 
@@ -1261,10 +1261,10 @@ Not authorized by package completion:
 - **CHROME-01 — PLANNED:** DatePicker subset is complete; remaining confirmation/snackbar/raw-Arco work stays decomposed.
 - **READER-VISUAL-02A — COMPLETED:** 02A1 in PR #41, Measure in PR #44 and 02A2 / Quiet Column in PR #49.
 - **READER-VISUAL-02B — PLANNED:** auto-hide + Next only after interaction/NAV dependencies.
-- **HOME-VISUAL-02 — HOLD — PRODUCT.**
-- **NAV-VISUAL-01 — IN PROGRESS.** PR0 / #69 and PR1 / #71 are complete; compact navigation is implemented. Medium Rail and remaining slices are deferred; each future slice retains its own authorization and real-device gates.
-- **READER-COVER-01 — HOLD — PRODUCT.**
-- **READER-FONT-01 — HOLD — PRODUCT.**
+- **HOME-VISUAL-02 — PARTIAL.** Category sections (#186), Home composition (#394), deterministic briefing (#464), Latest prominence (#484) and Panorama (#511, #519) are merged; edition-header refresh recency and refresh button remain open.
+- **NAV-VISUAL-01 — IN PROGRESS.** PR0 / #69, PR1 / #71, Medium Rail / PR4 (#105) and `TABLET-HEADER-WIDTH-01` (#76) are complete; PR6 optional glass underlay remains EVIDENCE_GAP and PR7 remains HOLD_PRODUCT. Each future slice retains its own authorization and real-device gates.
+- **READER-COVER-01 — COMPLETED (PR #427, PR #485).**
+- **READER-FONT-01 — COMPLETED (PR #380, PR #485, PR #523).**
 - **HOME-SKEL-01 — BACKLOG.**
 - **READER-MEASURE-01 — COMPLETED:** PR #44 merged and promoted at `118ecb2c63f7df3583d0f2524b5cc8c62bd518c1`.
 - **HARNESS-VIS-01 — BACKLOG (test debt).**
@@ -1382,7 +1382,7 @@ Facts verified from git history. The closures below were confirmed by the PM rev
 - NAV-02F grouping, mode persistence and count presentation.
 - CHROME-01 contextual control consolidation.
 - ID-DEPLOY-01 local-build versus registry/deployer architecture.
-- NAV-VISUAL-01 has an approved design contract. PR0 and PR1 are complete; PR #71 establishes the current compact-navigation product baseline. Remaining slices, including Medium Rail, are deferred and retain their real-device gates.
+- NAV-VISUAL-01 has an approved design contract. PR0 and PR1 are complete; PR #71 establishes the current compact-navigation product baseline. Medium Rail (#105) is complete; the remaining slices are deferred and retain their real-device gates.
 - `NAV_CONTRACT_DRIFT_01` is resolved as an accepted current-baseline exception. The historical approved contract specifies a solid compact bar; merged PR #71 uses NewsFlux glass tokens and `backdrop-filter`, and this current baseline is accepted. Preserve both facts; future glass gates are not waived (`MOBILE-SCROLL-FLICKER-01` closed on 2026-12-23).
 
 ## Completed finding — ABOUT-RUNTIME-REVISION-01

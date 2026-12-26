@@ -1,7 +1,7 @@
 # Editorial list layout (mixed modules)
 
-Status: proposed, implemented as the opt-in `articleListLayout: "editorial"` (label "Editorial").
-The default stays `column`; switching the default is an owner decision.
+Status: approved and implemented as the default `articleListLayout: "editorial"` (label "Editorial",
+default since 2026-12-20; `src/utils/settings-schema.js`).
 
 Related: `docs/design/READER_ACTION_HIERARCHY.md` (touch-first tiers: frequency x thumb reach x
 reversibility; keyboard is never a tier), `docs/NEWSFLUX_DESIGN_DIRECTION_V1.md` (tokens, opaque
@@ -220,7 +220,7 @@ applies to all of them:
 ## Out of scope
 
 - Home/Essentials (keeps its own composition and story grouping).
-- Changing the default layout.
+- Changing the default layout (later changed to `editorial` by the 2026-12-20 owner decision).
 - Server-side ranking; the list order is the existing date sort.
 
 ### Home Panorama (NF-0906)
