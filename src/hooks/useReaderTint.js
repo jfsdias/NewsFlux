@@ -17,8 +17,8 @@ import { READER_THEME_OPTIONS } from "@/utils/reader-themes"
  */
 const useReaderTint = (entry, { enabled = true } = {}) => {
   const storyTint = useCardTint(enabled ? entry : null)
-  const hasOwnColour = !storyTint || storyTint.source === "image" || storyTint.pending
-  const cardTint = useSourceTint(hasOwnColour ? null : entry.feed) ?? storyTint
+  // A story with an image keeps what the image gives, even when it cannot be read.
+  const cardTint = useSourceTint(storyTint && !entry.coverSource ? entry.feed : null) ?? storyTint
   const tint = cardTint?.tint ?? null
   const source = cardTint?.source ?? null
   const accent = cardTint?.accent ?? null

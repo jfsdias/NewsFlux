@@ -27,6 +27,7 @@ import SourceHeaderMark from "@/components/ui/SourceHeaderMark"
 import useDateLabels from "@/hooks/useDateLabels"
 import { setActiveContent } from "@/store/contentState"
 import { articleListLayoutState } from "@/store/settingsState"
+import { openSourceLook } from "@/store/sourceLookState"
 import { isArticleListDateFilterActive } from "@/utils/article-list-filter-scope"
 import { LIST_RAIL_BUTTON_ORDER, resolveListRailVisibleButtons } from "@/utils/list-rail-buttons"
 import { pickHeroImage } from "@/utils/list-views"
@@ -118,7 +119,7 @@ const ListControlRail = ({
   const railMoreActive =
     (!showRailButton("search") && !!filterString) ||
     (!showRailButton("date") && isArticleListDateFilterActive({ from: infoFrom, filterDate }))
-  const railMoreKeys = [...hiddenRailKeys, "choose-buttons"]
+  const railMoreKeys = [...hiddenRailKeys, "look", "choose-buttons"]
   const railButtons = (
     <>
       {showRailButton("search") && (
@@ -185,6 +186,7 @@ const ListControlRail = ({
             showDateFilter={showDateFilter}
             sortIcon={sortIcon}
             sortValue={sortLabel}
+            sourceFeed={infoFrom === "feed" ? feed : undefined}
             triggerRef={railMoreTriggerRef}
             dateValue={
               filterDate ? formatListDate(filterDate) : polyglot.t("article_list.menu_date_any")
@@ -232,7 +234,12 @@ const ListControlRail = ({
           <div className="list-hero-body">
             <SidebarTrigger />
             {infoFrom === "feed" && feed ? (
-              <SourceHeaderMark className="list-hero-icon" feed={feed} />
+              <SourceHeaderMark
+                className="list-hero-icon"
+                feed={feed}
+                label={polyglot.t("article_list.menu_source_look")}
+                onClick={(event) => openSourceLook(feed, event)}
+              />
             ) : (
               <span aria-hidden="true" className="list-hero-icon">
                 <IconFolder />

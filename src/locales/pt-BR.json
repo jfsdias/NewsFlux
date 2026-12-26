@@ -131,7 +131,7 @@
   "sources": {
     "look_title": "Aparência",
     "look_color": "Cor",
-    "look_color_hint": "Marca esta fonte no alto da lista dela. Fica neste aparelho.",
+    "look_color_hint": "Marca esta fonte no alto da lista dela e colore as notícias sem foto. Fica neste aparelho.",
     "look_color_auto": "Do ícone",
     "look_color_red": "Vermelho",
     "look_color_orange": "Laranja",

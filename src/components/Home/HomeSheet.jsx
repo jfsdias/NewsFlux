@@ -9,7 +9,8 @@ import "./HomeSheet.css"
 
 /**
  * Bottom sheet on phones, centred dialog on wider screens. Built on AccessibleModal so it traps
- * focus, closes on Escape and returns focus to the control that opened it.
+ * focus, closes on Escape and returns focus to the control that opened it. On an open book it sits on
+ * one `page`: the right one, unless the control that opened it is on the left.
  *
  * @param {Record<string, any>} props
  */
@@ -19,6 +20,7 @@ const HomeSheet = ({
   className,
   fallbackFocusSelector = ".home-tools-trigger",
   onClose,
+  page = "right",
   restoreFocus,
   returnFocusRef,
   title,
@@ -30,7 +32,7 @@ const HomeSheet = ({
     <AccessibleModal
       afterClose={afterClose}
       alignCenter={false}
-      className={classNames("home-sheet", className)}
+      className={classNames("home-sheet", { "home-sheet-left-page": page === "left" }, className)}
       closeLabel={polyglot.t("home_page.sheet_close")}
       dialogLabel={title}
       fallbackFocusSelector={fallbackFocusSelector}

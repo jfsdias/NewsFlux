@@ -1,3 +1,4 @@
+import { IPHONE_UA, LANDSCAPE } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
 import { paintedContrast, solidPhotos } from "./support/painted-contrast.js"
 
@@ -284,6 +285,46 @@ test("LIST-COVER-elsewhere: other lists have none; on a wide window the header s
   const beside = await boxOf(wide.page, ".feedmag-column + .feedmag-column a.article-entry")
   await wide.page.touchscreen.tap(beside.left + 30, beside.top + 30)
   await expect(wide.page).toHaveURL(/\/feed\/21\/entry\/\d+$/)
+
+  // On the open Duo the header's mark opens the sheet, and the sheet is on the page that asked for it.
+  const { page: book } = await openApp({
+    path: "/feed/21",
+    ...LANDSCAPE,
+    touch: true,
+    userAgent: IPHONE_UA,
+  })
+  await expect(book.locator(".app")).toHaveAttribute("data-book-fold", "synthetic")
+  const sheet = book.getByRole("dialog", { name: "Look" })
+  const closeSheet = async () => {
+    await sheet.getByRole("button", { name: "Close" }).click()
+    await expect(sheet).toHaveCount(0)
+  }
+  // The page its choices are on, all clear of the crease, once the sheet stands still.
+  const sheetPage = async () => {
+    await sheet.getByRole("button", { name: "Close" }).click({ trial: true })
+    return await sheet.getByRole("radio").evaluateAll((nodes) => {
+      const edges = nodes.map((node) => node.getBoundingClientRect())
+      if (edges.every(({ left, right }) => left >= 0 && right <= 467)) {
+        return "left"
+      }
+      return edges.every(({ left, right }) => left >= 483 && right <= 951) ? "right" : "across"
+    })
+  }
+  await book.getByRole("button", { name: "Look of this source" }).click()
+  expect(await sheetPage()).toBe("left")
+  await closeSheet()
+  await book.goto("/sources")
+  for (const [name, page] of [
+    ["Cities", "right"],
+    ["Kitchen", "left"],
+  ]) {
+    const category = book.getByRole("region", { name })
+    await category.getByRole("button", { name: `Expand ${name}` }).click()
+    await category.locator(".sources-feed .sources-more").first().click()
+    await book.getByRole("menuitem", { name: "Look" }).click()
+    expect(await sheetPage()).toBe(page)
+    await closeSheet()
+  }
 })
 
 for (const { themeMode, photo } of [

@@ -578,7 +578,7 @@ body[arco-theme="dark"]
 }
 
 /* What scrolls away goes behind the clock on the pills' own surface. It comes in with the first
-   scroll, so a source's colour still reaches the top edge when the list opens. */
+   scroll, so the list's own surface reaches the top edge when it opens. */
 .adaptive-scroll-area-native.entry-list-with-chrome::before {
   position: sticky;
   top: 0;

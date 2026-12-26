@@ -4,6 +4,7 @@ import { useStore } from "@nanostores/react"
 import HomeSheet from "@/components/Home/HomeSheet"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import { polyglotState } from "@/hooks/useLanguage"
+import bookFoldState from "@/store/bookFoldState"
 import { sourceTintsState, updateSettings } from "@/store/settingsState"
 import { closeSourceLook, sourceLookState } from "@/store/sourceLookState"
 import {
@@ -20,15 +21,17 @@ const SourceLookSheet = () => {
   const { polyglot } = useStore(polyglotState)
   const sourceTints = useStore(sourceTintsState)
   const look = useStore(sourceLookState)
+  const bookFold = useStore(bookFoldState)
   if (!look) {
     return null
   }
-  const { feed, open } = look
+  const { feed, open, x } = look
   const current = getSourceTintChoice(sourceTints, feed.id)
 
   return (
     <HomeSheet
       fallbackFocusSelector={`[data-feed-edit-id="${feed.id}"], .list-title-button`}
+      page={bookFold && x > bookFold.hingeLeft ? "right" : "left"}
       title={polyglot.t("sources.look_title")}
       visible={open}
       onClose={closeSourceLook}

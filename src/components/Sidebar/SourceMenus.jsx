@@ -91,7 +91,7 @@ export const buildFeedActionsMenu = ({
       <MenuRow icon={<IconEdit />}>{polyglot.t("sidebar.context_menu.edit_feed")}</MenuRow>
     </MenuItem>
 
-    <MenuItem key="look-feed" onClick={() => openSourceLook(feed)}>
+    <MenuItem key="look-feed" onClick={(event) => openSourceLook(feed, event)}>
       <MenuRow icon={<IconPalette aria-hidden="true" />}>
         {polyglot.t("sidebar.context_menu.look_feed")}
       </MenuRow>

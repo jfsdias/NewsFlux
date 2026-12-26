@@ -128,3 +128,11 @@ body:has(.app[data-book-fold]) .home-sheet-wrapper:not(.home-briefing-sheet-wrap
   left: var(--nf-fold-right);
   width: calc(100% - var(--nf-fold-right) - 24px);
 }
+
+body:has(.app[data-book-fold])
+  .home-sheet-wrapper:not(.home-briefing-sheet-wrapper)
+  .home-sheet-left-page {
+  right: auto;
+  left: 24px;
+  width: calc(var(--nf-fold-left) - 24px);
+}

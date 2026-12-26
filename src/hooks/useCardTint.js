@@ -8,7 +8,7 @@ const tintCache = new Map()
 
 /**
  * The card colours for a story: { tint, onTint, accent, source }. Until the image is sampled
- * (`pending`), and whenever it cannot be, this is the feed's stable fallback tint.
+ * (and whenever it cannot be) this is the feed's stable fallback tint.
  */
 const useCardTint = (entry) => {
   const feedId = entry?.feed?.id ?? entry?.feed_id
@@ -38,10 +38,7 @@ const useCardTint = (entry) => {
   if (!key) {
     return null
   }
-  return (
-    tintCache.get(key) ??
-    sampled[key] ?? { ...deriveCardTint({ rgb: null, feedId }), pending: Boolean(imageSource) }
-  )
+  return tintCache.get(key) ?? sampled[key] ?? deriveCardTint({ rgb: null, feedId })
 }
 
 export default useCardTint

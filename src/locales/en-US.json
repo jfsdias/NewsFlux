@@ -131,7 +131,7 @@
   "sources": {
     "look_title": "Look",
     "look_color": "Color",
-    "look_color_hint": "It marks this source at the top of its own list. Kept on this device.",
+    "look_color_hint": "It marks this source at the top of its own list and colors its stories without a photo. Kept on this device.",
     "look_color_auto": "From its icon",
     "look_color_red": "Red",
     "look_color_orange": "Orange",

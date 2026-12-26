@@ -17,6 +17,22 @@
     border-color 200ms ease-out;
 }
 
+button.source-header-mark {
+  position: relative;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* The 44px touch area round the smaller plate of the wide header. */
+button.source-header-mark::after {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  content: "";
+}
+
 .source-header-mark[data-source-tint] {
   border-color: color-mix(in srgb, var(--source-tint-accent) 45%, transparent);
   background-color: color-mix(in oklab, var(--source-tint-accent) 28%, var(--source-tint));
