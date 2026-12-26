@@ -239,8 +239,9 @@
   max-width: none;
 }
 
-/* List and Editorial across a vertical fold: two rows side by side, one per page. Each page keeps
-   to its side of the gap; a list row is separated from the next by a hairline, as in one column. */
+/* List and Editorial across a vertical fold: two pages side by side, each with one row or more. Each
+   page keeps to its side of the gap; a list row is separated from the next by a hairline, as in one
+   column. */
 .article-card-grid-row.article-fold-pair {
   align-items: start;
   row-gap: 0;

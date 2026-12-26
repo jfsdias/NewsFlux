@@ -28,7 +28,7 @@ does the same, deterministically, from data the list already has.
 | Module    | Used for                                                 | Content                                                                                  | Image                                                       |
 | --------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | `section` | First item of each day (by the active sort field)        | Day label: "Today", "Yesterday", or the localized date. `h2`.                            | none                                                        |
-| `lead`    | A section's top story; periodic feature on narrow widths | Source, time, ⋯; headline (`--nf-type-title-l`); dek (two lines, best sentence)          | Strong image, 16:9 reserved frame (wide: 3:2, left)         |
+| `lead`    | A section's top story; periodic feature on narrow widths | Source, time, ⋯; headline (`--nf-type-title-l`); dek (two lines; wide: up to four)       | Strong image, 16:9 reserved frame (wide: 3:2, left)         |
 | `pair`    | Periodic feature on wide widths: two tiles side by side  | Per tile: source, time, ⋯; headline (`--nf-type-card-title`, 3 lines); dek when no image | 16:9 reserved frame on tiles with a strong image; else text |
 | `row`     | Default for unread items                                 | Source · time, ⋯; headline (3 lines). The existing compact row.                          | 76 px trailing square only if the item has a usable image   |
 | `brief`   | Items that were already read when first laid out         | One meta line (source · time), headline (2 lines, `--nf-type-label`), ⋯                  | none                                                        |
@@ -77,6 +77,11 @@ fails, the best two become mediums. Text alone can lead. Other unread stories
 remain rows and read stories become briefs. Search and history supply no scores.
 Wide panes pair adjacent mediums within a block.
 
+Across the open iPhone Duo every row is as wide as a phone's, and the rows fill two pages
+(`src/utils/fold-pages.js`): down the left one, then down the right one, until the right page is
+about as tall as the left. A lead therefore has two to four stories beside it. The order never
+changes, a day label starts a new pair of pages, and rows loaded later never move the ones above.
+
 Constants live in `EDITORIAL_RULES` in `src/utils/editorial-layout.js`; changing them is an owner
 decision, not a refactor.
 
@@ -101,13 +106,13 @@ decision, not a refactor.
 The width class comes from the measured list pane (the same measurement as the card grid), not the
 window, so a split view or a sidebar is accounted for.
 
-| Device / project   | List pane    | Class    | Composition                                                                                        |
-| ------------------ | ------------ | -------- | -------------------------------------------------------------------------------------------------- |
-| PHONE 390x844      | ~390         | narrow   | Full-bleed, single column, leads full width                                                        |
-| Duo closed 466x678 | ~466         | narrow   | Same as phone                                                                                      |
-| FOLD_OPEN 884x1104 | ~800+        | wide     | Centered column, max 760 px; split lead; pairs                                                     |
-| Duo open 951x669   | ~860+ (full) | wide     | Same as FOLD_OPEN; with the reader beside it (#371) the pane can be narrow and the list follows it |
-| Desktop            | any          | by width | Same rules; max width 760 px keeps a readable measure                                              |
+| Device / project   | List pane    | Class    | Composition                                                                                    |
+| ------------------ | ------------ | -------- | ---------------------------------------------------------------------------------------------- |
+| PHONE 390x844      | ~390         | narrow   | Full-bleed, single column, leads full width                                                    |
+| Duo closed 466x678 | ~466         | narrow   | Same as phone                                                                                  |
+| FOLD_OPEN 884x1104 | ~800+        | wide     | Centered column, max 760 px; split lead; pairs                                                 |
+| Duo open 951x669   | ~860+ (full) | narrow   | Two pages, one on each side of the crease; with the reader beside it (#371) one page, the left |
+| Desktop            | any          | by width | Same rules; max width 760 px keeps a readable measure                                          |
 
 `wide` = the list pane fits two 300 px columns (>= 612 px), the same threshold the card grid uses.
 
@@ -145,7 +150,7 @@ Phone / Duo closed (narrow):
 +--------------------------------------+
 ```
 
-Duo open / FOLD_OPEN (wide, centered max 760 px):
+FOLD_OPEN (wide, centered max 760 px):
 
 ```
 +------------------------------------------------------------+
@@ -153,7 +158,7 @@ Duo open / FOLD_OPEN (wide, centered max 760 px):
 | +------------------------------+  Source · 2h          ⋯   |
 | |                              |  Big headline in title-l   |
 | |      lead image 3:2          |  over up to three lines    |
-| |                              |  Dek, two lines…           |
+| |                              |  Dek, up to four lines…    |
 | +------------------------------+                            |
 |------------------------------------------------------------|
 | Source · 3h                                  ⋯  +-------+  |
@@ -175,7 +180,8 @@ Duo open / FOLD_OPEN (wide, centered max 760 px):
 
 - Section: `--nf-type-group` (12/16, 600), uppercase tracking 0.04em, `--nf-text-tertiary`;
   24 px above (16 px for the first), 8 px below.
-- Lead headline: `--nf-type-title-l` (22/28); dek `--nf-type-body` at 15/22 equivalent, two lines,
+- Lead headline: `--nf-type-title-l` (22/28); dek `--nf-type-body` at 15/22 equivalent, two lines (up
+  to four beside the photo of a wide lead, where the column is narrow),
   `--nf-text-secondary`; meta `--nf-type-meta`, `--nf-text-tertiary`.
 - Tile headline and row headline: `--nf-type-card-title` (17/22), three lines.
 - Brief headline: `--nf-type-label` (14/20, 500), two lines; read color `--nf-text-secondary`.

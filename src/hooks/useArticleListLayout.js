@@ -10,12 +10,9 @@ import { learnFromReadingState } from "@/store/readingSignalsState"
 import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
 import { readWindowSegments } from "@/utils/book-fold"
 import { detectVerticalFold } from "@/utils/desk-posture"
-import {
-  createEditorialLayoutSession,
-  EDITORIAL_MODULES,
-  getEditorialWidth,
-} from "@/utils/editorial-layout"
+import { createEditorialLayoutSession, getEditorialWidth } from "@/utils/editorial-layout"
 import { createMagazineSession } from "@/utils/feed-magazine"
+import layOutFoldPages from "@/utils/fold-pages"
 import { getListColumns } from "@/utils/list-views"
 import { announcePageScroll } from "@/utils/page-scroll"
 
@@ -122,7 +119,7 @@ const getLayoutMetrics = (layoutElement, layout) => {
   }
   if (!GRID_LAYOUTS.has(layout)) {
     // Editorial sizes its modules from the older card count; across a fold each page is a phone
-    // page, one module wide (the rows then pair up, one per page: see FOLD_PAIR below).
+    // page, one module wide (the rows then fill the two pages: see layOutFoldPages).
     const columns = Math.floor(
       (availableWidth + EDITORIAL_GAP) / (EDITORIAL_MIN_WIDTH + EDITORIAL_GAP),
     )
@@ -140,8 +137,8 @@ const getLayoutMetrics = (layoutElement, layout) => {
   }
 }
 
-// List and Editorial across a fold: their rows (entries, or editorial rows) pair up, one per page,
-// in the two-up fold grid the Card and Column layouts use, so nothing sits on the crease.
+// List across a fold: its entries pair up, one per page, in the two-up fold grid the Card and Column
+// layouts use, so nothing sits on the crease. Editorial fills the two pages (layOutFoldPages).
 const FOLD_PAIR = 2
 
 const groupEntriesIntoRows = (entries, columnCount) => {
@@ -225,29 +222,10 @@ const useArticleListLayout = ({
         : null,
     [cardColumnCount, editorialLayout, fitsTiles, isMagazine, layOutMagazine, layoutScopeKey],
   )
-  // Day labels stand alone. Restart pairing after each one, even after an odd day.
-  const folded = useMemo(() => {
-    if (!isFoldPaired || !editorialLayout) {
-      return null
-    }
-    const items = [],
-      indices = []
-    let pending = null
-    for (const row of editorialLayout.rows) {
-      if (row.type === EDITORIAL_MODULES.SECTION) {
-        items.push([row])
-        pending = null
-      } else if (pending) {
-        pending.push(row)
-        pending = null
-      } else {
-        pending = [row]
-        items.push(pending)
-      }
-      indices.push(items.length - 1)
-    }
-    return { items, indices }
-  }, [editorialLayout, isFoldPaired])
+  const folded = useMemo(
+    () => (isFoldPaired && editorialLayout ? layOutFoldPages(editorialLayout.rows) : null),
+    [editorialLayout, isFoldPaired],
+  )
   const toVirtualIndex = useCallback(
     (entryIndex) => {
       if (isGrid) {

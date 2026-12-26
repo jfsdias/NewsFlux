@@ -1,4 +1,4 @@
-import { IPHONE_UA, LANDSCAPE } from "./support/duo.js"
+import { inBand, IPHONE_UA, LANDSCAPE } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
 import { paintedContrast, solidPhotos } from "./support/painted-contrast.js"
 
@@ -530,3 +530,80 @@ for (const phone of PHONES.slice(0, 2)) {
     }
   })
 }
+
+const storyIds = (page) =>
+  page
+    .locator(".entry-list a.article-entry")
+    .evaluateAll((links) => links.map((link) => link.dataset.entryId))
+
+test("LIST-WIDE-951: across the open Duo a lead has stories beside it down to its foot, in the order of the list", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("lists")
+  const open = async (size) => {
+    const { page } = await openApp({
+      path: "/all",
+      ...size,
+      touch: true,
+      settings: { articleListLayout: "editorial", markReadBy: "manually", themeMode: "dark" },
+    })
+    await expect(page.locator('[data-editorial-module="lead"]').first()).toBeVisible()
+    return page
+  }
+  const book = await open({ ...LANDSCAPE, userAgent: IPHONE_UA })
+  const spread = book.locator(".article-fold-pair", {
+    has: book.locator('[data-editorial-module="lead"]'),
+  })
+  const [left, right] = await spread
+    .first()
+    .locator(".article-fold-page")
+    .evaluateAll((pages) =>
+      pages.map((page) => ({
+        bottom: page.getBoundingClientRect().bottom,
+        stories: page.querySelectorAll("a.article-entry").length,
+      })),
+    )
+  expect(left.stories).toBe(1)
+  expect(right.stories).toBeGreaterThan(1)
+  // Less than one more story would fit under the last one.
+  expect(Math.abs(left.bottom - right.bottom)).toBeLessThan(120)
+  expect(await inBand(book, ".entry-list", [467, 483])).toEqual([])
+
+  const phone = await open(AIR)
+  const shown = await storyIds(book)
+  const listed = await storyIds(phone)
+  const count = Math.min(shown.length, listed.length)
+  expect(count).toBeGreaterThan(3)
+  expect(shown.slice(0, count)).toEqual(listed.slice(0, count))
+})
+
+test("LIST-WIDE-933: on the open Fold the text of a lead fills the room beside its photo", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("lists")
+  const { page } = await openApp({
+    path: "/all",
+    width: 933,
+    height: 704,
+    touch: true,
+    settings: { articleListLayout: "editorial", markReadBy: "manually", themeMode: "dark" },
+  })
+  const lead = page.locator('[data-editorial-module="lead"]').first()
+  const deck = lead.locator(".grid-card-summary[data-card-deck-text]")
+  await expect(deck).toBeVisible()
+  const { cut, lines } = await deck.evaluate((node) => ({
+    cut: node.scrollHeight > node.clientHeight + 1,
+    lines: Math.round(node.clientHeight / Number.parseFloat(getComputedStyle(node).lineHeight)),
+  }))
+  expect(cut).toBe(false)
+  expect(lines).toBeGreaterThan(2)
+  expect(lines).toBeLessThanOrEqual(4)
+  const [text, photo] = await Promise.all([
+    deck.boundingBox(),
+    lead.locator(".grid-card-media").boundingBox(),
+  ])
+  expect(text.x).toBeGreaterThan(photo.x + photo.width)
+  expect(text.y + text.height).toBeLessThanOrEqual(photo.y + photo.height)
+})
