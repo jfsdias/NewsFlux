@@ -122,7 +122,9 @@ for (const phone of PHONES) {
     expect(next.top).toBeLessThan(phone.height - 200)
 
     // One photo, one name: the header has the icon and the name, the stories no longer repeat them.
-    const icon = await boxOf(page, ".list-header-favicon")
+    const plate = await boxOf(page, ".list-header-favicon")
+    expect([plate.right - plate.left, plate.bottom - plate.top]).toEqual([40, 40])
+    const icon = await boxOf(page, ".list-header-favicon .source-mark")
     expect([icon.right - icon.left, icon.bottom - icon.top]).toEqual([28, 28])
     await expect(page.locator(`${COVER} .grid-card-cover`)).toHaveCount(1)
     const names = page.locator(".entry-list").getByText("Morning Lantern", { exact: true })
