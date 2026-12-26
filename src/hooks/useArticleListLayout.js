@@ -264,6 +264,7 @@ const useArticleListLayout = ({
   )
   const [scrollRootRevision, setScrollRootRevision] = useState(0)
   const cardColumnCountRef = useRef(1)
+  const isPairedRef = useRef(false)
   // The list width the current rows were laid out for. Between a resize and the ResizeObserver
   // callback that regroups the rows, the old rows are laid out at the new width.
   const layoutWidthRef = useRef(null)
@@ -356,7 +357,12 @@ const useArticleListLayout = ({
       setFoldGrid((current) =>
         current?.left === fold?.left && current?.gap === fold?.gap ? current : fold,
       )
-      if (nextColumnCount !== cardColumnCountRef.current) {
+      // Rows regroup into other columns, or pair up across the fold and part again.
+      const isPaired = Boolean(fold)
+      const regroups =
+        nextColumnCount !== cardColumnCountRef.current || isPaired !== isPairedRef.current
+      isPairedRef.current = isPaired
+      if (regroups) {
         pendingAnchorRef.current =
           getOpenedAnchor(scrollRoot, visibleOffsetsRef.current) ??
           visibleAnchorRef.current ??

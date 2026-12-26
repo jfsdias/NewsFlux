@@ -467,6 +467,10 @@ test("FEED-MAG-beside: a story opened from two columns stays in view, marked, in
       return box.top >= pills.bottom && box.bottom <= bottom
     }, DUO_REAL.height)
   await expect.poll(isWhole).toBe(true)
+  const ring = await card
+    .locator(".grid-card-content")
+    .evaluate((node) => getComputedStyle(node, "::after").boxShadow)
+  expect(ring).toContain("inset")
   await page.waitForTimeout(600)
   expect(await isWhole()).toBe(true)
 
@@ -478,6 +482,40 @@ test("FEED-MAG-beside: a story opened from two columns stays in view, marked, in
   await expect(page.locator(".feedmag-page").first()).toBeVisible()
   await expect(card).toBeInViewport()
 })
+
+// The layouts whose stories only pair up across the fold: beside a story they part again.
+for (const [name, path, settings] of [
+  ["editorial", "/all", {}],
+  ["list", "/feed/21", { articleListLayout: "list" }],
+]) {
+  test(`FEED-MAG-beside-${name}: a story opened from the right page stays in view`, async ({
+    mock,
+    openApp,
+  }) => {
+    const { page } = await openMagazine({ mock, openApp }, DUO_REAL, {
+      path,
+      prepare: withFold,
+      settings,
+    })
+    await page.waitForTimeout(300)
+    const id = await page.locator(".entry-list a.article-entry").evaluateAll((links) => {
+      const link = links.findLast((node) => {
+        const { left, top } = node.getBoundingClientRect()
+        return left > 475 && top < 610
+      })
+      return Number(link.dataset.entryId)
+    })
+    const link = page.locator(`.entry-list a.article-entry[data-entry-id="${id}"]`)
+    await link.tap({ position: { x: 40, y: 20 } })
+    await expect(page.locator(".article-container")).toHaveClass(/article-container-docked/)
+    await expect(link).toHaveAttribute("aria-current", "true")
+    await page.waitForTimeout(600)
+    const { bottom, top } = await boxOf(link)
+    const { bottom: pills } = await boxOf(page.locator(".entry-col .list-pill-bar"))
+    expect(top).toBeGreaterThanOrEqual(pills)
+    expect(bottom).toBeLessThanOrEqual(DUO_REAL.height)
+  })
+}
 
 test("FEED-MAG-one-story: a single story on an open Duo keeps to one side of the crease", async ({
   mock,
