@@ -119,7 +119,7 @@ test("NF-0905-SWITCH: restoring the unweighted order leaves learning and its dat
   await tools(page).tap()
   await expect(toggle(page)).toBeChecked()
   await expect(toggle(page)).toHaveAccessibleDescription(
-    "Only in Essentials. Turning it off keeps what was learned.",
+    "Only in Essentials. Sources you rarely open also move down. Turning it off keeps what was learned.",
   )
   await toggle(page).tap()
   await expect(toggle(page)).not.toBeChecked()

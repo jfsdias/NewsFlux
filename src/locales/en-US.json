@@ -1798,7 +1798,7 @@
     "tools_bridge_title": "How Home adapts to you",
     "tools_bridge_note": "The more and less you choose here apply only to Essentials and stay on this device until you change them. Learning from reading is separate: with “Learn from my reading” on, the stories you open add to per-source totals that are sent to and kept on your server for your account; unsent totals wait on this device until they sync.",
     "learned_weight": "Move up the sources I open most",
-    "learned_weight_help": "Only in Essentials. Turning it off keeps what was learned.",
+    "learned_weight_help": "Only in Essentials. Sources you rarely open also move down. Turning it off keeps what was learned.",
     "tools_bridge_link": "See your reading in Settings → Offline & data → Your reading",
     "essentials_story_label": "Story %{number}",
     "essentials_view_briefing": "View briefing",
