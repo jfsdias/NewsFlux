@@ -180,8 +180,8 @@ test("NOT-NEWS-16-420: no page of Catch up has them; its end does, still unread,
   await expect(toggle(page)).toContainText(`Outside the news · ${NOT_NEWS.length}`)
   await expect(undo(page)).toHaveCount(1)
   await toggle(page).tap()
-  // The Undo of the last turn leaves: the next one is the row's.
-  await expect(undo(page)).toHaveCount(0)
+  // The Undo of the last turn leaves at once (by itself it takes 5 s): the next one is the row's.
+  await expect(undo(page)).toHaveCount(0, { timeout: 1500 })
   // The oldest first, as its pages.
   expect(await idsIn(page, ".aside-stories")).toEqual(NOT_NEWS.toReversed())
   await aside(page).getByTestId("aside-mark-read").tap()
