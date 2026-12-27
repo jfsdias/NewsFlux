@@ -275,6 +275,22 @@ def affinity_scores(
     return scores
 
 
+def score_both(candidates, pairs, interruptible, should_stop):
+    """Keep both directions side by side, retaining only whole pairs after a cooperative stop."""
+    both = [pair for a, b in pairs for pair in ((a, b), (b, a))]
+    try:
+        scores = interruptible(both, lambda ready: should_stop(ready // 2))
+    except RankingStopped as stopped:
+        scores = stopped.scores
+        scored = [None not in scores[index:index + 2] for index in range(0, len(scores), 2)]
+        if not any(scored):
+            raise
+        candidates = [candidate for candidate, done in zip(candidates, scored, strict=True) if done]
+        scores = [score for index, score in enumerate(scores) if scored[index // 2]]
+    scores = _finite_scores(scores, 2 * len(candidates))
+    return candidates, [(a + b) / 2.0 for a, b in zip(scores[::2], scores[1::2], strict=True)]
+
+
 def rank_story_candidates(
     entries: Sequence[dict],
     *,
@@ -345,7 +361,6 @@ def rank_story_candidates(
         candidate["qwen_rank"] = qwen_rank
 
     ab_pairs = [(candidate["title_a"], candidate["title_b"]) for candidate in candidates]
-    ba_pairs = [(right, left) for left, right in ab_pairs]
 
     def score_direction(pairs):
         if should_stop and should_stop(0):
@@ -354,24 +369,13 @@ def rank_story_candidates(
 
     interruptible = getattr(reranker, "score_interruptible", None) if should_stop else None
     if interruptible:
-        # Both directions of a pair side by side, so that an early stop leaves whole pairs.
-        both = [pair for directions in zip(ab_pairs, ba_pairs) for pair in directions]
-        try:
-            scores = interruptible(both, lambda ready: should_stop(ready // 2))
-        except RankingStopped as stopped:
-            scores = stopped.scores
-            scored = [None not in scores[index:index + 2] for index in range(0, len(scores), 2)]
-            if not any(scored):
-                raise
-            candidates = [candidate for candidate, done in zip(candidates, scored, strict=True) if done]
-            scores = [score for index, score in enumerate(scores) if scored[index // 2]]
-        scores = _finite_scores(scores, 2 * len(candidates))
-        scores_ab, scores_ba = scores[::2], scores[1::2]
+        candidates, means = score_both(candidates, ab_pairs, interruptible, should_stop)
     else:
         scores_ab = score_direction(ab_pairs)
-        scores_ba = score_direction(ba_pairs)
-    for candidate, score_ab, score_ba in zip(candidates, scores_ab, scores_ba, strict=True):
-        candidate["reranker_score"] = (score_ab + score_ba) / 2.0
+        scores_ba = score_direction([(b, a) for a, b in ab_pairs])
+        means = [(a + b) / 2.0 for a, b in zip(scores_ab, scores_ba, strict=True)]
+    for candidate, mean in zip(candidates, means, strict=True):
+        candidate["reranker_score"] = mean
 
     candidates.sort(
         key=lambda candidate: (

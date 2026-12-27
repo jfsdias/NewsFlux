@@ -82,6 +82,7 @@ const DISCOVER_HEADLINES_PATH = "/api/discover/v1/headlines"
 const STORY_RANK_PATH = "/api/story-candidates/v1/rank"
 const STORY_PROFILES_PATH = "/api/story-candidates/v1/profiles"
 const STORY_NEAR_DUP_PATH = "/api/story-candidates/v1/near-duplicates"
+const STORY_SAME_STORY_PATH = "/api/story-candidates/v1/same-story"
 const STORY_AFFINITY_PATH = "/api/story-candidates/v1/affinity"
 const STORY_TRIAGE_REVIEW_PATH = "/api/story-candidates/v1/triage-review"
 
@@ -122,12 +123,13 @@ const proxyDiscover = (request, response, pathname) => {
 }
 
 // The repository Caddyfile's story-candidates routes: only POST of the rank, near-duplicates,
-// affinity and triage-review paths and GET of the profiles path with a Miniflux key reach the
+// affinity, same-story and triage-review paths and GET of the profiles path with a Miniflux key reach the
 // sidecar (here the mock server's stand-in); anything else under the prefix is refused.
 const proxyStoryCandidates = (request, response, pathname) => {
   const allowed =
     (pathname === STORY_RANK_PATH && request.method === "POST") ||
     (pathname === STORY_NEAR_DUP_PATH && request.method === "POST") ||
+    (pathname === STORY_SAME_STORY_PATH && request.method === "POST") ||
     (pathname === STORY_AFFINITY_PATH && request.method === "POST") ||
     (pathname === STORY_TRIAGE_REVIEW_PATH && request.method === "POST") ||
     (pathname === STORY_PROFILES_PATH && request.method === "GET")

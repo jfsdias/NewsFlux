@@ -504,6 +504,10 @@ class OllamaEmbedder:
     def embed(self, titles: Sequence[str]) -> list[list[float]]:
         return self._cache.embed(titles, titles, self._embed)
 
+    def embed_uncached(self, titles: Sequence[str]) -> list[list[float]]:
+        """The week-long index owns its vectors and leaves the Home cache intact."""
+        return self._embed(list(titles))
+
     def _embed(self, titles: list[str]) -> list[list[float]]:
         if not self._verified:
             self.verify_model()

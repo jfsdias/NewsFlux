@@ -23,6 +23,7 @@ from services.story_ranker.adapters import EMBEDDING_BACKEND_OLLAMA, RERANKER_BA
 from services.story_ranker.core import RankingStopped, normalize_entries, rank_story_candidates
 from services.story_ranker.gateway import read_private_key_file
 from services.story_ranker.profiles import Profile, ProfileRegistry
+from services.story_ranker.same_story import SameStoryIndex
 
 KEY_FILE_ENV = "STORY_RANKER_MINIFLUX_API_KEY_FILE"
 # The first page of src/utils/home-entry-request.js buildHomeEntryRequest, as long as one ranking may be.
@@ -48,12 +49,15 @@ class HomeList:
         self._key_file = key_file
         self._http = http or PinnedHTTPClient()
 
-    def __call__(self) -> list[dict]:
+    def key(self) -> str:
         key = read_private_key_file(self._key_file)
         if key is None:
             raise RuntimeError("MINIFLUX_KEY_FILE_UNUSABLE")
+        return key
+
+    def get(self, path: str, key: str) -> dict:
         response = self._http.get(
-            f"{self._base_url}{HOME_PATH}",
+            f"{self._base_url}{path}",
             headers={"X-Auth-Token": key, "Accept": "application/json", "User-Agent": "NewsFlux-Story-Ranker/1"},
             timeout=FETCH_TIMEOUT_SECONDS,
             max_bytes=MAX_LIST_BYTES,
@@ -67,7 +71,12 @@ class HomeList:
             payload = json.loads(response.body)
         except ValueError:
             payload = None
-        entries = payload.get("entries") if isinstance(payload, dict) else None
+        if not isinstance(payload, dict):
+            raise RuntimeError("MINIFLUX_RESPONSE_INVALID")
+        return payload
+
+    def page(self, path: str, key: str) -> tuple[list[dict], int, int]:
+        entries = self.get(path, key).get("entries")
         if not isinstance(entries, list):
             raise RuntimeError("MINIFLUX_RESPONSE_INVALID")
         rows: dict[int, dict] = {}
@@ -75,8 +84,15 @@ class HomeList:
             row = _row(entry)
             if row is not None:
                 rows.setdefault(row["id"], row)
+        # Advance past unusable titles too, even when every row of a page was skipped.
+        highest = max((item["id"] for item in entries if isinstance(item, dict) and type(item.get("id")) is int),
+                      default=0)
+        return list(rows.values()), len(entries), highest
+
+    def __call__(self) -> list[dict]:
+        rows, _, _ = self.page(HOME_PATH, self.key())
         # The order of src/utils/story-candidate-request.js, so that the first page is cut at the same entry.
-        ordered = sorted(rows.values(), key=lambda row: (-row["published_ts"], row["id"]))
+        ordered = sorted(rows, key=lambda row: (-row["published_ts"], row["id"]))
         return [{name: row[name] for name in ("id", "feed_id", "published_at", "title")} for row in ordered]
 
 
@@ -90,12 +106,21 @@ def _row(entry: object) -> dict | None:
         return None
 
 
+def _reason(error: Exception) -> object:
+    """RuntimeError is how the adapters and the HTTP client report, with codes only. Any other text could hold a title."""
+    return getattr(error, "reason_code", None) or (error if isinstance(error, RuntimeError) else type(error).__name__)
+
+
 class BackgroundRanker:
-    def __init__(self, *, service, gate, home_list: Callable[[], list[dict]]) -> None:
+    def __init__(self, *, service, gate, home_list: Callable[[], list[dict]],
+                 index: SameStoryIndex | None = None) -> None:
         self.profile_id = service.registry.default_id
         self._service = service
         self._gate = gate
         self._home_list = home_list
+        self.index = index
+        self._index_retry = self._home_retry = 0.0
+        self._pages = None
         self._wake = threading.Event()
         self._ready: list[dict] | None = None  # the list ranked to the end, and until when that is enough
         self._ready_until = 0.0
@@ -103,6 +128,7 @@ class BackgroundRanker:
     def nudge(self) -> None:
         """A reader got less than the whole ranking: go on now instead of at the next turn."""
         self._ready = None  # even if the list is the same: its scores may have left the cache
+        self._home_retry = 0.0
         self._wake.set()
 
     def run(self) -> None:
@@ -111,7 +137,44 @@ class BackgroundRanker:
             self._wake.clear()
 
     def cycle(self) -> float:
-        """One turn over the current list; the seconds to wait before the next one."""
+        """Home goes first. Between index pages and model batches, check the clock and reader nudges."""
+        if self.index is None:
+            return self._home_cycle()
+        now = time.monotonic()
+        if now >= self._home_retry:
+            delay = self._home_cycle()
+            if delay < CHECK_SECONDS:
+                return delay
+            if delay == PAUSE_SECONDS and not self._wake.is_set():
+                self._home_retry = time.monotonic() + PAUSE_SECONDS
+        deadline = time.monotonic() + CHECK_SECONDS
+        try:
+            self.index.expire(time.time())
+            if now < self._index_retry:
+                return max(0.0, min(deadline, self._index_retry) - time.monotonic())
+            if self._wake.is_set() or time.monotonic() >= deadline:
+                return 0.0
+            if self._pages is None:
+                self._pages = self.index.refresh(time.time())
+            for _ in self._pages:
+                if self._wake.is_set() or time.monotonic() >= deadline:
+                    return 0.0
+            self._pages = None
+            if self.index.pending:
+                _, runtime = self._service.resolve(self.profile_id)
+            while self.index.pending:
+                if self._wake.is_set() or time.monotonic() >= deadline:
+                    return 0.0
+                if not self.index.step(runtime, self._gate):
+                    return min(RESUME_SECONDS, max(0.0, deadline - time.monotonic()))
+        except Exception as error:
+            self._pages = None
+            self.index.retry()
+            self._index_retry = time.monotonic() + PAUSE_SECONDS
+            _LOGGER.warning("background index FAILED %s", _reason(error))
+        return max(0.0, deadline - time.monotonic())
+
+    def _home_cycle(self) -> float:
         started = time.monotonic()
         try:
             _, runtime = self._service.resolve(self.profile_id)
@@ -124,12 +187,8 @@ class BackgroundRanker:
                 if size < len(entries) and self._home_list()[:size] != entries[:size]:
                     return 0.0  # the first page is another one by now, and it goes before the longer list
         except Exception as error:
-            # RuntimeError is how the adapters and the HTTP client report, with codes only. Any other text could hold
-            # a title. The profile stays available: readers judge it by their own requests.
-            reason = getattr(error, "reason_code", None) or (
-                error if isinstance(error, RuntimeError) else type(error).__name__
-            )
-            _LOGGER.warning("background ranking FAILED %s", reason)
+            # The profile stays available: readers judge it by their own requests.
+            _LOGGER.warning("background ranking FAILED %s", _reason(error))
             return PAUSE_SECONDS
         self._ready, self._ready_until = entries, started + PAUSE_SECONDS
         _LOGGER.info("background ranking READY entries=%d seconds=%.0f", len(entries), time.monotonic() - started)
@@ -170,7 +229,8 @@ def build(service, gate, miniflux_base_url: str, environ: Mapping[str, str]) -> 
     if not runs_on_this_host(service.registry.get(default_id)):
         _LOGGER.warning("background ranking OFF: profile %s does not run on this host", default_id)
         return None
-    return BackgroundRanker(service=service, gate=gate, home_list=HomeList(miniflux_base_url, key_file))
+    home = HomeList(miniflux_base_url, key_file)
+    return BackgroundRanker(service=service, gate=gate, home_list=home, index=SameStoryIndex(home))
 
 
 def check() -> None:

@@ -82,6 +82,20 @@ handle @storyAffinity {
 	reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787}
 }
 
+# Cross-source links for the authenticated account.
+@storySameStory {
+	path /api/story-candidates/v1/same-story
+	method POST
+	header X-Miniflux-API-Key *
+}
+handle @storySameStory {
+	request_body {
+		max_size 256KB
+	}
+	uri strip_prefix /api/story-candidates
+	reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787}
+}
+
 # Feed triage LLM review (uncertain band only, titles only): same sidecar, same limits, same key
 # requirement as /v1/rank.
 @storyTriageReview {
