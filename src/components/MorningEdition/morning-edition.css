@@ -441,6 +441,14 @@ body[arco-theme="dark"] {
   letter-spacing: 0.04em;
 }
 
+/* What a story is instead of news, on the card's own tint. */
+.mag-eyebrow .not-news-badge {
+  z-index: 2;
+  margin-inline-end: 8px;
+  border-color: color-mix(in srgb, var(--card-on-tint) 40%, transparent);
+  color: var(--card-on-tint);
+}
+
 /* Controls on a story sit above the stretched link. */
 .mag-star,
 .mag-summarize {
@@ -890,10 +898,39 @@ body[arco-theme="dark"] {
   outline-offset: 3px;
 }
 
-/* The caught-up page and the loading states sit centred on the stage. */
-.mag-turn > .morning-caught-up,
+/* The loading states sit centred on the stage. */
 .mag-turn > .morning-state {
   align-self: center;
+}
+
+/* The end: the caught-up card and the row with what is not news, centred together until the open row
+   needs more than the stage and the page scrolls. */
+.morning-end {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.morning-end > * {
+  flex: none;
+}
+
+.morning-end > :first-child {
+  margin-block-start: auto;
+}
+
+.morning-end > :last-child {
+  margin-block-end: auto;
+}
+
+.morning-end > .aside-stories {
+  max-width: 520px;
+  padding: 0;
 }
 
 /* Undo toast: in the middle of the page footer (desk mode: just above the deck). */
@@ -946,7 +983,7 @@ body[arco-theme="dark"] {
   box-sizing: border-box;
   width: 100%;
   max-width: 520px;
-  margin: auto;
+  margin: 0 auto;
   padding: 32px 24px;
   border-radius: var(--me-radius-card);
   background: var(--me-panel);

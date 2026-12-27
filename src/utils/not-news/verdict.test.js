@@ -8,6 +8,7 @@ import {
   notNewsVerdict,
   projectNotNews,
   sanitizeNotNewsModes,
+  standsOut,
 } from "./verdict.js" // eslint-disable-line import/extensions
 
 const story = (id, title, rest = {}) => ({
@@ -83,6 +84,17 @@ test("a fresh mark keeps its place until the next load; the opposite one acts at
   assert.deepEqual(ids(project({ marks }).visible), [1, 2, 4])
   assert.deepEqual(ids(project({ marks, loadedAt: 3000 }).visible), [2, 4])
   assert.deepEqual(ids(project({ marks, loadedAt: 3000 }).aside), [1, 3])
+})
+
+test("what the reader says after the list loaded changes nothing in prominence until the next load", () => {
+  const at = 2000
+  const loaded = (mark, loadedAt) => standsOut(NEWS, mark, { loadedAt })
+  assert.equal(loaded({ mark: "clickbait", kind: "deal", at }, 1000), true)
+  assert.equal(loaded({ mark: "clickbait", kind: "deal", at }, 3000), false)
+  // It was an offer when the list loaded, by the rules or by the reader.
+  assert.equal(loaded({ mark: "not-clickbait", from: "deal", at }, 1000), false)
+  assert.equal(loaded({ mark: "not-clickbait", from: "deal", at }, 3000), true)
+  assert.equal(standsOut(OFFER, null, { loadedAt: 1000 }), false)
 })
 
 test("another kind for a story already set apart leaves it where it is until the next load", () => {

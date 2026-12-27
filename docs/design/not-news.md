@@ -47,6 +47,23 @@ Rules that hold in every place:
 - A story that is not news never opens a page of the magazine or of the editorial list, whatever its
   photo (`utils/prominence.js`, `disqualified`).
 
+### Home and Catch up
+
+The same three places hold on Home and in Catch up, for both read the same projection.
+
+- **Home:** the row is the last thing on the page, once every story is loaded. What is not news is no
+  Essential, no Highlight and no story of the day's band, even when its kind keeps its place with a
+  label: it is then in Latest, at its hour. The next news takes the place it leaves in the Highlights.
+  When nothing else is unread, Home says "No unread stories" and shows the row open.
+- **Catch up:** no page holds a gathered or hidden story, so turning pages never marks one as read. The
+  row is under "You're caught up"; on the open Duo it is on the left page. A labelled story has its page
+  and its label, and leads a page only when nothing else is on it.
+- The reader goes from story to story in the order on the screen: from Home's last story to the row's
+  when it is open, and inside the row.
+- "This is news" gives a story back at once. What the reader takes for not news after the page loaded
+  keeps its place, prominence included, until it loads again (`standsOutState`).
+- The widgets, notifications and "Listen" of the phone apps get news only.
+
 ## Correcting it
 
 - **This is news**, in the end row, puts the story back in its place in the list.
@@ -90,10 +107,11 @@ corrections" (Settings › Reading › Outside the news, on by default) the app 
 - UI: `AsideStories.jsx`, `NotNewsBadge.jsx`, `StoryKindSheet.jsx` and `NotNews.css` in
   `src/components/Article/`; `NotNewsSettings.jsx` and `NotNewsLearning.jsx` in
   `src/components/Settings/`.
-- Tests: `e2e/not-news.spec.js`, on the invented papers of `e2e/support/not-news-dataset.js`.
+- Home: `src/utils/home-composition.js` and `HomeEditorial.jsx`; Catch up: `CaughtUpPage.jsx`.
+- Tests: `e2e/not-news.spec.js` and `e2e/not-news-home.spec.js`, on the invented papers of
+  `e2e/support/not-news-dataset.js`.
 
 ## Next
 
-- The same row at the end of Home's sections and of Catch up.
 - The story ranker still answers about clickbait titles (`triage_review.py`) for the installed phone
   apps, which carry their own copy of the screens; that part goes with their next version.

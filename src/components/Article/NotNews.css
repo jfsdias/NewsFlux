@@ -122,7 +122,7 @@ button.not-news-badge::after {
   background-color: var(--nf-surface-card, var(--nf-surface-raised));
 }
 
-.entry-list .aside-story .article-entry-card-shell.row-card-shell {
+.aside-stories .aside-story .article-entry-card-shell.row-card-shell {
   flex: 1 1 auto;
   height: auto;
   border: 0;
@@ -131,11 +131,11 @@ button.not-news-badge::after {
 }
 
 /* The title and the reason are enough to judge it. */
-.entry-list .aside-story .row-card {
+.aside-stories .aside-story .row-card {
   padding-block-end: 4px;
 }
 
-.entry-list .aside-story .row-card-excerpt {
+.aside-stories .aside-story .row-card-excerpt {
   display: none;
 }
 
@@ -173,6 +173,18 @@ button.not-news-badge::after {
   flex-wrap: wrap;
   gap: 10px;
   padding-top: 14px;
+}
+
+/* Home: as wide as its sections, and two to a row where its tiles are. */
+.home-editorial-content > .aside-stories {
+  max-width: none;
+  padding-block: 24px 0;
+}
+
+@media (min-width: 720px) {
+  .home-editorial-content > .aside-stories > .aside-stories-rows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* A vertical fold: one column on each half and nothing on the crease; what is alone keeps left. */

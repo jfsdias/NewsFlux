@@ -305,7 +305,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 168)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 169)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -519,7 +519,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   for (const id of ["LARGE-TEXT-1-420", "LARGE-TEXT-2-951", "LARGE-TEXT-3-420"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NOT-NEWS-")).length, 11)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NOT-NEWS-")).length, 18)
   for (const id of [
     "NF-0601-BRIEFING-DUO-CLOSED",
     "NF-0601-AI-OFF",

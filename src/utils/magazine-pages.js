@@ -51,13 +51,20 @@ export const buildSections = (stories, sectionOrder = []) => {
     .map((id) => ({ id, stories: byId.get(id) }))
 }
 
-/** The lead: the first story on the page with an image, else the first story. */
-const pickLead = (stories) => (stories.find((story) => story.hasImage) ?? stories[0]).id
+/**
+ * The lead: the first story on the page with an image, else the first story. What is not news leads
+ * only a page that has nothing else.
+ */
+const pickLead = (stories) => {
+  const news = stories.filter(({ isNews }) => isNews !== false)
+  const candidates = news.length > 0 ? news : stories
+  return (candidates.find((story) => story.hasImage) ?? candidates[0]).id
+}
 
 /**
  * Cuts each section into pages of `slotsPerPage` stories (one lead and the rest secondaries).
  *
- * @param {{ id: number, sectionId: string, hasImage: boolean }[]} stories queue order
+ * @param {{ id: number, sectionId: string, hasImage: boolean, isNews?: boolean }[]} stories queue order
  * @param {{ sectionOrder?: string[], slotsPerPage: number }} options
  * @returns {{ index: number, sectionId: string, sectionPage: number, sectionPages: number,
  *   ids: number[], leadId: number, secondaryIds: number[] }[]}

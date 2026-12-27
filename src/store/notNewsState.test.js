@@ -43,8 +43,14 @@ Object.defineProperty(globalThis, "localStorage", {
 })
 
 const load = (file) => import(pathToFileURL(path.join(sourceRoot, file)).href)
-const { contentState, dynamicCountState, notNewsProjectionState, resetContent } =
-  await load("store/contentState.js")
+const {
+  commitHomeSnapshot,
+  contentState,
+  dynamicCountState,
+  notNewsProjectionState,
+  resetContent,
+  standsOutState,
+} = await load("store/contentState.js")
 const { visibleEntriesState } = await load("store/feedTriageState.js")
 const { asideItemsState, isAsideOpenState, setAsideOpen } = await load("store/notNewsState.js")
 const { restoreOwnerMarks, setStoriesKind } = await load("store/ownerMarksState.js")
@@ -109,12 +115,10 @@ test("gathered stories still count; hidden ones do not", () => {
   assert.deepEqual(aside(), [2])
 })
 
-test("saved, read and searched stories, Home and Catch up keep every story in its place", () => {
+test("saved, read and searched stories keep every story in its place", () => {
   for (const content of [
     { infoFrom: "starred" },
     { infoFrom: "history" },
-    { infoFrom: "home" },
-    { infoFrom: "morning" },
     { filterString: "earbuds" },
   ]) {
     start({ ...content, modes: { deal: "hide" } })
@@ -123,6 +127,70 @@ test("saved, read and searched stories, Home and Catch up keep every story in it
   start()
   updateSettings({ showStatus: "starred" })
   assert.deepEqual(shown(), [1, 2, 3, 4])
+})
+
+test("Home and Catch up gather it too, whatever the lists show, and Catch up ends where its session does", () => {
+  for (const infoFrom of ["home", "morning"]) {
+    start({ infoFrom })
+    updateSettings({ showStatus: "starred" })
+    assert.deepEqual(shown(), [1, 4], infoFrom)
+    assert.deepEqual(aside(), [2, 3], infoFrom)
+  }
+  start({ infoFrom: "home", loadMoreVisible: true })
+  assert.deepEqual(aside(), [])
+  start({ infoFrom: "morning", loadMoreVisible: true })
+  assert.deepEqual(aside(), [2, 3])
+})
+
+const loadHome = (entries) =>
+  commitHomeSnapshot({
+    entries,
+    homePaginationBoundary: null,
+    loadMoreVisible: false,
+    total: entries.length,
+  })
+
+test("only news stands out, and what the reader marks waits for Home to load again", () => {
+  const prominent = () =>
+    [NEWS, OFFER, DRAW, LAST].filter((entry) => standsOutState.get()(entry)).map(({ id }) => id)
+  start({ infoFrom: "home", modes: { deal: "label" } })
+  assert.deepEqual(shown(), [1, 2, 4], "a labelled offer stays among the stories")
+  assert.deepEqual(prominent(), [1, 4])
+
+  setStoriesKind([NEWS], "sponsored", { loadedAt })
+  setStoriesKind([OFFER], null, { loadedAt })
+  assert.deepEqual(shown(), [1, 2, 4])
+  assert.deepEqual(prominent(), [1, 4])
+
+  const later = Date.now() + 60_000
+  const { now } = Date
+  Date.now = () => later
+  try {
+    loadHome([NEWS, OFFER, DRAW, LAST])
+  } finally {
+    Date.now = now
+  }
+  assert.deepEqual(shown(), [2, 4])
+  assert.deepEqual(prominent(), [2, 4])
+})
+
+test("a story the reader had taken for an offer, and now for news, stands out from the next load on", () => {
+  start({ infoFrom: "home", modes: { deal: "label" } })
+  const before = Date.now()
+  setStoriesKind([NEWS], "deal", { loadedAt })
+  contentState.setKey("articleListUpdatedAt", before + 1000)
+  assert.equal(standsOutState.get()(NEWS), false)
+
+  const { now } = Date
+  Date.now = () => before + 2000
+  try {
+    setStoriesKind([NEWS], null, { loadedAt: before + 1000 })
+  } finally {
+    Date.now = now
+  }
+  assert.equal(standsOutState.get()(NEWS), false)
+  contentState.setKey("articleListUpdatedAt", before + 3000)
+  assert.equal(standsOutState.get()(NEWS), true)
 })
 
 test("the row waits for the last page, unless there is no news to push it down", () => {

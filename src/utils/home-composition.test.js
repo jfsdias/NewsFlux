@@ -453,3 +453,49 @@ test("a story the Essentials already shows is not claimed by the band", () => {
   assert.deepEqual(result.latestIds, [])
   assert.equal(result.othersById.size, 0) // the representative is the row's own entry
 })
+
+test("a labelled story is no Highlight: it goes to its hour in Latest, and the next news takes the place", () => {
+  const offer = entry(1, { title: "Offer" })
+  const entries = [offer, ...[2, 3, 4, 5, 6].map((id) => entry(id))]
+  const composed = composeHomeSections({
+    projection: projection([1, 2, 3], [4, 5, 6]),
+    entries,
+    groups: entries.map((item) => group(item)),
+    duplicateOption: "none",
+    essentialsIds: [],
+    standsOut: (item) => item !== offer,
+  })
+  assert.deepEqual(composed.highlightIds, [2, 3, 4])
+  assert.deepEqual(composed.latestIds, [1, 5, 6])
+  assert.deepEqual(composed.readerRecentIds, [1, 5, 6])
+})
+
+test("the refill passes over what is not news, and never leaves it out of Latest", () => {
+  const offer = entry(4)
+  const entries = [entry(1), entry(2), entry(3), offer, entry(5)]
+  const composed = composeHomeSections({
+    projection: projection([1, 2, 3], [4, 5]),
+    entries,
+    groups: entries.map((item) => group(item)),
+    duplicateOption: "none",
+    essentialsIds: [1],
+    standsOut: (item) => item !== offer,
+  })
+  assert.deepEqual(composed.highlightIds, [2, 3, 5])
+  assert.deepEqual(composed.latestIds, [4])
+})
+
+test("a Highlight gathered at the end gives its place away; a muted one still leaves it vacant", () => {
+  const entries = [2, 3, 4, 5].map((id) => entry(id))
+  const compose = (gatheredIds) =>
+    composeHomeSections({
+      projection: projection([1, 2, 3], [4, 5]),
+      entries,
+      groups: entries.map((item) => group(item)),
+      duplicateOption: "none",
+      essentialsIds: [],
+      gatheredIds,
+    })
+  assert.deepEqual(compose(new Set(["1"])).highlightIds, [2, 3, 4])
+  assert.deepEqual(compose(new Set()).highlightIds, [1, 2, 3])
+})

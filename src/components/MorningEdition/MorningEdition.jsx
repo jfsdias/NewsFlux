@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom"
 import { useNavigate } from "react-router"
 
-import CaughtUpCard from "./CaughtUpCard"
+import CaughtUpPage from "./CaughtUpPage"
 import { FolderChips, FolderPill } from "./FolderChipRow"
 import IconLaptop from "./IconLaptop"
 import MagazinePage from "./MagazinePage"
@@ -20,10 +20,16 @@ import useDeskPosture from "@/hooks/useDeskPosture"
 import useEntryActions, { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
 import useMeasuredSize from "@/hooks/useMeasuredSize"
+import usePageSwipe from "@/hooks/usePageSwipe"
 import { prefersReducedMotionState } from "@/hooks/useScreenWidth"
 import useSidewaysTouchClaim from "@/hooks/useSidewaysTouchClaim"
 import useWindowClass from "@/hooks/useWindowClass"
-import { contentState, filteredEntriesState } from "@/store/contentState"
+import {
+  contentState,
+  filteredEntriesState,
+  notNewsProjectionState,
+  standsOutState,
+} from "@/store/contentState"
 import { unreadTotalState, visibleCategoriesState } from "@/store/dataState"
 import { morningDeskModeState, setMorningDeskMode } from "@/store/morningEditionState"
 import { settingsState, showCountsState } from "@/store/settingsState"
@@ -31,11 +37,7 @@ import formatCategoryDisplayName from "@/utils/category-display-name"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import { canOfferDeskToggle, isDeskSwapped, resolveDeskMode } from "@/utils/desk-posture"
 import listErrorMessage from "@/utils/list-error-message"
-import {
-  normalizeEventKey,
-  resolveSwipeTurnAction,
-  resolveTurnKeyAction,
-} from "@/utils/magazine-keys"
+import { normalizeEventKey, resolveTurnKeyAction } from "@/utils/magazine-keys"
 import { computePageLayout } from "@/utils/magazine-layout"
 import {
   buildMagazinePages,
@@ -53,7 +55,6 @@ const EDITABLE_TARGET = "input, select, textarea, [contenteditable]:not([content
 const ALL_SECTIONS = "all"
 // The place past the last page, the caught-up page (see useCatchUpPlace).
 const END = "end"
-const SWIPE_TURN_PX = 64
 
 // Keys turn pages with the same bindings as the app's list hotkeys (hotkeys-schema.js): J advances
 // and K goes back, the horizontal arrows follow contentBrowsingDirection, and Enter on a story's
@@ -69,8 +70,9 @@ const keyToAction = (event, contentBrowsingDirection) => {
   return resolveTurnKeyAction(key, contentBrowsingDirection)
 }
 
-// Anything on a page that scrolls sideways by itself keeps its own touches.
-const canClaimStageTouch = (target) => !isInHorizontalScrollable(target)
+// Anything on a page that scrolls or is swiped sideways by itself keeps its own touches.
+const canClaimStageTouch = (target) =>
+  !isInHorizontalScrollable(target) && !target.closest?.(".aside-stories")
 
 /**
  * Catch up as a magazine: this session's unread stories, oldest first, grouped by folder into
@@ -97,6 +99,7 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
     activeContent,
     articleListErrorCategory,
     articleListError,
+    articleListUpdatedAt,
     infoFrom,
     isArticleListReady,
   } = useStore(contentState, {
@@ -104,11 +107,14 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
       "activeContent",
       "articleListErrorCategory",
       "articleListError",
+      "articleListUpdatedAt",
       "infoFrom",
       "isArticleListReady",
     ],
   })
   const entries = useStore(filteredEntriesState)
+  const { aside, hidden } = useStore(notNewsProjectionState)
+  const standsOut = useStore(standsOutState)
   const categories = useStore(visibleCategoriesState)
   const unreadTotal = useStore(unreadTotalState)
   const showCounts = useStore(showCountsState)
@@ -130,8 +136,7 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
   const nextRef = useRef(null)
   const deskToggleRef = useRef(null)
   const pendingFocusRef = useRef(null)
-  const swipeRef = useRef(null)
-  const swallowClickRef = useRef(false)
+  const endScrollTopRef = useRef(0)
   const turnKeyRef = useRef(0)
 
   // Every story seen this session, so a read story keeps its place after the list was fetched
@@ -164,13 +169,23 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
     [entriesById, knownEntries],
   )
 
+  // A story that went to the row at the end since (or is hidden now) has no page.
+  const shownIds = useMemo(() => {
+    const gone = new Set([...aside, ...hidden].map(({ entry }) => entry.id))
+    return sessionIds && gone.size > 0 ? sessionIds.filter((id) => !gone.has(id)) : sessionIds
+  }, [aside, hidden, sessionIds])
+
   // The list Content fetched becomes the session (refreshes only add to it).
   const isLoaded = infoFrom === "morning" && isArticleListReady && !articleListError
-  const [loadedSource, setLoadedSource] = useState(null)
-  if (isLoaded && loadedSource !== entries) {
-    setLoadedSource(entries)
+  const [loadedSource, setLoadedSource] = useState({ entries: null, updatedAt: null })
+  if (isLoaded && loadedSource.entries !== entries) {
+    setLoadedSource({ entries, updatedAt: articleListUpdatedAt })
     const loaded = entries.filter((entry) => entry.status === "unread").map((entry) => entry.id)
     setSessionIds((current) => mergeSessionIds(current ?? [], loaded))
+    if (shownIds?.length === 0 && loadedSource.updatedAt === articleListUpdatedAt) {
+      // Nothing was loaded: the reader took a story back from the row, and stays beside it.
+      setPlace(END)
+    }
   }
 
   // Desk mode: on a real horizontal fold, or by the remembered toggle in landscape. The open book
@@ -199,22 +214,23 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
     [categories],
   )
   const pages = useMemo(() => {
-    if (!sessionIds) {
+    if (!shownIds) {
       return []
     }
-    const stories = sessionIds
+    const stories = shownIds
       .map((id) => entryOf(id))
       .filter(Boolean)
       .map((entry) => ({
         id: entry.id,
         sectionId: String(entry.feed?.category?.id ?? 0),
         hasImage: Boolean(entry.coverSource),
+        isNews: standsOut(entry),
       }))
     return buildMagazinePages(stories, {
       sectionOrder: categories.map((category) => String(category.id)),
       slotsPerPage: layout.slots,
     })
-  }, [categories, entryOf, layout.slots, sessionIds])
+  }, [categories, entryOf, layout.slots, shownIds, standsOut])
 
   const sectionName = useCallback(
     (sectionId) => {
@@ -238,10 +254,10 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
   const isEnd = index >= pages.length
   const currentPage = isEnd ? null : pages[index]
   let status = "pages"
-  if (sessionIds === null) {
+  if (shownIds === null) {
     status = "loading"
   } else if (pages.length === 0) {
-    status = sessionIds.length === 0 ? "empty" : "loading"
+    status = shownIds.length === 0 ? "empty" : "loading"
   } else if (isEnd) {
     status = "caught-up"
   }
@@ -249,12 +265,12 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
 
   const sheetEntry = sheetEntryId === null ? null : entryOf(sheetEntryId)
   const tally = useMemo(() => {
-    const stories = (sessionIds ?? []).map((id) => entryOf(id)).filter(Boolean)
+    const stories = (shownIds ?? []).map((id) => entryOf(id)).filter(Boolean)
     return {
       read: stories.filter((entry) => entry.status === "read").length,
       saved: stories.filter((entry) => entry.starred).length,
     }
-  }, [entryOf, sessionIds])
+  }, [entryOf, shownIds])
 
   const pageLabel = useCallback(
     (pageIndex) =>
@@ -293,6 +309,7 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
 
   const goTo = useCallback(
     (pageIndex, direction) => {
+      endScrollTopRef.current = 0
       setPlace(anchorFor(pageIndex))
       setTurn((current) => ({ direction, count: current.count + 1 }))
       setSheetEntryId(null)
@@ -431,51 +448,16 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
     return () => globalThis.removeEventListener("keydown", handleKeyDown, { capture: true })
   }, [contentBrowsingDirection, currentPage, pageHandlers, sheetEntryId])
 
-  // Swipe the page like the arrow pointing the same way: right to left turns forward in LTR
-  // browsing, left to right in RTL browsing (the app's swipes swap the same way).
   // A tap right after a flick that turns the page is a tap (see `claimSidewaysTouches`).
   const stageClaimRef = useSidewaysTouchClaim({ canClaim: canClaimStageTouch, ref: stageRef })
   const rightStageClaimRef = useSidewaysTouchClaim({ canClaim: canClaimStageTouch })
-  const swipeHandlers = {
-    onClickCapture: (event) => {
-      if (swallowClickRef.current) {
-        swallowClickRef.current = false
-        event.preventDefault()
-        event.stopPropagation()
-      }
-    },
-    onPointerCancel: () => {
-      swipeRef.current = null
-    },
-    onPointerDown: (event) => {
-      swallowClickRef.current = false
-      swipeRef.current =
-        event.button === 0 && !event.target.closest("button")
-          ? { x: event.clientX, y: event.clientY }
-          : null
-    },
-    onPointerUp: (event) => {
-      const start = swipeRef.current
-      swipeRef.current = null
-      if (!start) {
-        return
-      }
-      const dx = event.clientX - start.x
-      const dy = event.clientY - start.y
-      if (Math.abs(dx) < SWIPE_TURN_PX || Math.abs(dx) < Math.abs(dy) * 1.2) {
-        return
-      }
-      swallowClickRef.current = true
-      const action = resolveSwipeTurnAction(dx, contentBrowsingDirection)
-      if (action === "next") {
-        next()
-      } else if (action === "previous") {
-        previous()
-      }
-    },
-  }
+  const swipeHandlers = usePageSwipe({ contentBrowsingDirection, next, previous })
 
   const dismissToast = useCallback(() => setToast(null), [])
+  const getEndScrollTop = useCallback(() => endScrollTopRef.current, [])
+  const keepEndScrollTop = useCallback((top) => {
+    endScrollTopRef.current = top
+  }, [])
 
   const folders = useMemo(() => {
     const sectionIds = [...new Set(pages.map((page) => page.sectionId))]
@@ -568,19 +550,24 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
     )
   } else if (status === "empty" || status === "caught-up") {
     stageContent = (
-      <CaughtUpCard
+      <CaughtUpPage
         empty={status === "empty"}
+        getScrollTop={getEndScrollTop}
         polyglot={polyglot}
         tally={tally}
         onDone={() => navigate("/")}
+        onOpen={open}
         onOpenLater={() => navigate("/starred")}
+        onRowUsed={dismissToast}
+        onScrolled={keepEndScrollTop}
       />
     )
   } else {
     stageContent = renderPage(index, isSpread ? "left" : "single")
   }
 
-  const turnKey = `${index}:${turn.count}`
+  // The end stays the same page when a story taken back from the row adds one before it.
+  const turnKey = `${isEnd ? END : index}:${turn.count}`
   const chosenTurn = prefersReducedMotion ? "fade" : turn.direction
   const turnDirection = followedIndex === -1 ? chosenTurn : "none"
   const stage = (

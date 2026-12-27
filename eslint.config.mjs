@@ -169,7 +169,7 @@ export default [
   {
     files: ["src/components/MorningEdition/MorningEdition.jsx"],
     rules: {
-      "max-lines": ["error", { max: 836 }],
+      "max-lines": ["error", { max: 823 }],
     },
   },
   {
@@ -181,7 +181,7 @@ export default [
   {
     files: ["src/components/Home/HomeEditorial.jsx"],
     rules: {
-      "max-lines": ["error", { max: 766 }],
+      "max-lines": ["error", { max: 723 }],
     },
   },
   {

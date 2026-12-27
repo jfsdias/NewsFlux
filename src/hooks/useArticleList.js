@@ -6,14 +6,13 @@ import useActiveSmartViewSync from "@/hooks/useActiveSmartViewSync"
 import {
   clearArticleListSnapshot,
   commitArticleListSnapshot,
+  commitHomeSnapshot,
   contentState,
-  incrementArticleListSnapshotRevision,
   reconcileArticleListFilters,
   setArticleListError,
   setArticleListErrorCategory,
   setArticleListSource,
   setEntries,
-  setHomePaginationBoundary,
   setIsArticleListReady,
   setLoadMoreError,
   setLoadMoreVisible,
@@ -89,22 +88,27 @@ const handleResponses = (
     isHome && preserveHomeSession
       ? mergeHomeSessionEntries(contentState.get().entries, homeEntries)
       : homeEntries
+  const loadMoreVisible = (response.consumedCount ?? canonicalEntries.length) < response.total
   if (isHome) {
-    setEntries(preparedEntries)
-    setHomePaginationBoundary({
-      ...homePaginationSession,
-      ...createHomePaginationBoundary({
-        entries:
-          response.paginationEntries?.filter((entry) => entry.published_at) ?? canonicalEntries,
-        consumedCount: response.consumedCount,
-        total: response.total,
-        pageSize: homePaginationSession?.pageSize,
-      }),
+    commitHomeSnapshot({
+      entries: preparedEntries,
+      homePaginationBoundary: {
+        ...homePaginationSession,
+        ...createHomePaginationBoundary({
+          entries:
+            response.paginationEntries?.filter((entry) => entry.published_at) ?? canonicalEntries,
+          consumedCount: response.consumedCount,
+          total: response.total,
+          pageSize: homePaginationSession?.pageSize,
+        }),
+      },
+      loadMoreVisible,
+      total: response.total,
     })
   } else {
     commitArticleListSnapshot({
       entries: preparedEntries,
-      loadMoreVisible: (response.consumedCount ?? canonicalEntries.length) < response.total,
+      loadMoreVisible,
       snapshotIdentity: articleListSnapshotIdentity,
       temporalPaginationState: createTemporalPaginationState({
         entries:
@@ -118,11 +122,6 @@ const handleResponses = (
       }),
       total: response.total,
     })
-  }
-  if (isHome) {
-    setTotal(response.total)
-    setLoadMoreVisible((response.consumedCount ?? canonicalEntries.length) < response.total)
-    incrementArticleListSnapshotRevision()
   }
 }
 

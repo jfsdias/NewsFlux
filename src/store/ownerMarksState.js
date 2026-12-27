@@ -326,8 +326,8 @@ const commit = (marks, legacyDismissals) => {
 /**
  * The reader's word on what some stories are: one of the kinds, or null for news. A story the app
  * already sees that way, by the rules and by what it learned (`learned`, see learn.js), needs no mark,
- * so an opposite one is only taken back, unless that would move the story out of the list on screen
- * (loaded at `loadedAt`). Returns true when something changed. Callers take a `snapshotOwnerMarks()`
+ * so an opposite one is only taken back, unless that would move the story on the screen (its list was
+ * loaded at `loadedAt`). Returns true when something changed. Callers take a `snapshotOwnerMarks()`
  * first and offer it as the Undo.
  *
  * @param {any[]} entries
@@ -351,7 +351,7 @@ export const setStoriesKind = (
     const id = String(entry.id)
     const previous = marks[id]
     const was = detectOnce(entry)?.kind ?? null
-    const from = kind && listedKind(entry, previous, { learned, loadedAt })
+    const from = listedKind(entry, previous, { learned, loadedAt })
     const isKnown = kind === was && kind === (answerOnce(entry, learned)?.kind ?? null)
     if (isKnown && from === kind) {
       changed ||= Boolean(previous)
