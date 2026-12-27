@@ -24,7 +24,7 @@ import "./DataSettings.css"
 // How many sources the learning service holds data for. `count` is null while unknown (off,
 // loading or failed): the reset stays available unless the count is known to be zero, so the
 // action never disables itself under a tap while the count loads.
-const useLearningSourceCount = (enabled) => {
+const useLearningSourceCount = (enabled, polyglot) => {
   const feedsById = useStore(catalogFeedsByIdState)
   const [{ payload, status }, setState] = useState({ payload: null, status: "idle" })
   const [attempt, setAttempt] = useState(0)
@@ -52,8 +52,8 @@ const useLearningSourceCount = (enabled) => {
   }, [enabled, attempt])
 
   const count = useMemo(
-    () => (status === "ready" ? buildAffinityRows(payload, feedsById).length : null),
-    [feedsById, payload, status],
+    () => (status === "ready" ? buildAffinityRows(payload, feedsById, polyglot).length : null),
+    [feedsById, payload, polyglot, status],
   )
   const refresh = useCallback(() => setAttempt((value) => value + 1), [])
 
@@ -104,7 +104,7 @@ const DataSettings = () => {
   const learning = useStore(learnFromReadingState)
   const learningActionRef = useRef(null)
   const learningActionSeen = useHasBeenVisible(learningActionRef)
-  const sources = useLearningSourceCount(learning && learningActionSeen)
+  const sources = useLearningSourceCount(learning && learningActionSeen, polyglot)
   const identityKey = getHomeIdentityKey(identity)
   const { available: hasOfflineArticles } = useStore(offlineState, { keys: ["available"] })
 

@@ -1279,6 +1279,24 @@
     "learn_from_reading_reset_confirm": "Reset learning",
     "learn_from_reading_reset_done": "Learning was reset.",
     "learn_from_reading_reset_error": "Learning could not be reset. Try again later.",
+    "affinity": {
+      "removed": "Removed source",
+      "average": "About your average",
+      "relative": "%{multiple}× your average",
+      "window": "Recent reading counts more: what you read counts half as much after %{days} days. A source needs at least %{min} stories seen before it leaves learning.",
+      "state": {
+        "boosted": "Boosted",
+        "neutral": "Neutral",
+        "rarely_opened": "Rarely opened",
+        "learning": "Learning"
+      },
+      "reason": {
+        "learning": "Not enough reading yet to learn about this source.",
+        "neutral": "You open stories from this source about as often as from your other sources.",
+        "boosted": "You open more of the stories you see from this source than from your other sources.",
+        "rarely_opened": "You rarely open the stories you see from this source."
+      }
+    },
     "your_reading_label": "Your reading",
     "your_reading_description": "See what the service has learned for each source, why, and download the totals.",
     "your_reading_open": "Show your reading",
@@ -1733,6 +1751,8 @@
     "balance_off": "Source balancing disabled",
     "tools_bridge_title": "How Home adapts to you",
     "tools_bridge_note": "The more and less you choose here apply only to Essentials and stay on this device until you change them. Learning from reading is separate: with “Learn from my reading” on, the stories you open add to per-source totals that are sent to and kept on your server for your account; unsent totals wait on this device until they sync.",
+    "learned_weight": "Move up the sources I open most",
+    "learned_weight_help": "Only in Essentials. Turning it off keeps what was learned.",
     "tools_bridge_link": "See your reading in Settings → Offline & data → Your reading",
     "essentials_story_label": "Story %{number}",
     "essentials_view_briefing": "View briefing",

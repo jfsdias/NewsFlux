@@ -28,6 +28,7 @@ import { buildHomeBriefingView, indexEntriesById } from "@/utils/home-briefing-v
 import { getEditorialTitle } from "@/utils/home-editorial-intelligence"
 import { countEssentialSources } from "@/utils/home-essentials"
 import { getLoadedFileWidth } from "@/utils/images"
+import { affinityReason } from "@/utils/reading-affinity"
 import EMPTY_PICTURE_SRC from "@/utils/responsive-cover-placeholder"
 import buildSourceReview from "@/utils/source-review"
 
@@ -39,10 +40,11 @@ const EssentialMeta = ({ articleActivation, item, polyglot, resolveSource }) => 
   const count = item.others.length
   return (
     <>
-      {item.balanceReason && (
+      {(item.balanceReason || item.lifted) && (
         <details className="home-balance-reason">
           <summary>{polyglot.t("home_page.balance_why")}</summary>
-          <p>{polyglot.t(`home_page.${item.balanceReason}`)}</p>
+          {item.balanceReason && <p>{polyglot.t(`home_page.${item.balanceReason}`)}</p>}
+          {item.lifted && <p>{affinityReason("boosted", polyglot)}</p>}
         </details>
       )}
       {count > 0 ? (

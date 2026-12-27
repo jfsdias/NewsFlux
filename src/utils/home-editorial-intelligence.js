@@ -431,5 +431,23 @@ export const buildBriefing = (
 }
 
 // The briefing is only displayed while the editorial tools are enabled, so skip the work otherwise.
-export const selectBriefing = (enabled, entries, options, build = buildBriefing) =>
-  enabled ? build(entries, options) : EMPTY_BRIEFING
+export const selectBriefing = (enabled, entries, options = {}, build = buildBriefing) => {
+  if (!enabled) {
+    return EMPTY_BRIEFING
+  }
+  const { learnedAffinity, now = Date.now() } = options
+  const briefing = build(entries, { ...options, now })
+  if (!learnedAffinity?.size || ![...learnedAffinity.values()].some((value) => value > 0)) {
+    return briefing
+  }
+  // Keep every input (including the snapshot clock and balancing) fixed except learning.
+  const baseline = build(entries, { ...options, now, learnedAffinity: null })
+  const lifted = new Set()
+  for (const [index, entry] of briefing.entries.entries()) {
+    const previous = baseline.entries.findIndex((other) => other.id === entry.id)
+    if (learnedAffinity.get(String(sourceId(entry))) > 0 && (previous === -1 || previous > index)) {
+      lifted.add(entry.id)
+    }
+  }
+  return { ...briefing, lifted }
+}
