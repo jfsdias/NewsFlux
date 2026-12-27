@@ -301,6 +301,24 @@ for (const themeMode of SCHEMES) {
   })
 }
 
+test("AUDIT-SET-S5-catch-up: sections that come after the page opened fade at the edge too", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("morning")
+  // With the numbers hidden, "All" keeps its width when the stories arrive: only the new chips tell.
+  const { page } = await openApp({
+    path: "/catch-up",
+    ...PHONE,
+    width: 320,
+    settings: { hideCounts: true },
+  })
+  const row = page.getByRole("group", { name: "Sections" })
+  await expect.poll(() => row.getByRole("button").count()).toBeGreaterThan(3)
+  expect(await row.evaluate((node) => node.scrollWidth > node.clientWidth + 1)).toBe(true)
+  await expect(row).toHaveAttribute("data-fade-end", "")
+})
+
 test("AUDIT-SET-L1: touch rows are at least 44px tall at a wide width; a fine pointer keeps the density", async ({
   mock,
   openApp,
