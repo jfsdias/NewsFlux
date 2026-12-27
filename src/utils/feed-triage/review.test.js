@@ -27,8 +27,13 @@ test("the request carries only id, feed_id, kind, title and pair_title", async (
     return okResponse({ available: true, verdicts: [], reason_code: null, persistent_state: false })
   }
   const items = [
-    { id: 1, feed_id: 10, kind: "clickbait", title: "You won't believe this" },
-    { id: 2, feed_id: 10, kind: "dup_pair", title: "Rate held", pair_title: "Rate held again" },
+    {
+      id: "pair:1:2",
+      feed_id: 10,
+      kind: "dup_pair",
+      title: "Rate held",
+      pair_title: "Rate held again",
+    },
   ]
   const result = await getTriageReview(items, {
     fetchImpl,
@@ -47,14 +52,12 @@ test("verdicts are normalized and strict about shapes", () => {
   const normalized = normalizeTriageReviewResponse({
     available: true,
     verdicts: [
-      { id: 3, kind: "clickbait", verdict: "confirm", signals: ["curiosity_gap", 7] },
-      { id: "pair:5:9", kind: "dup_pair", verdict: "confirm", signals: ["same_event"] },
+      { id: "pair:5:9", kind: "dup_pair", verdict: "confirm", signals: ["same_event", 7] },
     ],
     reason_code: "GATEWAY_UNREACHABLE",
     persistent_state: false,
   })
   assert.deepEqual(normalized.verdicts, [
-    { id: 3, kind: "clickbait", verdict: "confirm", signals: ["curiosity_gap"] },
     { id: "pair:5:9", kind: "dup_pair", verdict: "confirm", signals: ["same_event"] },
   ])
   assert.equal(normalized.reasonCode, "GATEWAY_UNREACHABLE")
@@ -62,7 +65,7 @@ test("verdicts are normalized and strict about shapes", () => {
   for (const bad of [
     {
       available: true,
-      verdicts: [{ id: 1, kind: "clickbait", verdict: "maybe" }],
+      verdicts: [{ id: "pair:5:9", kind: "dup_pair", verdict: "maybe" }],
       persistent_state: false,
     },
     {
@@ -72,12 +75,12 @@ test("verdicts are normalized and strict about shapes", () => {
     },
     {
       available: true,
-      verdicts: [{ id: -1, kind: "clickbait", verdict: "confirm" }],
+      verdicts: [{ id: 1, kind: "clickbait", verdict: "confirm" }],
       persistent_state: false,
     },
     {
       available: true,
-      verdicts: [{ id: "pair:5:9", kind: "clickbait", verdict: "confirm" }],
+      verdicts: [{ id: -1, kind: "dup_pair", verdict: "confirm" }],
       persistent_state: false,
     },
     {
@@ -94,7 +97,7 @@ test("verdicts are normalized and strict about shapes", () => {
 
 test("available:false is a normal answer, HTTP errors throw, >40 items throw", async () => {
   const unavailable = await getTriageReview(
-    [{ id: 1, feed_id: 1, kind: "clickbait", title: "T" }],
+    [{ id: "pair:1:2", feed_id: 1, kind: "dup_pair", title: "T", pair_title: "T2" }],
     {
       fetchImpl: async () =>
         okResponse({
@@ -111,20 +114,24 @@ test("available:false is a normal answer, HTTP errors throw, >40 items throw", a
 
   await assert.rejects(
     () =>
-      getTriageReview([{ id: 1, feed_id: 1, kind: "clickbait", title: "T" }], {
-        fetchImpl: async () => ({ ok: false, status: 503 }),
-        auth: { token: "k", server: "https://m.example" },
-      }),
+      getTriageReview(
+        [{ id: "pair:1:2", feed_id: 1, kind: "dup_pair", title: "T", pair_title: "T2" }],
+        {
+          fetchImpl: async () => ({ ok: false, status: 503 }),
+          auth: { token: "k", server: "https://m.example" },
+        },
+      ),
     /HTTP 503/,
   )
   await assert.rejects(
     () =>
       getTriageReview(
         Array.from({ length: 41 }, (_, i) => ({
-          id: i + 1,
+          id: `pair:${i + 1}:${i + 100}`,
           feed_id: 1,
-          kind: "clickbait",
+          kind: "dup_pair",
           title: "T",
+          pair_title: "T2",
         })),
         {
           fetchImpl: async () => okResponse({}),
@@ -135,10 +142,21 @@ test("available:false is a normal answer, HTTP errors throw, >40 items throw", a
   )
   await assert.rejects(
     () =>
-      getTriageReview([{ id: 1, feed_id: 1, kind: "clickbait", title: "T" }], {
-        fetchImpl: async () => okResponse({}),
-      }),
+      getTriageReview(
+        [{ id: "pair:1:2", feed_id: 1, kind: "dup_pair", title: "T", pair_title: "T2" }],
+        {
+          fetchImpl: async () => okResponse({}),
+        },
+      ),
     /API key/,
+  )
+  await assert.rejects(
+    () =>
+      getTriageReview([{ id: 1, feed_id: 1, kind: "other", title: "T" }], {
+        fetchImpl: async () => okResponse({}),
+        auth: { token: "k", server: "https://m.example" },
+      }),
+    TypeError,
   )
 })
 
@@ -229,34 +247,35 @@ test("getTriageReview truncates titles and pair titles before sending", async ()
   const longTitle = `${"palavra ".repeat(60)}fim` // > 300 chars
   const longPair = `${"outra ".repeat(60)}fim`
   const items = [
-    { id: 1, feed_id: 10, kind: "clickbait", title: longTitle },
     { id: "pair:2:3", feed_id: 10, kind: "dup_pair", title: longTitle, pair_title: longPair },
   ]
   await getTriageReview(items, { fetchImpl, auth: { token: "k", server: "https://m.example" } })
   for (const item of sent.items) {
     assert.ok(item.title.length <= TRIAGE_REVIEW_TITLE_MAX_CHARS, "title truncated on the wire")
     assert.ok(!item.title.includes("fim"), "cut back to a word boundary, not mid-word")
-    if (item.kind === "dup_pair") {
-      assert.ok(item.pair_title.length <= TRIAGE_REVIEW_TITLE_MAX_CHARS)
-    } else {
-      assert.ok(!("pair_title" in item), "clickbait items keep their exact shape")
-    }
+    assert.ok(item.pair_title.length <= TRIAGE_REVIEW_TITLE_MAX_CHARS)
+    assert.ok(!item.pair_title.includes("fim"), "pair_title cut back to a word boundary")
   }
   // short titles pass through untouched
   let sent2 = null
-  await getTriageReview([{ id: 1, feed_id: 1, kind: "clickbait", title: "Short" }], {
-    fetchImpl: async (url, init) => {
-      sent2 = JSON.parse(init.body)
-      return okResponse({
-        available: true,
-        verdicts: [],
-        reason_code: null,
-        persistent_state: false,
-      })
+  await getTriageReview(
+    [{ id: "pair:1:2", feed_id: 1, kind: "dup_pair", title: "Short", pair_title: "Short 2" }],
+    {
+      fetchImpl: async (url, init) => {
+        sent2 = JSON.parse(init.body)
+        return okResponse({
+          available: true,
+          verdicts: [],
+          reason_code: null,
+          persistent_state: false,
+        })
+      },
+      auth: { token: "k", server: "https://m.example" },
     },
-    auth: { token: "k", server: "https://m.example" },
-  })
-  assert.deepEqual(sent2.items, [{ id: 1, feed_id: 1, kind: "clickbait", title: "Short" }])
+  )
+  assert.deepEqual(sent2.items, [
+    { id: "pair:1:2", feed_id: 1, kind: "dup_pair", title: "Short", pair_title: "Short 2" },
+  ])
 })
 
 test("an empty item list never hits the network", async () => {

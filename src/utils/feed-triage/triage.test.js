@@ -432,94 +432,83 @@ test("projectRepeatedGroups hides non-representatives until expanded, order unto
   )
 })
 
-test("triageView only runs on large views and returns clickbait with per-feed thresholds", () => {
+test("triageView only runs on large views", () => {
   const small = Array.from({ length: TRIAGE_MIN_ENTRIES - 1 }, (_, index) =>
     entry(index + 1, { feed_id: (index % 8) + 1 }),
   )
   const smallResult = triageView(small, { nowMs: NOW })
-  assert.equal(smallResult.largeView, false)
-  assert.deepEqual(smallResult.groups, [])
+  assert.deepEqual(smallResult, { largeView: false, groups: [] })
 
   const big = Array.from({ length: TRIAGE_MIN_ENTRIES }, (_, index) =>
-    entry(index + 1, { feed_id: (index % 8) + 1 }),
+    entry(index + 1, {
+      feed_id: (index % 8) + 1,
+      title: `História distinta ${label(index + 1)}x`,
+    }),
   )
   big.push(
-    entry(900, { title: "Você não vai acreditar no que este cachorro fez" }),
-    entry(901, { title: "Banco Central mantém taxa de juros em 10,5% ao ano" }),
+    entry(900, { title: "Banco Central mantém taxa de juros" }),
+    entry(901, { title: "Banco Central mantém taxa de juros" }),
   )
   const result = triageView(big, { nowMs: NOW })
   assert.equal(result.largeView, true)
-  assert.equal(result.clickbait[900].isClickbait, true)
-  assert.equal(result.clickbait[901].isClickbait, false)
-  assert.ok(result.clickbait[900].signals.length > 0)
-
-  // 3 "not clickbait" owner marks for a feed raise its threshold by +0.1 (ceiling 0.95).
-  const borderline = entry(902, { title: "Veja o que aconteceu com este morador" })
-  const base = triageView([...big, borderline], { nowMs: NOW })
-  const raised = triageView([...big, borderline], {
-    nowMs: NOW,
-    markCounts: { 10: { notClickbait: 3 } },
-  })
-  assert.ok(raised.clickbait[902].threshold > base.clickbait[902].threshold)
-  assert.ok(
-    Math.abs(raised.clickbait[902].threshold - (base.clickbait[902].threshold + 0.1)) < 1e-12,
+  assert.deepEqual(
+    result.groups.map((group) => group.memberIds),
+    [[900, 901]],
   )
 })
 
 // --- LLM review: uncertain band + merge rules ---------------------------------
 
 test("uncertainReviewItems selects only the uncertain band, capped at 40, titles only", () => {
-  const entries = []
-  const clickbait = {}
-  for (let i = 1; i <= 50; i += 1) {
-    entries.push(entry(i, { title: `Headline ${i}` }))
-    const score = i <= 30 ? 0.5 : 0.9 // 30 in the band [0.35, 0.70), 20 above
-    clickbait[i] = { score, isClickbait: score >= 0.57, signals: [], threshold: 0.57 }
-  }
-  entries.push(entry(100, { title: "Alpha event" }), entry(101, { title: "Alpha event" }))
+  const entries = [
+    entry(100, { title: "Alpha event" }),
+    entry(101, { title: "Alpha event" }),
+    entry(102, { title: "Beta event" }),
+    entry(103, { title: "Beta event" }),
+    entry(1, { title: "Headline 1" }),
+    entry(2, { title: "Headline 2" }),
+    entry(3, { title: "Headline 3" }),
+    entry(4, { title: "Headline 4" }),
+  ]
   const nearDupPairs = [
     { entryAId: 100, entryBId: 101, cosine: 0.88 }, // band [0.85, 0.92)
+    { entryAId: 102, entryBId: 103, cosine: 0.85 }, // band lower bound inclusive
     { entryAId: 1, entryBId: 2, cosine: 0.95 }, // above the threshold: not uncertain
     { entryAId: 3, entryBId: 4, cosine: 0.5 }, // below 0.85: not sent
   ]
   const { items, pairById } = uncertainReviewItems(entries, {
-    clickbait,
     nearDupPairs,
     nearDupMinCosine: 0.92,
   })
-  assert.equal(items.length, 31, "30 clickbait in the band + 1 dup pair")
-  assert.ok(items.every((item) => item.kind === "clickbait" || item.kind === "dup_pair"))
+  assert.equal(items.length, 2, "only the 2 dup pairs in [0.85, 0.92)")
+  assert.ok(items.every((item) => item.kind === "dup_pair"))
   for (const item of items) {
-    assert.deepEqual(
-      Object.keys(item).toSorted(),
-      item.kind === "dup_pair"
-        ? ["feed_id", "id", "kind", "pair_title", "title"]
-        : ["feed_id", "id", "kind", "title"],
-    )
+    assert.deepEqual(Object.keys(item).toSorted(), ["feed_id", "id", "kind", "pair_title", "title"])
   }
-  const dup = items.find((item) => item.kind === "dup_pair")
-  assert.equal(dup?.id, "pair:100:101")
+  const dup = items.find((item) => item.id === "pair:100:101")
   assert.equal(dup?.pair_title, "Alpha event")
   assert.deepEqual(pairById.get("pair:100:101"), [100, 101])
+  assert.deepEqual(pairById.get("pair:102:103"), [102, 103])
   // no body/url ever leaves
   assert.ok(!JSON.stringify(items).includes("content"))
 
-  // with more than 40 band items the list is capped at 40 and dropped dup pairs lose their mapping
+  // with more than 40 band pairs the list is capped at 40 and dropped pairs are not mapped
   const many = []
-  const manyClickbait = {}
-  for (let i = 1; i <= 45; i += 1) {
-    many.push(entry(i, { title: `Headline ${i}` }))
-    manyClickbait[i] = { score: 0.5, isClickbait: false, signals: [], threshold: 0.57 }
+  const manyPairs = []
+  for (let i = 1; i <= 90; i += 2) {
+    many.push(
+      entry(i, { title: `Headline ${label(i)}` }),
+      entry(i + 1, { title: `Headline ${label(i + 1)}` }),
+    )
+    manyPairs.push({ entryAId: i, entryBId: i + 1, cosine: 0.88 })
   }
-  many.push(entry(100, { title: "Alpha event" }), entry(101, { title: "Alpha event" }))
   const capped = uncertainReviewItems(many, {
-    clickbait: manyClickbait,
-    nearDupPairs: [{ entryAId: 100, entryBId: 101, cosine: 0.88 }],
+    nearDupPairs: manyPairs,
     nearDupMinCosine: 0.92,
   })
   assert.equal(capped.items.length, 40)
-  assert.ok(capped.items.every((item) => item.kind === "clickbait"))
-  assert.equal(capped.pairById.size, 0, "the dropped dup pair is not mapped")
+  assert.equal(capped.pairById.size, 40)
+  assert.equal(capped.pairById.has("pair:81:82"), false, "dropped pairs are not mapped")
 })
 
 test("uncertainReviewItems gives each dup pair a unique deterministic id and dedupes identical pairs", () => {
@@ -540,7 +529,6 @@ test("uncertainReviewItems gives each dup pair a unique deterministic id and ded
     { entryAId: 3, entryBId: 1, cosine: 0.88 }, // same pair, reversed: deduped
   ]
   const { items, pairById } = uncertainReviewItems(entries, {
-    clickbait: {},
     nearDupPairs,
     nearDupMinCosine: 0.92,
   })
@@ -576,206 +564,20 @@ test("uncertainReviewItems uses the server-echoed near_dup_min_cosine for the ba
   const entries = [entry(1, { title: "A" }), entry(2, { title: "B" })]
   const nearDupPairs = [{ entryAId: 1, entryBId: 2, cosine: 0.9 }]
   const atDefault = uncertainReviewItems(entries, {
-    clickbait: {},
     nearDupPairs,
     nearDupMinCosine: null,
   })
   assert.equal(atDefault.items.length, 1, "0.9 is inside [0.85, 0.92)")
   const stricter = uncertainReviewItems(entries, {
-    clickbait: {},
     nearDupPairs,
     nearDupMinCosine: 0.95,
   })
   assert.equal(stricter.items.length, 1, "0.9 is inside [0.85, 0.95)")
   const looser = uncertainReviewItems(entries, {
-    clickbait: {},
     nearDupPairs,
     nearDupMinCosine: 0.88,
   })
   assert.equal(looser.items.length, 0, "0.9 is above the 0.88 grouping threshold")
-})
-
-test("applyReviewVerdicts confirms an uncertain clickbait mark and adds the LLM signal", () => {
-  const entries = Array.from({ length: TRIAGE_MIN_ENTRIES }, (_, i) => entry(i + 1))
-  entries.push(entry(500, { title: "Some headline" }))
-  const result = {
-    largeView: true,
-    groups: [],
-    clickbait: {
-      500: { score: 0.5, isClickbait: false, signals: ["curiosity_lexicon"], threshold: 0.57 },
-    },
-  }
-  const merged = applyReviewVerdicts(
-    result,
-    entries,
-    [{ id: 500, kind: "clickbait", verdict: "confirm", signals: ["curiosity_gap"] }],
-    { dismissedIds: new Set() },
-  )
-  assert.equal(merged.clickbait[500].isClickbait, true)
-  assert.ok(merged.clickbait[500].signals.includes("llm"), "LLM shows as a badge signal source")
-})
-
-test("triageView bakes the owner marks into the clickbait result", () => {
-  const big = Array.from({ length: TRIAGE_MIN_ENTRIES }, (_, index) =>
-    entry(index + 1, { feed_id: (index % 8) + 1 }),
-  )
-  big.push(
-    entry(910, { title: "Banco Central mantém taxa de juros em 10,5% ao ano" }), // model: clear
-    entry(911, { title: "Você não vai acreditar no que este cachorro fez" }), // model: clickbait
-  )
-  const plain = triageView(big, { nowMs: NOW })
-  assert.equal(plain.clickbait[910].isClickbait, false)
-  assert.equal(plain.clickbait[911].isClickbait, true)
-
-  const marked = triageView(big, {
-    nowMs: NOW,
-    ownerMarks: { 910: "clickbait", 911: "not-clickbait" },
-  })
-  // The owner mark wins over the model and is baked in, so a later projection can tell a
-  // baked mark from an in-place one.
-  assert.equal(marked.clickbait[910].isClickbait, true)
-  assert.equal(marked.clickbait[910].ownerMark, "clickbait")
-  assert.deepEqual(marked.clickbait[910].signals, ["owner"])
-  assert.equal(marked.clickbait[911].isClickbait, false)
-  assert.equal(marked.clickbait[911].ownerMark, "not-clickbait")
-  assert.deepEqual(marked.clickbait[911].signals, ["owner"])
-  // Unmarked entries are untouched.
-  assert.equal(marked.clickbait[1].ownerMark, undefined)
-})
-
-test("applyReviewVerdicts stores the LLM verdict so a reprojection cannot bring a cleared badge back", () => {
-  const entries = Array.from({ length: TRIAGE_MIN_ENTRIES }, (_, i) => entry(i + 1))
-  entries.push(entry(510, { title: "Uncertain one" }), entry(511, { title: "Another one" }))
-  const result = {
-    largeView: true,
-    groups: [],
-    clickbait: {
-      510: { score: 0.5, isClickbait: true, signals: ["curiosity_lexicon"], threshold: 0.57 },
-      511: { score: 0.5, isClickbait: false, signals: ["curiosity_lexicon"], threshold: 0.57 },
-    },
-  }
-  const merged = applyReviewVerdicts(
-    result,
-    entries,
-    [
-      { id: 510, kind: "clickbait", verdict: "clear", signals: [] },
-      { id: 511, kind: "clickbait", verdict: "confirm", signals: [] },
-    ],
-    {},
-  )
-  assert.equal(merged.clickbait[510].isClickbait, false)
-  assert.equal(merged.clickbait[510].llmVerdict, "clear", "the clear verdict is stored")
-  assert.equal(merged.clickbait[511].isClickbait, true)
-  assert.equal(merged.clickbait[511].llmVerdict, "confirm", "the confirm verdict is stored")
-  assert.ok(merged.clickbait[511].signals.includes("llm"))
-})
-
-test("a late verdict uses the open-time marks snapshot: clear never overrides a snapshot clickbait mark; confirm never applies over snapshot or after-opening marks", () => {
-  const entries = Array.from({ length: TRIAGE_MIN_ENTRIES }, (_, i) => entry(i + 1))
-  entries.push(
-    entry(520, { title: "Snapshot clickbait" }),
-    entry(521, { title: "Snapshot not clickbait" }),
-    entry(522, { title: "Marked after opening" }),
-    entry(523, { title: "Clean band entry" }),
-  )
-  const result = {
-    largeView: true,
-    groups: [],
-    clickbait: {
-      520: { score: 0.5, isClickbait: true, signals: [], threshold: 0.57, ownerMark: "clickbait" },
-      521: {
-        score: 0.5,
-        isClickbait: false,
-        signals: [],
-        threshold: 0.57,
-        ownerMark: "not-clickbait",
-      },
-      522: { score: 0.5, isClickbait: true, signals: ["curiosity_lexicon"], threshold: 0.57 },
-      523: { score: 0.5, isClickbait: false, signals: [], threshold: 0.57 },
-    },
-  }
-  const merged = applyReviewVerdicts(
-    result,
-    entries,
-    [
-      { id: 520, kind: "clickbait", verdict: "clear", signals: [] },
-      { id: 521, kind: "clickbait", verdict: "confirm", signals: [] },
-      { id: 522, kind: "clickbait", verdict: "confirm", signals: [] },
-      { id: 523, kind: "clickbait", verdict: "confirm", signals: [] },
-    ],
-    {
-      ownerMarks: { 520: "clickbait", 521: "not-clickbait" }, // marks snapshot at list-open time
-      liveOwnerMarks: new Map([[522, "not-clickbait"]]), // marked after opening
-    },
-  )
-  assert.equal(
-    merged.clickbait[520].isClickbait,
-    true,
-    "clear never overrides a snapshot clickbait mark",
-  )
-  assert.equal(merged.clickbait[520].llmVerdict, undefined)
-  assert.equal(
-    merged.clickbait[521].isClickbait,
-    false,
-    "confirm never overrides a snapshot not-clickbait mark",
-  )
-  assert.equal(merged.clickbait[521].llmVerdict, undefined)
-  assert.equal(
-    merged.clickbait[522].llmVerdict,
-    undefined,
-    "no verdict recorded for a mark made after opening",
-  )
-  assert.equal(merged.clickbait[523].isClickbait, true, "a clean entry is confirmed normally")
-  assert.equal(merged.clickbait[523].llmVerdict, "confirm")
-})
-
-test("applyReviewVerdicts clears an uncertain mark but never outside the band or over dismissals", () => {
-  const entries = Array.from({ length: TRIAGE_MIN_ENTRIES }, (_, i) => entry(i + 1))
-  entries.push(entry(501, { title: "Uncertain one" }), entry(502, { title: "Certain one" }))
-  const result = {
-    largeView: true,
-    groups: [],
-    clickbait: {
-      501: { score: 0.5, isClickbait: true, signals: ["curiosity_lexicon"], threshold: 0.57 },
-      502: { score: 0.9, isClickbait: true, signals: ["superlative_emotion"], threshold: 0.57 },
-    },
-  }
-  // a clear outside the band is ignored
-  const outside = applyReviewVerdicts(
-    result,
-    entries,
-    [{ id: 502, kind: "clickbait", verdict: "clear", signals: [] }],
-    {},
-  )
-  assert.equal(outside.clickbait[502].isClickbait, true)
-  // a clear inside the band clears
-  const cleared = applyReviewVerdicts(
-    result,
-    entries,
-    [{ id: 501, kind: "clickbait", verdict: "clear", signals: [] }],
-    {},
-  )
-  assert.equal(cleared.clickbait[501].isClickbait, false)
-  // the owner's "not clickbait" always wins: a confirm for a dismissed entry changes nothing
-  // (the projection keeps it unmarked regardless)
-  const dismissed = applyReviewVerdicts(
-    result,
-    entries,
-    [{ id: 501, kind: "clickbait", verdict: "confirm", signals: [] }],
-    { ownerMarks: { 501: "not-clickbait" } },
-  )
-  assert.equal(dismissed.clickbait[501].isClickbait, true, "untouched by the LLM")
-  assert.ok(!dismissed.clickbait[501].signals.includes("llm"), "no LLM source on a dismissed entry")
-  // a non-large-view result is returned untouched
-  assert.equal(
-    applyReviewVerdicts(
-      { largeView: false, groups: [], clickbait: {} },
-      entries,
-      [{ id: 1, kind: "clickbait", verdict: "clear" }],
-      {},
-    ).largeView,
-    false,
-  )
 })
 
 test("applyReviewVerdicts confirms an uncertain dup pair into a group but never a vetoed one", () => {
@@ -792,13 +594,13 @@ test("applyReviewVerdicts confirms an uncertain dup pair into a group but never 
   ]
   const result = triageView(entries, { nowMs: NOW, nearDupPairs, nearDupMinCosine: 0.92 })
   const { pairById } = uncertainReviewItems(entries, {
-    clickbait: result.clickbait,
     nearDupPairs,
     nearDupMinCosine: 0.92,
   })
   const verdicts = [
     { id: "pair:600:601", kind: "dup_pair", verdict: "confirm", signals: [] },
     { id: "pair:602:603", kind: "dup_pair", verdict: "confirm", signals: [] },
+    { id: 1, kind: "other", verdict: "confirm", signals: [] },
   ]
   const merged = applyReviewVerdicts(result, entries, verdicts, {
     pairById,
@@ -826,7 +628,6 @@ test("applyReviewVerdicts confirms an uncertain dup pair into a group but never 
     "L2 groups at >= threshold",
   )
   const band = uncertainReviewItems(entries, {
-    clickbait: withL2.clickbait,
     nearDupPairs: [...nearDupPairs, l2Pair],
     nearDupMinCosine: 0.92,
   })
@@ -847,6 +648,16 @@ test("applyReviewVerdicts confirms an uncertain dup pair into a group but never 
   assert.ok(
     mergedL2.groups.some((group) => group.memberIds.includes(610) && group.memberIds.includes(611)),
     "the LLM never overrides an L2 hit",
+  )
+  // a non-large-view result is returned untouched
+  assert.deepEqual(
+    applyReviewVerdicts(
+      { largeView: false, groups: [] },
+      entries,
+      [{ id: "pair:602:603", kind: "dup_pair", verdict: "confirm" }],
+      { pairById },
+    ),
+    { largeView: false, groups: [] },
   )
 })
 

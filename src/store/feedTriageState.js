@@ -8,16 +8,9 @@ import {
   duplicateProjectionState,
 } from "./contentState"
 import { dataState } from "./dataState"
-import {
-  feedMarkCountsState,
-  OWNER_MARK_NOT_CLICKBAIT,
-  ownerMarkByIdState,
-  setOwnerMark,
-} from "./ownerMarksState"
 import { settingsState } from "./settingsState"
 
 import { getNearDuplicates, nearDuplicatesEndpoint } from "@/utils/feed-triage/api"
-import { CLICKBAIT_MODEL, deriveFeedThreshold } from "@/utils/feed-triage/clickbait"
 import { getTriageReview, triageReviewEndpoint } from "@/utils/feed-triage/review"
 import {
   applyReviewVerdicts,
@@ -26,16 +19,6 @@ import {
   triageView,
   uncertainReviewItems,
 } from "@/utils/feed-triage/triage"
-
-// The owner's local marks (entryId -> "clickbait" | "not-clickbait") live in ownerMarksState: one
-// versioned localStorage map, never sent to the server. An entry marked "not clickbait" loses the
-// badge immediately and its feed's derived threshold moves (see ownerMarksState / clickbait.js).
-
-// Backwards-compatible wrapper: marking one entry "not clickbait".
-export const dismissClickbaitEntry = (entryId, feedId) => {
-  setOwnerMark(entryId, OWNER_MARK_NOT_CLICKBAIT, feedId)
-  return feedMarkCountsState.get()[String(feedId)]?.notClickbait ?? 0
-}
 
 // The L2 answer of the last triage run (fail-open: empty when the flag is off or the server is
 // down). `nearDupMinCosine` is the cosine floor the active similarity profile used, echoed by the
@@ -47,11 +30,10 @@ export const feedTriageResultState = atom({
   scope: null,
   largeView: false,
   groups: [],
-  clickbait: {},
 })
 
 // The last LLM review (POST /v1/triage-review), scoped to the view that produced it. Fail-open:
-// when the endpoint is unavailable or fails, verdicts are empty and the marks stay unchanged.
+// when the endpoint is unavailable or fails, verdicts are empty and the groups stay unchanged.
 export const triageReviewState = atom({
   scope: null,
   available: false,
@@ -97,8 +79,8 @@ export const feedTriageViewState = atom({ scope: null, ids: new Set() })
 const TRIAGE_ENTRY_CAP = 200
 
 // The L2 near-duplicates call and the triage-review call only UPGRADE the published result; each is
-// bounded by its own AbortController timeout so a hung sidecar can never keep the local L1+L3
-// marks from appearing.
+// bounded by its own AbortController timeout so a hung sidecar can never keep the local L1
+// groups from appearing.
 const L2_UPGRADE_TIMEOUT_MS = 8000
 
 // Reason codes that mean "the sidecar is busy / out of budget / not allowed": treated exactly
@@ -161,7 +143,7 @@ const runTriageInWorker = (payload, timeoutMs = 4000) =>
       clearTimeout(timer)
       worker.terminate()
       if (data.type === "FEED_TRIAGE_RESULT") {
-        resolve({ largeView: data.largeView, groups: data.groups, clickbait: data.clickbait })
+        resolve({ largeView: data.largeView, groups: data.groups })
       } else {
         reject(new Error(data.error || "worker error"))
       }
@@ -177,7 +159,7 @@ const runTriageInWorker = (payload, timeoutMs = 4000) =>
 let runtimeStarted = false
 
 /**
- * Starts the feed-triage runtime once: watches the current view, publishes the L1+L3 triage
+ * Starts the feed-triage runtime once: watches the current view, publishes the L1 triage
  * immediately, then upgrades with the L2 pairs (bounded, fail-open) and finally with the LLM
  * review (also bounded, never gating anything). The list reads `feedTriageProjectionState`;
  * nothing here marks anything read or persists server state.
@@ -198,12 +180,6 @@ export const startFeedTriageRuntime = ({
   let reviewAbortController = null
   // The scope of the newest refresh: async continuations of an older refresh must not publish.
   let latestScope = null
-  // Snapshot of the owner marks (and the mark counts derived from them) taken when this list was
-  // opened: every worker run for this scope — including late L2 upgrades — uses it, never the
-  // live marks. A mark made after the list was opened therefore never hides anything (and never
-  // changes the baked verdicts) until the next list load, refresh or load-more page.
-  let marksSnapshot = Object.fromEntries(ownerMarkByIdState.get())
-  let markCountsSnapshot = feedMarkCountsState.get()
 
   const refresh = async () => {
     if (disposed) {
@@ -226,12 +202,10 @@ export const startFeedTriageRuntime = ({
     }
     const generation = ++sequence
     latestScope = scope
-    marksSnapshot = Object.fromEntries(ownerMarkByIdState.get())
-    markCountsSnapshot = feedMarkCountsState.get()
     const stillCurrent = () => !disposed && generation === sequence
 
     const clearStates = () => {
-      feedTriageResultState.set({ scope, largeView: false, groups: [], clickbait: {} })
+      feedTriageResultState.set({ scope, largeView: false, groups: [] })
       nearDupPairsState.set({ requestKey: scope, pairs: [], nearDupMinCosine: null })
       triageReviewState.set({
         scope,
@@ -258,18 +232,14 @@ export const startFeedTriageRuntime = ({
           entries: windowEntries,
           nearDupPairs: pairs,
           nearDupMinCosine,
-          markCounts: markCountsSnapshot,
-          ownerMarks: marksSnapshot,
           nowMs: Date.now(),
         })
       } catch {
-        // Worker failure is fail-open too: keep L1+L3 by running on this thread once.
+        // Worker failure is fail-open too: keep L1 by running on this thread once.
         try {
           result = triageView(windowEntries, {
             nearDupPairs: pairs,
             nearDupMinCosine,
-            markCounts: markCountsSnapshot,
-            ownerMarks: marksSnapshot,
             nowMs: Date.now(),
           })
         } catch {
@@ -284,7 +254,7 @@ export const startFeedTriageRuntime = ({
     }
 
     // The LLM review of the uncertain band upgrades the published result later and never gates
-    // anything: on any failure (or BUSY/DAILY_CAP) the marks stay as they are, silently.
+    // anything: on any failure (or BUSY/DAILY_CAP) the groups stay as they are, silently.
     const maybeReview = async (result, pairs, nearDupMinCosine) => {
       if (!triageReviewEnabled()) {
         return
@@ -296,7 +266,6 @@ export const startFeedTriageRuntime = ({
         return
       }
       const { items, pairById } = uncertainReviewItems(windowEntries, {
-        clickbait: result.clickbait,
         nearDupPairs: pairs,
         nearDupMinCosine,
       })
@@ -341,14 +310,10 @@ export const startFeedTriageRuntime = ({
         if (review.verdicts.length === 0) {
           return
         }
-        // A late verdict is merged against the open-time marks snapshot (never the live marks):
-        // snapshot owner mark > LLM verdict > model threshold for every hide/dismiss decision.
         const merged = applyReviewVerdicts(result, windowEntries, review.verdicts, {
           pairById,
           nearDupPairs: pairs,
           nearDupMinCosine,
-          ownerMarks: marksSnapshot,
-          liveOwnerMarks: ownerMarkByIdState.get(),
           nowMs: Date.now(),
         })
         feedTriageResultState.set({ scope, ...merged })
@@ -356,7 +321,7 @@ export const startFeedTriageRuntime = ({
           keepReviewCandidatesLocally(items, review.verdicts)
         }
       } catch {
-        // Endpoint unavailable or call failed: marks unchanged, no error surface.
+        // Endpoint unavailable or call failed: groups unchanged, no error surface.
         if (stillCurrent()) {
           triageReviewState.set({
             scope,
@@ -371,16 +336,16 @@ export const startFeedTriageRuntime = ({
       }
     }
 
-    // L1+L3 publish immediately; the L2 pairs only upgrade the result when they arrive.
+    // L1 publishes immediately; the L2 pairs only upgrade the result when they arrive.
     const initial = await runAndPublish([], null)
     if (!initial || !stillCurrent()) {
       return
     }
 
-    // L2 (fail-open): flag off, no auth or any error -> empty pairs, the L1+L3 result stays. The
+    // L2 (fail-open): flag off, no auth or any error -> empty pairs, the L1 result stays. The
     // selected similarity profile travels with the request, so the sidecar reads
     // near_dup_min_cosine from it. Bounded by its own AbortController timeout: a hung
-    // near-duplicates request never keeps the local marks from appearing.
+    // near-duplicates request never keeps the local groups from appearing.
     let pairs = []
     let nearDupMinCosine = null
     if (largeView && nearDuplicatesEnabled()) {
@@ -433,89 +398,19 @@ export const startFeedTriageRuntime = ({
   }
 }
 
-// Clickbait precedence for one entry: owner mark > LLM review verdict > model threshold. A stored
-// LLM "clear" keeps the badge off even when the per-feed threshold later moves below the score.
-const resolveIsClickbait = (value, threshold, mark) => {
-  if (mark === "clickbait") {
-    return true
-  }
-  if (mark === "not-clickbait") {
-    return false
-  }
-  if (value.llmVerdict === "clear") {
-    return false
-  }
-  if (value.llmVerdict === "confirm") {
-    return true
-  }
-  if (value.signals?.includes("llm") || !Number.isFinite(value.score)) {
-    return value.isClickbait
-  }
-  return value.score >= threshold
-}
-
-// View-only projection: repeated groups collapsed under their representative, clickbait entries
-// hidden when the user asked for it (reversible), canonical order untouched. The owner's marks
-// overlay every view: a "clickbait" mark always badges the entry, a "not clickbait" mark always
-// clears it, and the per-feed threshold is re-derived from the current marks (raised OR lowered)
-// without rerunning the worker or LLM.
+// View-only projection: repeated groups collapsed under their representative, canonical order
+// untouched.
 export const feedTriageProjectionState = computed(
-  [
-    displayedEntriesState,
-    feedTriageResultState,
-    feedTriageViewState,
-    settingsState,
-    ownerMarkByIdState,
-    feedMarkCountsState,
-  ],
-  (entries, result, view, settings, ownerMarkById, markCounts) => {
-    const thresholdFor = (entry) =>
-      deriveFeedThreshold(
-        CLICKBAIT_MODEL.threshold,
-        markCounts[String(entry.feed_id ?? entry.feed?.id)] ?? {},
-      )
+  [displayedEntriesState, feedTriageResultState, feedTriageViewState, settingsState],
+  (entries, result, view, settings) => {
     const triageOn = Boolean(settings.feedTriage) && result.scope !== null && result.largeView
     const ids = triageOn && view.scope === result.scope ? view.ids : new Set()
     const projected = triageOn ? projectRepeatedGroups(entries, result.groups, ids) : null
-    const source = projected ? projected.entries : entries
-    // Precedence: owner mark > LLM review verdict > model threshold. The owner's LIVE mark
-    // overlays the badge of every view (it badges/clears even when triage did not run on this
-    // view), but hiding uses only the worker's snapshot-based verdict (`result.clickbait`),
-    // which was baked from the marks taken when this list was opened: a mark set while the list
-    // is shown never hides the story from it — not even with hideClickbait on, and not when
-    // triage is off — it follows hideClickbait only on the next list load.
-    const clickbaitById = {}
-    for (const entry of entries) {
-      const id = Number(entry.id)
-      const value = result.clickbait?.[id]
-      const mark = ownerMarkById.get(id) ?? null
-      if (!mark && !value) {
-        continue
-      }
-      const threshold = thresholdFor(entry)
-      if (!value) {
-        clickbaitById[id] = {
-          score: mark === "clickbait" ? 1 : 0,
-          threshold,
-          isClickbait: mark === "clickbait",
-          signals: ["owner"],
-          ownerMark: mark,
-        }
-        continue
-      }
-      const isClickbait = resolveIsClickbait(value, threshold, mark)
-      clickbaitById[id] = { ...value, threshold, isClickbait, ...(mark ? { ownerMark: mark } : {}) }
-    }
-    const visible = settings.hideClickbait
-      ? source.filter((entry) => !result.clickbait?.[Number(entry?.id)]?.isClickbait)
-      : source
     return {
       scope: result.scope,
-      entries: visible,
+      entries: projected ? projected.entries : entries,
       counts: projected ? projected.counts : new Map(),
       membersByRep: projected ? projected.membersByRep : new Map(),
-      clickbaitById,
-      hiddenClickbait: Boolean(settings.hideClickbait),
       ids,
     }
   },
