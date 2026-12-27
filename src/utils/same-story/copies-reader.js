@@ -2,6 +2,8 @@
 const MAX_WAITING = 2000
 const RETRY_MS = 60_000
 
+const sourceOf = (copy) => copy.feed_id ?? copy.feed?.id
+
 /**
  * Reading a story once reads it in every source: whatever marks it as read (a tap, a swipe, a selection, a whole
  * source), its unread copies follow, and what brings it back, Undo included, brings back the copies it took.
@@ -38,7 +40,7 @@ const createCopiesReader = ({
   // By story read and not followed yet, when, and the copies on its card: the list may have changed when the server
   // answers.
   const seen = new Map()
-  // By story, the copies that were unread until it was read, and whether another source has them.
+  // By story, the copies that were unread until it was read, with the story's own source.
   const taken = new Map()
   // By copy, the status asked for here and not settled yet: its events are not the reader's.
   const asked = new Map()
@@ -76,6 +78,9 @@ const createCopiesReader = ({
       for (const { id } of entries) {
         asked.set(id, status)
         changed.set(id, { at: 0, status })
+        // Its own reading, if there was one, is over.
+        seen.delete(id)
+        waiting.delete(id)
       }
       isChanging = true
       try {
@@ -87,6 +92,7 @@ const createCopiesReader = ({
   }
 
   const isRead = (id) => changed.get(id)?.status === "read"
+  const isBack = (id) => changed.get(id)?.status === "unread"
   const isTheirs = (id, at) => changed.get(id)?.at > at
   const forget = (ids, status) => {
     for (const id of ids) {
@@ -111,7 +117,7 @@ const createCopiesReader = ({
   const follow = (ids) => async (isCurrent) => {
     const stories = new Map()
     for (const id of ids) {
-      if (seen.has(id)) {
+      if (seen.has(id) && !isBack(id)) {
         stories.set(id, seen.get(id))
       }
     }
@@ -132,8 +138,7 @@ const createCopiesReader = ({
       for (const copy of [...onCard, ...(answer ? copiesIn(answer) : [])]) {
         const isDone = stories.has(copy.id) || storyOf.has(copy.id) || isRead(copy.id)
         if (!isDone && !isTheirs(copy.id, at)) {
-          const isElsewhere = (copy.feed_id ?? copy.feed?.id) !== source
-          storyOf.set(copy.id, { at, id, isElsewhere })
+          storyOf.set(copy.id, { at, id, source })
           copies.push(copy)
         }
       }
@@ -161,11 +166,11 @@ const createCopiesReader = ({
         return status === "unread" && followed.has(story.id) && !isTheirs(id, story.at)
       })
     for (const entry of unread) {
-      const { id, isElsewhere } = storyOf.get(entry.id)
+      const { id, source } = storyOf.get(entry.id)
       // Brought back a moment ago and read again here: what it had taken itself goes with it.
-      const itsOwn = taken.get(entry.id) ?? []
+      const itsOwn = (taken.get(entry.id) ?? []).map((copy) => ({ ...copy, source }))
       taken.delete(entry.id)
-      taken.set(id, [...(taken.get(id) ?? []), { entry, isElsewhere }, ...itsOwn])
+      taken.set(id, [...(taken.get(id) ?? []), { entry, source }, ...itsOwn])
     }
     change(unread, "read")
   }
@@ -273,6 +278,8 @@ const createCopiesReader = ({
       cancelRetry = null
       seen.clear()
       waiting.clear()
+      asked.clear()
+      tellSettled()
     },
 
     /**
@@ -288,8 +295,9 @@ const createCopiesReader = ({
           onSettled.push(resolve)
         })
       }
-      return copies().filter(({ entry, isElsewhere }) => isElsewhere && !marked.has(entry.id))
-        .length
+      return copies().filter(
+        ({ entry, source }) => sourceOf(entry) !== source && !marked.has(entry.id),
+      ).length
     },
   }
 }

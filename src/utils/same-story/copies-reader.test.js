@@ -550,6 +550,68 @@ test("a story whose last reading is refused gives back what an earlier one took"
   assert.deepEqual(changes.slice(1), [["unread", [20]]])
 })
 
+test("a reading that waited for an answer and was brought back never comes again", async () => {
+  const { change, known, reader, retry, world } = start({
+    answers: { 20: [21, 30], 21: [20, 30] },
+  })
+  world.isAway = true
+  change([21], "read")
+  await settled()
+  world.isAway = false
+  // Brought back; before the server says so, another source's copy is read, which reads this one again, and brought back.
+  world.hold = []
+  change([21], "unread")
+  world.hold = null
+  change([20], "read")
+  await settled()
+  change([20], "unread")
+  await settled()
+  await retry()
+  reader.onReachable()
+  await settled()
+  assert.deepEqual(
+    [20, 21, 30].map((id) => known(id)),
+    ["unread", "unread", "unread"],
+  )
+})
+
+/** 10 and 11 are of source 1; the others, of source 2. */
+const feedOf = (id) => (id < 20 ? 1 : 2)
+
+test("what a copy had taken goes on to the story that reads it again, and counts by that story's source", async () => {
+  const { change, known, reader, world } = start({
+    answers: { 10: [11], 21: [10] },
+    copiesIn: ({ others }) => others.map((id) => ({ id, feed_id: feedOf(id) })),
+    copiesOnScreen: (id) => ({ copies: [], source: feedOf(id) }),
+  })
+  change([10], "read")
+  await settled()
+  assert.equal(await reader.countTaken([10]), 0)
+  world.hold = []
+  change([10], "unread")
+  world.hold = null
+  change([21], "read")
+  await settled()
+  assert.equal(await reader.countTaken([21]), 2)
+  change([21], "unread")
+  await settled()
+  assert.deepEqual(
+    [10, 11, 21].map((id) => known(id)),
+    ["unread", "unread", "unread"],
+  )
+})
+
+test("a count that waits when the session ends is told", async () => {
+  const { change, reader, world } = start({ answers: { 10: [20] } })
+  change([10], "read")
+  world.hold = []
+  await settled()
+  const counting = reader.countTaken([10])
+  assert.equal(await Promise.race([counting, settled()]), undefined)
+  reader.stop()
+  assert.equal(typeof (await counting), "number")
+})
+
 test("another account's session gets nothing of this one, and a failure stops nothing", async (t) => {
   t.mock.method(console, "error", () => {})
   let fail = true
