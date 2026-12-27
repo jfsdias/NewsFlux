@@ -174,6 +174,25 @@ test("only news stands out, and what the reader marks waits for Home to load aga
   assert.deepEqual(prominent(), [2, 4])
 })
 
+test("a story the reader had taken for an offer, and now for news, stands out from the next load on", () => {
+  start({ infoFrom: "home", modes: { deal: "label" } })
+  const before = Date.now()
+  setStoriesKind([NEWS], "deal", { loadedAt })
+  contentState.setKey("articleListUpdatedAt", before + 1000)
+  assert.equal(standsOutState.get()(NEWS), false)
+
+  const { now } = Date
+  Date.now = () => before + 2000
+  try {
+    setStoriesKind([NEWS], null, { loadedAt: before + 1000 })
+  } finally {
+    Date.now = now
+  }
+  assert.equal(standsOutState.get()(NEWS), false)
+  contentState.setKey("articleListUpdatedAt", before + 3000)
+  assert.equal(standsOutState.get()(NEWS), true)
+})
+
 test("the row waits for the last page, unless there is no news to push it down", () => {
   start({ loadMoreVisible: true })
   assert.deepEqual(shown(), [1, 4])

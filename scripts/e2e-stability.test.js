@@ -519,7 +519,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   for (const id of ["LARGE-TEXT-1-420", "LARGE-TEXT-2-951", "LARGE-TEXT-3-420"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NOT-NEWS-")).length, 17)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NOT-NEWS-")).length, 18)
   for (const id of [
     "NF-0601-BRIEFING-DUO-CLOSED",
     "NF-0601-AI-OFF",

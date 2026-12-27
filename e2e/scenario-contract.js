@@ -666,6 +666,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "NOT-NEWS-15-420", state: "PASSED" },
   { id: "NOT-NEWS-16-420", state: "PASSED" },
   { id: "NOT-NEWS-17-951", state: "PASSED" },
+  { id: "NOT-NEWS-18-420", state: "PASSED" },
   { id: "BAR-PICK-1-390", state: "PASSED" },
   { id: "BAR-PICK-2-344", state: "PASSED" },
   { id: "BAR-PICK-3", state: "PASSED" },

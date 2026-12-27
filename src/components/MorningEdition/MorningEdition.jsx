@@ -558,6 +558,7 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
         onDone={() => navigate("/")}
         onOpen={open}
         onOpenLater={() => navigate("/starred")}
+        onRowUsed={dismissToast}
         onScrolled={keepEndScrollTop}
       />
     )

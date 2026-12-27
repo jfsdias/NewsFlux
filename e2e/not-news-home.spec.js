@@ -131,6 +131,12 @@ test("NOT-NEWS-14-420: with nothing but offers and the like, Home says there is 
   await expect(page.locator(".home-state-zero-unread")).toContainText("No unread stories")
   await expect(toggle(page)).toHaveAttribute("aria-expanded", "true")
   expect(await idsIn(page, ".aside-stories")).toEqual(NOT_NEWS)
+  // Marked read, the row leaves, and Home still says so; Undo brings the row back.
+  await aside(page).getByTestId("aside-mark-read").tap()
+  await expect(aside(page)).toHaveCount(0)
+  await expect(page.locator(".home-state-zero-unread")).toBeVisible()
+  await undo(page).tap()
+  await expect(asideRow(page, 704)).toBeVisible()
   // A story given back brings Home back, and the row stays as it was.
   await asideRow(page, 704).getByTestId("this-is-news").tap()
   await expect(page.locator(".home-state-zero-unread")).toHaveCount(0)
@@ -172,14 +178,20 @@ test("NOT-NEWS-16-420: no page of Catch up has them; its end does, still unread,
   await expect.poll(async () => sorted(await mock.readIds())).toEqual(NEWS)
 
   await expect(toggle(page)).toContainText(`Outside the news · ${NOT_NEWS.length}`)
+  await expect(undo(page)).toHaveCount(1)
   await toggle(page).tap()
-  expect(await idsIn(page, ".aside-stories")).toEqual(NOT_NEWS)
+  // The Undo of the last turn leaves: the next one is the row's.
+  await expect(undo(page)).toHaveCount(0)
+  // The oldest first, as its pages.
+  expect(await idsIn(page, ".aside-stories")).toEqual(NOT_NEWS.toReversed())
   await aside(page).getByTestId("aside-mark-read").tap()
   await expect
     .poll(async () => sorted(await mock.readIds()))
     .toEqual(sorted([...NEWS, ...NOT_NEWS]))
-  await undo(page).first().tap()
+  await expect(aside(page)).toHaveCount(0)
+  await undo(page).tap()
   await expect.poll(async () => sorted(await mock.readIds())).toEqual(NEWS)
+  await expect(toggle(page)).toContainText(`Outside the news · ${NOT_NEWS.length}`)
   expect(errors).toEqual([])
 })
 
@@ -210,4 +222,34 @@ test("NOT-NEWS-17-951: on the open Duo Catch up ends on the left page, clear of 
   await page.getByTestId("story-kind-news").tap()
   await expect(asideRow(page, 704)).toHaveCount(0)
   await expect(toggle(page)).toContainText(`Outside the news · ${NOT_NEWS.length - 1}`)
+})
+
+test.describe("the day's band", () => {
+  test.use({ essentials: false })
+
+  test("NOT-NEWS-18-420: an offer that three papers run is no story of the day", async ({
+    mock,
+    openApp,
+  }) => {
+    const port = "Harbor authority closes main port after storm damage"
+    const offer = "Wireless earbuds are 45% off today only"
+    for (const [title, age] of [
+      [port, 10],
+      [offer, 1],
+    ]) {
+      for (const [index, feed] of [1, 5, 2].entries()) {
+        await mock.inject(1, { title, feed, age: age + index })
+      }
+    }
+    const { page } = await openApp({
+      path: "/",
+      ...TALL,
+      settings: { ...SETTINGS, notNewsModes: { deal: "label" } },
+    })
+    const headlines = page.locator(".home-panorama a.home-essentials-title")
+    await expect(headlines).toHaveText([port])
+    await expect(
+      page.locator(".home-recent, .home-article-section").getByText(offer).first(),
+    ).toBeVisible()
+  })
 })

@@ -620,11 +620,9 @@ const HomeEditorial = ({
   const hasProjectedEntries = projection
     ? [...projection.highlightIds, ...projection.recentIds].some((id) => isOnScreen(id))
     : false
-  // All of it may also be in the row at the end.
+  // What is left may be in the row at the end, or hidden.
   const isZeroUnread = Boolean(
-    activeSession &&
-    !hasProjectedEntries &&
-    (total === 0 || (asideItems.length > 0 && !loadMoreVisible)),
+    activeSession && !hasProjectedEntries && (total === 0 || !loadMoreVisible),
   )
   // Still loading until the first session commits.
   const isInitialLoading = !activeSession && !(isArticleListReady && articleListError)
