@@ -13,7 +13,6 @@ import { learnFromReadingState, readingSignalsRejectedState } from "@/store/read
 import { downloadFile } from "@/utils/file"
 import {
   AFFINITY_MIN_IMPRESSIONS,
-  AFFINITY_STATE_LABELS,
   buildAffinityRows,
   describeAffinityWindow,
   exportFilename,
@@ -51,7 +50,7 @@ const SourceRow = ({ feed, polyglot, row }) => {
         <span className="your-reading-row__name">{row.name}</span>
         <span className={`your-reading-pill your-reading-pill--${row.state}`}>
           {isLearning && <IconClockCircle aria-hidden="true" />}
-          {AFFINITY_STATE_LABELS[row.state]}
+          {polyglot.t(`settings.affinity.state.${row.state}`)}
         </span>
       </div>
       <div
@@ -125,7 +124,10 @@ const YourReadingPanel = ({ polyglot }) => {
     return () => controller.abort()
   }, [attempt])
 
-  const rows = useMemo(() => buildAffinityRows(payload, feedsById), [payload, feedsById])
+  const rows = useMemo(
+    () => buildAffinityRows(payload, feedsById, polyglot),
+    [payload, feedsById, polyglot],
+  )
 
   if (status === "loading") {
     return (
@@ -155,7 +157,7 @@ const YourReadingPanel = ({ polyglot }) => {
   return (
     <div className="your-reading-panel">
       <Typography.Paragraph className="your-reading-window" type="secondary">
-        {describeAffinityWindow(payload)}
+        {describeAffinityWindow(payload, polyglot)}
       </Typography.Paragraph>
       <div aria-hidden="true" className="your-reading-scale">
         <span>0×</span>

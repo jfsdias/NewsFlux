@@ -60,10 +60,11 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
     }))
   const {
     groupHomeStories: grouping,
+    homeLearnedWeight,
     homeQuietSourceDiversity,
     removeDuplicates,
   } = useStore(settingsState, {
-    keys: ["homeQuietSourceDiversity", "groupHomeStories", "removeDuplicates"],
+    keys: ["homeLearnedWeight", "homeQuietSourceDiversity", "groupHomeStories", "removeDuplicates"],
   })
   // Session-only "Show separately" splits. They apply here, before anything reads the groups, so
   // Essentials and every other Home section compose the same projection. The splits belong to the
@@ -73,7 +74,7 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
   useEffect(() => {
     resetHomeCoverageSplits(sessionKey)
   }, [sessionKey])
-  const learnedAffinity = useHomeLearnedAffinity(enabled)
+  const learnedAffinity = useHomeLearnedAffinity(enabled && homeLearnedWeight)
   const liveKey = useMemo(() => liveSnapshotKey(frozen, entries), [frozen, entries])
   const loaded = useMemo(() => snapshotEntriesFor(frozen, liveKey), [frozen, liveKey])
   const sources = useMemo(() => {
@@ -159,6 +160,7 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
     return buildEssentialItems(briefing.entries, coverageGroups).map((item) => ({
       ...item,
       balanceReason: briefing.reasons?.get(item.entry.id),
+      lifted: briefing.lifted?.has(item.entry.id),
       entry: live(item.entry),
       others: item.others.map((other) => live(other)),
     }))

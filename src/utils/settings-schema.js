@@ -279,6 +279,7 @@ const SETTINGS_SCHEMA = {
   // Which folders are local, national or world for that band: { [Miniflux category id]: scope }.
   panoramaScopes: { defaultValue: {}, sanitize: sanitizePanoramaScopes },
   homeQuietSourceDiversity: booleanSetting(false),
+  homeLearnedWeight: booleanSetting(true),
   // The immersive reader (full-bleed hero, image tint, side rail) is the default presentation;
   // off restores the classic reader with its top and bottom bars.
   immersiveReader: booleanSetting(true),

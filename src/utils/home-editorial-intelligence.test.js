@@ -9,6 +9,7 @@ import {
   groupHomeStories,
   projectFocus,
   projectStoryGroups,
+  selectBriefing,
   // eslint-disable-next-line import/extensions
 } from "./home-editorial-intelligence.js"
 
@@ -287,4 +288,67 @@ test("with Group stories off only copies of one article are grouped", () => {
     { entries: [entries[0], entries[2]], reason: "duplicate" },
   ])
   assert.deepEqual(projectStoryGroups(createStoryIndex(entries, { headlines: false }), entries), [])
+})
+
+const sample = [1, 2, 3, 4, 5, 6].map((id) => entry(id, id, "New ferry route opens"))
+const snapshotTime = Date.parse(sample[0].published_at)
+const selectWithWeights = (weights, homeQuietSourceDiversity = false) =>
+  selectBriefing(true, sample, {
+    now: snapshotTime,
+    learnedAffinity: new Map(weights),
+    homeQuietSourceDiversity,
+  })
+
+test("learned reasons include an entry that moved up and one outside the original five", () => {
+  const result = selectWithWeights([
+    ["3", 1],
+    ["6", 0.5],
+  ])
+  assert.deepEqual(
+    result.entries.map(({ id }) => id),
+    [3, 6, 1, 2, 4],
+  )
+  assert.deepEqual(result.lifted, new Set([3, 6]))
+})
+
+test("a positive weight without a move does not explain a card", () => {
+  assert.deepEqual(selectWithWeights([["1", 1]]).lifted, new Set())
+})
+
+test("a negative weight cannot explain a rise caused by a larger penalty elsewhere", () => {
+  const result = selectWithWeights([
+    ["1", -1],
+    ["2", -0.9],
+    ["3", -0.8],
+    ["4", -0.7],
+    ["5", -0.1],
+    ["6", 1],
+  ])
+  assert.equal(result.entries[1].id, 5)
+  assert.deepEqual(result.lifted, new Set([6]))
+  assert.deepEqual(
+    selectWithWeights([["1", -1]]),
+    buildBriefing(sample, {
+      now: snapshotTime,
+      learnedAffinity: new Map([["1", -1]]),
+    }),
+  )
+})
+
+test("empty and absent learning preserve the whole briefing with or without balancing", () => {
+  for (const homeQuietSourceDiversity of [true, false]) {
+    const options = { now: snapshotTime, homeQuietSourceDiversity }
+    for (const learnedAffinity of [null, new Map()]) {
+      assert.deepEqual(
+        selectBriefing(true, sample, { ...options, learnedAffinity }),
+        buildBriefing(sample, options),
+      )
+    }
+  }
+})
+
+test("a lifted card keeps its balancing reason", () => {
+  const result = selectWithWeights([["6", 1]], true)
+  assert.deepEqual(result.lifted, new Set([6]))
+  assert.equal(result.reasons.get(6), "balance_one")
 })

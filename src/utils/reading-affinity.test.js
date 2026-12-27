@@ -2,20 +2,31 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
+import Polyglot from "node-polyglot"
+
 import {
   AFFINITY_MIN_IMPRESSIONS,
   affinityReason,
   affinityStateFromServer,
-  buildAffinityRows,
+  buildAffinityRows as localizedRows,
   describeAffinityWindow,
   describeRelative,
   exportFilename,
   learnedAffinityByFeed,
   MAX_AFFINITY_ROWS,
   rarelyOpenedByFeed,
-  REMOVED_SOURCE_NAME,
   sanitizeExportPayload,
 } from "./reading-affinity.js" // eslint-disable-line import/extensions
+
+const translator = (locale) =>
+  new Polyglot({
+    locale,
+    phrases: JSON.parse(
+      readFileSync(new URL(`../locales/${locale}.json`, import.meta.url), "utf8"),
+    ),
+  })
+const en = translator("en-US")
+const buildAffinityRows = (payload, catalog) => localizedRows(payload, catalog, en)
 
 const source = (feedId, state, affinity, extra = {}) => ({
   feed_id: feedId,
@@ -47,20 +58,20 @@ test("maps server states to the labels shown to the reader", () => {
 })
 
 test("reason text is one shared function and matches the service wording", () => {
-  assert.equal(affinityReason("learning"), "Not enough reading yet to learn about this source.")
+  assert.equal(affinityReason("learning", en), "Not enough reading yet to learn about this source.")
   assert.equal(
-    affinityReason("neutral"),
+    affinityReason("neutral", en),
     "You open stories from this source about as often as from your other sources.",
   )
   assert.equal(
-    affinityReason("boosted"),
+    affinityReason("boosted", en),
     "You open more of the stories you see from this source than from your other sources.",
   )
   assert.equal(
-    affinityReason("rarely_opened"),
+    affinityReason("rarely_opened", en),
     "You rarely open the stories you see from this source.",
   )
-  assert.equal(affinityReason("unknown"), affinityReason("learning"))
+  assert.equal(affinityReason("unknown", en), affinityReason("learning", en))
 })
 
 test("rows resolve names from feeds, mark unknown IDs and round counts", () => {
@@ -80,9 +91,9 @@ test("rows resolve names from feeds, mark unknown IDs and round counts", () => {
   assert.equal(alpha.readToEnd, 5)
   assert.equal(alpha.affinityPercent, 30)
   assert.equal(alpha.state, "neutral")
-  assert.equal(alpha.reason, affinityReason("neutral"))
-  assert.equal(rows.find((row) => row.feedId === 99).name, REMOVED_SOURCE_NAME)
-  assert.equal(REMOVED_SOURCE_NAME, "Removed source")
+  assert.equal(alpha.reason, affinityReason("neutral", en))
+  assert.equal(rows.find((row) => row.feedId === 99).name, en.t("settings.affinity.removed"))
+  assert.equal(en.t("settings.affinity.removed"), "Removed source")
 })
 
 test("sorts boosted, neutral, rarely opened, then learning; affinity descending inside a state", () => {
@@ -149,10 +160,10 @@ test("affinity percent is clamped to 0..100", () => {
 test("window sentence names the half-life and the minimum evidence", () => {
   assert.equal(AFFINITY_MIN_IMPRESSIONS, 20)
   assert.equal(
-    describeAffinityWindow({ half_life_days: 30 }),
+    describeAffinityWindow({ half_life_days: 30 }, en),
     "Recent reading counts more: what you read counts half as much after 30 days. A source needs at least 20 stories seen before it leaves learning.",
   )
-  assert.match(describeAffinityWindow({}), /after 30 days/)
+  assert.match(describeAffinityWindow({}, en), /after 30 days/)
 })
 
 test("export filename uses the UTC day", () => {
@@ -212,7 +223,7 @@ test("meter shows the open rate relative to the account average", () => {
   assert.equal(byId.get(5).relative, null)
   assert.equal(byId.get(5).relativeText, null)
   assert.equal(byId.get(6).meterPercent, 100)
-  assert.equal(describeRelative(2), "2× your average")
+  assert.equal(describeRelative(2, en), "2× your average")
 })
 
 test("without an account average there is nothing to compare against", () => {
@@ -253,7 +264,7 @@ test("without a service weight the learned part is log2 of the relative open rat
   assert.equal(learnedAffinityByFeed(null).size, 0)
 })
 
-test("the learned part follows the service's Home weight, so neutral sources count nothing", () => {
+test("the learned part follows the service's Home weight, including a neutral source above average", () => {
   const affinity = learnedAffinityByFeed({
     account_open_rate: 0.2,
     sources: [
@@ -265,6 +276,7 @@ test("the learned part follows the service's Home weight, so neutral sources cou
       source(5, "preferred", 0.9, { weight: 1.3 }),
       source(6, "learning", 0.9, { weight: 1 }),
       source(7, "preferred", 0.4, { weight: Number.NaN }),
+      source(8, "neutral", 0.26, { weight: 1.03 }),
     ],
   })
   const rounded = [...affinity].map(([feed, value]) => [feed, Math.round(value * 1000) / 1000])
@@ -276,6 +288,7 @@ test("the learned part follows the service's Home weight, so neutral sources cou
     ["5", 1],
     // A malformed weight falls back to the relative open rate (0.4 / 0.2 = 2x).
     ["7", 1],
+    ["8", 0.1],
   ])
 })
 
@@ -332,4 +345,18 @@ test("the Home weight range matches the reading-signals service", () => {
   )?.[1]
   assert.ok(service && client)
   assert.equal(Number(client), Number(service))
+})
+
+test("Portuguese reading rows and Home share the translated boosted reason", () => {
+  const pt = translator("pt-BR")
+  const [row] = localizedRows(
+    { account_open_rate: 0.2, sources: [source(99, "preferred", 0.3)] },
+    feeds,
+    pt,
+  )
+  assert.equal(row.reason, affinityReason("boosted", pt))
+  assert.match(row.reason, /proporção maior/)
+  assert.equal(row.name, "Fonte removida")
+  assert.equal(row.relativeText, "1,5× a sua média")
+  assert.match(describeAffinityWindow({ half_life_days: 15 }, pt), /15 dias.*20 histórias/)
 })

@@ -79,6 +79,10 @@
   color: var(--nf-text-secondary, var(--color-text-2));
 }
 
+.home-tools-bridge .home-intelligence-switch {
+  margin-bottom: 12px;
+}
+
 .home-tools-bridge-link {
   display: inline-flex;
   align-items: center;
@@ -119,9 +123,33 @@
   border: 0;
   text-decoration: underline;
 }
-.home-balance-reason summary {
-  text-decoration: underline;
+
+/* "Why this story?" on an Essentials card: quieter than its headline, readable once open. */
+.home-balance-reason {
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
+
+.home-balance-reason summary {
+  width: fit-content;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.home-balance-reason summary:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.home-balance-reason p {
+  margin: 0 0 8px;
+  color: var(--nf-text-primary, var(--color-text-1));
+  overflow-wrap: anywhere;
+}
+
 /* The briefing sheet lays itself out on the right page from its own wrapper padding
    (HomeBriefing.css), so it is excluded here or the two offsets stack to a zero width. */
 body:has(.app[data-book-fold]) .home-sheet-wrapper:not(.home-briefing-sheet-wrapper) .home-sheet {
