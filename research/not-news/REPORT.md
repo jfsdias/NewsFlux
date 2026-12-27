@@ -25,6 +25,12 @@ The five errors on the fresh set were all tutorials ("guide"): opinion columns a
 event. The rules now keep them as news. After that change the same sets give 1 of 648 on fresh and 0
 on test, but they are no longer unseen.
 
+A reviewer of another family then wrote 44 news headlines meant to deceive the rules; 21 were set
+aside. The rules now leave 16 of those as news (someone after "como", the best films of a year, the
+price of coffee, new rules for a lottery) without changing one answer on the 2,885 real headlines. The
+other five stay as they are: two hide their subject ("this European country …") and three are how-to or
+where-to-watch pages. All are in `examples.jsonl` or its shapes.
+
 Reach on the fresh set, by kind: shop offers 23 of 34, tutorials 20 of 37, paid pieces 2 of 5. There
 was almost no lottery on those sites; among 300 items set aside on the dev sites, all 34 lottery ones
 were right.

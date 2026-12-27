@@ -177,8 +177,7 @@ export const ECONOMY =
   /\b(?:gasolina|diesel|etanol|combustive(?:l|is)|petroleo|barril|energia|conta de luz|aluguel|alugueis|imove(?:l|is)|cesta basica|alimentos|carnes?|arroz|feijao|soja|milho|leite|ovos?|dolar|euro|bitcoin|ouro|bolsa|ibovespa|acoes|juros (?:do|da|de)|selic|passagens|mensalidades?|multas?|impostos?|medicamentos|mercado (?:de trabalho|imobiliario)|transferencia|atacante|zagueiro|goleiro|meia|jogador\w*|oil|petrol|gas prices|gold|stocks?|shares|housing|homes|rents?|mortgage|bitcoin|currency|approval|temperature\w*|tickets)\b/u
 
 // A timeless item written to be found by a search.
-const NOT_A_VERB =
-  "(?:mulher|poder|militar|lugar|celular|bar|par|mar|lar|dolar|radar|altar|avatar|bazar|colar|czar|hangar|pilar|pomar|titular|popular|familiar|auxiliar|escolar|solar|polar|nuclear|vestibular|lider|chanceler|cancer|prazer|reporter|premier|hacker|gamer|streamer|influencer|youtuber|uber|trailer|emir)(?:es|s)?\\b"
+const NOT_A_VERB = String.raw`(?:mulher|poder|militar|lugar|celular|bar|par|mar|lar|dolar|radar|altar|avatar|bazar|czar|hangar|pilar|pomar|titular|popular|familiar|auxiliar|escolar|solar|polar|nuclear|vestibular|lider|chanceler|cancer|prazer|reporter|premier|hacker|gamer|streamer|influencer|youtuber|uber|trailer|emir)(?:es|s)?\b`
 const DO =
   "(?:nao )?(?:se )?(?:[a-z]+(?:ar|er|ir)|(?:com|dis|re|su)?por|[a-z]+[aei]-l[oa]s?)(?:-[a-z]+)?"
 export const GUIDE_TITLE = [
