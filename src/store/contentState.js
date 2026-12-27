@@ -19,7 +19,7 @@ import { projectDuplicates } from "@/utils/duplicate-projection"
 import { withFetchedContent } from "@/utils/fetched-content"
 import { partitionMutedEntries } from "@/utils/mutes"
 import createSetter, { selectStore } from "@/utils/nanostores"
-import { createProjectOnce } from "@/utils/not-news/verdict"
+import { createProjectOnce, standsOut } from "@/utils/not-news/verdict"
 
 /** @type {import("@/app-types").ContentState} */
 const defaultValue = {
@@ -83,9 +83,9 @@ export const mutedProjectionState = computed(
 )
 
 // What is not news leaves the list here: gathered at its end, or hidden, as the reader chose for each
-// kind (utils/not-news). Only in the lists a reader goes through; what they saved, read or searched
-// for stays whole, and Home and Catch up only label it.
-const NOT_NEWS_LISTS = new Set(["all", "today", "feed", "category"])
+// kind (utils/not-news). Only in the lists a reader goes through, Home and Catch up; what they saved,
+// read or searched for stays whole.
+const NOT_NEWS_LISTS = new Set(["home", "morning", "all", "today", "feed", "category"])
 const projectOnce = createProjectOnce()
 
 export const notNewsProjectionState = computed(
@@ -94,13 +94,28 @@ export const notNewsProjectionState = computed(
     projectOnce(visible, {
       isApplied:
         NOT_NEWS_LISTS.has(content.infoFrom) &&
-        showStatus !== "starred" &&
+        (showStatus !== "starred" || ["home", "morning"].includes(content.infoFrom)) &&
         !content.filterString?.trim(),
       learned,
       loadedAt: content.articleListUpdatedAt,
       marks,
       modes: notNewsModes,
     }),
+)
+
+/**
+ * Whether a story may stand out on Home or in Catch up: `(entry) => boolean`. The answer is the one
+ * from when the list loaded, so nothing the reader marks moves what is on the screen.
+ */
+export const standsOutState = computed(
+  [
+    selectStore(contentState, ({ articleListUpdatedAt }) => articleListUpdatedAt),
+    ownerMarksState,
+    learnedState,
+  ],
+  (loadedAt, { marks }, learned) =>
+    (entry) =>
+      standsOut(entry, marks[String(entry.id)], { learned, loadedAt }),
 )
 export const filteredEntriesState = computed(notNewsProjectionState, ({ visible }) => visible)
 
@@ -227,11 +242,26 @@ export const setActiveContent = (updater) => {
 }
 export const setArticleListError = createSetter(contentState, "articleListError")
 export const setArticleListErrorCategory = createSetter(contentState, "articleListErrorCategory")
-export const incrementArticleListSnapshotRevision = () =>
-  contentState.setKey(
-    "articleListSnapshotRevision",
-    (contentState.get().articleListSnapshotRevision ?? 0) + 1,
-  )
+/** Home's own snapshot: its first page, or the refreshed page over the stories it already had. */
+export const commitHomeSnapshot = ({
+  entries: nextEntries,
+  homePaginationBoundary,
+  loadMoreVisible,
+  total,
+}) => {
+  const current = contentState.get()
+
+  applyLearned()
+  contentState.set({
+    ...current,
+    articleListSnapshotRevision: (current.articleListSnapshotRevision ?? 0) + 1,
+    articleListUpdatedAt: Date.now(),
+    entries: nextEntries,
+    homePaginationBoundary,
+    loadMoreVisible,
+    total,
+  })
+}
 export const commitArticleListSnapshot = ({
   entries: nextEntries,
   loadMoreVisible,

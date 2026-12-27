@@ -23,8 +23,14 @@ const asideState = computed(
     ])
     const isOpen =
       items.length > 0 && (view.scope === scope ? view.isOpen : isListEmpty && aside.length > 0)
-    // Until the last page is in, more news would push the row down under the reader's eyes.
-    const isAtEnd = !content.loadMoreVisible || content.loadMoreError || isListEmpty || isOpen
+    // Until the last page is in, more news would push the row down under the reader's eyes. Catch up
+    // is one request: its caught-up page is the end.
+    const isAtEnd =
+      content.infoFrom === "morning" ||
+      !content.loadMoreVisible ||
+      content.loadMoreError ||
+      isListEmpty ||
+      isOpen
     return { isOpen, items: isAtEnd ? items : NO_STORIES, scope }
   },
 )

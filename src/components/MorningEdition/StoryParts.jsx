@@ -1,14 +1,26 @@
 import { IconStar, IconStarFill } from "@arco-design/web-react/icon"
+import { useStore } from "@nanostores/react"
 
+import NotNewsBadge from "@/components/Article/NotNewsBadge"
 import TimeLabel from "@/components/ui/TimeLabel"
+import { learnedState } from "@/store/notNewsLearningState"
+import { ownerMarksState } from "@/store/ownerMarksState"
+import { notNewsVerdict } from "@/utils/not-news/verdict"
 
-/** "SOURCE · 9 hours ago", and a quiet "Read" once the story has been read. */
+/**
+ * "SOURCE · 9 hours ago", a quiet "Read" once the story has been read, and what it is when it is not
+ * news and the reader keeps it in place.
+ */
 export const StoryEyebrow = ({ entry, isRead, polyglot }) => {
   const source = entry.feed?.title
+  const { marks } = useStore(ownerMarksState)
+  const learned = useStore(learnedState)
+  const notNews = notNewsVerdict(entry, marks[String(entry.id)], learned)
   return (
     <p className="mag-eyebrow">
       <span className="mag-eyebrow-line">
         {isRead && <span className="mag-read-tag">{polyglot.t("morning_edition.read")}</span>}
+        {notNews && <NotNewsBadge entry={entry} label={notNews.label} />}
         {source && <span className="mag-source">{source}</span>}
       </span>
       {source && entry.published_at && (

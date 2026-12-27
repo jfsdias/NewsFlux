@@ -26,6 +26,8 @@ const outletMember = (member) => ({
  * with a headline that is not thin — no such member, no story — so the id always stays among the
  * entries.
  *
+ * What is not news (`standsOut`) is no outlet telling the story: it leaves like a muted member.
+ *
  * A story appears once on Home: a candidate among `shownEntries` (what Essentials shows, by id or by
  * a linked headline) is left out. `excludedEntryIds` (split members) leave their story.
  */
@@ -36,6 +38,7 @@ const useHomePanoramaStories = ({
   liveEntryById,
   shownEntries,
   excludedEntryIds,
+  standsOut,
 }) => {
   const candidates = useHomePanorama({ enabled, snapshotKey, atTop })
   const catalogFeedsById = useStore(catalogFeedsByIdState)
@@ -51,14 +54,16 @@ const useHomePanoramaStories = ({
         now: muteClock,
         scope: muteScope,
       })
-      const members = visible.map((row) => {
-        const member = liveEntryById.get(String(row.id)) ?? row
-        if (member.feed != null) {
-          return member
-        }
-        const catalogFeed = catalogFeedsById.get(String(member.feed_id))
-        return catalogFeed ? { ...member, feed: catalogFeed } : member
-      })
+      const members = visible
+        .map((row) => {
+          const member = liveEntryById.get(String(row.id)) ?? row
+          if (member.feed != null) {
+            return member
+          }
+          const catalogFeed = catalogFeedsById.get(String(member.feed_id))
+          return catalogFeed ? { ...member, feed: catalogFeed } : member
+        })
+        .filter((member) => standsOut(member))
       const outlets = members.map((member) => outletMember(member))
       const scope = scopeByFeed ? storyScope(outlets, scopeByFeed) : undefined
       const representative = pickRepresentative(members)
@@ -73,7 +78,16 @@ const useHomePanoramaStories = ({
       })
     }
     return next
-  }, [candidates, mutes, muteClock, muteScope, liveEntryById, catalogFeedsById, scopeByFeed])
+  }, [
+    candidates,
+    mutes,
+    muteClock,
+    muteScope,
+    liveEntryById,
+    catalogFeedsById,
+    scopeByFeed,
+    standsOut,
+  ])
 
   return useMemo(
     () => pickPanorama(visibleCandidates, { shownEntries, excludedEntryIds }),

@@ -8,6 +8,10 @@ import { selectBackfillCandidate } from "./home-editorial-projection.js"
 /* eslint-enable import/extensions */
 
 const ESSENTIALS_ENTRY_LIMIT = 250
+/** @type {Set<string>} */
+const NO_IDS = new Set()
+/** @type {(entry: object) => boolean} */
+const isAlwaysNews = () => true
 
 /**
  * The Home entries Essentials ranks for one snapshot (the session commit or a refresh): the
@@ -100,6 +104,19 @@ const createKeysOf = (groups, duplicateOption, excludedEntryIds) => {
   }
 }
 
+// A Highlight that is not news goes to its hour among the other stories.
+const putBack = (ids, items, entryById) => {
+  const order = [...ids]
+  for (const item of items) {
+    const published = Date.parse(item.published_at)
+    const place = order.findIndex(
+      (id) => Date.parse(entryById.get(String(id))?.published_at) < published,
+    )
+    order.splice(place === -1 ? order.length : place, 0, item.id)
+  }
+  return order
+}
+
 /**
  * Home sections without repeats. `projection` is the session's `{ highlightIds, categoryLanes,
  * latestIds }`; `groups` are the story groups of the loaded entries (copies only when grouping is
@@ -111,6 +128,8 @@ const createKeysOf = (groups, duplicateOption, excludedEntryIds) => {
  * included, so every dropped entry stays one tap away. Highlights emptied by Essentials are
  * refilled from Recent with the session's diversity rule; a Highlight id with no loaded entry stays
  * a vacant slot, as in the session. With no `panoramaStories` the output is exactly as before.
+ * What is not news is no Highlight: one that `standsOut` refuses goes on to Latest, one gathered at
+ * the end of Home (`gatheredIds`) leaves, and the next story takes the place.
  */
 export const composeHomeSections = ({
   projection,
@@ -120,6 +139,8 @@ export const composeHomeSections = ({
   essentialsIds,
   excludedEntryIds,
   panoramaStories = [],
+  gatheredIds = NO_IDS,
+  standsOut = isAlwaysNews,
 }) => {
   const entryById = new Map()
   for (const item of entries) {
@@ -194,15 +215,27 @@ export const composeHomeSections = ({
     }
   }
 
-  const highlightIds = projection.highlightIds.filter((id) => keep(id))
+  const isHighlight = (id) => {
+    const item = entryById.get(String(id))
+    return item ? standsOut(item) : !gatheredIds.has(String(id))
+  }
+  const highlightIds = projection.highlightIds.filter((id) => isHighlight(id) && keep(id))
+  const orderedLatestIds = putBack(
+    projection.latestIds,
+    projection.highlightIds
+      .filter((id) => !isHighlight(id))
+      .map((id) => entryById.get(String(id)))
+      .filter(Boolean),
+    entryById,
+  )
   const laneIds = projection.categoryLanes.flatMap(({ entryIds }) => entryIds)
-  const recentOrder = [...laneIds, ...projection.latestIds]
+  const recentOrder = [...laneIds, ...orderedLatestIds]
     .map((id) => entryById.get(String(id)))
     .filter(Boolean)
   const refilled = new Set()
   while (highlightIds.length < projection.highlightIds.length) {
     const candidates = recentOrder.filter(
-      (item) => !refilled.has(String(item.id)) && ownerOf(item) === null,
+      (item) => !refilled.has(String(item.id)) && ownerOf(item) === null && standsOut(item),
     )
     const surviving = highlightIds.map((id) => entryById.get(String(id))).filter(Boolean)
     const next = selectBackfillCandidate(candidates, surviving)
@@ -218,7 +251,7 @@ export const composeHomeSections = ({
   const categoryLanes = projection.categoryLanes
     .map((lane) => ({ ...lane, entryIds: lane.entryIds.filter((id) => keepRecent(id)) }))
     .filter(({ entryIds }) => entryIds.length > 0)
-  const latestIds = projection.latestIds.filter((id) => keepRecent(id))
+  const latestIds = orderedLatestIds.filter((id) => keepRecent(id))
   return {
     highlightIds,
     categoryLanes,

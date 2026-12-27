@@ -202,7 +202,7 @@ const morningStories = [
   [518, 22, 1.6, false, "A pantry inventory, by a cook who hates waste"],
   [519, 23, 1.4, true, "Ice cores from a small glacier hold a record of old fires"],
   [520, 25, 1.2, true, "Bicycle couriers trade shortcuts on a shared paper map"],
-  [521, 26, 1, true, "Three ways to rescue a sauce that has split"],
+  [521, 26, 1, true, "The cook who rescues sauces that have split"],
   [522, 27, 0.8, true, "Seabirds that nest on rooftops are changing their timetable"],
   [523, 21, 0.5, true, "A night market returns to the square after a long winter"],
 ]

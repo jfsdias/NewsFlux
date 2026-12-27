@@ -140,3 +140,15 @@ test("isStoryOnPage finds the lead and the secondary stories, and no story past 
   assert.equal(isStoryOnPage(page, -1), false)
   assert.equal(isStoryOnPage(undefined, page.leadId), false)
 })
+
+const kindStory = (id, hasImage, isNews) => ({ id, sectionId: "11", hasImage, isNews })
+const leadOf = (...stories) => buildMagazinePages(stories, { slotsPerPage: 3 })[0].leadId
+
+test("what is not news leads a page only when the page has nothing else", () => {
+  assert.equal(
+    leadOf(kindStory(1, true, false), kindStory(2, false, true), kindStory(3, true, true)),
+    3,
+  )
+  assert.equal(leadOf(kindStory(1, true, false), kindStory(2, false, true)), 2)
+  assert.equal(leadOf(kindStory(1, false, false), kindStory(2, true, false)), 2)
+})

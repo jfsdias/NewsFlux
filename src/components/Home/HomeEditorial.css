@@ -550,6 +550,27 @@
   max-height: none;
 }
 
+/* What is not news, at the end (components/Article/NotNews.css): on the open book its row stays on the
+   left page, and the stories in it take both, like the tiles above. */
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .home-editorial-content
+  > .aside-stories
+  > :is(.aside-stories-toggle, .aside-stories-actions) {
+  width: var(--home-fold-col);
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .home-editorial-content .aside-stories-rows {
+  grid-template-columns: minmax(0, var(--home-fold-col)) minmax(0, 1fr);
+  column-gap: var(--home-fold-gap);
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .entry-col-split
+  .home-editorial-content
+  .aside-stories-rows {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* Home keeps its stories when a refresh fails: one line, with a Retry a thumb can hit. */
 .home-state-refresh-error {
   display: flex;

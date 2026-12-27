@@ -124,6 +124,19 @@ export const listedKind = (entry, mark = null, { learned = null, loadedAt = null
     : (notNewsVerdict(entry, mark, learned)?.kind ?? null)
 
 /**
+ * Whether a story may take a prominent place: it is news, and was already when the list loaded. What
+ * the reader said since counts from the next load on, in both directions.
+ *
+ * @param {{ id?: number, title?: string, url?: string, content?: string }} entry
+ * @param {{ mark: string, kind?: string, from?: string, at: number } | null} [mark]
+ * @param {{ learned?: import("./learn.js").Learned | null, loadedAt?: number | null }} [options]
+ */
+export const standsOut = (entry, mark = null, { learned = null, loadedAt = null } = {}) =>
+  mark?.mark === "not-clickbait" && mark.at > (loadedAt ?? 0)
+    ? notNewsVerdict(entry, null, learned) === null
+    : listedKind(entry, mark, { learned, loadedAt }) === null
+
+/**
  * Splits a list by what the reader chose for each kind: `visible` stays, `aside` goes to the row at
  * the end, `hidden` leaves the screen. `isApplied: false` (what the reader saved, read or searched
  * for) moves nothing. A story given a kind after the list loaded stays where it was until the next

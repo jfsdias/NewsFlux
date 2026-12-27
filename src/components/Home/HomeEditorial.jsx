@@ -9,6 +9,8 @@ import HomeRecent from "./HomeRecent"
 import HomeStates from "./HomeStates"
 
 import { getHomeRecentReadEntries, getStarredEntries } from "@/apis"
+import ArticleEntry from "@/components/Article/ArticleEntry"
+import AsideStories from "@/components/Article/AsideStories"
 import LoadMoreSentinel from "@/components/Article/LoadMoreSentinel"
 import SearchAndSortBar from "@/components/Article/SearchAndSortBar"
 import MutedNotice from "@/components/Mutes/MutedNotice"
@@ -18,11 +20,17 @@ import useArticleCardActivation from "@/hooks/useArticleCardActivation"
 import useHomeEssentialsModel from "@/hooks/useHomeEssentialsModel"
 import useHomePanoramaStories from "@/hooks/useHomePanoramaStories"
 import useHomeReaderProjectionPublisher from "@/hooks/useHomeReaderProjectionPublisher"
+import useHomeResumeRefresh from "@/hooks/useHomeResumeRefresh"
 import useHomeScrolled from "@/hooks/useHomeScrolled"
 import { polyglotState } from "@/hooks/useLanguage"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
 import { publishHomeStories } from "@/platform/home-stories"
-import { contentState, mutedProjectionState } from "@/store/contentState"
+import {
+  contentState,
+  filteredEntriesState,
+  notNewsProjectionState,
+  standsOutState,
+} from "@/store/contentState"
 import {
   dataState,
   getDataSessionRevision,
@@ -32,6 +40,7 @@ import {
 import { homeEssentialsEnabledState } from "@/store/homeEssentialsState"
 import { homeIdentityState } from "@/store/homePageState"
 import { muteClockState, muteScopeState, muteState } from "@/store/muteState"
+import { asideItemsState, isAsideOpenState } from "@/store/notNewsState"
 import { settingsState } from "@/store/settingsState"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
 import prepareEntry from "@/utils/entry-presentation"
@@ -65,12 +74,22 @@ import {
 } from "@/utils/home-personalization-generation"
 import { createHomePersonalizationProfile } from "@/utils/home-personalization-profile"
 import { projectHomePersonalization } from "@/utils/home-personalization-projection"
-import { HOME_RESUME_COALESCE_MS, shouldRefreshHomeOnResume } from "@/utils/home-resume-refresh"
 import { partitionMutedEntries } from "@/utils/mutes"
 
 import "./HomeEditorial.css"
 
-const getVisibleEntries = () => mutedProjectionState.get().visible
+// Without what is muted and what is not news, so neither becomes a highlight.
+const getVisibleEntries = () => filteredEntriesState.get()
+
+// Essentials ranks news only, also when the reader keeps the rest in place with a label.
+const snapshotEssentials = ({ entries = getVisibleEntries(), now = Date.now(), readEntries }) => {
+  const standsOut = standsOutState.get()
+  return createEssentialsSnapshot({
+    entries: entries.filter((entry) => standsOut(entry)),
+    now,
+    readEntries: readEntries.filter((entry) => standsOut(entry)),
+  })
+}
 
 const currentHomeSessionKey = () => {
   const { pageSize, showHiddenFeeds } = settingsState.get()
@@ -96,8 +115,11 @@ const HomeEditorial = ({
   const { articleListError, isArticleListReady, loadMoreVisible, total } = useStore(contentState, {
     keys: ["articleListError", "isArticleListReady", "loadMoreVisible", "total"],
   })
-  // Muted entries are hidden here and when a session is built, so a mute never becomes a highlight.
-  const { visible: entries } = useStore(mutedProjectionState)
+  const entries = useStore(filteredEntriesState)
+  const { aside, hidden } = useStore(notNewsProjectionState)
+  const asideItems = useStore(asideItemsState)
+  const isAsideOpen = useStore(isAsideOpenState)
+  const standsOut = useStore(standsOutState)
   const { polyglot } = useStore(polyglotState)
   const articleActivation = useArticleCardActivation(handleEntryClick)
   const { observeRead } = useReadOnScroll(cardsRef, entries)
@@ -233,9 +255,9 @@ const HomeEditorial = ({
               }
               return {
                 ...previous,
-                essentialsSnapshot: createEssentialsSnapshot({
-                  entries: previous.essentialsSnapshot?.entries ?? getVisibleEntries(),
-                  now: previous.essentialsSnapshot?.now ?? Date.now(),
+                essentialsSnapshot: snapshotEssentials({
+                  entries: previous.essentialsSnapshot?.entries,
+                  now: previous.essentialsSnapshot?.now,
                   readEntries: entries,
                 }),
               }
@@ -320,11 +342,7 @@ const HomeEditorial = ({
         latestRevision: content.articleListSnapshotRevision,
         snapshotRevision: content.articleListSnapshotRevision,
         // Essentials ranks this snapshot until the next refresh (no clock, no re-rank on scroll).
-        essentialsSnapshot: createEssentialsSnapshot({
-          entries: getVisibleEntries(),
-          now: Date.now(),
-          readEntries,
-        }),
+        essentialsSnapshot: snapshotEssentials({ readEntries }),
         // The starred-entries profile also feeds the Essentials score (only when it was ready).
         profile:
           committed.generation.profileStatus === "ready" ? committed.generation.profile : null,
@@ -356,11 +374,7 @@ const HomeEditorial = ({
           return {
             ...appendHomeSessionEntries(previous, getVisibleEntries()),
             snapshotRevision: content.articleListSnapshotRevision,
-            essentialsSnapshot: createEssentialsSnapshot({
-              entries: getVisibleEntries(),
-              now: Date.now(),
-              readEntries: readEntries ?? EMPTY_ENTRIES,
-            }),
+            essentialsSnapshot: snapshotEssentials({ readEntries: readEntries ?? EMPTY_ENTRIES }),
           }
         }
         return appendHomeSessionEntries(previous, getVisibleEntries())
@@ -427,99 +441,7 @@ const HomeEditorial = ({
     }
   }, [entryListRef, requestKey])
 
-  useEffect(() => {
-    let wasBlurred = false
-    let wasHidden = document.visibilityState === "hidden"
-    let wasOffline = navigator.onLine === false
-    let refreshTimer = null
-    let refreshOnline = false
-    let lastRefreshAt = Number.NEGATIVE_INFINITY
-    // When the current Home list arrived: Home opening counts, so a return right after it (a tab
-    // opened in the background, a password prompt) does not load everything a second time.
-    let loaded = { revision: contentState.get().articleListSnapshotRevision, at: Date.now() }
-    const unsubscribeLoaded = contentState.listen(({ articleListSnapshotRevision }) => {
-      if (articleListSnapshotRevision !== loaded.revision) {
-        loaded = { revision: articleListSnapshotRevision, at: Date.now() }
-      }
-    })
-
-    const canRefreshHome = () => {
-      const content = contentState.get()
-      return content.infoFrom === "home" && !content.activeContent && content.isArticleListReady
-    }
-    const scheduleRefresh = ({ online = false } = {}) => {
-      if (refreshTimer !== null) {
-        globalThis.clearTimeout(refreshTimer)
-      }
-      refreshOnline ||= online
-      refreshTimer = globalThis.setTimeout(() => {
-        refreshTimer = null
-        const now = Date.now()
-        const fromOnline = refreshOnline
-        refreshOnline = false
-        if (
-          !canRefreshHome() ||
-          navigator.onLine === false ||
-          !shouldRefreshHomeOnResume({
-            now,
-            lastRefreshAt,
-            loadedAt: loaded.at,
-            online: fromOnline,
-          })
-        ) {
-          return
-        }
-        lastRefreshAt = now
-        void refreshArticleList?.()
-      }, HOME_RESUME_COALESCE_MS)
-    }
-    const handleResume = () => {
-      if (document.visibilityState === "hidden" || (!wasBlurred && !wasHidden)) {
-        return
-      }
-      wasBlurred = false
-      wasHidden = false
-      scheduleRefresh()
-    }
-    const handleBlur = () => {
-      wasBlurred = true
-    }
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        wasHidden = true
-        return
-      }
-      handleResume()
-    }
-    const handleOffline = () => {
-      wasOffline = true
-    }
-    const handleOnline = () => {
-      if (!wasOffline) {
-        return
-      }
-      wasOffline = false
-      scheduleRefresh({ online: true })
-    }
-
-    globalThis.addEventListener("blur", handleBlur)
-    globalThis.addEventListener("focus", handleResume)
-    globalThis.addEventListener("offline", handleOffline)
-    globalThis.addEventListener("online", handleOnline)
-    document.addEventListener("visibilitychange", handleVisibilityChange)
-
-    return () => {
-      if (refreshTimer !== null) {
-        globalThis.clearTimeout(refreshTimer)
-      }
-      unsubscribeLoaded()
-      globalThis.removeEventListener("blur", handleBlur)
-      globalThis.removeEventListener("focus", handleResume)
-      globalThis.removeEventListener("offline", handleOffline)
-      globalThis.removeEventListener("online", handleOnline)
-      document.removeEventListener("visibilitychange", handleVisibilityChange)
-    }
-  }, [refreshArticleList])
+  useHomeResumeRefresh(refreshArticleList)
 
   useEffect(
     () =>
@@ -603,7 +525,12 @@ const HomeEditorial = ({
     liveEntryById,
     shownEntries: shownPanoramaEntries,
     excludedEntryIds,
+    standsOut,
   })
+  const gatheredIds = useMemo(
+    () => new Set([...aside, ...hidden].map(({ entry }) => String(entry.id))),
+    [aside, hidden],
+  )
   const composition = useMemo(
     () =>
       projection
@@ -618,6 +545,8 @@ const HomeEditorial = ({
               id,
               entryIds: members.map((member) => member.id),
             })),
+            gatheredIds,
+            standsOut,
           })
         : null,
     [
@@ -628,6 +557,8 @@ const HomeEditorial = ({
       essentialsIds,
       excludedEntryIds,
       panoramaStories,
+      gatheredIds,
+      standsOut,
     ],
   )
   // Copies hidden under an Essential join its "+N" list, so every hidden article stays reachable.
@@ -649,19 +580,22 @@ const HomeEditorial = ({
       () =>
         publishHomeStories({
           essentials: essentialItems.map(({ entry }) => entry),
-          entries,
+          entries: entries.filter((entry) => standsOut(entry)),
           unread: unreadTotal,
         }),
       1000,
     )
     return () => clearTimeout(timer)
-  }, [projection, essentialItems, entries, unreadTotal])
+  }, [projection, essentialItems, entries, standsOut, unreadTotal])
   // The band's representatives that are loaded entries go right after the Essentials in the
   // reader's order; entries that are not loaded are left out.
   const panoramaReaderIds = useMemo(
     () => panoramaStories.flatMap(({ id }) => (liveEntryById.has(String(id)) ? [id] : [])),
     [panoramaStories, liveEntryById],
   )
+  // A story that left the screen (muted, or gone to the row at the end) is no next story; the open
+  // row's stories come last.
+  const isOnScreen = (id) => liveEntryById.has(String(id))
   const nextReaderProjection = composition
     ? {
         requestKey: createArticleListRequestKey({
@@ -671,14 +605,27 @@ const HomeEditorial = ({
           sessionRevision: getDataSessionRevision(),
         }),
         sessionRevision,
-        highlightIds: [...essentialsIds, ...panoramaReaderIds, ...composition.highlightIds],
-        recentIds: composition.readerRecentIds,
+        highlightIds: [
+          ...essentialsIds,
+          ...panoramaReaderIds,
+          ...composition.highlightIds.filter((id) => isOnScreen(id)),
+        ],
+        recentIds: [
+          ...composition.readerRecentIds.filter((id) => isOnScreen(id)),
+          ...(isAsideOpen ? asideItems.map(({ entry }) => entry.id) : []),
+        ],
       }
     : null
   useHomeReaderProjectionPublisher(nextReaderProjection, onReaderProjectionChange)
-  const hasProjectedEntries =
-    projection?.highlightIds.some((id) => id != null) || projection?.recentIds.length > 0
-  const isZeroUnread = Boolean(activeSession && total === 0 && !hasProjectedEntries)
+  const hasProjectedEntries = projection
+    ? [...projection.highlightIds, ...projection.recentIds].some((id) => isOnScreen(id))
+    : false
+  // All of it may also be in the row at the end.
+  const isZeroUnread = Boolean(
+    activeSession &&
+    !hasProjectedEntries &&
+    (total === 0 || (asideItems.length > 0 && !loadMoreVisible)),
+  )
   // Still loading until the first session commits.
   const isInitialLoading = !activeSession && !(isArticleListReady && articleListError)
   const isInitialError = !activeSession && isArticleListReady && articleListError
@@ -756,6 +703,16 @@ const HomeEditorial = ({
           )}
           {projection && isZeroUnread && loadMoreVisible && (
             <LoadMoreSentinel getEntries={getEntries} scrollRootRef={cardsRef} />
+          )}
+          {projection && (
+            <AsideStories
+              key={requestKey}
+              foldStyle={null}
+              isSelecting={false}
+              renderEntry={(entry, props) => (
+                <ArticleEntry {...props} articleActivation={articleActivation} entry={entry} />
+              )}
+            />
           )}
         </div>
       </AdaptiveScrollArea>

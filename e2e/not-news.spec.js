@@ -1,6 +1,7 @@
 import { entryIds } from "./support/app.js"
 import { inBand } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
+import { AIR, aside, asideRow, badge, DUO_OPEN, toggle, undo } from "./support/not-news.js"
 
 /*
  * NOT-NEWS — offers, lottery draws, tutorials, paid pieces and bait leave the way of the reading:
@@ -8,8 +9,6 @@ import { expect, test } from "./support/fixtures.js"
  * (docs/design/not-news.md). Nothing here is ever marked read by itself.
  */
 
-const AIR = { width: 420, height: 912, touch: true }
-const DUO_OPEN = { width: 951, height: 669, touch: true }
 const CREASE = [467, 483]
 const SETTINGS = { markReadBy: "manually", themeMode: "dark", articleListLayout: "editorial" }
 
@@ -21,16 +20,10 @@ const PAID = 710
 const BAIT = 712
 const ALL_ASIDE = [702, 704, 706, 708, PAID, BAIT]
 
-const aside = (page) => page.getByTestId("aside-stories")
-const toggle = (page) => page.getByTestId("aside-toggle")
-const asideRow = (page, id) =>
-  page.locator(".aside-story").filter({ has: page.locator(`a[data-entry-id="${id}"]`) })
 const inList = (page, id) =>
   page.locator(`a.article-entry[data-entry-id="${id}"]:not(.aside-story a)`)
-const badge = (page, id) => page.locator(`[data-testid="not-news-badge"][data-entry-id="${id}"]`)
 // Out of sight while the list scrolls down.
 const count = (page) => page.locator(".list-header-count")
-const undo = (page) => page.getByRole("button", { name: "Undo", exact: true, disabled: false })
 const kindChoice = (page, kind) => page.getByTestId(`story-kind-${kind}`)
 const storedMarks = (page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem("owner-marks:v1") ?? "null")?.marks ?? {})
