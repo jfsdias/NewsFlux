@@ -1,0 +1,90 @@
+/* The list's name in the pinned pills' bar, while its header is scrolled away (PinnedListName.jsx). */
+.list-pinned-name {
+  display: none;
+  flex: 1 1 140px;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  /* Without room for its longest word beside the pills, it takes a line of its own. */
+  min-width: min-content;
+  max-width: max-content;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--nf-text-primary);
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.list-pill-bar[data-pinned] {
+  flex-wrap: wrap;
+  margin-bottom: calc(8px - var(--pinned-name-growth, 0px));
+}
+
+.list-pill-bar[data-pinned] > .list-pinned-name {
+  display: flex;
+}
+
+.list-pinned-name[data-entering] {
+  animation: list-pinned-name-in var(--nf-motion-fast, 180ms) ease-out;
+}
+
+@keyframes list-pinned-name-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.list-pinned-name > :first-child:not(.list-pinned-name-text) {
+  flex: none;
+}
+
+.list-pinned-name > .arco-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--nf-text-secondary);
+}
+
+/*
+ * Never cut: a long name takes more lines, close together, and a word wider than the whole bar (a
+ * source named by its address) breaks. The 54px are the icon, the button's padding and its border.
+ */
+.list-pinned-name-text {
+  min-width: 36px;
+  max-width: calc(var(--pinned-name-room, 100cqi) - 54px);
+  font: 700 min(1.0625rem, 34px) / 1.2 var(--nf-font-ui);
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.list-pinned-name:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: -2px;
+}
+
+/* A narrow list: the status in force keeps its icon and its colour, and gives its word to the name. */
+@container article-list (max-width: 460px) {
+  .list-pill-bar[data-pinned]
+    .list-status-pills
+    .arco-radio-button.arco-radio-checked.arco-radio-checked {
+    padding: 0;
+  }
+
+  .list-pill-bar[data-pinned] .list-status-pill-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list-pinned-name[data-entering] {
+    animation: none;
+  }
+}

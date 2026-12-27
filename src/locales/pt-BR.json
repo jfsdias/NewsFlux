@@ -430,6 +430,7 @@
     "fallback": "Entre as maiores pontuações deste grupo"
   },
   "article_list": {
+    "back_to_top": "Voltar ao início de %{title}",
     "show_duplicates": "Mostrar %{smart_count} duplicado |||| Mostrar %{smart_count} duplicados",
     "hide_duplicates": "Ocultar %{smart_count} duplicado |||| Ocultar %{smart_count} duplicados",
     "sort_direction_desc": "Mais recentes primeiro",
