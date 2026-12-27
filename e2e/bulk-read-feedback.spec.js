@@ -5,7 +5,9 @@ const footerMarkAllButton = (page) =>
   page.getByRole("button", { name: "Mark all as read", exact: true })
 // The category context menu of the sidebar is the desktop navigation.
 const DESKTOP = { width: 1280, height: 800 }
-const undoButton = (page) => page.getByRole("button", { name: "Undo", exact: true })
+// The list's button is always there: an offer is the usable one, none is the dim one.
+const undoButton = (page) =>
+  page.getByRole("button", { name: "Undo", exact: true, disabled: false })
 const articleWord = (count) => (count === 1 ? "article" : "articles")
 
 const acknowledgedReadIds = async (mock, fromMutationIndex = 0) => {
@@ -326,7 +328,7 @@ test("BULK-01C-2: Sidebar category Mark All reports its confirmed count and supp
   await page.getByRole("menuitem", { name: "Mark all as read" }).click()
   const snackbarUndo = page.locator(".nf-snackbar").getByRole("button", { name: "Undo" })
   await expect(snackbarUndo).toBeVisible()
-  await expect(page.locator(".nf-undo-slot")).toHaveCount(0)
+  await expect(page.locator(".nf-undo-slot")).toHaveAttribute("aria-disabled", "true")
   await expect(page.locator(".nf-undo-status:not(:empty)")).toHaveCount(0)
   await snackbarUndo.click()
   await expect(page.locator(".nf-snackbar")).toHaveCount(0)

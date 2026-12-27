@@ -1,13 +1,8 @@
-import { Button, Form, Modal, Notification } from "@arco-design/web-react"
+import { Form, Modal, Notification } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
-import { createElement, useState } from "react"
+import { useState } from "react"
 
-import {
-  getCategoryEntries,
-  getFeedEntries,
-  markEntriesAsReadInBatches,
-  updateEntriesStatusInBatches,
-} from "@/apis"
+import { getCategoryEntries, getFeedEntries, markEntriesAsReadInBatches } from "@/apis"
 import { refreshCategoryFeed } from "@/apis/categories"
 import useAppData from "@/hooks/useAppData"
 import useCategoryOperations from "@/hooks/useCategoryOperations"
@@ -31,17 +26,10 @@ import {
 } from "@/store/dataState"
 import { pinnedSourcesState, settingsState, updateSettings } from "@/store/settingsState"
 import { createBulkReadFeedback, getBulkReadScopeLabel } from "@/utils/bulk-read-feedback"
+import { showBulkReadUndo } from "@/utils/bulk-read-undo-notice"
 import { confirmDialogProps } from "@/utils/confirm-dialog"
 import { runEntryMutation } from "@/utils/entry-mutation-state"
-import {
-  getMarkAllReadUndoNotificationId,
-  MARK_ALL_READ_UNDO_DURATION_MS,
-  markAllReadOperationCoordinator,
-  markAllReadUndoActions,
-  performCoordinatedMarkAllReadUndo,
-  UNDO_BUTTON_CLASS_NAME,
-  UNDO_SNACKBAR_CLASS_NAME,
-} from "@/utils/mark-all-read-undo"
+import { markAllReadOperationCoordinator } from "@/utils/mark-all-read-undo"
 import { togglePinnedSource } from "@/utils/pinned-sources"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 import {
@@ -49,7 +37,6 @@ import {
   markSidebarSourceEntriesAsRead,
   requestSidebarMarkAllRead,
 } from "@/utils/sidebar-mark-all-read"
-import { dismissUndoNotice, showUndoNotice } from "@/utils/undo-notice"
 
 export const toggleFeedPin = (feed) => {
   updateSettings({ pinnedSources: togglePinnedSource(pinnedSourcesState.get(), feed.id) })
@@ -113,30 +100,6 @@ const useSourceActions = ({ containerSelector }) => {
   } = useHomePage()
   const homePageReady = homeIdentityReady && homeVisibilityReady
 
-  const createUndoButton = (token) =>
-    createElement(
-      Button,
-      { className: UNDO_BUTTON_CLASS_NAME, onClick: () => void handleUndoMarkAllRead(token) },
-      polyglot.t("actions.undo"),
-    )
-
-  const handleUndoMarkAllRead = async (token) => {
-    await performCoordinatedMarkAllReadUndo({
-      token,
-      getCurrentSessionRevision: getDataSessionRevision,
-      updateEntriesStatusInBatches,
-      refreshCounts,
-      invalidateArticleList,
-      onConsume: (consumedToken) =>
-        dismissUndoNotice(getMarkAllReadUndoNotificationId(consumedToken)),
-      onError: () => {
-        Notification.error({
-          title: polyglot.t("article_list.mark_all_as_read_error"),
-        })
-      },
-    })
-  }
-
   const performSidebarMarkAllAsRead = async (scope, source) => {
     const sourceId = source.id
     const scopeLabel = getBulkReadScopeLabel({
@@ -185,12 +148,6 @@ const useSourceActions = ({ containerSelector }) => {
         return
       }
 
-      const previousUndoToken = markAllReadUndoActions.getCurrentToken()
-      markAllReadUndoActions.clear()
-      if (previousUndoToken !== null) {
-        dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
-      }
-
       const entryIds = [...markedEntryIds]
       const feedback = createBulkReadFeedback({
         operation: "markAll",
@@ -199,21 +156,13 @@ const useSourceActions = ({ containerSelector }) => {
         scope: scopeLabel,
       })
       if (entryIds.length > 0) {
-        let token
-        token = markAllReadUndoActions.replace(
-          { entryIds, sessionRevision },
-          {
-            durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-            onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
-          },
-        )
-        showUndoNotice({
-          id: getMarkAllReadUndoNotificationId(token),
+        showBulkReadUndo({
+          entryIds: entryIds,
+          sessionRevision,
+          polyglot,
+          refreshCounts,
           message: polyglot.t(feedback.titleKey, feedback.titleParams),
-          duration: MARK_ALL_READ_UNDO_DURATION_MS,
-          undoLabel: polyglot.t("actions.undo"),
-          onUndo: () => void handleUndoMarkAllRead(token),
-          onClose: () => markAllReadUndoActions.clear(token),
+          errorKey: "article_list.mark_all_as_read_error",
         })
       } else {
         Notification.success({
@@ -236,27 +185,15 @@ const useSourceActions = ({ containerSelector }) => {
           operationLabel: polyglot.t("sidebar.context_menu.mark_all_as_read"),
         })
         if (feedback.notificationType === "warning") {
-          const previousUndoToken = markAllReadUndoActions.getCurrentToken()
-          markAllReadUndoActions.clear()
-          if (previousUndoToken !== null) {
-            dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
-          }
-          let token
-          token = markAllReadUndoActions.replace(
-            { entryIds: feedback.undoEntryIds, sessionRevision },
-            {
-              durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-              onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
-            },
-          )
-          Notification.warning({
-            id: getMarkAllReadUndoNotificationId(token),
-            className: UNDO_SNACKBAR_CLASS_NAME,
-            title: polyglot.t(feedback.titleKey, feedback.titleParams),
-            duration: MARK_ALL_READ_UNDO_DURATION_MS,
+          showBulkReadUndo({
+            entryIds: feedback.undoEntryIds,
+            sessionRevision,
+            polyglot,
+            refreshCounts,
+            message: polyglot.t(feedback.titleKey, feedback.titleParams),
+            errorKey: "article_list.mark_all_as_read_error",
+            type: "warning",
             content: error.message,
-            btn: createUndoButton(token),
-            onClose: () => markAllReadUndoActions.clear(token),
           })
         } else {
           Notification.error({

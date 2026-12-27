@@ -1,6 +1,6 @@
-import { Button, Notification } from "@arco-design/web-react"
+import { Notification } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
-import { createElement, useCallback } from "react"
+import { useCallback } from "react"
 
 import { updateEntriesStatusInBatches } from "@/apis"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -20,19 +20,11 @@ import { settingsState } from "@/store/settingsState"
 import { hasArticleListFilters } from "@/utils/article-list-filters"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
 import { createBulkReadFeedback, getBulkReadScopeLabel } from "@/utils/bulk-read-feedback"
+import { showBulkReadUndo } from "@/utils/bulk-read-undo-notice"
 import { runEntryMutation } from "@/utils/entry-mutation-state"
-import {
-  getMarkAllReadUndoNotificationId,
-  MARK_ALL_READ_UNDO_DURATION_MS,
-  markAllReadOperationCoordinator,
-  markAllReadUndoActions,
-  performCoordinatedMarkAllReadUndo,
-  UNDO_BUTTON_CLASS_NAME,
-  UNDO_SNACKBAR_CLASS_NAME,
-} from "@/utils/mark-all-read-undo"
+import { markAllReadOperationCoordinator } from "@/utils/mark-all-read-undo"
 import markRelativeEntriesAsRead from "@/utils/mark-relative-read"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
-import { dismissUndoNotice, showUndoNotice } from "@/utils/undo-notice"
 
 const updateEntriesAsRead = (entryIds) => {
   const { activeContent } = contentState.get()
@@ -58,72 +50,20 @@ const useMarkIdsRead = () => {
   const feeds = useStore(visibleFeedsState)
   const refreshCounts = useRefreshCounts()
 
-  const handleUndo = useCallback(
-    async (token) => {
-      await performCoordinatedMarkAllReadUndo({
-        token,
-        getCurrentSessionRevision: getDataSessionRevision,
-        updateEntriesStatusInBatches,
+  const offerUndo = useCallback(
+    ({ acknowledgedIds, content, feedback, sessionRevision }) => {
+      showBulkReadUndo({
+        entryIds: acknowledgedIds,
+        sessionRevision,
+        polyglot,
         refreshCounts,
-        invalidateArticleList,
-        onConsume: (consumedToken) =>
-          dismissUndoNotice(getMarkAllReadUndoNotificationId(consumedToken)),
-        onError: () => {
-          Notification.error({
-            title: polyglot.t("article_list.mark_relative_as_read_error"),
-          })
-        },
+        content,
+        message: polyglot.t(feedback.titleKey, feedback.titleParams),
+        errorKey: "article_list.mark_relative_as_read_error",
+        type: feedback.notificationType,
       })
     },
     [polyglot, refreshCounts],
-  )
-
-  const offerUndo = useCallback(
-    ({ acknowledgedIds, content, feedback, sessionRevision }) => {
-      const previousUndoToken = markAllReadUndoActions.getCurrentToken()
-      markAllReadUndoActions.clear()
-      if (previousUndoToken !== null) {
-        dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
-      }
-
-      let token
-      token = markAllReadUndoActions.replace(
-        { entryIds: acknowledgedIds, sessionRevision },
-        {
-          durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-          onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
-        },
-      )
-      const notification = {
-        id: getMarkAllReadUndoNotificationId(token),
-        className: UNDO_SNACKBAR_CLASS_NAME,
-        duration: MARK_ALL_READ_UNDO_DURATION_MS,
-        btn: createElement(
-          Button,
-          { className: UNDO_BUTTON_CLASS_NAME, onClick: () => void handleUndo(token) },
-          polyglot.t("actions.undo"),
-        ),
-        onClose: () => markAllReadUndoActions.clear(token),
-      }
-      if (feedback.notificationType === "warning") {
-        // A warning with an error text to read stays an Arco notice with its Undo, unchanged.
-        Notification.warning({
-          ...notification,
-          title: polyglot.t(feedback.titleKey, feedback.titleParams),
-          ...(content && { content }),
-        })
-      } else {
-        showUndoNotice({
-          id: getMarkAllReadUndoNotificationId(token),
-          message: polyglot.t(feedback.titleKey, feedback.titleParams),
-          duration: MARK_ALL_READ_UNDO_DURATION_MS,
-          undoLabel: polyglot.t("actions.undo"),
-          onUndo: () => void handleUndo(token),
-          onClose: () => markAllReadUndoActions.clear(token),
-        })
-      }
-    },
-    [handleUndo, polyglot],
   )
 
   return useCallback(

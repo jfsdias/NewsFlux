@@ -26,9 +26,8 @@ const createMediaQueryState = (query) => {
   return state
 }
 
-// Windows shorter than 520px leave no room below the vertically centred control rail for the
-// Undo slot, so the rail does not mount it there and the notice falls back to the snackbar.
-export const isShortWindowState = createMediaQueryState("(max-height: 519.98px)")
+// Below 400px even the condensed rail has no room for an eighth button.
+export const isShortWindowState = createMediaQueryState("(height < 400px)")
 
 // Two panes side by side (DESIGN.md, section 7).
 export const isTwoPaneWidthState = createMediaQueryState("(min-width: 820px)")

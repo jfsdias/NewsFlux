@@ -3,6 +3,7 @@
  * accent-coloured icon and border on the same glass surface, no fill. At least 44px tall.
  */
 .nf-undo-slot {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -21,6 +22,14 @@
   font: var(--nf-type-label);
   cursor: pointer;
   animation: nf-undo-slot-in var(--nf-motion-fast, 120ms) ease;
+}
+
+.nf-undo-slot[aria-disabled="true"] {
+  border-color: var(--nf-glass-border);
+  color: var(--nf-text-primary);
+  opacity: 0.4;
+  cursor: not-allowed;
+  animation: none;
 }
 
 .nf-undo-slot-round {

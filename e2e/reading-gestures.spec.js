@@ -184,7 +184,7 @@ test.describe("row swipes", () => {
     // The row is back in place once the finger lifts.
     await expect(row).not.toHaveAttribute("style", /--entry-swipe-offset/)
 
-    await page.getByRole("button", { name: "Undo", exact: true }).click()
+    await page.getByRole("button", { name: "Undo", exact: true, disabled: false }).click()
     await expect.poll(() => isRead(mock, entryId)).toBe(false)
     expect(errors).toEqual([])
   })
@@ -212,7 +212,7 @@ test.describe("row swipes", () => {
     expect(await isRead(mock, entryId)).toBe(readBefore)
     await expect(page.locator(".nf-undo-status").getByText("Saved", { exact: true })).toBeVisible()
     await expect(page).toHaveURL(/\/all$/)
-    await page.getByRole("button", { name: "Undo", exact: true }).click()
+    await page.getByRole("button", { name: "Undo", exact: true, disabled: false }).click()
     await expect.poll(() => isStarred(mock, entryId)).toBe(false)
 
     // Gestures are only shortcuts: the row's ⋯ menu still has both actions.

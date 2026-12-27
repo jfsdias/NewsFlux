@@ -322,7 +322,9 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
     await expect(page).toHaveURL(/\/feed\/2$/)
     await page.getByRole("button", { name: "More list options" }).click()
     await page.getByRole("menuitem", { name: "Mark all as read" }).click()
-    await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
+    await expect(
+      page.getByRole("button", { name: "Undo", exact: true, disabled: false }),
+    ).toBeVisible()
     await page.locator('.compact-nav-items [data-nav-key="home"]').click()
     await expect(bandItem(page)).toHaveClass(/\bread\b/)
   }

@@ -19,7 +19,9 @@ export const createTimedOneShotActionStore = ({
       return false
     }
 
-    clearTimer(activeAction.timer)
+    if (activeAction.timer != null) {
+      clearTimer(activeAction.timer)
+    }
     activeAction = null
     return true
   }
@@ -41,11 +43,16 @@ export const createTimedOneShotActionStore = ({
     getCurrentToken() {
       return activeAction?.token ?? null
     },
+    // The operation lease prevents a second write while a lasting action is in flight.
+    // Keep its IDs until success so a failed write can be retried.
+    getLasting(token) {
+      return activeAction?.token === token && activeAction.lasting ? activeAction.value : null
+    },
     consume(token) {
       if (!activeAction || activeAction.token !== token) {
         return null
       }
-      if (now() >= activeAction.expiresAt) {
+      if (!activeAction.lasting && now() >= activeAction.expiresAt) {
         expire(token)
         return null
       }
@@ -56,13 +63,23 @@ export const createTimedOneShotActionStore = ({
     },
     /**
      * @param {unknown} value
-     * @param {{ durationMs?: number, onExpire?: () => void }} [options]
+     * @param {{ durationMs?: number, lasting?: boolean, onExpire?: () => void }} [options]
      */
-    replace(value, { durationMs = MARK_ALL_READ_UNDO_DURATION_MS, onExpire } = {}) {
+    replace(
+      value,
+      { durationMs = MARK_ALL_READ_UNDO_DURATION_MS, lasting = false, onExpire } = {},
+    ) {
       clear()
       const token = ++nextToken
-      const timer = setTimer(() => expire(token), durationMs)
-      activeAction = { expiresAt: now() + durationMs, onExpire, timer, token, value }
+      const timer = lasting ? null : setTimer(() => expire(token), durationMs)
+      activeAction = {
+        lasting,
+        expiresAt: lasting ? null : now() + durationMs,
+        onExpire,
+        timer,
+        token,
+        value,
+      }
       return token
     },
   }
@@ -148,13 +165,13 @@ export const performCoordinatedMarkAllReadUndo = async ({
   }
 
   try {
-    const action = undoActions.consume(token)
+    const action = undoActions.getLasting(token) ?? undoActions.consume(token)
     if (!action) {
       return { status: "missing" }
     }
 
     onConsume?.(token)
-    return await performMarkAllReadUndo({
+    const result = await performMarkAllReadUndo({
       entryIds: action.entryIds,
       sessionRevision: action.sessionRevision,
       getCurrentSessionRevision,
@@ -163,6 +180,10 @@ export const performCoordinatedMarkAllReadUndo = async ({
       invalidateArticleList,
       onError,
     })
+    if (result.status !== "failed" || action.sessionRevision !== getCurrentSessionRevision()) {
+      undoActions.clear(token)
+    }
+    return result
   } finally {
     operationCoordinator.release(operationLease)
   }

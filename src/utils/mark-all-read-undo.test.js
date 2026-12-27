@@ -226,7 +226,7 @@ test("Undo reverses only captured IDs, then refreshes counts and invalidates the
   ])
 })
 
-test("Undo failures are one-shot and still refresh counts and invalidate the current list", async () => {
+test("Undo failures still refresh counts and invalidate the current list", async () => {
   const steps = []
   const failure = new Error("The server outcome for this batch is unknown")
   const result = await performMarkAllReadUndo({
@@ -257,4 +257,37 @@ test("undo feedback uses the shared one-line snackbar classes", async () => {
   )
   assert.equal(UNDO_SNACKBAR_CLASS_NAME, "nf-snackbar")
   assert.equal(UNDO_BUTTON_CLASS_NAME, "nf-snackbar-undo")
+})
+
+test("lasting actions schedule no expiry and can be retried after a failed write", async () => {
+  const clock = createFakeClock()
+  const actions = createTimedOneShotActionStore({
+    ...clock,
+    setTimer: () => assert.fail("expiry scheduled"),
+  })
+  const token = actions.replace({ entryIds: [9], sessionRevision: 7 }, { lasting: true })
+  clock.advance(86_400_000)
+  const options = {
+    token,
+    undoActions: actions,
+    getCurrentSessionRevision: () => 7,
+    updateEntriesStatusInBatches: async () => {
+      throw new Error("offline")
+    },
+    refreshCounts: async () => {},
+    invalidateArticleList: () => {},
+  }
+  const failed = await performCoordinatedMarkAllReadUndo(options)
+  assert.equal(failed.status, "failed")
+  assert.equal(actions.getCurrentToken(), token)
+  const writes = []
+  const undo = createUndoRunner({
+    actions,
+    coordinator: createMarkAllReadOperationCoordinator(),
+    writes,
+  })
+  const retried = await undo(token)
+  assert.equal(retried.status, "success")
+  assert.deepEqual(writes, [[9]])
+  assert.equal(actions.getCurrentToken(), null)
 })

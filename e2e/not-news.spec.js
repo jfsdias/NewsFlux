@@ -30,7 +30,7 @@ const inList = (page, id) =>
 const badge = (page, id) => page.locator(`[data-testid="not-news-badge"][data-entry-id="${id}"]`)
 // Out of sight while the list scrolls down.
 const count = (page) => page.locator(".list-header-count")
-const undo = (page) => page.getByRole("button", { name: "Undo", exact: true })
+const undo = (page) => page.getByRole("button", { name: "Undo", exact: true, disabled: false })
 const kindChoice = (page, kind) => page.getByTestId(`story-kind-${kind}`)
 const storedMarks = (page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem("owner-marks:v1") ?? "null")?.marks ?? {})
@@ -251,7 +251,7 @@ test("NOT-NEWS-6-420: the stories of the row are marked read together, and Undo 
     .toEqual(ALL_ASIDE)
   await expect(markRead).toHaveCount(0)
 
-  // The offer to undo stands where the count was.
+  // The Undo of the header now takes these back.
   await undo(page).tap()
   await expect.poll(() => mock.readIds()).toEqual([])
   await expect(count(page)).toHaveText("15 unread")
@@ -299,7 +299,7 @@ test("NOT-NEWS-8-420: several stories get their type at once, in Portuguese", as
   // The bar that opened the sheet is gone with the selection.
   await expect(inList(page, 721)).toBeFocused()
 
-  await page.getByRole("button", { name: "Desfazer", exact: true }).tap()
+  await page.getByRole("button", { name: "Desfazer", exact: true, disabled: false }).tap()
   await expect(badge(page, 721)).toHaveCount(0)
   expect(await storedMarks(page)).toEqual({})
   expect(await mock.mutations()).toEqual([])

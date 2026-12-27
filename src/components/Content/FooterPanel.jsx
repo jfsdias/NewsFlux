@@ -35,22 +35,14 @@ import {
 import { hasArticleListFilters } from "@/utils/article-list-filters"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
 import { createBulkReadFeedback, getBulkReadScopeLabel } from "@/utils/bulk-read-feedback"
+import { showBulkReadUndo } from "@/utils/bulk-read-undo-notice"
 import { confirmDialogProps } from "@/utils/confirm-dialog"
 import { get24HoursAgoTimestamp } from "@/utils/date"
 import { runEntryMutation } from "@/utils/entry-mutation-state"
 import { resolveListRailVisibleButtons } from "@/utils/list-rail-buttons"
-import {
-  getMarkAllReadUndoNotificationId,
-  MARK_ALL_READ_UNDO_DURATION_MS,
-  markAllReadOperationCoordinator,
-  markAllReadUndoActions,
-  performCoordinatedMarkAllReadUndo,
-  UNDO_BUTTON_CLASS_NAME,
-  UNDO_SNACKBAR_CLASS_NAME,
-} from "@/utils/mark-all-read-undo"
+import { markAllReadOperationCoordinator } from "@/utils/mark-all-read-undo"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 import { getNextUnreadSource } from "@/utils/source-navigation"
-import { dismissUndoNotice, showUndoNotice } from "@/utils/undo-notice"
 import "./FooterPanel.css"
 
 const updateEntriesAsRead = (entryIds) => {
@@ -191,40 +183,6 @@ const FooterPanel = ({
     })
   }
 
-  const handleUndoMarkAllRead = async (token) => {
-    await performCoordinatedMarkAllReadUndo({
-      token,
-      getCurrentSessionRevision: getDataSessionRevision,
-      updateEntriesStatusInBatches,
-      refreshCounts,
-      invalidateArticleList,
-      onConsume: (consumedToken) =>
-        dismissUndoNotice(getMarkAllReadUndoNotificationId(consumedToken)),
-      onError: () => {
-        Notification.error({
-          title: polyglot.t("article_list.mark_all_as_read_error"),
-        })
-      },
-    })
-  }
-
-  const handleUndoOlderRead = async (token) => {
-    await performCoordinatedMarkAllReadUndo({
-      token,
-      getCurrentSessionRevision: getDataSessionRevision,
-      updateEntriesStatusInBatches,
-      refreshCounts,
-      invalidateArticleList,
-      onConsume: (consumedToken) =>
-        dismissUndoNotice(getMarkAllReadUndoNotificationId(consumedToken)),
-      onError: () => {
-        Notification.error({
-          title: polyglot.t("article_list.mark_older_as_read_error"),
-        })
-      },
-    })
-  }
-
   const jumpToNext = () => {
     const next = getNextUnreadSource({ type: source, id: sourceId }, categories, feeds)
     if (next) {
@@ -319,11 +277,6 @@ const FooterPanel = ({
         return
       }
 
-      const previousUndoToken = markAllReadUndoActions.getCurrentToken()
-      markAllReadUndoActions.clear()
-      if (previousUndoToken !== null) {
-        dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
-      }
       const undoEntryIds = [...markedEntryIds]
       const feedback = createBulkReadFeedback({
         operation: "markAll",
@@ -332,21 +285,13 @@ const FooterPanel = ({
         scope: scopeLabel,
       })
       if (undoEntryIds.length > 0) {
-        let token
-        token = markAllReadUndoActions.replace(
-          { entryIds: undoEntryIds, sessionRevision },
-          {
-            durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-            onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
-          },
-        )
-        showUndoNotice({
-          id: getMarkAllReadUndoNotificationId(token),
+        showBulkReadUndo({
+          entryIds: undoEntryIds,
+          sessionRevision,
+          polyglot,
+          refreshCounts,
           message: polyglot.t(feedback.titleKey, feedback.titleParams),
-          duration: MARK_ALL_READ_UNDO_DURATION_MS,
-          undoLabel: polyglot.t("actions.undo"),
-          onUndo: () => void handleUndoMarkAllRead(token),
-          onClose: () => markAllReadUndoActions.clear(token),
+          errorKey: "article_list.mark_all_as_read_error",
         })
       } else {
         Notification.success({
@@ -376,34 +321,15 @@ const FooterPanel = ({
           operationLabel: polyglot.t("article_list.mark_all_as_read_tooltip"),
         })
         if (feedback.notificationType === "warning") {
-          const previousUndoToken = markAllReadUndoActions.getCurrentToken()
-          markAllReadUndoActions.clear()
-          if (previousUndoToken !== null) {
-            dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
-          }
-          let token
-          token = markAllReadUndoActions.replace(
-            { entryIds: feedback.undoEntryIds, sessionRevision },
-            {
-              durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-              onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
-            },
-          )
-          Notification.warning({
-            id: getMarkAllReadUndoNotificationId(token),
-            className: UNDO_SNACKBAR_CLASS_NAME,
-            title: polyglot.t(feedback.titleKey, feedback.titleParams),
-            duration: MARK_ALL_READ_UNDO_DURATION_MS,
+          showBulkReadUndo({
+            entryIds: feedback.undoEntryIds,
+            sessionRevision,
+            polyglot,
+            refreshCounts,
+            message: polyglot.t(feedback.titleKey, feedback.titleParams),
+            errorKey: "article_list.mark_all_as_read_error",
+            type: "warning",
             content: error.message,
-            btn: (
-              <Button
-                className={UNDO_BUTTON_CLASS_NAME}
-                onClick={() => void handleUndoMarkAllRead(token)}
-              >
-                {polyglot.t("actions.undo")}
-              </Button>
-            ),
-            onClose: () => markAllReadUndoActions.clear(token),
           })
         } else {
           Notification.error({
@@ -511,35 +437,6 @@ const FooterPanel = ({
           feeds,
           polyglot,
         })
-        const previousUndoToken = markAllReadUndoActions.getCurrentToken()
-        markAllReadUndoActions.clear()
-        if (previousUndoToken !== null) {
-          dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
-        }
-
-        let token
-        token = markAllReadUndoActions.replace(
-          { entryIds: result.acknowledgedIds, sessionRevision },
-          {
-            durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-            onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
-          },
-        )
-        const notification = {
-          id: getMarkAllReadUndoNotificationId(token),
-          className: UNDO_SNACKBAR_CLASS_NAME,
-          duration: MARK_ALL_READ_UNDO_DURATION_MS,
-          btn: (
-            <Button
-              className={UNDO_BUTTON_CLASS_NAME}
-              onClick={() => void handleUndoOlderRead(token)}
-            >
-              {polyglot.t("actions.undo")}
-            </Button>
-          ),
-          onClose: () => markAllReadUndoActions.clear(token),
-        }
-
         const feedback = createBulkReadFeedback({
           operation: "older",
           status: result.status,
@@ -547,22 +444,15 @@ const FooterPanel = ({
           requestedCount: result.requestedCount,
           scope: scopeLabel,
         })
-        if (result.status === "partial") {
-          // A warning with an error text to read stays an Arco notice with its Undo, unchanged.
-          Notification.warning({
-            ...notification,
-            title: polyglot.t(feedback.titleKey, feedback.titleParams),
-          })
-        } else {
-          showUndoNotice({
-            id: getMarkAllReadUndoNotificationId(token),
-            message: polyglot.t(feedback.titleKey, feedback.titleParams),
-            duration: MARK_ALL_READ_UNDO_DURATION_MS,
-            undoLabel: polyglot.t("actions.undo"),
-            onUndo: () => void handleUndoOlderRead(token),
-            onClose: () => markAllReadUndoActions.clear(token),
-          })
-        }
+        showBulkReadUndo({
+          entryIds: result.acknowledgedIds,
+          sessionRevision,
+          polyglot,
+          refreshCounts,
+          message: polyglot.t(feedback.titleKey, feedback.titleParams),
+          errorKey: "article_list.mark_older_as_read_error",
+          type: result.status === "partial" ? "warning" : "success",
+        })
       } else {
         console.error("Failed to mark older articles as read:", result.error)
         const scopeLabel = getBulkReadScopeLabel({

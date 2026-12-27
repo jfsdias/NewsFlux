@@ -1,6 +1,6 @@
-import { Button, Notification } from "@arco-design/web-react"
+import { Notification } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
-import { createElement, useCallback, useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 
 import { updateEntriesStatusInBatches } from "@/apis"
 import useAppData from "@/hooks/useAppData"
@@ -20,18 +20,10 @@ import { settingsState } from "@/store/settingsState"
 import { hasArticleListFilters } from "@/utils/article-list-filters"
 import { getSelectedUnreadIds } from "@/utils/article-selection"
 import { createBulkReadFeedback, getBulkReadScopeLabel } from "@/utils/bulk-read-feedback"
+import { showBulkReadUndo } from "@/utils/bulk-read-undo-notice"
 import { runEntryMutation } from "@/utils/entry-mutation-state"
-import {
-  getMarkAllReadUndoNotificationId,
-  MARK_ALL_READ_UNDO_DURATION_MS,
-  markAllReadUndoActions,
-  performCoordinatedMarkAllReadUndo,
-  UNDO_BUTTON_CLASS_NAME,
-  UNDO_SNACKBAR_CLASS_NAME,
-} from "@/utils/mark-all-read-undo"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 import runSelectedReadBatches from "@/utils/selected-read-operation"
-import { dismissUndoNotice, showUndoNotice } from "@/utils/undo-notice"
 
 const useMarkSelectedRead = (selection) => {
   const { polyglot } = useStore(polyglotState)
@@ -41,72 +33,8 @@ const useMarkSelectedRead = (selection) => {
   const [isBusy, setIsBusy] = useState(false)
   const busyRef = useRef(false)
 
-  const handleUndo = useCallback(
-    async (token, sessionRevision) => {
-      const guardedRefreshCounts = async (options) => {
-        if (sessionRevision !== getDataSessionRevision()) {
-          return
-        }
-        const result = await refreshCounts({ ...options, includeEntrySummary: true })
-        if (result?.error) {
-          throw new Error(result.error)
-        }
-      }
-      await performCoordinatedMarkAllReadUndo({
-        token,
-        getCurrentSessionRevision: getDataSessionRevision,
-        updateEntriesStatusInBatches,
-        refreshCounts: guardedRefreshCounts,
-        invalidateArticleList: () => {
-          if (sessionRevision === getDataSessionRevision()) {
-            invalidateArticleList()
-          }
-        },
-        onConsume: (consumedToken) =>
-          dismissUndoNotice(getMarkAllReadUndoNotificationId(consumedToken)),
-        onError: () => {
-          if (sessionRevision === getDataSessionRevision()) {
-            Notification.error({
-              title: polyglot.t("article_selection.undo_error"),
-            })
-          }
-        },
-      })
-    },
-    [polyglot, refreshCounts],
-  )
-
   const offerUndo = useCallback(
     (acknowledgedIds, sessionRevision, countsError, result, scope) => {
-      const previousUndoToken = markAllReadUndoActions.getCurrentToken()
-      markAllReadUndoActions.clear()
-      if (previousUndoToken !== null) {
-        dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
-      }
-
-      let token
-      token = markAllReadUndoActions.replace(
-        { entryIds: acknowledgedIds, sessionRevision },
-        {
-          durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-          onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
-        },
-      )
-      const notification = {
-        id: getMarkAllReadUndoNotificationId(token),
-        className: UNDO_SNACKBAR_CLASS_NAME,
-        duration: MARK_ALL_READ_UNDO_DURATION_MS,
-        btn: createElement(
-          Button,
-          {
-            className: UNDO_BUTTON_CLASS_NAME,
-            onClick: () => void handleUndo(token, sessionRevision),
-          },
-          polyglot.t("actions.undo"),
-        ),
-        onClose: () => markAllReadUndoActions.clear(token),
-      }
-
       const feedback = createBulkReadFeedback({
         operation: "selected",
         status: result.status,
@@ -115,33 +43,34 @@ const useMarkSelectedRead = (selection) => {
         scope,
       })
 
-      if (result.status === "partial") {
-        Notification.warning({
-          ...notification,
-          title: polyglot.t(feedback.titleKey, feedback.titleParams),
-          content: countsError?.message ?? result.error?.message,
-        })
-      } else if (countsError) {
+      const partial = result.status === "partial"
+      if (!partial && countsError) {
+        // The stories are marked all the same: the error is told apart and the Undo stays.
         Notification.error({
-          ...notification,
           title: polyglot.t("article_selection.counts_refresh_error_scoped", {
             smart_count: acknowledgedIds.length,
             scope,
           }),
           content: countsError.message,
         })
-      } else {
-        showUndoNotice({
-          id: getMarkAllReadUndoNotificationId(token),
-          message: polyglot.t(feedback.titleKey, feedback.titleParams),
-          duration: MARK_ALL_READ_UNDO_DURATION_MS,
-          undoLabel: polyglot.t("actions.undo"),
-          onUndo: () => void handleUndo(token, sessionRevision),
-          onClose: () => markAllReadUndoActions.clear(token),
-        })
       }
+      showBulkReadUndo({
+        entryIds: acknowledgedIds,
+        sessionRevision,
+        polyglot,
+        refreshCounts: async (options) => {
+          const counts = await refreshCounts({ ...options, includeEntrySummary: true })
+          if (counts?.error) {
+            throw new Error(counts.error)
+          }
+        },
+        message: polyglot.t(feedback.titleKey, feedback.titleParams),
+        errorKey: "article_selection.undo_error",
+        type: partial ? "warning" : "success",
+        content: countsError?.message ?? result.error?.message,
+      })
     },
-    [handleUndo, polyglot],
+    [polyglot, refreshCounts],
   )
 
   const markSelectedRead = useCallback(async () => {

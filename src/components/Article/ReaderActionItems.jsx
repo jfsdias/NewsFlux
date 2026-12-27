@@ -22,7 +22,6 @@ import {
   IconStarFill,
   IconThunderbolt,
   IconTranslate,
-  IconUndo,
   IconUnorderedList,
 } from "@arco-design/web-react/icon"
 
@@ -383,7 +382,7 @@ export const buildReaderRailItems = ({
       tone: "later",
     },
     status: {
-      icon: isUnread ? <IconClose /> : <IconUndo />,
+      icon: isUnread ? <IconClose /> : <IconRecord />,
       key: "status",
       label: actionLabels.status,
       onClick: () => handleToggleStatus(activeContent),

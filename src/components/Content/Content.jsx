@@ -557,15 +557,8 @@ const Content = ({
                         onMarkAllActionChange={setMarkAllAction}
                         onMarkAllReadJumpPendingChange={setMarkAllReadJumpRequestKey}
                       />
+                      {!isShortWindow && <UndoSlot permanent />}
                     </div>
-                    {/* The Undo offer hangs directly below the rail's last button, absolutely
-                        placed, so no rail button ever moves. Windows lower than 520px have no
-                        room for it: the slot does not register there and the fallback applies. */}
-                    {!isShortWindow && (
-                      <div className="list-rail-undo-slot">
-                        <UndoSlot look="round" />
-                      </div>
-                    )}
                   </div>
                 </div>
               ) : (

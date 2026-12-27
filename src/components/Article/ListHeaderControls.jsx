@@ -44,19 +44,31 @@ export const ActiveButton = ({
 // measures the row; the character count cannot tell).
 export const COMPACT_TITLE_WRAP_CLASS = "list-header-name-long"
 
-// "Updated 2 minutes ago", kept up to date without touching the list itself.
-export const UpdatedLabel = ({ polyglot, updatedAt }) => {
-  const { generateRelativeTime } = useTimeLabels()
+/**
+ * "Updated 2 minutes ago", kept up to date without touching the list itself. The phone header (`compact`) has little room beside the pills:
+ * its time is short, and the word before it gives way first (SearchAndSortBar.css). Never cut.
+ */
+export const UpdatedLabel = ({ compact = false, polyglot, updatedAt }) => {
+  const { generateCompactTimeAgo, generateRelativeTime } = useTimeLabels()
 
   if (!updatedAt) {
     return null
   }
 
+  const date = new Date(updatedAt).toISOString()
+  const time = compact ? generateCompactTimeAgo(date) : generateRelativeTime(date, false)
+  const label = polyglot.t("article_list.updated_at", { time })
+
   return (
     <span className="list-header-meta list-header-updated">
-      {polyglot.t("article_list.updated_at", {
-        time: generateRelativeTime(new Date(updatedAt).toISOString(), false),
-      })}
+      {compact ? (
+        <>
+          <span className="list-header-updated-full">{label}</span>
+          <span className="list-header-updated-time">{time}</span>
+        </>
+      ) : (
+        label
+      )}
     </span>
   )
 }

@@ -239,7 +239,7 @@
   pointer-events: none;
 }
 
-/* The rail's buttons stack in one column; the Undo slot anchors to the stack's bottom edge. */
+/* Keep the last button in flow even while Undo is unavailable. */
 .list-rail-stack {
   position: relative;
   display: flex;
@@ -248,19 +248,7 @@
   gap: 8px;
 }
 
-/* The Undo slot hangs directly below the rail's last button, out of flow, so no rail button ever
-   moves when an offer appears or expires. */
-.list-rail-undo-slot {
-  position: absolute;
-  top: calc(100% + 8px);
-  inset-inline: 0;
-  height: 0;
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.list-rail-undo-slot .nf-undo-slot {
+.list-control-rail .nf-undo-slot {
   width: var(--list-rail-size);
   height: var(--list-rail-size);
   pointer-events: auto;
@@ -295,7 +283,7 @@
   --list-rail-size: 48px;
 }
 
-/* Mark all as read closes the rail: the one filled (accent) button. */
+/* Mark all as read is the one filled (accent) button. */
 .list-control-rail .mark-all-read-action.arco-btn:not(.arco-btn-disabled) {
   border-color: transparent;
   background-color: var(--nf-accent);
@@ -309,6 +297,25 @@
 .list-rail-group-end {
   padding-top: 8px;
   border-top: 1px solid var(--nf-separator-subtle);
+}
+
+@media (height < 520px) {
+  .app[data-touch-ui] .entry-col--rail {
+    --list-rail-size: 44px;
+  }
+
+  .list-control-rail {
+    bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .list-rail-stack,
+  .list-rail-group {
+    gap: 4px;
+  }
+
+  .list-rail-group-end {
+    padding-top: 4px;
+  }
 }
 
 .entry-panel.entry-panel-rail {
