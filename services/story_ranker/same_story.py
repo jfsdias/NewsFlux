@@ -262,6 +262,7 @@ class SameStoryIndex:
                 other, count = snapshot[target]
                 others.append({k: other[k] for k in ("id", "feed_id", "published_at", "title")}
                               | {"score": score, "cosine": round(cosine, 7), "near": count})
-            stories[str(row["id"])] = {"title": row["title"], "near": near, "others": others}
+            stories[str(row["id"])] = {k: row[k] for k in ("feed_id", "published_at", "title")} | {
+                "near": near, "others": others}
         return {"available": True, "complete": complete, "stories": stories, "pending": pending,
                 "persistent_state": False}
