@@ -51,6 +51,7 @@ import {
   isFullWidthArticleListLayoutState,
 } from "@/store/settingsState"
 import { activeSmartViewState } from "@/store/smartViewsState"
+import { openCardIdState } from "@/store/storyCopiesState"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import prepareEntry from "@/utils/entry-presentation"
@@ -413,9 +414,9 @@ const Content = ({
     [entryListRef],
   )
 
-  const activeEntryId = activeContent?.id
+  const openCardId = useStore(openCardIdState) ?? undefined
   useRevealOpenStory({
-    entryId: activeEntryId,
+    entryId: openCardId,
     getScroller: getListScroller,
     isReaderDocked,
     keepsOpened: Boolean(ListContent),
@@ -476,7 +477,7 @@ const Content = ({
             <SplitScrollKeeper
               getScroller={getListScroller}
               isSplit={isSplit && isDetailLayerActive}
-              storyId={activeEntryId}
+              storyId={openCardId}
             />
           )}
           {ListContent ? (

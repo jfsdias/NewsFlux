@@ -7,15 +7,7 @@ import {
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import {
-  forwardRef,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react"
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react"
 import { Virtualizer } from "virtua"
 
 import ArticleEntry from "./ArticleEntry"
@@ -44,27 +36,17 @@ import usePullToRefresh from "@/hooks/usePullToRefresh"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
 import useWindowClass from "@/hooks/useWindowClass"
 import articleListEmptyState from "@/store/articleListEmptyState"
-import {
-  contentState,
-  duplicateProjectionState,
-  filteredEntriesState,
-  setDuplicateSelectionMode,
-  toggleDuplicateGroup,
-} from "@/store/contentState"
+import { contentState, filteredEntriesState } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
-import {
-  feedTriageProjectionState,
-  startFeedTriageRuntime,
-  toggleRepeatedGroup,
-} from "@/store/feedTriageState"
+import { feedTriageProjectionState, startFeedTriageRuntime } from "@/store/feedTriageState"
 import { homeIdentityState } from "@/store/homePageState"
 import {
   articleListLayoutState,
   articleListRequestSettingsState,
   updateSettings,
 } from "@/store/settingsState"
+import { storyCopiesState } from "@/store/storyCopiesState"
 import createArticleListSnapshotIdentity from "@/utils/article-list-snapshot-identity"
-import getDuplicateToggleLabel from "@/utils/duplicate-toggle-label"
 import { getCoverKey } from "@/utils/feed-magazine"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import listErrorMessage from "@/utils/list-error-message"
@@ -197,56 +179,11 @@ const ArticleList = forwardRef(
       currentSnapshotIdentity !== null && articleListSnapshotIdentity === currentSnapshotIdentity
     const emptyState = useStore(articleListEmptyState)
     const filteredEntries = useStore(filteredEntriesState)
-    const projection = useStore(duplicateProjectionState)
+    const storyCopies = useStore(storyCopiesState)
     const triage = useStore(feedTriageProjectionState)
     useEffect(() => startFeedTriageRuntime(), [])
-    useLayoutEffect(() => {
-      setDuplicateSelectionMode(selectionMode)
-      return () => setDuplicateSelectionMode(false)
-    }, [selectionMode])
     const { polyglot } = useStore(polyglotState)
     const { formatListDate } = useDateLabels()
-    const expandedIds = projection.ids
-    const toggleGroup = toggleDuplicateGroup
-    const groupControl = (entry) => {
-      const count = projection.counts.get(entry.id)
-      if (!count) {
-        return null
-      }
-      const isExpanded = expandedIds.has(entry.id)
-      return (
-        <Button
-          aria-expanded={isExpanded}
-          className="article-duplicates-toggle"
-          size="small"
-          onClick={() => toggleGroup(entry.id)}
-        >
-          {getDuplicateToggleLabel(polyglot, { hidden: count - 1, expanded: isExpanded })}
-        </Button>
-      )
-    }
-    // Feed triage: repeated articles of one story collapse under their representative entry.
-    const repeatedControl = (entry) => {
-      const count = triage.counts.get(entry.id)
-      if (!count) {
-        return null
-      }
-      const isExpanded = triage.ids.has(entry.id)
-      return (
-        <Button
-          aria-expanded={isExpanded}
-          className="article-duplicates-toggle article-repeated-toggle"
-          data-entry-id={entry.id}
-          data-testid="repeated-toggle"
-          size="small"
-          onClick={() => toggleRepeatedGroup(entry.id)}
-        >
-          {isExpanded
-            ? polyglot.t("article_list.hide_repeated")
-            : polyglot.t("article_list.show_repeated", { smart_count: count - 1 })}
-        </Button>
-      )
-    }
     const articleListLayout = useStore(articleListLayoutState)
     const articleActivation = useArticleCardActivation(handleEntryClick)
     const { observeRead, suspendReadOnScroll, resumeReadOnScroll } = useReadOnScroll(
@@ -452,41 +389,36 @@ const ArticleList = forwardRef(
     }
 
     const renderListEntry = (entry) => (
-      <>
-        <ArticleEntry
-          articleActivation={articleActivation}
-          bulkSelected={selectedEntryIds.has(entry.id)}
-          entry={entry}
-          hideSource={hideSource}
-          layout={articleListLayout}
-          observeRead={observeRead}
-          presenter={EntryPresenter}
-          selectionDisabled={selectionBusy}
-          selectionMode={selectionMode}
-          onSelectionCheckboxFocus={onSelectionCheckboxFocus}
-          onToggleSelection={onToggleSelection}
-        />
-        {groupControl(entry)}
-      </>
+      <ArticleEntry
+        articleActivation={articleActivation}
+        bulkSelected={selectedEntryIds.has(entry.id)}
+        copies={storyCopies.get(entry.id)}
+        entry={entry}
+        hideSource={hideSource}
+        layout={articleListLayout}
+        observeRead={observeRead}
+        presenter={EntryPresenter}
+        selectionDisabled={selectionBusy}
+        selectionMode={selectionMode}
+        onSelectionCheckboxFocus={onSelectionCheckboxFocus}
+        onToggleSelection={onToggleSelection}
+      />
     )
 
     const renderEditorialEntry = (entry, moduleProps) => (
-      <>
-        <ArticleEntry
-          observeRead={observeRead}
-          {...moduleProps}
-          articleActivation={articleActivation}
-          bulkSelected={selectedEntryIds.has(entry.id)}
-          entry={entry}
-          hideSource={hideSource}
-          selectionDisabled={selectionBusy}
-          selectionMode={selectionMode}
-          onSelectionCheckboxFocus={onSelectionCheckboxFocus}
-          onToggleSelection={onToggleSelection}
-        />
-        {groupControl(entry)}
-        {repeatedControl(entry)}
-      </>
+      <ArticleEntry
+        observeRead={observeRead}
+        {...moduleProps}
+        articleActivation={articleActivation}
+        bulkSelected={selectedEntryIds.has(entry.id)}
+        copies={storyCopies.get(entry.id)}
+        entry={entry}
+        hideSource={hideSource}
+        selectionDisabled={selectionBusy}
+        selectionMode={selectionMode}
+        onSelectionCheckboxFocus={onSelectionCheckboxFocus}
+        onToggleSelection={onToggleSelection}
+      />
     )
 
     return (
@@ -642,6 +574,7 @@ const ArticleList = forwardRef(
                           <ArticleEntry
                             articleActivation={articleActivation}
                             bulkSelected={selectedEntryIds.has(entry.id)}
+                            copies={storyCopies.get(entry.id)}
                             entry={entry}
                             hideSource={hideSource}
                             layout={articleListLayout}
@@ -653,8 +586,6 @@ const ArticleList = forwardRef(
                             onSelectionCheckboxFocus={onSelectionCheckboxFocus}
                             onToggleSelection={onToggleSelection}
                           />
-                          {groupControl(entry)}
-                          {repeatedControl(entry)}
                         </div>
                       ))}
                     </div>
@@ -664,7 +595,6 @@ const ArticleList = forwardRef(
                 return (
                   <div key={item.id} role="listitem">
                     {renderListEntry(item)}
-                    {repeatedControl(item)}
                     {index < virtualItems.length - 1 && (
                       <Divider className="article-list-divider" />
                     )}

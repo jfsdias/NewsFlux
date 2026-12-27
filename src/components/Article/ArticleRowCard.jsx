@@ -30,6 +30,7 @@ const ArticleRowCard = ({
   hideSource = false,
   previewContent,
   quickActions,
+  copiesButton,
   metaBadge,
   sourceDescriptionId,
   sourceName,
@@ -95,6 +96,7 @@ const ArticleRowCard = ({
             </span>
           )}
           {entry.starred && <IconStarFill aria-hidden="true" className="row-card-star" />}
+          {copiesButton}
         </div>
       </div>
       {showThumbnail && (

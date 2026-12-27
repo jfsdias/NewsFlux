@@ -74,9 +74,6 @@ const keepReviewCandidatesLocally = (items, verdicts) => {
   }
 }
 
-// Expanded repeated groups, like the duplicate view state.
-export const feedTriageViewState = atom({ scope: null, ids: new Set() })
-
 const TRIAGE_ENTRY_CAP = 200
 
 // The L2 near-duplicates call and the triage-review call only UPGRADE the published result; each is
@@ -386,7 +383,7 @@ export const startFeedTriageRuntime = ({
     }
   }
 
-  // This projection already observes content, settings, session and duplicate expansion.
+  // This projection already observes content, settings and session.
   const unsubscribeProjection = duplicateProjectionState.listen(refresh)
   queueMicrotask(refresh)
 
@@ -402,32 +399,17 @@ export const startFeedTriageRuntime = ({
 // View-only projection: repeated groups collapsed under their representative, canonical order
 // untouched.
 export const feedTriageProjectionState = computed(
-  [displayedEntriesState, feedTriageResultState, feedTriageViewState, settingsState],
-  (entries, result, view, settings) => {
+  [displayedEntriesState, feedTriageResultState, settingsState],
+  (entries, result, settings) => {
     const triageOn = Boolean(settings.feedTriage) && result.scope !== null && result.largeView
-    const ids = triageOn && view.scope === result.scope ? view.ids : new Set()
-    const projected = triageOn ? projectRepeatedGroups(entries, result.groups, ids) : null
+    const projected = triageOn ? projectRepeatedGroups(entries, result.groups) : null
     return {
       scope: result.scope,
       entries: projected ? projected.entries : entries,
-      counts: projected ? projected.counts : new Map(),
       membersByRep: projected ? projected.membersByRep : new Map(),
-      ids,
     }
   },
 )
-
-export const toggleRepeatedGroup = (id) => {
-  const { scope, ids } = feedTriageViewState.get()
-  const current = feedTriageResultState.get()
-  const next = new Set(ids)
-  if (next.has(id)) {
-    next.delete(id)
-  } else {
-    next.add(id)
-  }
-  feedTriageViewState.set({ scope: scope ?? current.scope, ids: next })
-}
 
 // Every story on the screen, in order: the list, then what the open row at its end holds.
 export const visibleEntriesState = computed(

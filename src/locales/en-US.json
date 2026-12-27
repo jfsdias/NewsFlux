@@ -361,6 +361,9 @@
     "coach_more": "More"
   },
   "article_card": {
+    "also_in": "Also in %{name}",
+    "also_in_sources": "Also in %{smart_count} source |||| Also in %{smart_count} sources",
+    "other_versions": "Other versions",
     "reading_time": "%{time} read",
     "starred": "Saved",
     "unstarred": "Removed from Saved",
@@ -431,8 +434,6 @@
   },
   "article_list": {
     "back_to_top": "Back to the top of %{title}",
-    "show_duplicates": "Show %{smart_count} duplicate |||| Show %{smart_count} duplicates",
-    "hide_duplicates": "Hide %{smart_count} duplicate |||| Hide %{smart_count} duplicates",
     "sort_direction_desc": "Newest first",
     "sort_direction_asc": "Oldest first",
     "filter_status_group_label": "Filter articles by status",
@@ -529,9 +530,7 @@
     "view_picker_unpin": "Unpin %{name}",
     "view_picker_empty": "No folder or source with that name.",
     "view_picker_all": "All folders",
-    "view_picker_option": "%{name}, %{count} unread",
-    "show_repeated": "Show %{smart_count} repeat |||| Show %{smart_count} repeats",
-    "hide_repeated": "Hide repeats"
+    "view_picker_option": "%{name}, %{count} unread"
   },
   "owner_marks": {
     "marked_kind": "Marked: %{kind} |||| %{smart_count} marked: %{kind}",

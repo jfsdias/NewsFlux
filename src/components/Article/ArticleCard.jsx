@@ -74,6 +74,7 @@ const ArticleCard = ({
   metaBadge,
   previewContent,
   quickActions,
+  copiesButton,
   sourceDescriptionId,
   sourceName,
 }) => {
@@ -137,6 +138,7 @@ const ArticleCard = ({
               <span aria-hidden="true">·</span> {generateReadingTime(entry.reading_time)}
             </span>
           )}
+          {copiesButton}
         </div>
         {quickActions}
         <h3 className="article-entry-title card-title">{displayTitle}</h3>

@@ -55,7 +55,6 @@
   margin-inline: auto;
 }
 
-/* Column: the card fills the cell width and a duplicates toggle goes under it, never beside it. */
 .article-card-grid-cell {
   display: flex;
   flex-direction: column;
@@ -66,13 +65,6 @@
 .article-card-grid-cell > .article-entry-shell {
   flex: 1;
   height: 100%;
-}
-
-.article-card-grid-cell > .article-duplicates-toggle,
-.editorial-pair-cell > .article-duplicates-toggle {
-  flex: none;
-  align-self: stretch;
-  margin-top: 8px;
 }
 
 .article-list-divider.arco-divider-horizontal {
@@ -269,11 +261,6 @@
   background-color: var(--nf-surface-list, var(--nf-surface-content));
 }
 
-/* Feed triage: the "+N repeats" line under a representative entry shares the duplicates toggle
-   chrome, so it lines up with it in every layout. */
-.article-repeated-toggle {
-  color: var(--nf-text-secondary, var(--color-text-2));
-}
 .app[data-book-fold] .article-list-stale-state {
   box-sizing: border-box;
   max-width: calc(

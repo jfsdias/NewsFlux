@@ -65,9 +65,17 @@
   }
 }
 
+@media (min-width: 820px) and (orientation: landscape) {
+  .arco-modal-wrapper.reader-sheet-wrap.list-sheet-wrap .arco-modal {
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    right: auto;
+    width: min(520px, 50vw - 32px - env(safe-area-inset-left, 0px)) !important;
+  }
+}
+
 /* Two halves (a fold open, a wide window): the sheet takes the one beside the buttons that open it. */
 @media (min-width: 900px) {
-  .arco-modal-wrapper.reader-sheet-wrap .arco-modal {
+  .arco-modal-wrapper.reader-sheet-wrap:where(:not(.list-sheet-wrap)) .arco-modal {
     right: calc(16px + env(safe-area-inset-right, 0px));
     left: auto;
     width: min(520px, 50vw - 32px - env(safe-area-inset-right, 0px)) !important;
@@ -501,4 +509,11 @@ body:has(.app[data-book-fold]) .arco-modal-wrapper.reader-sheet-wrap .arco-modal
   left: calc(var(--nf-fold-right) + 16px);
   margin-left: 0;
   max-width: calc(100vw - var(--nf-fold-right) - 32px);
+}
+
+/* A sheet of the list stays on the list's page. */
+body:has(.app[data-book-fold]) .arco-modal-wrapper.reader-sheet-wrap.list-sheet-wrap .arco-modal {
+  right: auto;
+  left: calc(16px + env(safe-area-inset-left, 0px));
+  max-width: calc(var(--nf-fold-left) - 32px - env(safe-area-inset-left, 0px));
 }

@@ -14,7 +14,8 @@ import "./ReaderActionSheet.css"
  *   children?: import("react").ReactNode,
  *   closeLabel: string,
  *   fallbackFocusSelector?: string,
- *   groups: Array<{ key: string, label: string, items: Array<{ key: string, label: string, Icon: import("react").ElementType, disabled?: boolean, busy?: boolean, keepOpen?: boolean, onClick: () => void }> }>,
+ *   listPane?: boolean,
+ *   groups?: Array<{ key: string, label: string, items: Array<{ key: string, label: string, Icon: import("react").ElementType, disabled?: boolean, busy?: boolean, keepOpen?: boolean, onClick: () => void }> }>,
  *   label: string,
  *   onClose: () => void,
  *   title: string,
@@ -27,6 +28,7 @@ const ReaderActionSheet = ({
   fallbackFocusSelector,
   groups,
   label,
+  listPane = false,
   onClose,
   title,
   visible,
@@ -42,9 +44,11 @@ const ReaderActionSheet = ({
       dialogLabel={label}
       fallbackFocusSelector={fallbackFocusSelector}
       footer={null}
-      modalRender={(modal) => cloneElement(modal, { "data-reader-theme": readerTheme })}
       visible={visible}
-      wrapClassName="reader-sheet-wrap"
+      wrapClassName={listPane ? "reader-sheet-wrap list-sheet-wrap" : "reader-sheet-wrap"}
+      modalRender={
+        listPane ? undefined : (modal) => cloneElement(modal, { "data-reader-theme": readerTheme })
+      }
       title={
         // Not in the tab order; the focus lock picks it first (data-autofocus).
         <span data-autofocus className="reader-action-sheet__title" tabIndex={-1}>
@@ -54,7 +58,7 @@ const ReaderActionSheet = ({
       onCancel={onClose}
     >
       {children ??
-        groups
+        (groups ?? [])
           .filter(({ items }) => items.length > 0)
           .map(({ items, key, label: groupLabel }) => (
             <section key={key} aria-label={groupLabel} className="reader-action-sheet__group">

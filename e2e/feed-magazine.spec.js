@@ -52,13 +52,14 @@ const withStories = (context, stories) =>
     }
     const { origin } = new URL(route.request().url())
     const now = Date.now()
-    const entries = stories.map(([title, photo], index) => {
+    const entries = stories.map(([title, photo, feedId], index) => {
       const [width, height] = PHOTO_SIZES[photo] ?? []
       const figure = width
         ? `<figure><img src="${origin}/img/${index + 1}.svg?w=${width}&h=${height}" width="${width}" height="${height}" alt=""></figure>`
         : ""
       return {
         ...base[index % base.length],
+        ...(feedId && { feed_id: feedId, feed: { ...base[0].feed, id: feedId } }),
         id: FIRST_ID + index,
         hash: `magazine-${index}`,
         title,
@@ -615,10 +616,17 @@ test("FEED-MAG-beside-turned: a story closed upright leaves the list where it is
 
 // Beside a story the lists of every layout become one column; closed, they are as they were. With
 // marking on scroll on, none of that movement is the reader's: it marks no other story.
-for (const [name, path, settings] of [
+// "copy" opens the version of another source, which has no card: the card that lists it is the one that stays.
+for (const [name, path, settings, stories = LONG_LIST] of [
   ["magazine", "/feed/21", {}],
   ["editorial", "/today", {}],
   ["list", "/feed/21", { articleListLayout: "list" }],
+  [
+    "copy",
+    "/category/11",
+    { removeDuplicates: "title", feedTriage: false },
+    [21, 22].flatMap((feedId) => LONG_LIST.map((story) => [...story, feedId])),
+  ],
 ]) {
   test(`FEED-MAG-beside-${name}: a story of the right page stays in view, and closing it moves nothing`, async ({
     mock,
@@ -628,7 +636,7 @@ for (const [name, path, settings] of [
       path,
       prepare: withFold,
       settings: { ...settings, markReadOnScroll: true },
-      stories: LONG_LIST,
+      stories,
     })
     // Slow enough for a frame to be painted between the new width and the new rows.
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 })
@@ -666,7 +674,16 @@ for (const [name, path, settings] of [
     const before = await readTops()
     const readBefore = await readIds()
     const link = page.locator(`.entry-list a.article-entry[data-entry-id="${id}"]`)
-    await link.tap({ position: { x: 40, y: 20 } })
+    if (name === "copy") {
+      await page
+        .locator(".article-entry-card-shell")
+        .filter({ has: link })
+        .locator(".story-copies-button")
+        .tap()
+      await page.locator(".story-copy").tap()
+    } else {
+      await link.tap({ position: { x: 40, y: 20 } })
+    }
     await expect(page.locator(".article-container")).toHaveClass(/article-container-docked/)
     await expect(link).toHaveAttribute("aria-current", "true")
     await page.waitForTimeout(900)
@@ -746,10 +763,17 @@ test("FEED-MAG-one-story: a single story on an open Duo keeps to one side of the
   expect(card.x + card.width).toBeLessThanOrEqual(CREASE.left)
 })
 
-test("FEED-MAG-repeated: a repeated story opens beside the first one, in the order of the list", async ({
-  mock,
-  openApp,
-}) => {
+const openVersions = async (page, id) => {
+  await page
+    .locator(`a.article-entry[data-entry-id="${id}"]`)
+    .dispatchEvent("contextmenu", { button: 2 })
+  await page.getByText("Other versions", { exact: true }).tap()
+  await expect(page.locator(".story-copy")).toHaveAttribute("data-copy-id", String(id + 1))
+  await page.locator(".list-sheet-wrap .accessible-modal-close-button").tap()
+  await expect(page.locator(".story-copy")).toHaveCount(0)
+}
+
+test("FEED-MAG-repeated: other versions leave the list in order", async ({ mock, openApp }) => {
   const items = Array.from({ length: 12 }, () => ({}))
   const twice = { title: "The same story twice", url: "https://example.invalid/twice" }
   items[1] = twice
@@ -763,14 +787,14 @@ test("FEED-MAG-repeated: a repeated story opens beside the first one, in the ord
     return stories.map(({ id }) => id)
   }
   await expect.poll(shown).toEqual(ids.filter((id) => id !== FIRST_ID + 2))
-  await page.locator(".article-duplicates-toggle").first().tap()
-  await expect.poll(shown).toEqual(ids)
+  await openVersions(page, FIRST_ID + 1)
+  await expect.poll(shown).toEqual(ids.filter((id) => id !== FIRST_ID + 2))
 })
 
 const largePhoto = (origin) =>
   `<figure><img src="${origin}/img/1.svg?w=1200&h=800" width="1200" height="800" alt=""></figure>`
 
-test("FEED-MAG-repeated-phone: a repeated story opens between two tiles, and leaves no copy behind", async ({
+test("FEED-MAG-repeated-phone: other versions keep tile partners together through scrolling", async ({
   mock,
   openApp,
 }) => {
@@ -783,17 +807,14 @@ test("FEED-MAG-repeated-phone: a repeated story opens between two tiles, and lea
   items[3] = twice
   items[4] = twice
   const { page } = await openStories({ mock, openApp }, AIR, items, { removeDuplicates: "title" })
-  // The one shown shares its row with the story after its copy, which will open between them.
+  // The one shown shares its row with the story after its copy.
   const mates = page.locator(".feedmag-pair", {
     has: page.locator(`a.article-entry[data-entry-id="${FIRST_ID + 3}"]`),
   })
   await expect(mates.locator(`a.article-entry[data-entry-id="${FIRST_ID + 5}"]`)).toBeAttached()
-  // A script's click: the glass bar may stand over the button at this scroll position.
-  await page
-    .locator(".article-duplicates-toggle")
-    .first()
-    .evaluate((element) => element.click())
-  await expect(page.locator(`a.article-entry[data-entry-id="${FIRST_ID + 4}"]`)).toBeAttached()
+  await openVersions(page, FIRST_ID + 3)
+  await expect(mates.locator(`a.article-entry[data-entry-id="${FIRST_ID + 5}"]`)).toBeAttached()
+  await expect(page.locator(`a.article-entry[data-entry-id="${FIRST_ID + 4}"]`)).toHaveCount(0)
   for (const top of [700, 1100, 1900, 1100, 0, 1900, 0]) {
     await scrollTo(page, top)
     await page.waitForTimeout(120)

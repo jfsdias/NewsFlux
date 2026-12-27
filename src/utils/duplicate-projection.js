@@ -19,12 +19,12 @@ export const duplicateKey = (entry, option) => {
 }
 
 // A view-only projection. Canonical entries and their order stay untouched.
-export const projectDuplicates = (entries, option, expandedIds = new Set()) => {
+export const projectDuplicates = (entries, option) => {
   const groups = new Map()
-  const counts = new Map()
+  const copies = new Map()
   const hiddenIds = new Set()
   if (!DUPLICATE_OPTIONS.has(option)) {
-    return { entries, counts }
+    return { entries, copies }
   }
 
   for (const entry of entries) {
@@ -49,12 +49,11 @@ export const projectDuplicates = (entries, option, expandedIds = new Set()) => {
       continue
     }
     const first = group.entries[0]
-    counts.set(first.id, group.entries.length)
-    if (!expandedIds.has(first.id)) {
-      for (const entry of group.entries.slice(1)) {
-        hiddenIds.add(entry.id)
-      }
+    const others = group.entries.slice(1)
+    copies.set(first.id, others)
+    for (const entry of others) {
+      hiddenIds.add(entry.id)
     }
   }
-  return { entries: entries.filter((entry) => !hiddenIds.has(entry.id)), counts }
+  return { entries: entries.filter((entry) => !hiddenIds.has(entry.id)), copies }
 }

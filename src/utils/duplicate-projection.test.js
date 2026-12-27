@@ -6,7 +6,7 @@ import { test } from "node:test"
 import { duplicateKey, projectDuplicates } from "./duplicate-projection.js"
 import { getRelativeUnreadTargetIds } from "./relative-read-targets.js"
 
-test("collapse and expand preserve canonical entries and chronological positions", () => {
+test("grouping and disabling grouping preserve canonical entries and chronological positions", () => {
   const entries = [
     { id: 1, title: "same", status: "unread", feed: { title: "A" } },
     { id: 2, title: "other", starred: true },
@@ -17,8 +17,8 @@ test("collapse and expand preserve canonical entries and chronological positions
     collapsed.entries.map((e) => e.id),
     [1, 2],
   )
-  assert.equal(collapsed.counts.get(1), 2)
-  assert.deepEqual(projectDuplicates(entries, "title", new Set([1])).entries, entries)
+  assert.deepEqual(collapsed.copies.get(1), [entries[2]])
+  assert.deepEqual(projectDuplicates(entries, "none").entries, entries)
   assert.equal(entries[2].status, "unread")
   assert.equal(entries[1].starred, true)
 })
@@ -51,19 +51,19 @@ test("equal titles can always be revealed independently", () => {
     { id: 1, title: "Update" },
     { id: 2, title: "Update" },
   ]
-  assert.deepEqual(projectDuplicates(entries, "title", new Set([1])).entries, entries)
+  assert.deepEqual(projectDuplicates(entries, "title").copies.get(1), [entries.at(-1)])
 })
 
-test("relative actions target displayed entries in collapsed and expanded groups", () => {
+test("relative actions target displayed entries in collapsed and ungrouped groups", () => {
   const entries = [
     { id: 1, title: "same", status: "unread" },
     { id: 2, title: "same", status: "unread" },
     { id: 3, title: "other", status: "unread" },
   ]
   const collapsed = projectDuplicates(entries, "title").entries
-  const expanded = projectDuplicates(entries, "title", new Set([1])).entries
+  const ungrouped = projectDuplicates(entries, "none").entries
   assert.deepEqual(getRelativeUnreadTargetIds(collapsed, 3, "above"), [1])
-  assert.deepEqual(getRelativeUnreadTargetIds(expanded, 3, "above"), [1, 2])
+  assert.deepEqual(getRelativeUnreadTargetIds(ungrouped, 3, "above"), [1, 2])
   assert.deepEqual(getRelativeUnreadTargetIds(collapsed, 1, "below"), [3])
-  assert.deepEqual(getRelativeUnreadTargetIds(expanded, 1, "below"), [2, 3])
+  assert.deepEqual(getRelativeUnreadTargetIds(ungrouped, 1, "below"), [2, 3])
 })

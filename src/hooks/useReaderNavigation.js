@@ -7,8 +7,6 @@ import useContentContext from "@/hooks/useContentContext"
 import { polyglotState } from "@/hooks/useLanguage"
 import {
   contentState,
-  duplicateProjectionState,
-  duplicateViewState,
   setArticleListSource,
   setEntries,
   setHomePaginationBoundary,
@@ -24,6 +22,7 @@ import {
 } from "@/store/dataState"
 import { visibleEntriesState } from "@/store/feedTriageState"
 import { settingsState } from "@/store/settingsState"
+import { openCardIdState } from "@/store/storyCopiesState"
 import buildArticleListRequestKey from "@/utils/article-list-request-key"
 import { get24HoursAgoTimestamp } from "@/utils/date"
 import prepareEntry from "@/utils/entry-presentation"
@@ -73,7 +72,8 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
     }
     return displayedEntries.map(({ id }) => id)
   }, [displayedEntries, homeProjection, listRequestKey, source])
-  const activeSequenceIndex = sequenceIds.findIndex((id) => idsEqual(id, content.activeContent?.id))
+  const openCardId = useStore(openCardIdState)
+  const activeSequenceIndex = sequenceIds.findIndex((id) => idsEqual(id, openCardId))
   const navigationIdentity = JSON.stringify([
     listRequestKey,
     content.activeContent?.id,
@@ -164,7 +164,6 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
         direction,
         source,
         removeDuplicates: settingsState.get().removeDuplicates,
-        expandedIds: duplicateProjectionState.get().ids,
         homeHighlightIds: homeProjection?.highlightIds,
       })
       if (appended.newEntries.length === 0) {
@@ -240,10 +239,7 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
       const entryId = content.activeContent.id
       const requestKey = listRequestKey
       const revision = sessionRevision
-      const viewAtStart = duplicateViewState.get()
-      const operationIsCurrent = () =>
-        viewAtStart === duplicateViewState.get() &&
-        isOperationCurrent({ entryId, requestKey, revision })
+      const operationIsCurrent = () => isOperationCurrent({ entryId, requestKey, revision })
       const endKey = `${mode}:${direction}`
 
       if (provenEnds.has(endKey)) {
@@ -254,7 +250,7 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
         setIsResolving(true)
         try {
           const resolved = await resolveReaderNavigation({
-            activeEntryId: entryId,
+            activeEntryId: openCardId,
             direction,
             mode,
             source: { from: source, id: sourceId },
@@ -334,6 +330,7 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
       isOperationCurrent,
       listRequestKey,
       navigationIdentity,
+      openCardId,
       operationGate,
       polyglot,
       provenEnds,

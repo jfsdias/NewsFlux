@@ -266,6 +266,12 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
   the right, clear of the crease and safe-area strip; on wide cards without a fold (at least 640 px
   wide), the photo stands beside its text. No photo, a small photo or a photo that fails to load
   keeps today's row with no empty frame.
+- **A story that ran in more than one source says so inside its own card** [owner, 2026-12-27: the grey "Hide 1
+  duplicate" strip under the card was very bad design]. On the line of the reading time, a quiet pill with up to three
+  source icons: "Also in {name}" for one source with a short name, else "Also in N sources". It never makes a card taller;
+  without room, the reading time leaves first. A tap opens a short sheet over the list with one line per version (icon,
+  whole name, time, and the headline only when it is another one). The list never grows and never moves. Copies from the
+  same source are no news about other sources: they show nothing on the card and stay in "…" as "Other versions".
 - Day sections use calm labels ("Today", "Yesterday", a date) and are never sticky.
 - No empty image frames, ever. Sizes are decided before images load (no layout shift).
 

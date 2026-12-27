@@ -147,7 +147,11 @@ The always-visible "⋯" is gone. Actions stay reachable by right-click, touch l
 and keyboard: focus a row, then Shift+F10 or the ContextMenu key opens the menu with focus on the
 first item. The row's button is named "More actions for {title}" and appears in the card's corner
 on hover (fine pointers), on keyboard focus within the card, and while its menu is open. Selection
-mode and the duplicates toggle work as before.
+mode works as before.
+
+A story hidden as a copy is listed in the sheet of the "Also in N sources" button of the card that stands
+for it, or in "Other versions" of that card's menu when every copy is from the same source. The button is
+outside the story's link, 24 px high with a 44 px target, and takes no height from the card.
 
 ## Tokens
 

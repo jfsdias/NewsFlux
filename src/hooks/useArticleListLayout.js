@@ -4,9 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import useProminence from "./useProminence"
 
 import { getProminenceWindow } from "@/apis/entries"
-import { contentState } from "@/store/contentState"
 import { ownerMarksState } from "@/store/ownerMarksState"
 import { learnFromReadingState } from "@/store/readingSignalsState"
+import { openCardIdState } from "@/store/storyCopiesState"
 import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
 import { readWindowSegments } from "@/utils/book-fold"
 import { detectVerticalFold } from "@/utils/desk-posture"
@@ -59,9 +59,9 @@ const setRefValue = (ref, value) => {
 const getLayoutElement = (scrollRoot) => scrollRoot?.closest?.(".entry-list") ?? scrollRoot
 
 // The story just opened beside the list, which its page took a column from: it stays where it was
-// tapped, below the pinned header and high enough to be seen whole.
+// tapped, below the pinned header and high enough to be seen whole. For a copy, the card that lists it.
 const getOpenedAnchor = (scrollRoot, offsets) => {
-  const entryId = Number(contentState.get().activeContent?.id)
+  const entryId = openCardIdState.get()
   const offset = offsets.get(entryId)
   if (offset === undefined) {
     return null
