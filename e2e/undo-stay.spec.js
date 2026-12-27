@@ -248,6 +248,12 @@ test("UNDO-STAY-2: on phones the Undo closes the pill row and nothing else moves
     const scroller = page.locator(".entry-list").first()
     await scroller.evaluate((element) => element.scrollTo({ top: 420 }))
     await expect(page.locator(".list-header-collapsed")).toHaveCount(1)
+    // Folded, it cannot scroll inside: that would move the Undo from under the finger as it unfolds.
+    const shift = await page.locator(".list-header-collapsible-inner").evaluate((element) => {
+      element.scrollTop = 26
+      return element.scrollTop
+    })
+    expect(shift, where).toBe(0)
     await scroller.evaluate((element) => element.scrollTo({ top: 0 }))
     await expect(page.locator(".list-header-collapsed")).toHaveCount(0)
 

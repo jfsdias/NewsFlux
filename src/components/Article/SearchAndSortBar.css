@@ -635,9 +635,11 @@
     visibility 0s linear 0s;
 }
 
+/* `clip`, not `hidden`: what is focused or tapped while the row unfolds must not scroll it inside. */
 .list-header-collapsible-inner {
+  min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .list-header-collapsed .list-header-collapsible:not(:focus-within) {
