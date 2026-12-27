@@ -5,12 +5,13 @@ import ReaderActionSheet from "./ReaderActionSheet"
 
 import { polyglotState } from "@/hooks/useLanguage"
 import useSetStoriesKind from "@/hooks/useSetStoriesKind"
+import { learnedState } from "@/store/notNewsLearningState"
 import { closeStoryKindRequest, storyKindRequestState } from "@/store/notNewsState"
 import { ownerMarksState } from "@/store/ownerMarksState"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 import { describeReason } from "@/utils/not-news/describe"
 import { NOT_NEWS_KINDS } from "@/utils/not-news/rules"
-import { notNewsVerdict } from "@/utils/not-news/verdict"
+import { notNewsVerdict, whyGivenBack } from "@/utils/not-news/verdict"
 
 import "./NotNews.css"
 
@@ -27,7 +28,10 @@ const StoryKindSheet = () => {
   const setStoriesKind = useSetStoriesKind()
   const [entry] = entries
   const isOne = entries.length === 1
-  const verdict = isOne ? notNewsVerdict(entry, marks[String(entry.id)]) : null
+  const learned = useStore(learnedState)
+  const mark = isOne ? marks[String(entry.id)] : null
+  const verdict = isOne ? notNewsVerdict(entry, mark, learned) : null
+  const givenBack = isOne && !mark ? whyGivenBack(entry, learned) : null
   const current = isOne && (verdict ? verdict.label : NEWS)
   const title = polyglot.t("not_news.choose_kind", { smart_count: entries.length })
 
@@ -60,6 +64,16 @@ const StoryKindSheet = () => {
                   {describeReason(reason, entry, polyglot)}
                 </li>
               ))}
+            </ul>
+          )}
+          {givenBack && (
+            <ul className="story-kind-reasons" data-testid="story-kind-reasons">
+              <li>
+                {polyglot.t("not_news.given_back", {
+                  kind: polyglot.t(`not_news.badges.${givenBack.kind}`),
+                })}
+              </li>
+              <li>{describeReason(givenBack.reasons[0], entry, polyglot)}</li>
             </ul>
           )}
         </div>

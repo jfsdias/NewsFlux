@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import useProminence from "./useProminence"
 
 import { getProminenceWindow } from "@/apis/entries"
+import { learnedState } from "@/store/notNewsLearningState"
 import { ownerMarksState } from "@/store/ownerMarksState"
 import { learnFromReadingState } from "@/store/readingSignalsState"
 import { openCardIdState } from "@/store/storyCopiesState"
@@ -176,6 +177,7 @@ const useArticleListLayout = ({
   // The magazine makes its own pairs, so a story keeps its size when the phone opens or closes.
   const editorialWidth = getEditorialWidth(isMagazine ? 1 : cardColumnCount)
   const { marks } = useStore(ownerMarksState)
+  const learned = useStore(learnedState)
   const layoutScopeKey = `${scopeKey}|${editorialWidth}`
   const prominence = useProminence(entries, {
     enabled: isEditorial,
@@ -186,6 +188,7 @@ const useArticleListLayout = ({
     learning: learnFromReadingState.get(),
     // The affinity store reads consent itself from this same settings store at every send.
     consentStore: learnFromReadingState,
+    learned,
     marks,
   })
   // A new mark takes effect in the layout when the next page is sealed.

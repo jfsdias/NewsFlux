@@ -1,7 +1,7 @@
 import { atom } from "nanostores"
 
 import { NOT_NEWS_KINDS } from "@/utils/not-news/rules"
-import { detectOnce, listedKind } from "@/utils/not-news/verdict"
+import { answerOnce, detectOnce, listedKind } from "@/utils/not-news/verdict"
 
 // The owner's own word on stories: "clickbait" means "not news" and "not-clickbait" means "this is
 // news" (the stored values are older than the wording on the screen). One local map
@@ -33,7 +33,7 @@ export const OWNER_MARKS_KEY = "owner-marks:v1"
 export const OWNER_MARKS_CAP = 2000
 export const OWNER_SAMPLES_CAP = 300
 const OWNER_MARK_NOT_NEWS = "clickbait"
-const OWNER_MARK_NEWS = "not-clickbait"
+export const OWNER_MARK_NEWS = "not-clickbait"
 
 const LEGACY_ENTRIES_KEY = "feed-triage:not-clickbait-entries"
 const LEGACY_DISMISS_PREFIX = "feed-triage:dismissed:"
@@ -42,7 +42,8 @@ const isOwnerMark = (value) => value === OWNER_MARK_NOT_NEWS || value === OWNER_
 
 const toText = (value, max) => (typeof value === "string" ? value.slice(0, max) : "")
 
-const toSample = ({ title, url, tags, author }) => ({
+/** The few words of a story that the app can learn from. */
+export const toSample = ({ title, url, tags, author }) => ({
   title: toText(title, 240),
   url: toText(url, 300),
   tags: Array.isArray(tags) ? tags.slice(0, 8).map((tag) => toText(tag, 60)) : [],
@@ -323,16 +324,25 @@ const commit = (marks, legacyDismissals) => {
 }
 
 /**
- * The reader's word on what some stories are: one of the kinds, or null for news. A story the rules
- * already see that way needs no mark, so an opposite one is only taken back, unless that would move the
- * story out of the list on screen (loaded at `loadedAt`). Returns true when something changed. Callers
- * take a `snapshotOwnerMarks()` first and offer it as the Undo.
+ * The reader's word on what some stories are: one of the kinds, or null for news. A story the app
+ * already sees that way, by the rules and by what it learned (`learned`, see learn.js), needs no mark,
+ * so an opposite one is only taken back, unless that would move the story out of the list on screen
+ * (loaded at `loadedAt`). Returns true when something changed. Callers take a `snapshotOwnerMarks()`
+ * first and offer it as the Undo.
  *
  * @param {any[]} entries
  * @param {string | null} kind
- * @param {{ loadedAt?: number | null }} [options]
+ * @param {{
+ *   isLearning?: boolean,
+ *   learned?: import("@/utils/not-news/learn").Learned | null,
+ *   loadedAt?: number | null,
+ * }} [options] `isLearning: false` keeps no words of the stories to learn from.
  */
-export const setStoriesKind = (entries, kind, { loadedAt = null } = {}) => {
+export const setStoriesKind = (
+  entries,
+  kind,
+  { isLearning = true, learned = null, loadedAt = null } = {},
+) => {
   const state = ownerMarksState.get()
   const marks = { ...state.marks }
   const mark = kind ? OWNER_MARK_NOT_NEWS : OWNER_MARK_NEWS
@@ -341,8 +351,9 @@ export const setStoriesKind = (entries, kind, { loadedAt = null } = {}) => {
     const id = String(entry.id)
     const previous = marks[id]
     const was = detectOnce(entry)?.kind ?? null
-    const from = kind && listedKind(entry, previous, { loadedAt })
-    if (kind === was && from === kind) {
+    const from = kind && listedKind(entry, previous, { learned, loadedAt })
+    const isKnown = kind === was && kind === (answerOnce(entry, learned)?.kind ?? null)
+    if (isKnown && from === kind) {
       changed ||= Boolean(previous)
       delete marks[id]
       continue
@@ -358,8 +369,8 @@ export const setStoriesKind = (entries, kind, { loadedAt = null } = {}) => {
       kind,
       was,
       from,
-      // The rules had it right: nothing to learn.
-      sample: kind === was ? null : entry,
+      // The app had it right: nothing to learn.
+      sample: isKnown || !isLearning ? null : entry,
     })
   }
   if (changed) {
@@ -379,6 +390,17 @@ export const snapshotOwnerMarks = () => {
     copy[id] = { ...record }
   }
   return copy
+}
+
+/** Drops what the app can learn from; each story keeps the type the reader gave it. Returns its Undo. */
+export const forgetOwnerSamples = () => {
+  const before = snapshotOwnerMarks()
+  const state = ownerMarksState.get()
+  const marks = Object.fromEntries(
+    Object.entries(state.marks).map(([id, { sample: _sample, ...rest }]) => [id, rest]),
+  )
+  commit(marks, state.legacyDismissals)
+  return () => restoreOwnerMarks(before)
 }
 
 /** Undo: restores the snapshotted map wholesale (and persists it). */

@@ -1,6 +1,7 @@
 // What a story is instead of news once the reader's own word is heard, and where a list puts it.
 
 import { detectNotNews } from "./detect.js" // eslint-disable-line import/extensions
+import { sourceOf } from "./learn.js" // eslint-disable-line import/extensions
 import { NOT_NEWS_KINDS } from "./rules.js" // eslint-disable-line import/extensions
 
 /** What a list does with a kind: gather at the end, leave in place with its label, or hide. */
@@ -44,6 +45,41 @@ export const detectOnce = (entry) => {
   return found
 }
 
+// The same for what the corrections taught, one shelf of answers for each lesson.
+const learnedAnswers = new WeakMap()
+
+/**
+ * The app's own answer: the rules, unless the reader's corrections (learn.js) know better.
+ *
+ * @param {{ id?: number, title?: string, url?: string, content?: string }} entry
+ * @param {import("./learn.js").Learned | null} [learned]
+ */
+export const answerOnce = (entry, learned = null) => {
+  const found = detectOnce(entry)
+  if (!learned) {
+    return found
+  }
+  if (!learnedAnswers.has(learned)) {
+    learnedAnswers.set(learned, new Map())
+  }
+  const answers = learnedAnswers.get(learned)
+  const known = answers.get(entry.id)
+  if (known && known.found === found && known.title === entry.title) {
+    return known.answer
+  }
+  const taught = learned.judge(entry, sourceOf(entry), found?.kind ?? null)
+  const answer = taught ? (taught.kind ? taught : null) : found
+  answers.set(entry.id, { answer, found, title: entry.title })
+  return answer
+}
+
+/** Why a story the rules take for something else is news: `{ kind, reasons }`, or null. */
+export const whyGivenBack = (entry, learned) => {
+  const found = learned && detectOnce(entry)
+  const taught = found && learned.judge(entry, sourceOf(entry), found.kind)
+  return taught?.kind === null ? { kind: found.kind, reasons: taught.reasons } : null
+}
+
 /**
  * The answer for one story, or null when it is news. `mark` is the reader's own record on it
  * (`{ mark, kind, at }`, see ownerMarksState) and always wins. `label` is the name to show: the kind,
@@ -52,12 +88,13 @@ export const detectOnce = (entry) => {
  *
  * @param {{ id?: number, title?: string, url?: string, content?: string }} entry
  * @param {{ mark: string, kind?: string, at?: number } | null} [mark]
+ * @param {import("./learn.js").Learned | null} [learned]
  */
-export const notNewsVerdict = (entry, mark = null) => {
+export const notNewsVerdict = (entry, mark = null, learned = null) => {
   if (mark?.mark === "not-clickbait") {
     return null
   }
-  const found = detectOnce(entry)
+  const found = answerOnce(entry, learned)
   if (mark?.mark !== "clickbait") {
     return found && { ...found, label: found.kind, byOwner: false }
   }
@@ -76,12 +113,12 @@ export const notNewsVerdict = (entry, mark = null) => {
  *
  * @param {{ id?: number, title?: string, url?: string, content?: string }} entry
  * @param {{ mark: string, kind?: string, from?: string, at: number } | null} [mark]
- * @param {{ loadedAt?: number | null }} [options]
+ * @param {{ learned?: import("./learn.js").Learned | null, loadedAt?: number | null }} [options]
  */
-export const listedKind = (entry, mark = null, { loadedAt = null } = {}) =>
+export const listedKind = (entry, mark = null, { learned = null, loadedAt = null } = {}) =>
   mark?.mark === "clickbait" && mark.at > (loadedAt ?? 0)
     ? (mark.from ?? null)
-    : (notNewsVerdict(entry, mark)?.kind ?? null)
+    : (notNewsVerdict(entry, mark, learned)?.kind ?? null)
 
 /**
  * Splits a list by what the reader chose for each kind: `visible` stays, `aside` goes to the row at
@@ -91,18 +128,18 @@ export const listedKind = (entry, mark = null, { loadedAt = null } = {}) =>
  */
 export const projectNotNews = (
   entries,
-  { isApplied, loadedAt = null, marks = {}, modes = DEFAULT_NOT_NEWS_MODES },
+  { isApplied, learned = null, loadedAt = null, marks = {}, modes = DEFAULT_NOT_NEWS_MODES },
 ) => {
   const aside = []
   const hidden = []
   if (isApplied) {
     for (const entry of entries) {
       const mark = marks[String(entry.id)] ?? null
-      const verdict = notNewsVerdict(entry, mark)
+      const verdict = notNewsVerdict(entry, mark, learned)
       if (!verdict) {
         continue
       }
-      const mode = modes[listedKind(entry, mark, { loadedAt })] ?? "label"
+      const mode = modes[listedKind(entry, mark, { learned, loadedAt })] ?? "label"
       if (mode !== "label") {
         ;(mode === "hide" ? hidden : aside).push({ entry, ...verdict })
       }

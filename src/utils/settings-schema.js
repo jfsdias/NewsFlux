@@ -255,6 +255,8 @@ const SETTINGS_SCHEMA = {
   excerptLinesBySource: { defaultValue: {}, sanitize: sanitizeExcerptLines },
   feedTriage: booleanSetting(true),
   notNewsModes: { defaultValue: { ...DEFAULT_NOT_NEWS_MODES }, sanitize: sanitizeNotNewsModes },
+  // Learn from the types the reader corrects; all of it stays on the device.
+  learnNotNews: booleanSetting(true),
   // Opt-in, OFF by default: keep the LLM triage-review verdicts locally as distillation
   // candidates (localStorage only, never sent anywhere).
   triageReviewKeepCandidates: booleanSetting(false),

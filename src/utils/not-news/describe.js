@@ -22,7 +22,8 @@ export const originalWords = (title, value) => {
 }
 
 /** @returns {string} one reason of a verdict (./verdict.js) in the reader's language. */
-export const describeReason = ({ code, value }, entry, polyglot) =>
+export const describeReason = ({ code, count, value }, entry, polyglot) =>
   polyglot.t(`not_news.reasons.${code}`, {
+    smart_count: count,
     value: code === "title" ? originalWords(entry.title, value) : value,
   })

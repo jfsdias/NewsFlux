@@ -123,7 +123,7 @@ const createRecordingStore = ({ clock, consent }) => {
 test("a page seals the verdict with the reader's marks and only new entries use later marks", () => {
   const session = createPageSession(true)
   const entries = [entry(1, "How to bake bread"), entry(2, "The harbour reopens")]
-  const score = (items, marks) => session.score(items, "rev-marks", false, "feed", marks)
+  const score = (items, marks) => session.score(items, "rev-marks", false, "feed", { marks })
   const first = score(entries)
   assert.equal(first.get(1).disqualified, true)
   assert.equal(first.get(2).disqualified, false)

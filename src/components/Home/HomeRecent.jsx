@@ -13,6 +13,7 @@ import { authState } from "@/store/authState"
 import { contentState } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
+import { learnedState } from "@/store/notNewsLearningState"
 import { ownerMarksState } from "@/store/ownerMarksState"
 import { learnFromReadingState } from "@/store/readingSignalsState"
 import { settingsState } from "@/store/settingsState"
@@ -119,6 +120,7 @@ const HomeRecent = ({
   const editorial = articleListLayout === "editorial"
   const scopeKey = JSON.stringify([latestScope, identityKey, sessionRevision])
   const { marks } = useStore(ownerMarksState)
+  const learned = useStore(learnedState)
   const scores = useProminence(entries, {
     enabled: editorial,
     scopeKey,
@@ -127,6 +129,7 @@ const HomeRecent = ({
     fetchWindow: getProminenceWindow,
     learning: learnFromReadingState.get(),
     consentStore: learnFromReadingState,
+    learned,
     marks,
   })
   const assign = useMemo(

@@ -1,6 +1,7 @@
 import { Select, Typography } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 
+import NotNewsLearning from "./NotNewsLearning"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
@@ -43,6 +44,7 @@ const NotNewsSettings = () => {
           </SettingItem>
         )
       })}
+      <NotNewsLearning />
     </SettingSection>
   )
 }

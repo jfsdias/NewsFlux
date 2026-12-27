@@ -51,7 +51,7 @@ const opinionPlaces = new Set(OPINION_PLACES)
 
 // The folders of an address and the story's own name in it. Some feeds wrap the real address in a
 // redirect (".../redir/online/*https://site/section/story").
-const placeOf = (url) => {
+export const placeOf = (url) => {
   const text = String(url ?? "")
   const inner = text.lastIndexOf("*http")
   let parsed

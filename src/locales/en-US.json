@@ -570,8 +570,10 @@
       "tag": "The site files it under “%{value}”",
       "author": "Signed by “%{value}”",
       "links": "Links to %{value}",
-      "owner": "You marked it"
+      "owner": "You marked it",
+      "learned": "Like one you corrected in this source: “%{value}” |||| Like %{smart_count} you corrected in this source: “%{value}”"
     },
+    "given_back": "Looks like “%{kind}”, but you gave back others like it",
     "this_is_news": "This is news",
     "not_news": "Not news…",
     "mark_read": "Mark this one as read |||| Mark these %{smart_count} as read",
@@ -1462,6 +1464,12 @@
     "not_news_deal_description": "Discounts, coupons, gift lists and buying guides.",
     "not_news_guide_description": "Tutorials, recipes, where to watch, horoscopes and quizzes.",
     "not_news_clickbait_description": "Titles that hide what the story is about, and stories you marked “Not news”.",
+    "learn_not_news_label": "Learn from my corrections",
+    "learn_not_news_description": "Uses the types you set and “This is news” to recognize similar stories in the same source. It needs %{count} corrections to start, takes effect when a list loads, and stays on this device.",
+    "learned_not_news": "%{smart_count} correction to learn from |||| %{smart_count} corrections to learn from",
+    "learned_not_news_description": "Forgetting them starts over. Stories you already corrected keep their type.",
+    "learned_not_news_forget": "Forget",
+    "learned_not_news_forgotten": "Forgotten",
     "triage_review_keep_candidates_label": "Keep LLM verdicts as training candidates",
     "triage_review_keep_candidates_description": "When story triage asks the server's review model about uncertain marks, keep those verdicts on this device as candidates for future model training. They are never sent anywhere. Off by default."
   },

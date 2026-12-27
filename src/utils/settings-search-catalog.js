@@ -135,7 +135,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
     sectionKey: "settings.section_not_news",
     titleKey: "settings.section_not_news",
     descriptionKey: "settings.not_news_description",
-    keywords: ["clickbait", "ads", "offers", "sponsored", "lottery", "tutorials", "hide"],
+    keywords: ["clickbait", "ads", "offers", "sponsored", "lottery", "tutorials", "hide", "learn"],
   },
   // Reading & Gestures: Read status
   {
