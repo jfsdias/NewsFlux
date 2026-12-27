@@ -1798,7 +1798,7 @@
     "tools_bridge_title": "Como o Início se adapta a você",
     "tools_bridge_note": "O mais e o menos que você escolhe aqui se aplicam somente aos Essenciais e ficam neste dispositivo até você mudar. O aprendizado com a leitura é separado: com “Aprender com minha leitura” ativado, as histórias que você abre entram nos totais por fonte que são enviados e guardados no seu servidor para sua conta; os totais ainda não enviados esperam neste dispositivo até sincronizar.",
     "learned_weight": "Subir as fontes que mais abro",
-    "learned_weight_help": "Somente nos Essenciais. Desligar não apaga o que foi aprendido.",
+    "learned_weight_help": "Somente nos Essenciais. As fontes que você raramente abre também descem. Desligar não apaga o que foi aprendido.",
     "tools_bridge_link": "Veja sua leitura em Ajustes → Offline e dados → Sua leitura",
     "essentials_story_label": "História %{number}",
     "essentials_view_briefing": "Ver resumo do dia",

@@ -188,6 +188,7 @@ test("UNDO-STAY-2: on phones the Undo closes the pill row and nothing else moves
     { width: 360, height: 740, language: "pt-BR", showStatus: "unread" },
     { width: 320, height: 640, language: "pt-BR", showStatus: "unread" },
   ]
+  let bareCounts = 0
   for (const { language = "en-US", showStatus = "all", ...viewport } of devices) {
     const page = await openFeed(openApp, { ...viewport, language, settings: { showStatus } })
     const row = ".list-header-row-secondary"
@@ -227,6 +228,21 @@ test("UNDO-STAY-2: on phones the Undo closes the pill row and nothing else moves
           .map((element) => element.textContent),
       )
     expect(cut, where).toEqual([])
+    // Where the room is for the number alone, the number is there.
+    const [bare] = await page.locator(`${row} .list-header-count`).evaluateAll((elements) =>
+      elements
+        .filter((element) => element.closest(".list-header-status").clientWidth < 80)
+        .map((element) => ({
+          number: element.dataset.count,
+          shown: getComputedStyle(element, "::after").content,
+          width: element.getBoundingClientRect().width,
+        })),
+    )
+    if (bare) {
+      expect(bare.shown, where).toContain(`"${bare.number}"`)
+      expect(bare.width, where).toBeGreaterThan(0)
+      bareCounts += 1
+    }
 
     await page.getByRole("button", { name: COPY[language].more }).click()
     await page.getByRole("menuitem", { name: COPY[language].markAll }).click()
@@ -263,6 +279,7 @@ test("UNDO-STAY-2: on phones the Undo closes the pill row and nothing else moves
     await expectUsable(page, language)
     await expectRestored(page, mock, language)
   }
+  expect(bareCounts).toBeGreaterThan(0)
 })
 
 test("UNDO-STAY-3: in low windows every rail button, Undo included, fits without overlap", async ({

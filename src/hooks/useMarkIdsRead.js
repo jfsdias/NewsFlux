@@ -40,9 +40,10 @@ const getListIdentity = () =>
   createArticleListRequestKey({ content: contentState.get(), settings: settingsState.get() })
 
 /**
- * Marks some loaded stories as read: an explicit set of ids, reported and undone together through
- * the shared one-shot Mark All Undo store and coordinator. `direction` ("above" | "below") says
- * where they stand from the story the reader chose, when it was one that set them apart.
+ * Marks some loaded stories as read: an explicit set of ids, reported and undone together. A mark
+ * that succeeds has the lasting Undo of every bulk mark (showBulkReadUndo). `direction`
+ * ("above" | "below") says where they stand from the story the reader chose, when it was one that
+ * set them apart.
  */
 const useMarkIdsRead = () => {
   const { polyglot } = useStore(polyglotState)
