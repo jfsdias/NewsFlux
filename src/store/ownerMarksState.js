@@ -362,15 +362,16 @@ export const setStoriesKind = (
       continue
     }
     changed = true
+    const feedId = entry.feed?.id ?? entry.feed_id
     marks[id] = toRecord({
       mark,
-      feedId: entry.feed?.id ?? entry.feed_id,
+      feedId,
       at: Date.now(),
       kind,
       was,
       from,
-      // The app had it right: nothing to learn.
-      sample: isKnown || !isLearning ? null : entry,
+      // The app had it right, or no source to learn it for: nothing to learn.
+      sample: isKnown || !isLearning || !feedId ? null : entry,
     })
   }
   if (changed) {

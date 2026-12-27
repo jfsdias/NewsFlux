@@ -165,6 +165,16 @@ test("a story back in the list stays there when the reader takes it for what the
   restoreOwnerMarks(before)
 })
 
+test("a story whose source is not known keeps no words: there is no source to learn for", () => {
+  const before = snapshotOwnerMarks()
+  const { feed, feed_id: feedId, ...sourceless } = offer(5)
+  assert.ok(feed?.id ?? feedId)
+  setStoriesKind([sourceless], null)
+  assert.equal(markOf(5), "not-clickbait")
+  assert.equal(storedMarks()["5"].sample, undefined)
+  restoreOwnerMarks(before)
+})
+
 test("only the newest marks keep the words to learn from, and those are few", () => {
   const before = snapshotOwnerMarks()
   const long = {

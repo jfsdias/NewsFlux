@@ -63,13 +63,16 @@ export const answerOnce = (entry, learned = null) => {
     learnedAnswers.set(learned, new Map())
   }
   const answers = learnedAnswers.get(learned)
-  const known = answers.get(entry.id)
+  const id = entry?.id ?? null
+  const known = id === null ? undefined : answers.get(id)
   if (known && known.found === found && known.title === entry.title) {
     return known.answer
   }
   const taught = learned.judge(entry, sourceOf(entry), found?.kind ?? null)
   const answer = taught ? (taught.kind ? taught : null) : found
-  answers.set(entry.id, { answer, found, title: entry.title })
+  if (id !== null) {
+    answers.set(id, { answer, found, title: entry.title })
+  }
   return answer
 }
 
