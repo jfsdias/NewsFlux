@@ -20,6 +20,7 @@ NOW = 1_800_000_000
 DAY = 86400
 KEY = "synthetic-index-key"
 PATH = "/v1/same-story"
+NEWEST = "/v1/entries?status=read&status=unread&limit=1&order=id&direction=desc"
 
 
 def entry(number, age=0, feed=None, title=None):
@@ -32,9 +33,14 @@ class Source:
         self.pages = []
         self.paths = []
         self.owner = 1
+        self.newest = None  # the highest id when a full load starts; by default, that of the pages to come
 
     def get(self, url, **options):
-        self.paths.append(url.removeprefix(fixtures.BASE))
+        path = url.removeprefix(fixtures.BASE)
+        if path == NEWEST:
+            ids = [self.newest] if self.newest else [row["id"] for page in self.pages for row in page if row]
+            return HTTPResponse(200, {}, json.dumps({"entries": [{"id": max(ids)}] if ids else []}).encode(), "")
+        self.paths.append(path)
         payload = {"id": self.owner} if self.paths[-1] == "/v1/me" else {"entries": self.pages.pop(0)}
         return HTTPResponse(200, {}, json.dumps(payload).encode(), "")
 
@@ -72,6 +78,11 @@ class IndexTests(unittest.TestCase):
     def load(self, *pages, now=NOW):
         self.source.pages.extend(pages)
         list(self.index.refresh(now))
+
+    def prepare(self):
+        """Every step before the first score."""
+        while self.index._missing or self.index._uncounted:
+            self.assertTrue(self.index.step(self.models, self.gate))
 
     def finish(self):
         while self.index.pending:
@@ -164,7 +175,7 @@ class IndexTests(unittest.TestCase):
 
     def test_waiting_reader_preempts_then_resume_does_not_repeat_even_low_scores(self):
         self.load([entry(i) for i in range(1, 13)])
-        self.index.step(self.models, self.gate)
+        self.prepare()
         score = self.models.score_interruptible
         reader = threading.Thread(target=lambda: self.gate.acquire("reader"))
 
@@ -201,6 +212,24 @@ class IndexTests(unittest.TestCase):
         self.finish()
         self.assertEqual([b for a, b in self.models.pairs if a == "Launch 45"], ["Launch 2"])
 
+    def test_an_entry_that_arrives_behind_a_page_already_read_comes_with_the_next_turn(self):
+        self.source.newest = 200
+        # 201 is dated now and 202 three days ago: only 202 is on a page still to be read.
+        self.load([entry(i, feed=1) for i in range(101, 201)], [entry(202, 3 * DAY)])
+        self.load([entry(201), entry(202, 3 * DAY)], now=NOW + 60)
+        self.assertIn("after_entry_id=200&", self.source.paths[-1])
+        self.assertEqual(self.index.answer(1, [201, 202])["pending"], [201, 202])
+
+    def test_a_crowded_subject_is_crowded_from_the_first_score(self):
+        self.load([entry(i) for i in range(1, 46)])
+        while not self.models.pairs:
+            self.index.step(self.models, self.gate)
+        story = self.index.answer(1, [1])["stories"]["1"]
+        self.assertEqual({story["near"], *(item["near"] for item in story["others"])}, {44})
+
+    def test_no_answer_before_the_account_is_known(self):
+        self.assertEqual(self.index.answer(1, [1]), {"available": False, "reason_code": "INDEX_STARTING"})
+
     def test_accounts_never_share_rows_on_key_rotation(self):
         self.load([entry(1), entry(2)])
         self.finish()
@@ -213,7 +242,7 @@ class IndexTests(unittest.TestCase):
 
     def test_interrupted_batch_keeps_noncontiguous_whole_pairs(self):
         self.load([entry(i) for i in range(1, 5)])
-        self.index.step(self.models, self.gate)
+        self.prepare()
         with patch.object(self.models, "score_interruptible",
                           side_effect=RankingStopped([None, None, 3, 5, None, None])):
             self.index.step(self.models, self.gate)
@@ -285,6 +314,21 @@ class IndexTests(unittest.TestCase):
         work.cycle()
         self.assertEqual(work._home_list.call_count, 2)
 
+    def test_a_reader_who_comes_while_home_fails_is_not_forgotten(self):
+        work = self.work()
+        self.source.pages = [[]]
+
+        def fail():
+            work.nudge()
+            raise ValueError("failed")
+
+        work._home_list.side_effect = fail
+        with self.assertLogs(background._LOGGER, "WARNING"):
+            self.assertEqual(work.cycle(), 0)
+            work._wake.clear()
+            work.cycle()
+        self.assertEqual(work._home_list.call_count, 2)
+
     def test_failure_backoff_is_independent_and_identity_checked_again(self):
         work = self.work()
         clock = [1000]
@@ -353,13 +397,17 @@ class EndpointTests(unittest.TestCase):
         models = Models()
         work.index.step(models, self.http.gate)
         with self.assertLogs(server._LOGGER, "INFO") as logs:
+            asked = []
+
             def during_inference(pairs, should_stop):
+                asked.append(len(pairs))
                 self.assertFalse(self.http.gate.acquire_idle())
                 self.assertEqual(self.request(ids), (200, {"available": True, "complete": False, "stories": {},
                                                           "pending": [987654, 2], "persistent_state": False}))
                 return [4] * len(pairs)
             with patch.object(models, "score_interruptible", during_inference):
-                work.index.step(models, self.http.gate)
+                while not asked:
+                    work.index.step(models, self.http.gate)
             while work.index.pending:
                 work.index.step(models, self.http.gate)
             status, result = self.request(ids)

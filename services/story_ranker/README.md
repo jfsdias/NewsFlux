@@ -287,10 +287,11 @@ restart. Nothing is written to Miniflux.
   `{"available", "complete", "stories": {"<id>": {"title", "near", "others": [{"id", "feed_id", "published_at", "title", "score", "cosine", "near"}]}}, "pending", "persistent_state": false}`.
   `stories` has only the ids with a link, 20 others at most. Links are direct: A–B and B–C do not make A–C. `near` is how
   many entries of other feeds have a cosine of at least 0.75 with that title: on a subject that dozens of headlines repeat,
-  a high score says little. `pending` are ids not compared yet, `complete` says that none is left. The caller decides what
+  a high score says little; it is counted for every entry before the first score. `pending` are ids not compared yet, `complete` says that none is left. The caller decides what
   counts as the same story.
 - **Whose.** Only the key's account gets an answer; another one gets `{"available": false, "reason_code": "OTHER_ACCOUNT"}`.
-  Without the key file, or with a default profile that is not local, the code is `INDEX_OFF`.
+  Without the key file, or with a default profile that is not local, the code is `INDEX_OFF`; until the first turn after a
+  start has read the account, `INDEX_STARTING`.
 - **Cost.** About 19 MB for 4,000 entries. In 2,570 real headlines of 12 days, 7,768 pairs passed the cosine floor: about
   630 a day, two inferences each. The first build therefore takes hours of idle CPU, newest stories first.
 

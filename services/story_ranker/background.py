@@ -145,7 +145,7 @@ class BackgroundRanker:
             delay = self._home_cycle()
             if delay < CHECK_SECONDS:
                 return delay
-            if delay == PAUSE_SECONDS:
+            if delay == PAUSE_SECONDS and not self._wake.is_set():
                 self._home_retry = time.monotonic() + PAUSE_SECONDS
         deadline = now + CHECK_SECONDS
         try:

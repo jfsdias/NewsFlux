@@ -57,6 +57,7 @@ class Story:
     slot: int
     vector: array | None = None
     near: int = 0  # Bit sets by slot, so deletions need neither vectors nor a second comparison.
+    counted: bool = False
     scored: int = 0
     links: bytes = b""
     done: bool = False
@@ -72,6 +73,7 @@ class SameStoryIndex:
         self._stories: dict[int, Story] = {}
         self.pending = deque()
         self._missing = deque()
+        self._uncounted = deque()
 
     def retry(self):
         self._key_digest = None  # Recheck the account even if the file has not changed.
@@ -93,13 +95,17 @@ class SameStoryIndex:
                     self._stories.clear()
                     self.pending.clear()
                     self._missing.clear()
+                    self._uncounted.clear()
                     self._owner = owner
                     self._highest = self._reload_at = 0
             self._key_digest = digest
             yield
         full = now >= self._reload_at
         rows = {} if full else {i: story.row for i, story in self._stories.items()}
-        highest = 0 if full else self._highest
+        # Pages by date do not follow the ids. An entry that arrives behind a page already read has a higher id than
+        # this one, so the next turn finds it.
+        highest = self.source.page("/v1/entries?status=read&status=unread&limit=1&order=id&direction=desc", key)[2] \
+            if full else self._highest
         offset = 0
         while True:
             path = f"/v1/entries?status=read&status=unread&limit={PAGE}"
@@ -108,9 +114,10 @@ class SameStoryIndex:
             else:
                 path += f"&after_entry_id={highest}&order=id&direction=asc"
             page, count, last = self.source.page(path, key)
-            if not full and count and last <= highest:
-                raise RuntimeError("INDEX_CURSOR_STALLED")
-            highest = max(highest, last)
+            if not full:
+                if count and last <= highest:
+                    raise RuntimeError("INDEX_CURSOR_STALLED")
+                highest = max(highest, last)
             for row in page:
                 row["title"] = row["title"][:AFFINITY_TITLE_MAX_CHARS]
                 if now - WEEK <= row["published_ts"] <= now + FUTURE:
@@ -159,6 +166,7 @@ class SameStoryIndex:
             self._stories = stories
             self.pending = deque(s for s in stories.values() if not s.done)
             self._missing = deque(s for s in self.pending if s.vector is None)
+            self._uncounted = deque(s for s in self.pending if not s.counted)
 
     def _embed(self, embedder):
         batch = list(islice(self._missing, EMBED_BATCH))
@@ -167,23 +175,30 @@ class SameStoryIndex:
             norm = _norm(vector)
             self._missing.popleft().vector = array("f", [x / norm for x in vector])
 
-    def _compare(self, story):
-        candidates = []
-        near = []
-        for other in self._stories.values():
+    @staticmethod
+    def _cosines(story, others):
+        for other in others:
             if story.row["feed_id"] == other.row["feed_id"]:
                 continue
             if abs(story.row["published_ts"] - other.row["published_ts"]) > NEAR_DUP_WINDOW_HOURS * 3600:
                 continue
-            cosine = min(1.0, math.sumprod(story.vector, other.vector))
-            if cosine >= NEAR_COSINE:
-                near.append(other)
-            if cosine >= MIN_COSINE_F32:
-                candidates.append((-cosine, other.row["id"], other))
+            yield min(1.0, math.sumprod(story.vector, other.vector)), other
+
+    def _count(self):
+        """Before any score, so that no story of a crowded subject is ever reported as a lonely one."""
+        story = self._uncounted[0]
+        near = [other for cosine, other in self._cosines(story, (s for s in self._stories.values() if s.counted))
+                if cosine >= NEAR_COSINE]
         with self._lock:
             for other in near:
                 story.near |= 1 << other.slot
                 other.near |= 1 << story.slot
+            story.counted = True
+            self._uncounted.popleft()
+
+    def _compare(self, story):
+        candidates = [(-cosine, other.row["id"], other) for cosine, other in self._cosines(story, self._stories.values())
+                      if cosine >= MIN_COSINE_F32]
         story.todo = [(-negative, other) for negative, _, other in nsmallest(CANDIDATES, candidates)
                       if not story.scored & (1 << other.slot)]
 
@@ -213,6 +228,8 @@ class SameStoryIndex:
         try:
             if self._missing:
                 self._embed(runtime.embedder)
+            elif self._uncounted:
+                self._count()
             else:
                 story = self.pending[0]
                 if story.todo is None:
@@ -227,7 +244,7 @@ class SameStoryIndex:
     def answer(self, user_id, ids):
         with self._lock:
             if self._owner is None:
-                return {"available": False, "reason_code": "INDEX_OFF"}
+                return {"available": False, "reason_code": "INDEX_STARTING"}
             if self._owner != user_id:
                 return {"available": False, "reason_code": "OTHER_ACCOUNT"}
             requested = [self._stories[i] for i in ids if i in self._stories]
