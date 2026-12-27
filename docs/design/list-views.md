@@ -64,6 +64,8 @@ List and Editorial appearances only take the shared chrome; their rows are descr
     buttons", which opens Settings on Appearance. An active search or date filter whose button is
     hidden keeps More's active look. A button that does not apply to the list today (date, older,
     mark all on History) appears neither in the rail nor in More.
+  - **Beside an open story.** The rail stays whole: mark all as read acts on the list and leaves the
+    story open.
   - **Undo slot.** While an Undo offer is pending, a round button hangs directly below the rail's
     last button, absolutely placed so no rail button moves (DESIGN.md §5.3). Windows lower than
     520px do not mount it; the offer falls back to the snackbar there.

@@ -33,7 +33,6 @@ import { LIST_RAIL_BUTTON_ORDER, resolveListRailVisibleButtons } from "@/utils/l
 import { pickHeroImage } from "@/utils/list-views"
 
 const ListControlRail = ({
-  activeContent,
   articleListError,
   articleListUpdatedAt,
   closeSearchModal,
@@ -102,7 +101,7 @@ const ListControlRail = ({
   const chosenRailButtons = new Set(resolveListRailVisibleButtons(listRailButtons))
   const selectApplicable = selectionAvailable && !selectionMode
   const railButtonApplicable = {
-    "mark-all": infoFrom !== "history" && !activeContent,
+    "mark-all": infoFrom !== "history",
     date: showDateFilter,
     older: infoFrom !== "history",
     refresh: true,

@@ -131,7 +131,6 @@ const FooterPanel = ({
 }) => {
   const { from: source, id: sourceId } = info
   const { isArticleListReady } = useStore(contentState, { keys: ["isArticleListReady"] })
-  const { activeContent } = useStore(contentState, { keys: ["activeContent"] })
   const { isCompact } = useWindowClass()
   // Mark all as read acts on a loaded list: not on a failed or still-loading first load.
   const listLoadPhase = useStore(articleListLoadPhaseState)
@@ -714,7 +713,7 @@ const FooterPanel = ({
       <MarkAllReadButton
         disabled={!isArticleListReady || !isListLoaded || bulkOperationsDisabled}
         from={source}
-        hidden={Boolean(activeContent) || !showRailMarkAll}
+        hidden={!showRailMarkAll}
         loading={markingAllRead}
         onConfirm={handleMarkAllAsRead}
       />
@@ -724,7 +723,7 @@ const FooterPanel = ({
   const railHasAnyButton =
     (source !== "history" && showRailOlder) ||
     showRailRefresh ||
-    (source !== "history" && showRailMarkAll && !activeContent)
+    (source !== "history" && showRailMarkAll)
 
   if (isRail && !railHasAnyButton) {
     return null
