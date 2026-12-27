@@ -225,7 +225,7 @@ const suggestedBy = (story) =>
 /**
  * What the index knows of these stories. Each suggestion comes with its `rivals`: the other stories of the asking
  * story's own source that the index suggests for it, which the rule needs to tell a copy from running coverage. A
- * story whose suggestions are still being compared stays pending with them.
+ * story still being compared, or whose suggestions are, is only pending: half an answer could name a wrong copy.
  *
  * @param {Parameters<typeof ask>[0]} ids
  * @param {Parameters<typeof ask>[1]} [options]
@@ -259,7 +259,7 @@ export const getSameStory = async (ids, options) => {
   const waiting = new Set(response.pending)
   for (const [id, story] of response.stories) {
     const kept = suggestedBy(story)
-    if (kept.some((other) => pending.has(other.id))) {
+    if (pending.has(id) || kept.some((other) => pending.has(other.id))) {
       waiting.add(id)
       continue
     }

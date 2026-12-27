@@ -13,8 +13,9 @@ under one entry. The others are one tap away: in the "Also in N sources" sheet o
 they are all from its own source, in "Other versions" of its "…" menu (`StoryCopies.jsx`). The
 representative is the entry with the most body words, then the oldest, then the smallest id.
 
-Default product behavior: **group, never hide without an explicit action**. Nothing is marked as read;
-everything is reversible. Kill switch: `feedTriage` (default **on**) in Settings › Reading.
+Default product behavior: **group, never hide without an explicit action**. Grouping marks nothing as
+read; reading the shown story reads its copies too ("Read a story once, in every source", on by
+default, one Undo). Everything is reversible. Kill switch: `feedTriage` (default **on**) in Settings › Reading.
 
 The clickbait label this feature used to add is retired (2026-12-27): what is not news is told apart by
 rules, in five kinds ([not-news.md](not-news.md)).

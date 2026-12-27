@@ -222,6 +222,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("DUP-GRID-") &&
         !id.startsWith("SAME-STORY-") &&
         !id.startsWith("SAME-SERVER-") &&
+        !id.startsWith("SAME-READ-") &&
         !id.startsWith("STATUS-LABELS-") &&
         !id.startsWith("MORNING-") &&
         !id.startsWith("MAGAZINE-") &&
@@ -304,7 +305,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 167)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 168)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -347,7 +348,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     EXPECTED_SCENARIOS.find((scenario) => scenario.id === "NF-PWA-FOREGROUND-1")?.state,
     "PASSED",
   )
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-E01-")).length, 14)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-E01-")).length, 15)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0301-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0903-")).length, 5)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0904-")).length, 8)
@@ -371,6 +372,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUP-GRID-")).length, 1)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SAME-STORY-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SAME-SERVER-")).length, 5)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SAME-READ-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MORNING-")).length, 8)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MAGAZINE-")).length, 19)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MORNING-DESK-")).length, 8)

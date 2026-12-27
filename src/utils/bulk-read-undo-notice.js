@@ -11,6 +11,7 @@ import {
   UNDO_BUTTON_CLASS_NAME,
   UNDO_SNACKBAR_CLASS_NAME,
 } from "./mark-all-read-undo"
+import { countCopiesRead } from "./same-story/read-copies"
 import { resetUndoNotices, showUndoNotice } from "./undo-notice"
 
 import { updateEntriesStatusInBatches } from "@/apis"
@@ -34,6 +35,18 @@ listenKeys(dataState, ["sessionRevision"], (data, previous) => {
     resetUndoNotices()
   }
 })
+
+// A whole source may take many copies with it, out of sight: how many is said once they are known.
+const sayCopiesRead = async (entryIds, isCurrent, polyglot) => {
+  const count = await countCopiesRead(entryIds)
+  if (count > 0 && isCurrent()) {
+    Notification.success({
+      title: polyglot.t("actions.copies_read_too", { smart_count: count }),
+      content: "",
+      duration: 3000,
+    })
+  }
+}
 
 export const showBulkReadUndo = ({
   entryIds,
@@ -61,11 +74,15 @@ export const showBulkReadUndo = ({
   )
   const id = lasting ? getMarkAllReadUndoNotificationId(token) : warningId(token)
   const undoLabel = polyglot.t("actions.undo")
+  let isUndone = false
   const onUndo = (onConsume) =>
     performCoordinatedMarkAllReadUndo({
       token,
       undoActions,
-      onConsume,
+      onConsume: () => {
+        isUndone = true
+        onConsume?.()
+      },
       getCurrentSessionRevision: getDataSessionRevision,
       updateEntriesStatusInBatches: async (ids, status, options) => {
         await updateEntriesStatusInBatches(ids, status, options)
@@ -87,6 +104,7 @@ export const showBulkReadUndo = ({
         }
       },
     })
+  void sayCopiesRead(entryIds, () => isCurrent() && !isUndone, polyglot)
   const duration = MARK_ALL_READ_UNDO_DURATION_MS
   const onClose = () => undoActions.clear(token)
   if (!lasting) {

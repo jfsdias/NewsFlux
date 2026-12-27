@@ -11,6 +11,7 @@ import TimeLabel from "@/components/ui/TimeLabel"
 import useSourceNames from "@/hooks/useHomeSourceNames"
 import { polyglotState } from "@/hooks/useLanguage"
 import useOpenUnloaded from "@/hooks/useOpenUnloaded"
+import { settingsState } from "@/store/settingsState"
 import {
   differentHeadline,
   groupStoryCopies,
@@ -158,6 +159,7 @@ const useLoadedCopies = (copies) => {
 
 const CopyLines = ({ activation, copies, entry, onClose }) => {
   const { polyglot } = useStore(polyglotState)
+  const { readCopiesToo } = useStore(settingsState, { keys: ["readCopiesToo"] })
   const resolveSource = useSourceNames()
   const loaded = useLoadedCopies(copies)
   const { sources, versions } = groupStoryCopies(entry, loaded)
@@ -206,6 +208,9 @@ const CopyLines = ({ activation, copies, entry, onClose }) => {
         </h3>
       )}
       {versions.map((copy) => renderCopy(copy))}
+      {readCopiesToo && (
+        <p className="story-copy-note">{polyglot.t("article_card.read_together")}</p>
+      )}
     </>
   )
 }

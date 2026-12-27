@@ -7,6 +7,8 @@ import { getSameStory, SAME_STORY_MAX_IDS, sameStoryEndpoint } from "@/utils/sam
 const SAME_STORY_FRESH_TTL_MS = 600_000
 const SAME_STORY_RETRY_TTL_MS = 60_000
 const MAX_SAME_STORY_CACHE_IDS = 2000
+// The server has no index for this account, and waiting brings none.
+const NO_INDEX_REASONS = new Set(["INDEX_OFF", "OTHER_ACCOUNT"])
 
 // By story, what `getSameStory` answers.
 export const sameStoryState = atom(new Map())
@@ -77,6 +79,8 @@ const createSameStoryStore = (targetAtom) => {
   const cache = new Map()
   // The stories on screen: a list longer than the limit keeps them all.
   let shownIds = new Set()
+  // After a failure, `answersOf` asks nothing more until then.
+  let quietUntil = 0
   const queuedIds = new Set()
   let inFlight = /** @type {{ promise: Promise<unknown> } | null} */ (null)
   let sessionRevision = getDataSessionRevision()
@@ -101,6 +105,7 @@ const createSameStoryStore = (targetAtom) => {
     cache.clear()
     shownIds.clear()
     queuedIds.clear()
+    quietUntil = 0
     if (targetAtom.get().size > 0) {
       targetAtom.set(new Map())
     }
@@ -250,7 +255,52 @@ const createSameStoryStore = (targetAtom) => {
     return start(batch, opts)
   }
 
-  return { request, syncSession }
+  /**
+   * What the index knows of any stories, on screen or not. What the list already asked is not asked again.
+   * `unasked` are the ones nobody could answer for yet: none where there is no index to wait for.
+   */
+  const answersOf = async (rawIds, overrides) => {
+    const opts = overrides ? { ...defaults, ...overrides } : defaults
+    syncSession(opts.getSessionRevision)
+    const requestRevision = sessionRevision
+    const answers = new Map()
+    const pending = []
+    let unasked = []
+    for (const id of positiveIdsOf(rawIds)) {
+      const hit = cache.get(id)
+      if (hit?.record) {
+        answers.set(id, hit.record)
+      } else if (hit?.ttlMs !== SAME_STORY_FRESH_TTL_MS || !isFresh(id, opts.now())) {
+        unasked.push(id)
+      }
+    }
+    if (opts.endpoint() === null) {
+      return { answers, unasked: [] }
+    }
+    while (unasked.length > 0 && canAsk(opts) && opts.now() >= quietUntil) {
+      const response = await opts
+        .getSameStory(unasked.slice(0, opts.batchLimit), { auth: authValue(opts.auth) })
+        .catch(() => null)
+      if (opts.getSessionRevision() !== requestRevision) {
+        return { answers: new Map(), unasked: [] }
+      }
+      if (response?.available !== true) {
+        quietUntil = opts.now() + SAME_STORY_RETRY_TTL_MS
+        if (NO_INDEX_REASONS.has(response?.reasonCode)) {
+          return { answers, unasked: [] }
+        }
+        break
+      }
+      for (const [id, record] of response.stories) {
+        answers.set(id, record)
+      }
+      pending.push(...response.pending)
+      unasked = unasked.slice(opts.batchLimit)
+    }
+    return { answers, unasked: [...unasked, ...pending] }
+  }
+
+  return { answersOf, request, syncSession }
 }
 
 const defaultStore = createSameStoryStore(sameStoryState)
@@ -272,3 +322,6 @@ dataState.subscribe(() => {
  * }} [options]
  */
 export const requestSameStory = (ids, options) => defaultStore.request(ids, options)
+
+/** @param {number[]} ids @param {Parameters<typeof requestSameStory>[1]} [options] */
+export const sameStoryAnswersOf = (ids, options) => defaultStore.answersOf(ids, options)

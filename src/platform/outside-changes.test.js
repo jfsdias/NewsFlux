@@ -8,11 +8,13 @@ globalThis.__outside = {
   acceptEntriesStatus: (entries, status) =>
     calls.push(["status", entries.map(({ id }) => id), status]),
   contentState: { get: () => content },
+  getDataSessionRevision: () => 3,
   invalidateArticleList: () => calls.push(["refresh"]),
   keepOutsideChange: async (ids, updates) => {
     calls.push(["keep", ids, updates])
   },
   patchEntries: (entries, byId) => entries.map((entry) => ({ ...entry, ...byId.get(entry.id) })),
+  publishEntryStatusBatchEvent: (event) => calls.push(["batch", event]),
   publishedSnapshot: () => ({ essentials: [], latest: [{ id: 9, feedId: 7, read: false }] }),
   setActiveContent: (entry) => {
     content.activeContent = entry
@@ -30,6 +32,8 @@ const mocks = {
     "setActiveContent",
     "setEntries",
   ],
+  "@/store/dataState": ["getDataSessionRevision"],
+  "@/utils/entry-status-mutation-events": ["publishEntryStatusBatchEvent"],
   "@/utils/fetched-content": ["patchEntries"],
   "@/utils/offline-reading": ["keepOutsideChange"],
 }
@@ -55,11 +59,12 @@ beforeEach(() => {
   content.entries = [{ id: 1, starred: false, status: "unread" }]
 })
 
-test("a story read in a widget is read in the lists and in the copy", () => {
+test("a story read in a widget is read in the lists and in the copy; one never loaded is told apart", () => {
   applyOutsideChanges({ ids: [1, 9, 404], read: true })
   assert.deepEqual(calls, [
     ["keep", [1, 9, 404], { status: "read" }],
     ["status", [1, 9], "read"],
+    ["batch", { entryIds: [404], targetStatus: "read", sessionRevision: 3 }],
     ["refresh"],
   ])
 })
