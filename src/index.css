@@ -193,6 +193,15 @@ html[data-status-scrim="on"] .pwa-status-bar {
   }
 }
 
+/* A message keeps out from under the clock's strip at a side of the screen, and on the open book
+   it belongs to the right page, clear of the crease. */
+.arco-message-wrapper {
+  left: var(--nf-fold-right, 0px);
+  width: calc(100% - var(--nf-fold-right, 0px));
+  padding-right: calc(10px + env(safe-area-inset-right, 0px));
+  padding-left: calc(10px + max(0px, env(safe-area-inset-left, 0px) - var(--nf-fold-right, 0px)));
+}
+
 /* Message toasts clear the list header on every touch layout and every window under 1100px,
    mirroring the snackbar placement below. */
 @media screen and (max-width: 1099px), (pointer: coarse) {

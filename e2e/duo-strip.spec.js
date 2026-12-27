@@ -9,6 +9,7 @@ import { expect, test } from "./support/fixtures.js"
  */
 
 const DUO_OPEN = { width: 951, height: 669 }
+const DUO_CLOSED = { width: 466, height: 678 }
 const STRIP = 84
 const CREASE = [467, 483]
 
@@ -89,17 +90,22 @@ const inBand = (page, [from, to], root) =>
     [from, to, root],
   )
 
-/** The open Duo with its strip. */
-const openWithStrip = async ({ mock, openApp }, { dataset = "lists", path, ...options }) => {
+/** The Duo with its strip, open unless said otherwise. */
+const openWithStrip = async (
+  { mock, openApp },
+  { closed = false, dataset = "lists", path, ...options },
+) => {
   await mock.dataset(dataset)
   const { context, page } = await openApp({
     path: null,
-    ...DUO_OPEN,
+    ...(closed ? DUO_CLOSED : DUO_OPEN),
     touch: true,
     settings: { markReadBy: "manually", themeMode: "dark" },
     ...options,
   })
-  await withFold(context)
+  if (!closed) {
+    await withFold(context)
+  }
   const cdp = await context.newCDPSession(page)
   const putStrip = (side) =>
     cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { [side]: STRIP, bottom: 34 } })
@@ -181,6 +187,37 @@ for (const [name, button] of [
     await expectClear(app, { root: ".reader-sheet-wrap" })
   })
 }
+
+test("DUO-STRIP-message: a passing message keeps clear, open and closed", async ({
+  mock,
+  openApp,
+}) => {
+  for (const [state, width, start] of [
+    ["closed", DUO_CLOSED.width, 0],
+    // Open, a message belongs to the right page: across the two it would be cut by the crease.
+    ["open", DUO_OPEN.width, CREASE[1]],
+  ]) {
+    const { page, putStrip } = await openWithStrip(
+      { mock, openApp },
+      { closed: state === "closed", path: "/settings", provisionedApiKey: true },
+    )
+    // No answer at all: the longest message there is, and it says so at once.
+    await page.route("**/api/reading-signals/healthz", (route) => route.abort())
+    await page.locator('[data-settings-tab-key="offline-data"]').tap()
+    const toggle = page.getByRole("switch", { name: "Learn from my reading" })
+    for (const side of ["right", "left"]) {
+      await putStrip(side)
+      await toggle.tap()
+      const message = page.locator(".arco-message").filter({ hasText: "did not answer" })
+      await expect(message).toBeVisible()
+      const box = await message.boundingBox()
+      const label = `${state}, strip at the ${side}`
+      expect(box.x, label).toBeGreaterThanOrEqual(Math.max(start, side === "left" ? STRIP : 0))
+      expect(box.x + box.width, label).toBeLessThanOrEqual(width - (side === "right" ? STRIP : 0))
+      await expect(message).toHaveCount(0)
+    }
+  }
+})
 
 test.describe("first steps", () => {
   test.use({ appTour: true, readerCoach: true })
