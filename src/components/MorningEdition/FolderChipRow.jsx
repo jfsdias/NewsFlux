@@ -15,8 +15,9 @@ import { showCountsState } from "@/store/settingsState"
  */
 // Overflow cue: `data-fade-start` / `data-fade-end` are set while chips are hidden before / after the
 // visible ones, and the CSS fades those edges. Plain scroll and resize listeners, so it works in every
-// engine (iOS Safari included).
-const useOverflowCue = (ref) => {
+// engine (iOS Safari included). Chips that come or go start it over: the row keeps its own size then,
+// and nothing else would tell.
+const useOverflowCue = (ref, chips) => {
   useEffect(() => {
     const row = ref.current
     if (!row) {
@@ -38,7 +39,7 @@ const useOverflowCue = (ref) => {
       row.removeEventListener("scroll", update)
       observer?.disconnect()
     }
-  }, [ref])
+  }, [chips, ref])
 }
 
 export const FolderChips = ({
@@ -51,7 +52,7 @@ export const FolderChips = ({
 }) => {
   const showCounts = useStore(showCountsState)
   const rowRef = useRef(null)
-  useOverflowCue(rowRef)
+  useOverflowCue(rowRef, folders.map(({ id }) => id).join(" "))
   return (
     <div
       ref={rowRef}

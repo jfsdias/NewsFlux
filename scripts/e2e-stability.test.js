@@ -305,7 +305,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 170)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 171)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -396,7 +396,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-SCROLL-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-FIX-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-READER-")).length, 16)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-SET-")).length, 13)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-SET-")).length, 14)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LISTS-FINAL-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-ROOM-")).length, 40)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-ROOM-3-")).length, 12)
