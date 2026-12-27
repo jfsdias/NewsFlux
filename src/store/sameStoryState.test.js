@@ -43,7 +43,7 @@ Object.defineProperty(globalThis, "localStorage", {
 })
 
 const { resetData } = await import(pathToFileURL(path.join(sourceRoot, "store/dataState.js")).href)
-const { requestSameStory, sameStoryState } = await import(
+const { requestSameStory, sameStoryAnswersOf, sameStoryState } = await import(
   pathToFileURL(path.join(sourceRoot, "store/sameStoryState.js")).href
 )
 
@@ -147,6 +147,46 @@ test("fresh answers wait 10 min; pending, available:false and failures retry aft
   nextResult = makeResponse({ 1: { title: "S1", near: 0, others: [makeOther(201)] } })
   await requestSameStory([1, 3], opts)
   assert.deepEqual(asked.at(-1), [1, 3])
+})
+
+test("a story nobody could answer for is asked again later, unless there is no index to answer", async () => {
+  let clock = 5_000_000
+  const asked = []
+  let answer = null
+  const opts = {
+    endpoint: () => "/api/story-candidates/v1/same-story",
+    auth: () => AUTH,
+    isOnline: () => true,
+    now: () => clock,
+    getSameStory: async (ids) => {
+      asked.push(ids)
+      if (!answer) {
+        throw new Error("timeout")
+      }
+      return answer
+    },
+  }
+  const unaskedOf = async (ids, changes) => {
+    clock += 60_000
+    const { unasked } = await sameStoryAnswersOf(ids, { ...opts, ...changes })
+    return unasked
+  }
+
+  answer = makeResponse({ 1: { title: "S1", near: 0, others: [] } }, [2])
+  assert.deepEqual(await unaskedOf([1, 2]), [2])
+  answer = null
+  assert.deepEqual(await unaskedOf([1, 2]), [1, 2])
+  answer = { available: false, reasonCode: "INDEX_STARTING" }
+  assert.deepEqual(await unaskedOf([1, 2]), [1, 2])
+  assert.deepEqual(await unaskedOf([1, 2], { isOnline: () => false }), [1, 2])
+
+  for (const reasonCode of ["INDEX_OFF", "OTHER_ACCOUNT"]) {
+    answer = { available: false, reasonCode }
+    assert.deepEqual(await unaskedOf([1, 2]), [])
+  }
+  const before = asked.length
+  assert.deepEqual(await unaskedOf([1, 2], { endpoint: () => null }), [])
+  assert.equal(asked.length, before)
 })
 
 test("later failure never clears earlier answer, and equal answer preserves reference", async () => {

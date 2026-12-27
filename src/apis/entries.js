@@ -303,7 +303,7 @@ const getEntryIds = async ({ status, starred, offset = 0, limit, publishedAfter 
   return apiClient.get(`/v1/entries/ids?${queryParams}`)
 }
 
-const getAllEntryIds = async (filters) => {
+export const getAllEntryIds = async (filters) => {
   // Collect all matching IDs before updating them so pagination offsets remain stable.
   const entryIds = []
   let offset = 0

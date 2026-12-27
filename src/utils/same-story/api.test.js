@@ -242,6 +242,8 @@ test("a story waits for its suggestions to be compared; a failed second question
   const waiting = await indexOf({ 101: STORY, 202: COPY }, { pending: [202] }).lookUp([101])
   assert.deepEqual(waiting.pending, [101])
   assert.equal(waiting.stories.size, 0)
+  const half = await indexOf({ 101: STORY, 202: COPY }, { pending: [101] }).lookUp([101])
+  assert.deepEqual([half.pending, [...half.stories]], [[101], []])
   await assert.rejects(() => indexOf({ 101: STORY }, { failAt: 1 }).lookUp([101]))
   const off = await indexOf({ 101: STORY }, { offAt: 1 }).lookUp([101])
   assert.equal(off.available, false)

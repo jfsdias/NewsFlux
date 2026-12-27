@@ -6,7 +6,8 @@ import { expect, test } from "./support/fixtures.js"
  *
  * Invariant under test: duplicate presentation is a view-only projection. Opening, closing or
  * navigating sheets must never send a read/unread change to Miniflux; only
- * explicit user actions may, and they act on exactly what the user chose.
+ * explicit user actions may. They act on what the user chose and, unless "Read a story once, in
+ * every source" is off, on its copies: reading one version reads them all (owner, 27 December 2026).
  *
  * The synthetic Miniflux records every `PUT /v1/entries` as a mutation, so "no implicit mutation"
  * is asserted as `mock.mutations()` staying empty. Duplicates are matched by title (the setting
@@ -69,10 +70,6 @@ const versions = async (page, id) => {
 const firstIds = async (page, count) => {
   const ids = await entryIds(page)
   return ids.slice(0, count)
-}
-const mutatedIds = async (mock) => {
-  const mutations = await mock.mutations()
-  return mutations.flatMap(({ entryIds: ids }) => ids)
 }
 
 const expectNoMutations = async (mock) => {
@@ -227,40 +224,41 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     await expectNoMutations(mock)
   })
 
-  test("NF-E01-DUP-6: read-on-scroll marks only displayed entries, never hidden duplicates", async ({
-    openApp,
-    mock,
-  }) => {
-    const seed = await seedDuplicates(mock)
-    await mock.inject(60, { age: 10 })
-    const { page } = await openList(openApp, { settings: { markReadOnScroll: true } })
-    const list = page.locator(
-      ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper",
-    )
-    expect(await firstIds(page, 3)).toEqual([seed.A[0], seed.U, seed.B[0]])
-    await list.hover()
-    for (let step = 0; step < 4; step += 1) {
-      await page.mouse.wheel(0, 900)
-    }
-    await expect
-      .poll(() => mock.mutations().then((mutations) => mutations.length), { timeout: 15_000 })
-      .toBeGreaterThan(0)
-    await page.waitForTimeout(400)
-    const mutations = await mock.mutations()
-    expect(mutations.every(({ status }) => status === "read")).toBe(true)
-    const marked = await mutatedIds(mock)
-    const readIds = await mock.readIds()
-    // Product rule: read-on-scroll acts on what the user actually scrolled past, i.e. rendered
-    // cards. Collapsed duplicates are not rendered, so they are never marked.
-    expect(marked).toContain(seed.A[0])
-    for (const hiddenId of [seed.A[1], seed.A[2], seed.B[1]]) {
-      expect(marked).not.toContain(hiddenId)
-    }
-    expect(readIds).toEqual(expect.arrayContaining(marked))
-    for (const hiddenId of [seed.A[1], seed.A[2], seed.B[1]]) {
-      expect(readIds).not.toContain(hiddenId)
-    }
-  })
+  for (const [id, readCopiesToo, title] of [
+    ["NF-E01-DUP-6", true, "read-on-scroll reads what was scrolled past, and its copies"],
+    ["NF-E01-DUP-14", false, "with the setting off, read-on-scroll never reads the hidden copies"],
+  ]) {
+    test(`${id}: ${title}`, async ({ openApp, mock }) => {
+      const seed = await seedDuplicates(mock)
+      await mock.inject(60, { age: 10 })
+      const { page } = await openList(openApp, {
+        settings: { markReadOnScroll: true, readCopiesToo },
+      })
+      const list = page.locator(
+        ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper",
+      )
+      expect(await firstIds(page, 3)).toEqual([seed.A[0], seed.U, seed.B[0]])
+      await list.hover()
+      for (let step = 0; step < 4; step += 1) {
+        await page.mouse.wheel(0, 900)
+      }
+      await expect.poll(() => mock.readIds(), { timeout: 15_000 }).toContain(seed.B[0])
+      const hiddenIds = [seed.A[1], seed.A[2], seed.B[1]]
+      // With the setting off, long enough for a copy to have followed.
+      await (readCopiesToo
+        ? expect
+            .poll(() => mock.readIds(), { timeout: 15_000 })
+            .toEqual(expect.arrayContaining(hiddenIds))
+        : page.waitForTimeout(400))
+      const mutations = await mock.mutations()
+      expect(mutations.every(({ status }) => status === "read")).toBe(true)
+      const readIds = await mock.readIds()
+      expect(readIds).toContain(seed.A[0])
+      for (const hiddenId of hiddenIds) {
+        expect(readIds.includes(hiddenId)).toBe(readCopiesToo)
+      }
+    })
+  }
 
   test("NF-E01-DUP-7: pagination grows a group and keeps the sheet open", async ({
     openApp,
@@ -376,7 +374,7 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     await expectNoMutations(mock)
   })
 
-  test("NF-E01-DUP-10: selection mode keeps grouping and marks exactly the chosen entries", async ({
+  test("NF-E01-DUP-10: selection mode keeps grouping and marks the chosen entries with their copies", async ({
     openApp,
     mock,
   }) => {
@@ -392,9 +390,10 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     await expectNoMutations(mock)
     await checkboxes.first().check()
     await page.getByRole("button", { name: "Mark as read", exact: true }).click()
-    await expect.poll(() => mock.readIds()).toEqual([seed.A[0]])
+    await expect.poll(() => mock.readIds()).toHaveLength(3)
     expect(await mock.mutations()).toEqual([
       { entryIds: [seed.A[0]], status: "read", outcome: "applied" },
+      { entryIds: [seed.A[1], seed.A[2]], status: "read", outcome: "applied" },
     ])
   })
 

@@ -125,6 +125,13 @@
   pointer-events: auto;
 }
 
+/* This menu takes taps while it opens, so it only fades in: stretched as Arco does, its lower items would still move
+   by most of a row and a quick tap would reach the one above. */
+.card-quick-actions-popup.slideDynamicOrigin-appear,
+.card-quick-actions-popup.slideDynamicOrigin-enter {
+  transform: none;
+}
+
 .card-quick-actions-popup.slideDynamicOrigin-appear > .mobile-action-menu,
 .card-quick-actions-popup.slideDynamicOrigin-appear-active > .mobile-action-menu,
 .card-quick-actions-popup.slideDynamicOrigin-enter > .mobile-action-menu,

@@ -7,6 +7,8 @@ import {
   setActiveContent,
   setEntries,
 } from "@/store/contentState"
+import { getDataSessionRevision } from "@/store/dataState"
+import { publishEntryStatusBatchEvent } from "@/utils/entry-status-mutation-events"
 import { patchEntries } from "@/utils/fetched-content"
 import { keepOutsideChange } from "@/utils/offline-reading"
 
@@ -41,7 +43,15 @@ const applyOutsideChanges = ({ ids, read, starred }) => {
     ...(typeof starred === "boolean" && { starred }),
   })
   if (typeof read === "boolean") {
-    acceptEntriesStatus(ids.map((id) => knownEntry(id)).filter(Boolean), read ? "read" : "unread")
+    const targetStatus = read ? "read" : "unread"
+    const known = new Map(ids.map((id) => [id, knownEntry(id)]))
+    acceptEntriesStatus([...known.values()].filter(Boolean), targetStatus)
+    // Stories the app never loaded: their copies in other sources, and Home, follow too.
+    const sessionRevision = getDataSessionRevision()
+    publishEntryStatusBatchEvent(
+      { entryIds: ids.filter((id) => !known.get(id)), targetStatus, sessionRevision },
+      sessionRevision,
+    )
   }
   if (typeof starred === "boolean") {
     const byId = new Map(ids.map((id) => [id, { starred }]))

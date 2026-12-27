@@ -50,6 +50,7 @@ const Reading = () => {
     openSourceOnCardClick,
     orderBy,
     pageSize,
+    readCopiesToo,
     removeDuplicates,
     skipMarkAllReadConfirmation,
     swipeLeftAction,
@@ -71,6 +72,7 @@ const Reading = () => {
       "openSourceOnCardClick",
       "orderBy",
       "pageSize",
+      "readCopiesToo",
       "removeDuplicates",
       "skipMarkAllReadConfirmation",
       "swipeLeftAction",
@@ -221,6 +223,16 @@ const Reading = () => {
           <Switch
             checked={markReadOnScroll}
             onChange={(value) => updateSettings({ markReadOnScroll: value })}
+          />
+        </SettingItem>
+
+        <SettingItem
+          description={polyglot.t("settings.read_copies_too_description")}
+          title={polyglot.t("settings.read_copies_too_label")}
+        >
+          <Switch
+            checked={readCopiesToo}
+            onChange={(value) => updateSettings({ readCopiesToo: value })}
           />
         </SettingItem>
 

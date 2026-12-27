@@ -23,7 +23,7 @@ The future product projection for Story Identity is strictly bounded:
 - **UNREAD:** Remains strictly chronological, article-level, and unclustered (`UNREAD_CLUSTERING=NO`).
 - **MINIFLUX UPSTREAM:** Zero mutations (`MINIFLUX_WRITES=0`); no category, feed, or entry changes. Miniflux remains the authoritative source-of-truth for article, feed, category, read, and star state.
 - **STORAGE GOVERNANCE:** `STORY_IDENTITY_PRODUCTION_STORAGE=HOLD_ARCHITECTURE_DECISION`. No new persistent state is authorized in this track (`NEW_PRODUCTION_PERSISTENT_STATE_AUTHORIZED=NO`).
-- **READ CASCADE:** Strictly prohibited (`READ_CASCADE=PROHIBITED`); marking one article read never marks its cluster siblings read.
+- **READ CASCADE:** Strictly prohibited (`READ_CASCADE=PROHIBITED`); marking one article read never marks its cluster siblings read. _Superseded for direct copies by the owner on 2026-12-27 (`SAME-STORY-01`): reading a story also reads the copies its card lists, never a chain of them, with one Undo and a setting. This track itself still writes nothing._
 - **PERSONALIZATION INVARIANCE:** Personalization signals (read status, starred entries, user scoring, reading history, folder arrangement) **MUST NOT** define or alter `SAME_EVENT` boundaries. `SAME_EVENT` is an objective property of the published articles and the real-world events they report.
 
 ---

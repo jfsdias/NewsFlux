@@ -150,6 +150,13 @@
   color: var(--nf-text-secondary);
   font: var(--nf-type-body);
 }
+.story-copy-note {
+  margin: 0;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--nf-separator-subtle);
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+}
 .story-copy-headline {
   grid-column: 2/-1;
   color: var(--nf-text-secondary);

@@ -17,7 +17,7 @@ const sourceId = (entry) => String(entry.feed_id ?? entry.feed?.id ?? "")
 // long list would compare all its headlines again.
 const passedByAnswer = new WeakMap()
 
-const otherSourcesOf = (story, answer, feedsById) => {
+export const otherSourcesOf = (story, answer, feedsById) => {
   const asked = [story.title, story.published_at, sourceId(story)].join("\n")
   const known = passedByAnswer.get(answer)
   if (known?.asked === asked && known.feedsById === feedsById) {
@@ -108,6 +108,19 @@ export const cardIdOf = (
   )
   const tapped = tappedCopyState.get()
   return tapped.copyId === id && cards.includes(tapped.cardId) ? tapped.cardId : (cards[0] ?? id)
+}
+
+/** A story and its copies as the sheet lists them: for a copy opened from there, the card and the other ones. */
+export const versionsOnScreen = (id) => {
+  const shown = visibleEntriesState.get()
+  const storyCopies = storyCopiesState.get()
+  const cardId = cardIdOf(id, shown, storyCopies)
+  const card = shown.find((entry) => entry.id === cardId)
+  const versions = card ? [card, ...(storyCopies.get(cardId) ?? [])] : []
+  return {
+    copies: versions.filter((version) => version.id !== id),
+    source: versions.find((version) => version.id === id)?.feed_id,
+  }
 }
 
 export const openCardIdState = computed(

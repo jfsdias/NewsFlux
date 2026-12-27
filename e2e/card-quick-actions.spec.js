@@ -11,6 +11,22 @@ const revealCardActions = async (page) => {
 }
 const actionMenu = (page) => page.locator(".mobile-action-menu").filter({ visible: true })
 
+// The different heights the menu takes on screen while it opens: stretched, its items would move under the finger.
+const watchMenuHeights = async (page) => {
+  await page.evaluate(() => {
+    globalThis.menuHeights = new Set()
+    const watch = () => {
+      const menu = document.querySelector(".mobile-action-menu")
+      if (menu) {
+        globalThis.menuHeights.add(Math.round(menu.getBoundingClientRect().height))
+      }
+      requestAnimationFrame(watch)
+    }
+    watch()
+  })
+  return () => page.evaluate(() => [...globalThis.menuHeights])
+}
+
 const touchPrimaryCard = async (openApp, viewport, path = "/all") => {
   const { page } = await openApp({
     path,
@@ -361,8 +377,11 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
       settings: { articleListLayout: "column", showStatus: "all" },
     })
     await revealCardActions(page)
+    const menuHeights = await watchMenuHeights(page)
     await cardActions(page).tap()
     await expect(actionMenu(page)).toBeVisible()
+    await expect(page.locator(".card-quick-actions-popup")).toHaveClass(/appear-done/)
+    expect(await menuHeights()).toHaveLength(1)
     await cardActions(page).tap()
     await expect(actionMenu(page)).toBeHidden()
     await cardActions(page).tap()

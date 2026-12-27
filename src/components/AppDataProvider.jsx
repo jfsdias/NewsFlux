@@ -7,9 +7,12 @@ import { authState } from "@/store/authState"
 import { contentState, invalidateArticleList } from "@/store/contentState"
 import { getAuthSessionKey } from "@/utils/auth"
 import { startOfflineReading } from "@/utils/offline-reading"
+import { startReadingCopies } from "@/utils/same-story/read-copies"
 
 const SessionAppDataProvider = ({ children }) => {
   const [coordinator] = useState(createAppDataCoordinator)
+
+  useEffect(() => startReadingCopies(), [])
 
   useEffect(() => {
     const stopOfflineReading = startOfflineReading({

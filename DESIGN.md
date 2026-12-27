@@ -284,6 +284,10 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
   digest notification (a dot replaces the count in the circular Lock Screen widget), while the
   Android Unread count widget, new-story group count and Shortcuts count action keep theirs.
 - Nothing is ever marked read silently; filters that hide old items are view-only [owner].
+- **One story, read once** [owner]: reading a story, in whatever way, also reads its copies, exactly
+  the ones its card lists under "Also in". The sheet says so, marking a whole list says how many, and
+  whatever brings the story back (Undo, "Mark as unread") brings back the copies it took and no
+  others. Stars never follow. A switch in Reading settings turns it off.
 
 ### 5.3 Item actions
 
