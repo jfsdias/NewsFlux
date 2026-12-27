@@ -610,8 +610,7 @@ test("FEED-MAG-beside-turned: a story closed upright leaves the list where it is
   const top = await link.evaluate(
     (node) => node.closest('[role="list"] > * > *').getBoundingClientRect().top,
   )
-  expect(top).toBeGreaterThan(-1)
-  expect(top).toBeLessThan(DUO_REAL.height / 3)
+  expect(Math.abs(top)).toBeLessThan(2)
 })
 
 // Beside a story the lists of every layout become one column; closed, they are as they were. With
