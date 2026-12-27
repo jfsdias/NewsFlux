@@ -9,7 +9,8 @@ import "./NotNews.css"
  * What a story is instead of news, in its meta line. A tap says why and lets the reader correct it.
  *
  * @param {{ entry: { id: number }, isStatic?: boolean, label: string }} props `label` is a verdict's
- *   (utils/not-news/verdict.js); `isStatic` while a tap on the story selects it.
+ *   (utils/not-news/verdict.js); `isStatic` where the label is part of the
+ *   story's own link (the List layout) or a tap on the story selects it: its menu says why instead.
  */
 const NotNewsBadge = ({ entry, isStatic = false, label }) => {
   const { polyglot } = useStore(polyglotState)
@@ -28,8 +29,6 @@ const NotNewsBadge = ({ entry, isStatic = false, label }) => {
       className="not-news-badge"
       type="button"
       onClick={(event) => {
-        // In the List layout the badge stands inside the story's link.
-        event.preventDefault()
         event.stopPropagation()
         requestStoryKind([entry])
       }}

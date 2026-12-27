@@ -146,6 +146,8 @@ test("NOT-NEWS-3-420: a story the rules missed gets its type from the reader, st
   await expect(badge(page, 701)).toHaveText("Shop offer")
   await expect(inList(page, 701)).toBeVisible()
   await expect(page.getByText("Marked: Shop offer")).toBeVisible()
+  // The menu that opened the sheet is gone; whoever listens to the page is back at the story.
+  await expect(inList(page, 701)).toBeFocused()
   await expect(toggle(page)).toContainText("Outside the news · 6")
   const { 701: mark } = await storedMarks(page)
   expect(mark).toMatchObject({ mark: "clickbait", kind: "deal", feedId: "41" })
@@ -220,6 +222,15 @@ test("NOT-NEWS-5-420: a kind may stay in its place with a label, or not show at 
   // A labelled story is in the list, and never the one that opens it.
   await expect(page.locator(".feedmag-cover").first()).toBeVisible()
   await expect(page.locator(".feedmag-cover .not-news-badge")).toHaveCount(0)
+
+  // In the List layout the whole row is the story's link, and a link holds no button.
+  const list = await openApp({
+    path: "/feed/41",
+    ...AIR,
+    settings: { ...SETTINGS, articleListLayout: "list", notNewsModes: modes },
+  })
+  await expect(badge(list.page, 702)).toHaveText("Lottery")
+  await expect(list.page.locator("a.article-entry button")).toHaveCount(0)
   expect(await mock.mutations()).toEqual([])
 })
 
@@ -238,9 +249,9 @@ test("NOT-NEWS-6-420: the stories of the row are marked read together, and Undo 
       return ids.toSorted((a, b) => a - b)
     })
     .toEqual(ALL_ASIDE)
-  await expect(count(page)).toHaveText("9 unread")
   await expect(markRead).toHaveCount(0)
 
+  // The offer to undo stands where the count was.
   await undo(page).tap()
   await expect.poll(() => mock.readIds()).toEqual([])
   await expect(count(page)).toHaveText("15 unread")

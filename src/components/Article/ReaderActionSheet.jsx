@@ -11,8 +11,10 @@ import "./ReaderActionSheet.css"
  * it focuses the title, not an item: a tap lands nowhere, and screen readers start at the top.
  *
  * @param {{
+ *   afterClose?: () => void,
  *   children?: import("react").ReactNode,
  *   closeLabel: string,
+ *   fallbackFocusSelector?: string,
  *   groups: Array<{ key: string, label: string, items: Array<{ key: string, label: string, Icon: import("react").ElementType, disabled?: boolean, busy?: boolean, keepOpen?: boolean, onClick: () => void }> }>,
  *   label: string,
  *   onClose: () => void,
@@ -20,16 +22,28 @@ import "./ReaderActionSheet.css"
  *   visible: boolean,
  * }} props `children` take the place of the groups.
  */
-const ReaderActionSheet = ({ children, closeLabel, groups, label, onClose, title, visible }) => {
+const ReaderActionSheet = ({
+  afterClose,
+  children,
+  closeLabel,
+  fallbackFocusSelector,
+  groups,
+  label,
+  onClose,
+  title,
+  visible,
+}) => {
   const readerTheme = useReaderThemeAttribute()
 
   return (
     <AccessibleModal
       maskClosable
       unmountOnExit
+      afterClose={afterClose}
       className="reader-sheet reader-action-sheet"
       closeLabel={closeLabel}
       dialogLabel={label}
+      fallbackFocusSelector={fallbackFocusSelector}
       footer={null}
       modalRender={(modal) => cloneElement(modal, { "data-reader-theme": readerTheme })}
       visible={visible}

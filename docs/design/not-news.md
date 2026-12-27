@@ -51,7 +51,8 @@ Rules that hold in every place:
 
 - **This is news**, in the end row, puts the story back in its place in the list.
 - The label, "Not news…" in a story's menu and "Set type" in the multi-select bar open one sheet: why
-  the app thinks so, and the six types to choose from.
+  the app thinks so, and the six types to choose from. In the List layout the row is one link, so the
+  label is only text there and the menu opens the sheet.
 - A correction holds at once, on this device, with Undo. A story the reader takes for not news keeps
   its place with a label until the list loads again: the page does not move under the finger.
 - The record (`owner-marks:v1`, `src/store/ownerMarksState.js`) keeps the type, what the rules had

@@ -13,7 +13,6 @@ import {
   GUIDE_TITLE,
   HARD_EVENT,
   LOTTERY_COMMON,
-  LOTTERY_CONTEXT,
   LOTTERY_DRAW,
   LOTTERY_GAME,
   NOT_NEWS_KINDS,
@@ -105,16 +104,20 @@ const firstMatch = (text, patterns) => {
 
 const lotteryTitle = (title) => {
   const isDraw = LOTTERY_DRAW.test(title)
-  if (HARD_EVENT.test(title) && !isDraw) {
+  if (!isDraw && (HARD_EVENT.test(title) || EVENT.test(title))) {
     return null
   }
   const game = LOTTERY_GAME.exec(title)
-  if (game && (LOTTERY_CONTEXT.test(title) || !EVENT.test(title))) {
+  if (game) {
     return game[0]
   }
   const common = LOTTERY_COMMON.exec(title)
   return common && isDraw ? common[0] : null
 }
+
+// "Como Neymar virou" is a story about someone; "Como Tirar Manchas do Sofá" has a capital on every word.
+const explainsSomeone = (title) =>
+  /\b[Cc]omo \p{Lu}\p{Ll}/u.test(title) && /(?:^|\s)(?!como\s)\p{Ll}{4,}/u.test(title)
 
 // The offer in a title and where its links lead. Prices that move on their own are never one.
 const offerReasons = (title, content) => {
@@ -199,7 +202,9 @@ export const detectNotNews = (entry) => {
     const isOpinion = [...folders, ...tags.map((tag) => fold(tag))].some((place) =>
       opinionPlaces.has(place),
     )
-    const guide = SERVICE.test(title) || isOpinion ? null : firstMatch(title, GUIDE_TITLE)
+    const isNeverGuide =
+      SERVICE.test(title) || isOpinion || explainsSomeone(String(entry.title).normalize("NFC"))
+    const guide = isNeverGuide ? null : firstMatch(title, GUIDE_TITLE)
     if (guide) {
       add("guide", "title", guide)
     }

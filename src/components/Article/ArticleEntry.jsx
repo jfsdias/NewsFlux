@@ -32,6 +32,7 @@ import { hasCoarsePointerState } from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import { openLinkLabel } from "@/platform/runtime"
 import { contentState, createEntrySelectedState } from "@/store/contentState"
+import { visibleEntriesState } from "@/store/feedTriageState"
 import { catalogFeedsByIdState, hasIntegrationsState } from "@/store/dataState"
 import { requestMuteSource } from "@/store/muteState"
 import { requestStoryKind } from "@/store/notNewsState"
@@ -154,7 +155,7 @@ const ArticleEntry = ({
       return { above: false, below: false }
     }
 
-    const displayedEntries = contentState.get().entries
+    const displayedEntries = visibleEntriesState.get()
     return {
       above: getRelativeUnreadTargetIds(displayedEntries, entry.id, "above").length > 0,
       below: getRelativeUnreadTargetIds(displayedEntries, entry.id, "below").length > 0,
@@ -352,7 +353,11 @@ const ArticleEntry = ({
     // The list's header already names the source of every story.
     hideSource,
     metaBadge: notNews && !hideKind && (
-      <NotNewsBadge entry={entry} isStatic={selectionMode} label={notNews.label} />
+      <NotNewsBadge
+        entry={entry}
+        isStatic={selectionMode || !isEditorialCard}
+        label={notNews.label}
+      />
     ),
     previewContent,
     sourceDescriptionId,

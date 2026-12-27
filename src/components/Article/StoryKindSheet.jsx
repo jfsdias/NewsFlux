@@ -1,5 +1,6 @@
 import { IconCheck } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
+import { useRef } from "react"
 
 import ReaderActionSheet from "./ReaderActionSheet"
 
@@ -22,10 +23,10 @@ const NEWS = "news"
  */
 const StoryKindSheet = () => {
   const { polyglot } = useStore(polyglotState)
-  const request = useStore(storyKindRequestState)
+  const { entries, isOpen, onChosen } = useStore(storyKindRequestState)
   const { marks } = useStore(ownerMarksState)
   const setStoriesKind = useSetStoriesKind()
-  const entries = request?.entries ?? []
+  const isChosenRef = useRef(false)
   const [entry] = entries
   const isOne = entries.length === 1
   const verdict = isOne ? notNewsVerdict(entry, marks[String(entry.id)]) : null
@@ -33,18 +34,28 @@ const StoryKindSheet = () => {
   const title = polyglot.t("not_news.choose_kind", { smart_count: entries.length })
 
   const choose = (kind) => {
+    isChosenRef.current = true
     closeStoryKindRequest()
     setStoriesKind(entries, kind === NEWS ? null : kind)
-    request?.onChosen?.()
+  }
+
+  const handleAfterClose = () => {
+    if (isChosenRef.current) {
+      onChosen?.()
+    }
+    isChosenRef.current = false
   }
 
   return (
     <ReaderActionSheet
+      afterClose={handleAfterClose}
       closeLabel={polyglot.t("reader_chrome.close")}
+      // The menu that opened the sheet is gone, and so is the label of a story that is news again.
+      fallbackFocusSelector={isOne ? `.article-entry[data-entry-id="${entry.id}"]` : undefined}
       groups={[]}
       label={title}
       title={title}
-      visible={request !== null}
+      visible={isOpen}
       onClose={closeStoryKindRequest}
     >
       {isOne && (

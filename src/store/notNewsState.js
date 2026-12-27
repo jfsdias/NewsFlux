@@ -37,13 +37,17 @@ export const setAsideOpen = (isOpen) =>
   asideViewState.set({ scope: asideState.get().scope, isOpen })
 
 /**
- * The stories whose kind the reader is choosing in the sheet, or null: `{ entries, onChosen }`.
- * `onChosen` runs after the choice, not when the sheet closes without one.
+ * The stories whose kind the reader is choosing in the sheet. They stay after it closes, so nothing
+ * in it changes while it leaves the screen. `onChosen` runs once a choice has closed it.
  */
 export const storyKindRequestState = atom(
-  /** @type {{ entries: any[], onChosen?: () => void } | null} */ (null),
+  /** @type {{ entries: any[], isOpen: boolean, onChosen?: () => void }} */ ({
+    entries: [],
+    isOpen: false,
+  }),
 )
 /** @type {(entries: any[], onChosen?: () => void) => void} */
 export const requestStoryKind = (entries, onChosen) =>
-  storyKindRequestState.set({ entries, onChosen })
-export const closeStoryKindRequest = () => storyKindRequestState.set(null)
+  storyKindRequestState.set({ entries, isOpen: true, onChosen })
+export const closeStoryKindRequest = () =>
+  storyKindRequestState.set({ ...storyKindRequestState.get(), isOpen: false })

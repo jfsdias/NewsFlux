@@ -112,8 +112,6 @@ export const SPONSORED_TEXT =
 export const LOTTERY_GAME =
   /\b(?:mega[- ]?sena|mega da virada|lotofacil|lotomania|timemania|dupla[- ]sena|super sete|loteca|mais milionaria|loteria federal|loterias? (?:da )?caixa|tele ?sena|powerball|mega millions|euro ?millions|(?:national|state|mega) lottery|lottery (?:numbers|results?|jackpot|drawing|ticket))\b|\+milionaria\b/u
 export const LOTTERY_COMMON = /\b(?:quina|dia de sorte|lottery|lotto|loterias?)\b/u
-export const LOTTERY_CONTEXT =
-  /\b(?:resultados?|concurso|sorteios?|sortead[oa]s?|numeros|dezenas|acumul\w+|premios?|premiad[oa]s?|apost(?:a|as|ar|e|ador|adores)|bol(?:ao|oes)|ganhador(?:es|a)?|acert\w+|pode pagar|leva r\$|como jogar|jackpot|winning|numbers|draw|drawing|results?|winners?|odds|how to play)\b/u
 // The draw itself. Nothing else in the title turns this into news.
 export const LOTTERY_DRAW =
   /\b(?:resultado d[oae]|numeros sorteados|dezenas sorteadas|concurso \d|quina \d{4}|sorteio d[oae]|winning numbers|lottery results?|jackpot (?:grows|climbs|rises|hits))\b/u
@@ -129,8 +127,8 @@ export const DEAL_TITLE = [
   // "em oferta na Amazon", "tem melhor oferta para o Natal"; not "recebe oferta do Barcelona".
   /\b(?:em|tem|recebe|melhor(?:es)?|com|super|veja) (?:a |uma )?(?:boa |otima |super |melhor(?:es)? )?(?:ofertas?|promoc(?:ao|oes))\b(?! (?:de (?!natal|black|fim|ano)|publica|hostil|inicial|por|pel[oa]|d[oa]s?|a|ao|oficial|milionaria|bilionaria|formal|salarial))/u,
   /^(?:ofertas?|promoc(?:ao|oes)|descontos?|achados?|achadinhos|deals?)\s*[:|]|^(?:ofertas|promocoes) (?:do dia|relampago|n[ao])\b/u,
-  /\b(?:cai|caiu|despenca|despencou|baixa|queda) (?:\w+ )?de preco\b/u,
-  /\b(?:atinge|tem|com|pelo|recebe|volta ao|no) (?:o )?(?:seu )?(?:menor|melhor) preco\b/u,
+  /\b(?:cai|caiu|despenca|despencou|baixa|queda) (?:\w+ )?de preco\b(?! d[oa]s? (?:cafe|acucar|trigo|cacau|azeite|frango|boi|gado|minerio|aco|gas|algodao|laranja|commodit|remedio|plano))/u,
+  /\b(?:atinge|tem|com|pelo|recebe|volta ao|no) (?:o )?(?:seu )?(?:menor|melhor) preco\b(?! d[ea]s? (?:acao|acoes|mercado))/u,
   /\bsai (?:por (?:menos de |apenas |so )?r\$|(?:quase )?pela metade d|\d+ ?% mais barat)/u,
   /\bem ate \d{1,2}x\b|\b\d{1,2}x sem juros\b/u,
   /\b(?:ideias?|sugestoes|opcoes|dicas?|listas?|guia) de presentes?\b|\b(?:veja|esqueceu o) (?:[\w ]+ )?presentes? de natal\b|\bpresentes (?:criativos |tech |geek |baratos |uteis |de natal )*(?:de ate|por ate|ate r\$|a partir de|para (?:dar|comprar|ele|ela|quem|pais|maes)) |\bpara (?:presentear|dar de presente)\b/u,
@@ -155,9 +153,10 @@ export const DEAL_TITLE = [
   /\bwhen buying an? (?:new )?(?:[\w-]+ )?(?:phone|laptop|tablet|tv|monitor|mattress|camera|smartwatch)\b/u,
   /\bepic (?:games )?(?:store )?(?:is )?giv(?:es|ing) away\b/u,
   /\b(?:for|to|at) (?:just|only|under|as low as|as little as) (?:\$|£|€)\s?\d[\d.,]*(?![\d.,]| ?(?:million|billion|trillion|m\b|bn|k\b))/u,
-  /\bgift[- ]guide\b|\bgift ideas\b|\bgifts (?:under|to give|you can)\b|\bto gift\b|\b(?:best|great|good|perfect|last-minute|unique|top|\d+) (?:[\w'-]+ ){0,4}gifts?\b/u,
+  /\bgift[- ]guide\b|\bgift ideas\b|\bgifts (?:under|to give|you can)\b|\bto gift\b|\b(?:best|great|good|perfect|last-minute|unique|top|\d+) (?:[\w'-]+ ){0,4}gifts?\b(?! (?:exchanged|received|given|presented|from|ban|tax))/u,
   /\bbest (?:[\w'&,-]+ ){1,6}(?:to buy|under (?:\$|£|€)|you can buy|we.ve (?:ever )?tested)\b/u,
-  /^(?:the )?(?:\d+ )?best [\w' -]+ \(20\d\d\)/u,
+  // A shop list, not the year's best films or the best cities to live in.
+  /^(?:the )?(?:\d+ )?best (?![\w' -]*\b(?:films?|movies?|books?|albums?|songs?|shows?|series|episodes|performances|photos?|cities|countries|places|restaurants|schools|colleges|universities|employers)\b)[\w' -]+ \(20\d\d\)/u,
   /^(?:the )?(?:\d+ )?best (?:[\w'-]+ ){0,3}(?:headphones|earbuds|laptops?|tablets?|phones?|tvs?(?! (?:shows?|series|moments))|monitors?|mattress(?:es)?|vacuums?|air fryers?|keyboards?|speakers?|soundbars?|chargers?|power banks?|vpns?|smartwatch(?:es)?|cameras?|routers?|e-?readers?|power tools)\b/u,
 ]
 // Words an offer shares with the weather, the polls and the markets: they count only next to a price
@@ -178,6 +177,8 @@ export const ECONOMY =
   /\b(?:gasolina|diesel|etanol|combustive(?:l|is)|petroleo|barril|energia|conta de luz|aluguel|alugueis|imove(?:l|is)|cesta basica|alimentos|carnes?|arroz|feijao|soja|milho|leite|ovos?|dolar|euro|bitcoin|ouro|bolsa|ibovespa|acoes|juros (?:do|da|de)|selic|passagens|mensalidades?|multas?|impostos?|medicamentos|mercado (?:de trabalho|imobiliario)|transferencia|atacante|zagueiro|goleiro|meia|jogador\w*|oil|petrol|gas prices|gold|stocks?|shares|housing|homes|rents?|mortgage|bitcoin|currency|approval|temperature\w*|tickets)\b/u
 
 // A timeless item written to be found by a search.
+const NOT_A_VERB =
+  "(?:mulher|poder|militar|lugar|celular|bar|par|mar|lar|dolar|radar|altar|avatar|bazar|colar|czar|hangar|pilar|pomar|titular|popular|familiar|auxiliar|escolar|solar|polar|nuclear|vestibular|lider|chanceler|cancer|prazer|reporter|premier|hacker|gamer|streamer|influencer|youtuber|uber|trailer|emir)(?:es|s)?\\b"
 const DO =
   "(?:nao )?(?:se )?(?:[a-z]+(?:ar|er|ir)|(?:com|dis|re|su)?por|[a-z]+[aei]-l[oa]s?)(?:-[a-z]+)?"
 export const GUIDE_TITLE = [
@@ -185,7 +186,7 @@ export const GUIDE_TITLE = [
   // ("Como o calor afeta a economia"). News often ends in "; veja como se proteger" or ": veja como
   // sacar": past the start of the title, "veja" and "confira" count only as the answer to a question.
   new RegExp(
-    String.raw`(?:^(?:saiba |veja |confira |aprenda |entenda |descubra )?|[:?–-] (?:saiba |aprenda |descubra )?|\? (?:veja |confira ))como (?!mulher|poder|militar|lugar|celular|bar |par |mar )${DO}\b`,
+    String.raw`(?:^(?:saiba |veja |confira |aprenda |entenda |descubra )?|[:?–-] (?:saiba |aprenda |descubra )?|\? (?:veja |confira ))como (?!${NOT_A_VERB})${DO}\b`,
     "u",
   ),
   /^(?:aprenda|passo a passo|tutorial|guia (?:completo|pratico|rapido))\b|\baprenda a [a-z]+r\b/u,
@@ -197,7 +198,7 @@ export const GUIDE_TITLE = [
   /(?:^|[:?!] )(?:veja |confira |conheca )?(?:os |as )?(?:\d+|tres|quatro|cinco|seis|sete|oito|nove|dez) (?:\w+ )?(?:coisas|dicas|truques|receitas|curiosidades|sinais|habitos|erros|formas|maneiras|ideias|exercicios|motivos|razoes|sugestoes)\b/u,
   /\b\d+ itens (?:\w+ )?para (?:conferir|levar|ter|incluir)\b|\bo que (?:comer|beber|vestir|levar) (?:para|em|no|na)\b/u,
   /(?:^|[:?!] )(?:os |as )?(?:\d+|tres|quatro|cinco|seis|sete|oito|nove|dez) (?:\w+ )?(?:filmes|series|livros|jogos|games|animes|podcasts) (?:[\w-]+ ){0,6}para (?:ver|assistir|ler|jogar|maratonar|curtir|quem|voce|o fim de semana|o feriado|as ferias)\b/u,
-  /^(?:os |as )?(?:\d+|cinco|seis|sete|oito|nove|dez) (?:\w+ ){0,2}(?:filmes|series|livros|jogos|games|animes|lugares|destinos|praias|cidades|apps|aplicativos|funcoes|alimentos|plantas|personagens|gadgets) (?:(?!estao|sao|improprias)\w+ ){0,2}(?:para|que voce|imperdiveis|escondid[oa]s|secret[oa]s)\b/u,
+  /^(?:os |as )?(?:\d+|cinco|seis|sete|oito|nove|dez) (?:\w+ ){0,2}(?:filmes|series|livros|jogos|games|animes|lugares|destinos|praias|cidades|apps|aplicativos|funcoes|alimentos|plantas|personagens|gadgets) (?:(?!estao|sao|improprias|selecionad|escolhid|indicad|cotad|aprovad|classificad|eleit)\w+ ){0,2}(?:para|que voce|imperdiveis|escondid[oa]s|secret[oa]s)\b/u,
   /^(?:here.?s )?how to\b/u,
   /\byour (?:[\w'-]+ )?guide to\b|\b(?:fastest|easiest|quickest|simplest|right) way to\b/u,
   /\b(?:use these|these|here are|with these) \d+ (?:[\w'-]+ ){0,2}(?:tips|methods|steps|tricks|ways)\b/u,
@@ -214,7 +215,7 @@ export const GUIDE_TITLE = [
   /\b(?:new|everything (?:new|coming)) (?:on|to) (?:netflix|hulu|disney\+?|prime video|hbo max|max|apple tv\+?|paramount\+?|peacock)\b.*\b(?:in|this) (?:january|february|march|april|may|june|july|august|september|october|november|december|week|month)\b/u,
   // The daily fill.
   /\b(?:horoscopo|horoscope|tarot|numerologia|resumo (?:da|das|de) novelas?|confira (?:o )?resumo de|palavras cruzadas|wordle|crossword|quordle|hints and answers|(?:hints?|answers?) (?:today|for (?:today|[a-z]+\.? \d))|connections (?:hints?|answers?)|programa na integra)\b/u,
-  /^(?:videos?: )?assista (?:ao|a) |\bquiz\b/u,
+  /^(?:videos?: )?assista (?:ao|a) (?!(?:\w+ )?(?:pronunciamento|entrevista|discurso|coletiva|debate|depoimento|sessao|julgamento|momento|cerimonia|posse|votacao))|\bquiz\b/u,
   /\b(?:signos? (?:que|mais|do zodiaco|chines)|simpatias? (?:para|de))\b/u,
 ]
 
@@ -230,12 +231,12 @@ export const CLICKBAIT_TITLE = [
   /\bthis (?:one )?(?:simple|weird|easy|little-known) (?:trick|hack|thing)\b|\b(?:doctors|experts) hate\b|\b(?:no one|nobody) (?:tells you|is telling you)\b/u,
 ]
 
-// What makes it news all the same: something happened, was decided or is investigated. The first
-// list wins even over a lottery that names its game.
+// What makes it news all the same: something happened, was decided or is investigated. In a story
+// about a lottery only the draw itself says otherwise.
 export const HARD_EVENT =
   /\b(?:policia\w*|ministerio publico|promotoria|justica|judicial|juiz|juiza|tribunal|procon|senacon|auditoria|senado|camara|congresso|deputad\w+|senador\w*|governo|ministr\w+|projeto de lei|proib\w+|suspens\w+|suspend\w+|investig\w+|fraude\w*|golpes?|golpistas?|esquema|pres[oa]s?|prende\w*|detid\w+|condena\w*|denunci\w+|processad[oa]s?|indeniz\w+|roub\w+|furt\w+|assalt\w+|assassin\w+|sequestr\w+|mort[eo]s?|morre\w*|briga|disputa|lavagem de dinheiro|police|arrest\w*|charged|court|judge|lawsuit|sue[sd]?|suing|congress|senate|parliament|lawmakers|prosecutors|indict\w*|laundering|regulat\w+|banned|bans|fraud|scams?|probe|investigat\w+|killed|dies|death|stole\w*|theft)\b/u
 export const EVENT =
-  /\b(?:pf|pm|mpf?|mp-?[a-z]{2}|stf|stj|tcu|tse|cade|anatel|anvisa|inmetro|prefeitura|lula|trump|lei|decreto|regras?|contrato|operacao|julgamento|dividas?|credor\w*|recuperacao judicial|processo|mata|matou|mataram|socos|greve|paralisacao|recall\w*|recolh\w+|crise|inflacao|ipca|preco medio|pesquisa aponta|levantamento|estudo|cresce\w*|crescimento|fatur\w+|lucro|receita (?:liquida|federal)|vendas (?:sobem|caem|crescem|do varejo|da)|varejo|leilao|monitora|pesquisados|checados|mais caros|anuncia\w*|ftc|fcc|doj|minister|law|bill|antitrust|breach|strike|inflation|tariffs?|earnings|merger|acqui\w+|ceasefire|(?:peace|trade|nuclear) deal|study finds|researchers|spending|watchdog|unveils|launches|losing|cancellations?|complain\w*)\b/u
+  /\b(?:pf|pm|mpf?|mp-?[a-z]{2}|stf|stj|tcu|tse|cade|anatel|anvisa|inmetro|prefeitura|lula|trump|lei|decreto|regras?|contrato|operacao|julgamento|dividas?|credor\w*|recuperacao judicial|processo|mata|matou|mataram|socos|greve|paralisacao|recall\w*|recolh\w+|crise|inflacao|ipca|preco medio|pesquisa aponta|levantamento|estudo|cresce\w*|crescimento|fatur\w+|lucro|receita (?:liquida|federal)|vendas (?:sobem|caem|crescem|do varejo|da)|varejo|comercio|lojistas|leilao|monitora|pesquisados|checados|mais caros|anuncia\w*|ftc|fcc|doj|minister|law|bill|antitrust|breach|strike|inflation|tariffs?|earnings|profits?|sales (?:surge|soar|jump|rise|climb|fall|drop|slump|plunge)|merger|acqui\w+|ceasefire|(?:peace|trade|nuclear) deal|study finds|researchers|spending|watchdog|unveils|launches|losing|cancellations?|complain\w*)\b/u
 
 // A right, a duty or an emergency: a how-to that serves the reader today.
 export const SERVICE =
