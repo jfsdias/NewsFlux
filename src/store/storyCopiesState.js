@@ -6,7 +6,7 @@ import { feedTriageProjectionState, visibleEntriesState } from "./feedTriageStat
 import { sameStoryState } from "./sameStoryState"
 
 import { selectStore } from "@/utils/nanostores"
-import { isSameStory } from "@/utils/same-story/rule"
+import { sameStoriesOf } from "@/utils/same-story/rule"
 
 const isHomeState = selectStore(contentState, ({ infoFrom }) => infoFrom === "home")
 const loadedEntriesState = selectStore(contentState, ({ entries }) => entries)
@@ -23,15 +23,12 @@ const otherSourcesOf = (story, answer, feedsById) => {
   if (known?.asked === asked && known.feedsById === feedsById) {
     return known.copies
   }
-  const copies = answer.others.filter((other) =>
-    isSameStory({
-      entry: story,
-      entryFeed: feedsById.get(sourceId(story)) ?? story.feed,
-      entryNear: answer.near,
-      other,
-      otherFeed: feedsById.get(sourceId(other)), // a source that is gone takes its copies with it
-    }),
-  )
+  const copies = sameStoriesOf({
+    answer,
+    entry: story,
+    entryFeed: feedsById.get(sourceId(story)) ?? story.feed,
+    feedOf: (other) => feedsById.get(sourceId(other)), // a source that is gone takes its copies with it
+  })
   passedByAnswer.set(answer, { asked, copies, feedsById })
   return copies
 }

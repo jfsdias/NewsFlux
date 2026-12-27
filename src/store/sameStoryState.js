@@ -8,8 +8,11 @@ const SAME_STORY_FRESH_TTL_MS = 600_000
 const SAME_STORY_RETRY_TTL_MS = 60_000
 const MAX_SAME_STORY_CACHE_IDS = 2000
 
-// Map<number, { title: string, near: number, others: readonly object[] }>
+// By story, what `getSameStory` answers.
 export const sameStoryState = atom(new Map())
+
+const areOthersEqual = (a, b) =>
+  a.length === b.length && a.every((other, index) => otherEqual(other, b[index]))
 
 const otherEqual = (a, b) =>
   a === b ||
@@ -19,7 +22,8 @@ const otherEqual = (a, b) =>
     a.title === b.title &&
     a.score === b.score &&
     a.cosine === b.cosine &&
-    a.near === b.near)
+    a.near === b.near &&
+    areOthersEqual(a.rivals ?? [], b.rivals ?? []))
 
 const recordEqual = (a, b) => {
   if (a === b) {
@@ -28,10 +32,7 @@ const recordEqual = (a, b) => {
   if (!a || !b || a.title !== b.title || a.near !== b.near) {
     return false
   }
-  if (a.others.length !== b.others.length) {
-    return false
-  }
-  return a.others.every((other, index) => otherEqual(other, b.others[index]))
+  return areOthersEqual(a.others, b.others)
 }
 
 const mapsEqual = (a, b) => {

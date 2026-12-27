@@ -1949,7 +1949,12 @@ const createMockMiniflux = ({ port }) => {
         const stories = {}
         for (const [idStr, story] of Object.entries(sameStoryData?.stories ?? {})) {
           if (idSet.has(Number(idStr))) {
-            stories[idStr] = story
+            const entry = entries.find(({ id }) => id === Number(idStr))
+            stories[idStr] = {
+              feed_id: entry?.feed_id,
+              published_at: entry?.published_at,
+              ...story,
+            }
           }
         }
         const pending = (sameStoryData?.pending ?? []).filter((id) => idSet.has(id))

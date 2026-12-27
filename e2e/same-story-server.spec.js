@@ -516,6 +516,7 @@ test("SAME-SERVER-4: second page asks only for its own ids, and returning within
 })
 
 test("SAME-SERVER-5: pairs failing the rule show nothing", async ({ openApp, mock }) => {
+  const runningTitle = "Canal boats carry the early shift across the old harbour"
   const now = Date.now()
   const iso = (hoursAgo) => new Date(now - hoursAgo * 3_600_000).toISOString()
   await mock.sameStory({
@@ -607,6 +608,20 @@ test("SAME-SERVER-5: pairs failing the rule show nothing", async ({ openApp, moc
               near: 0,
             },
           ],
+        },
+        // Another source ran it twice, days apart: running coverage
+        501: {
+          title: runningTitle,
+          near: 0,
+          others: [2, 30].map((hours, index) => ({
+            id: 9111 + index,
+            feed_id: 23,
+            published_at: iso(hours),
+            title: runningTitle,
+            score: 8,
+            cosine: 0.95,
+            near: 0,
+          })),
         },
         // The one pair that passes, in the same answer
         511: {

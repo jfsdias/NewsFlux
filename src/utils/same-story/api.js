@@ -4,6 +4,8 @@
 // VITE_STORY_CANDIDATE_RANKING build flag via storyCandidateRankingEndpoint.
 import { storyCandidateRankingEndpoint } from "../story-candidate-api.js"
 
+import { SAME_STORY_MAX_NEAR, SAME_STORY_MIN_SCORE } from "./rule.js"
+
 export const SAME_STORY_ENDPOINT = "/api/story-candidates/v1/same-story"
 export const SAME_STORY_TIMEOUT_MS = 4000
 export const SAME_STORY_MAX_IDS = 500
@@ -18,6 +20,7 @@ const isPositiveInt = (value) =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0
 const isNonNegInt = (value) =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+const isDate = (value) => typeof value === "string" && Number.isFinite(Date.parse(value))
 
 const authHeaders = (auth) => {
   if (!auth?.token || !auth?.server) {
@@ -49,8 +52,7 @@ const normalizeOther = (other, storyId) => {
     !isPositiveInt(id) ||
     id === storyId ||
     !isPositiveInt(feedId) ||
-    typeof publishedAt !== "string" ||
-    !Number.isFinite(Date.parse(publishedAt)) ||
+    !isDate(publishedAt) ||
     typeof title !== "string" ||
     !title.trim() ||
     typeof score !== "number" ||
@@ -81,6 +83,8 @@ const normalizeStoryRecord = (rawId, story) => {
   if (
     !isPositiveInt(storyId) ||
     !isRecord(story) ||
+    !isPositiveInt(story.feed_id) ||
+    !isDate(story.published_at) ||
     typeof story.title !== "string" ||
     !isNonNegInt(story.near) ||
     !Array.isArray(story.others)
@@ -99,6 +103,9 @@ const normalizeStoryRecord = (rawId, story) => {
   return {
     storyId,
     record: Object.freeze({
+      id: storyId,
+      feed_id: story.feed_id,
+      published_at: story.published_at,
       title: story.title,
       near: story.near,
       others: Object.freeze(others),
@@ -154,6 +161,8 @@ export const normalizeSameStoryResponse = (response) => {
 }
 
 /**
+ * One question to the index.
+ *
  * @param {number[]} ids
  * @param {{
  *   fetchImpl?: typeof globalThis.fetch,
@@ -162,7 +171,7 @@ export const normalizeSameStoryResponse = (response) => {
  *   timeoutMs?: number,
  * }} [options]
  */
-export const getSameStory = async (
+const ask = async (
   ids,
   { fetchImpl = globalThis.fetch, signal, auth, timeoutMs = SAME_STORY_TIMEOUT_MS } = {},
 ) => {
@@ -205,4 +214,66 @@ export const getSameStory = async (
     globalThis.clearTimeout(timer)
     signal?.removeEventListener("abort", onAbort)
   }
+}
+
+const isCrowded = ({ near }) => near >= SAME_STORY_MAX_NEAR
+const suggestedBy = (story) =>
+  isCrowded(story)
+    ? []
+    : story.others.filter((other) => other.score >= SAME_STORY_MIN_SCORE && !isCrowded(other))
+
+/**
+ * What the index knows of these stories. Each suggestion comes with its `rivals`: the other stories of the asking
+ * story's own source that the index suggests for it, which the rule needs to tell a copy from running coverage. A
+ * story whose suggestions are still being compared stays pending with them.
+ *
+ * @param {Parameters<typeof ask>[0]} ids
+ * @param {Parameters<typeof ask>[1]} [options]
+ */
+export const getSameStory = async (ids, options) => {
+  const response = await ask(ids, options)
+  if (!response.available) {
+    return response
+  }
+  const answered = new Set(ids)
+  const suggested = new Set(
+    [...response.stories.values()].flatMap((story) => suggestedBy(story).map(({ id }) => id)),
+  )
+  const known = new Map(response.stories)
+  const pending = new Set(response.pending)
+  const unknown = [...suggested].filter((id) => !answered.has(id))
+  for (let start = 0; start < unknown.length; start += SAME_STORY_MAX_IDS) {
+    const more = await ask(unknown.slice(start, start + SAME_STORY_MAX_IDS), options)
+    if (!more.available) {
+      return more
+    }
+    for (const [id, story] of more.stories) {
+      known.set(id, story)
+    }
+    for (const id of more.pending) {
+      pending.add(id)
+    }
+  }
+
+  const stories = new Map()
+  const waiting = new Set(response.pending)
+  for (const [id, story] of response.stories) {
+    const kept = suggestedBy(story)
+    if (kept.some((other) => pending.has(other.id))) {
+      waiting.add(id)
+      continue
+    }
+    const others = kept.map((other) =>
+      Object.freeze({
+        ...other,
+        rivals: Object.freeze(
+          (known.get(other.id)?.others ?? []).filter(
+            (rival) => rival.feed_id === story.feed_id && rival.id !== id,
+          ),
+        ),
+      }),
+    )
+    stories.set(id, Object.freeze({ ...story, others: Object.freeze(others) }))
+  }
+  return Object.freeze({ ...response, pending: Object.freeze([...waiting]), stories })
 }

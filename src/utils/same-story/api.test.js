@@ -21,6 +21,14 @@ const VALID_OTHER = {
   near: 1,
 }
 
+const STORY = {
+  feed_id: 1,
+  published_at: "2026-12-26T12:00:00Z",
+  title: "Library opens",
+  near: 0,
+  others: [VALID_OTHER],
+}
+
 test("endpoint helper obeys VITE_STORY_CANDIDATE_RANKING flag", () => {
   assert.equal(sameStoryEndpoint("1"), SAME_STORY_ENDPOINT)
   assert.equal(sameStoryEndpoint("0"), null)
@@ -41,16 +49,12 @@ test("sends only ids with affinity headers/fetch options and no retries", async 
         persistent_state: false,
         pending: [],
         stories: {
-          101: {
-            title: "Library opens",
-            near: 0,
-            others: [VALID_OTHER],
-          },
+          101: STORY,
         },
       }),
     }
   }
-  const result = await getSameStory([101, 102], { fetchImpl, auth: AUTH })
+  const result = await getSameStory([101, 102, 202], { fetchImpl, auth: AUTH })
   assert.equal(calls.length, 1)
   assert.equal(calls[0].url, SAME_STORY_ENDPOINT)
   assert.equal(calls[0].init.method, "POST")
@@ -64,7 +68,7 @@ test("sends only ids with affinity headers/fetch options and no retries", async 
     "X-Miniflux-API-Key": AUTH.token,
     "X-NewsFlux-Miniflux-Server": AUTH.server,
   })
-  assert.deepEqual(JSON.parse(calls[0].init.body), { ids: [101, 102] })
+  assert.deepEqual(JSON.parse(calls[0].init.body), { ids: [101, 102, 202] })
   assert.equal(result.available, true)
   assert.equal(result.stories.get(101).others.length, 1)
 })
@@ -145,8 +149,7 @@ test("strictly checks response envelope and drops only bad records", () => {
     pending: [102],
     stories: {
       101: {
-        title: "Main story",
-        near: 1,
+        ...STORY,
         others: [
           VALID_OTHER,
           { ...VALID_OTHER, id: 202 }, // duplicate id dropped
@@ -160,7 +163,9 @@ test("strictly checks response envelope and drops only bad records", () => {
         ],
       },
       badKey: { title: "Bad", near: 0, others: [] },
-      103: { title: "Bad near", near: -2, others: [VALID_OTHER] },
+      103: { ...STORY, near: -2 },
+      104: { ...STORY, feed_id: undefined },
+      105: { ...STORY, published_at: "soon" },
     },
   })
   assert.equal(normalized.available, true)
@@ -171,4 +176,89 @@ test("strictly checks response envelope and drops only bad records", () => {
     normalized.stories.get(101).others.map((other) => other.id),
     [202],
   )
+})
+
+/** An index with these stories: it answers for the ids it is asked about, and keeps the questions. */
+const indexOf = (stories, { failAt = Infinity, offAt = Infinity, pending = [] } = {}) => {
+  const asked = []
+  const fetchImpl = async (_url, { body }) => {
+    const { ids } = JSON.parse(body)
+    asked.push(ids)
+    if (asked.length > failAt) {
+      return { ok: false, status: 503 }
+    }
+    return {
+      ok: true,
+      json: async () =>
+        asked.length > offAt
+          ? { available: false, reason_code: "INDEX_OFF" }
+          : {
+              available: true,
+              complete: pending.length === 0,
+              persistent_state: false,
+              pending: pending.filter((id) => ids.includes(id)),
+              stories: Object.fromEntries(
+                ids.filter((id) => stories[id]).map((id) => [id, stories[id]]),
+              ),
+            },
+    }
+  }
+  return { asked, lookUp: (ids) => getSameStory(ids, { fetchImpl, auth: AUTH }) }
+}
+const back = (id, feedId = 1) => ({ ...VALID_OTHER, id, feed_id: feedId })
+const COPY = { ...STORY, feed_id: 2, others: [back(101), back(102), back(301, 3)] }
+
+test("each suggestion brings the other stories of the asking source that it matches too", async () => {
+  const { asked, lookUp } = indexOf({ 101: STORY, 202: COPY })
+  const { stories } = await lookUp([101])
+  assert.deepEqual(asked, [[101], [202]])
+  const [other] = stories.get(101).others
+  assert.equal(other.id, 202)
+  assert.deepEqual(
+    other.rivals.map(({ id }) => id),
+    [102],
+  )
+  // Both on screen: one question is enough.
+  const both = indexOf({ 101: STORY, 202: { ...COPY, others: [back(101)] } })
+  const answer = await both.lookUp([101, 202])
+  assert.equal(both.asked.length, 1)
+  assert.deepEqual([...answer.stories.keys()], [101, 202])
+})
+
+test("asks no more about what cannot pass, and leaves it out", async () => {
+  const weak = { ...VALID_OTHER, id: 203, score: 4.99 }
+  const crowded = { ...VALID_OTHER, id: 204, near: 10 }
+  const { asked, lookUp } = indexOf({
+    101: { ...STORY, others: [weak, crowded] },
+    103: { ...STORY, near: 10 },
+  })
+  const { stories } = await lookUp([101, 103])
+  assert.equal(asked.length, 1)
+  assert.deepEqual(stories.get(101).others, [])
+  assert.deepEqual(stories.get(103).others, [])
+})
+
+test("a story waits for its suggestions to be compared; a failed second question is a failed lookup", async () => {
+  const waiting = await indexOf({ 101: STORY, 202: COPY }, { pending: [202] }).lookUp([101])
+  assert.deepEqual(waiting.pending, [101])
+  assert.equal(waiting.stories.size, 0)
+  await assert.rejects(() => indexOf({ 101: STORY }, { failAt: 1 }).lookUp([101]))
+  const off = await indexOf({ 101: STORY }, { offAt: 1 }).lookUp([101])
+  assert.equal(off.available, false)
+})
+
+test("a page with more than 500 suggestions asks about them in parts", async () => {
+  const stories = Object.fromEntries(
+    Array.from({ length: 300 }, (_, index) => [
+      index + 1,
+      { ...STORY, others: [back(1000 + index, 2), back(2000 + index, 3)] },
+    ]),
+  )
+  const { asked, lookUp } = indexOf(stories)
+  const answer = await lookUp(Object.keys(stories).map(Number))
+  assert.deepEqual(
+    asked.map(({ length }) => length),
+    [300, 500, 100],
+  )
+  assert.equal(answer.stories.size, 300)
 })

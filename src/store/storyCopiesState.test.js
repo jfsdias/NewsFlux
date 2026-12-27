@@ -249,6 +249,7 @@ test("joins local copies and server copies, local wins, unknown feed dropped, di
               score: 8,
               cosine: 0.92,
               near: 0,
+              rivals: [],
             },
             {
               id: 5,
@@ -258,6 +259,7 @@ test("joins local copies and server copies, local wins, unknown feed dropped, di
               score: 7,
               cosine: 0.85,
               near: 0,
+              rivals: [],
             },
             {
               id: 6,
@@ -267,6 +269,7 @@ test("joins local copies and server copies, local wins, unknown feed dropped, di
               score: 6.5,
               cosine: 0.81,
               near: 0,
+              rivals: [],
             },
             {
               id: 7,
@@ -276,6 +279,7 @@ test("joins local copies and server copies, local wins, unknown feed dropped, di
               score: 8,
               cosine: 0.9,
               near: 0,
+              rivals: [],
             },
             {
               id: 1,
@@ -285,6 +289,7 @@ test("joins local copies and server copies, local wins, unknown feed dropped, di
               score: 9,
               cosine: 1,
               near: 0,
+              rivals: [],
             },
           ],
         },
@@ -304,6 +309,7 @@ test("joins local copies and server copies, local wins, unknown feed dropped, di
               score: 8,
               cosine: 0.9,
               near: 0,
+              rivals: [],
             },
           ],
         },
@@ -341,6 +347,7 @@ test("unchanged story copies keep the exact same array reference", () => {
         score: 7,
         cosine: 0.85,
         near: 0,
+        rivals: [],
       },
     ],
   }
@@ -367,6 +374,7 @@ test("unchanged story copies keep the exact same array reference", () => {
               score: 6,
               cosine: 0.82,
               near: 0,
+              rivals: [],
             },
           ],
         },
@@ -389,6 +397,7 @@ const answerOf = (title, ...others) => ({
     score: 8,
     cosine: 0.9,
     near: 0,
+    rivals: [],
   })),
 })
 

@@ -6,11 +6,15 @@ import {
   isOwnPiece,
   isSameStory,
   isVideoSource,
+  SAME_STORY_LATE_MIN_COSINE,
+  SAME_STORY_LATE_MS,
   SAME_STORY_MAX_AGE_MS,
   SAME_STORY_MAX_NEAR,
+  SAME_STORY_MAX_SPREAD_MS,
   SAME_STORY_MIN_COSINE,
   SAME_STORY_MIN_HEADLINE_SIMILARITY,
   SAME_STORY_MIN_SCORE,
+  sameStoriesOf,
 } from "./rule.js"
 
 const BASE_TIME = Date.parse("2026-12-26T12:00:00.000Z")
@@ -63,21 +67,24 @@ test("constants match measured thresholds", () => {
   assert.equal(SAME_STORY_MIN_COSINE, 0.75)
   assert.equal(SAME_STORY_MIN_HEADLINE_SIMILARITY, 0.3)
   assert.equal(SAME_STORY_MAX_NEAR, 10)
+  assert.equal(SAME_STORY_MAX_SPREAD_MS, 12 * 3_600_000)
+  assert.equal(SAME_STORY_LATE_MS, 18 * 3_600_000)
+  assert.equal(SAME_STORY_LATE_MIN_COSINE, 0.78)
 })
 
 test("passes when all conditions hold at exact edges", () => {
   assert.equal(check(), true)
-  // Exact 72 h apart, score 5, cosine 0.75, near 9 for both.
+  // Exact 72 h apart, score 5, cosine 0.78, near 9 for both.
   assert.equal(
     check({
       entryNear: 9,
-      other: makeOther({ published_at: isoAt(72), score: 5, cosine: 0.75, near: 9 }),
+      other: makeOther({ published_at: isoAt(72), score: 5, cosine: 0.78, near: 9 }),
     }),
     true,
   )
   assert.equal(
     check({
-      other: makeOther({ published_at: isoAt(-72), score: 5, cosine: 0.75, near: 9 }),
+      other: makeOther({ published_at: isoAt(-72), score: 5, cosine: 0.78, near: 9 }),
     }),
     true,
   )
@@ -106,6 +113,17 @@ test("rejects pairs more than 72 hours apart", () => {
     }),
     false,
   )
+})
+
+test("more than 18 hours apart, only a cosine of 0.78 will do, however alike the words", () => {
+  const { title } = makeEntry()
+  const at = (hours, cosine) =>
+    check({ other: makeOther({ cosine, published_at: isoAt(hours), title }) })
+  assert.equal(at(18, 0.7), true)
+  assert.equal(at(-18, 0.7), true)
+  assert.equal(at(18.01, 0.779), false)
+  assert.equal(at(-18.01, 0.779), false)
+  assert.equal(at(18.01, 0.78), true)
 })
 
 test("enforces score >= 5 edge (5 passes, 4.99 fails)", () => {
@@ -207,6 +225,13 @@ test("rejects outlet own-piece titles including accented Portuguese words", () =
     "Entrevista com a diretora do museu",
     "Interview with the harbour engineer",
     "A day with the night ferry crew",
+    "The harbour tunnel opens in May, here's what to expect",
+    "Novo trem estreia em maio: o que esperar",
+    "Top 5 parks for a rainy afternoon",
+    "The 25 best ferries of the year",
+    "10 weird things in the city archive",
+    "Os 10 melhores parques da cidade",
+    "7 coisas que o porto esconde",
   ]) {
     assert.equal(isOwnPiece(title), true, title)
     assert.equal(isOwnPiece(title.normalize("NFD")), true, `decomposed: ${title}`)
@@ -222,6 +247,14 @@ test("rejects outlet own-piece titles including accented Portuguese words", () =
   assert.equal(isOwnPiece("Preview of the waterfront library exhibition"), false)
   assert.equal(isOwnPiece("City reviews board appointments"), true)
   assert.equal(isOwnPiece("City previews waterfront library"), false)
+  for (const news of [
+    "Storm leaves 12 people without a home",
+    "Porto recebe 3 navios em um dia",
+    "City picks the best of three bridge designs",
+    "Council spends 120 million on better things",
+  ]) {
+    assert.equal(isOwnPiece(news), false, news)
+  }
 })
 
 test("rejects YouTube and youtu.be video feeds and subdomains", () => {
@@ -282,4 +315,66 @@ test("missing data never counts as same story", () => {
   assert.equal(check({ other: makeOther({ near: null }) }), false)
   assert.equal(check({ other: makeOther({ feed_id: undefined }) }), false)
   assert.equal(check({ entry: makeEntry({ feed_id: undefined }) }), false)
+})
+
+// The stories of two sources and the links between them, asked from each side as the index would answer.
+const answerFor = (story, links) => {
+  const linkedTo = (item) =>
+    links
+      .filter((link) => link.includes(item))
+      .map((link) => makeOther({ ...link.find((end) => end !== item), score: 6, cosine: 0.8 }))
+  return {
+    near: 0,
+    others: linkedTo(story).map((other) => ({
+      ...other,
+      rivals: linkedTo(links.flat().find(({ id }) => id === other.id)).filter(
+        (rival) => rival.feed_id === story.feed_id && rival.id !== story.id,
+      ),
+    })),
+  }
+}
+const idsFor = (story, links) =>
+  sameStoriesOf({
+    answer: answerFor(story, links),
+    entry: story,
+    entryFeed: story.feed_id === 1 ? feedA : feedB,
+    feedOf: ({ feed_id: feedId }) => (feedId === 1 ? feedA : feedB),
+  }).map(({ id }) => id)
+const lone = makeEntry({ id: 1 })
+const coverage = (...hours) =>
+  hours.map((hour, index) => makeOther({ id: 11 + index, published_at: isoAt(hour) }))
+
+test("a source that follows a subject for days gives no copy, and is given none, from either side", () => {
+  const [first, later] = coverage(1, 13.01)
+  const links = [
+    [lone, first],
+    [lone, later],
+  ]
+  assert.deepEqual(idsFor(lone, links), [])
+  assert.deepEqual(idsFor(first, links), [])
+  assert.deepEqual(idsFor(later, links), [])
+})
+
+test("the same item posted again within hours keeps every copy, from either side", () => {
+  const [first, again, atTheEdge] = coverage(1, 2, 13)
+  const links = [
+    [lone, first],
+    [lone, again],
+    [lone, atTheEdge],
+  ]
+  assert.deepEqual(idsFor(lone, links), [11, 12, 13])
+  assert.deepEqual(idsFor(first, links), [1])
+  assert.deepEqual(idsFor(atTheEdge, links), [1])
+})
+
+test("what the rule refuses is not coverage: a review days later leaves the copy alone", () => {
+  const [first, later] = coverage(1, 40)
+  const review = { ...later, title: `Review: ${later.title}` }
+  const links = [
+    [lone, first],
+    [lone, review],
+  ]
+  assert.deepEqual(idsFor(lone, links), [11])
+  assert.deepEqual(idsFor(first, links), [1])
+  assert.deepEqual(idsFor(review, links), [])
 })
