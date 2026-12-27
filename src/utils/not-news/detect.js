@@ -1,7 +1,7 @@
 // Tells what in a feed is not news: paid stories, lottery results, shop offers, pages written to be
-// found by a search and titles that hold back their subject. Each answer names its kind and why, in the words the reader sees in the
-// app. Pure and on the device: it reads the story's address, title, labels and text, asks no server
-// and knows nothing of the reader. It never changes a story: the lists decide what to do with it.
+// found by a search and titles that hold back their subject. Each answer names its kind and why, for
+// the app to show. Pure and on the device: it reads the story's address, title, labels and text, asks
+// no server and knows nothing of the reader. It never changes a story: the lists decide what to do.
 
 import {
   AUTHORS,
@@ -17,11 +17,13 @@ import {
   LOTTERY_DRAW,
   LOTTERY_GAME,
   NOT_NEWS_KINDS,
+  OPINION_PLACES,
   PRICE,
   SECTIONS,
   SERVICE,
   SHOP_LINKS,
   SHOP_NAME,
+  SPONSORED_SLUG,
   SPONSORED_TEXT,
   TAGS,
 } from "./rules.js" // eslint-disable-line import/extensions
@@ -46,19 +48,24 @@ const kindByTag = new Map(
   Object.entries(TAGS).flatMap(([kind, names]) => names.map((name) => [name, kind])),
 )
 
-// The folders of an address, without the story's own name. Some feeds wrap the real address in a
+const opinionPlaces = new Set(OPINION_PLACES)
+
+// The folders of an address and the story's own name in it. Some feeds wrap the real address in a
 // redirect (".../redir/online/*https://site/section/story").
-const foldersOf = (url) => {
+const placeOf = (url) => {
   const text = String(url ?? "")
   const inner = text.lastIndexOf("*http")
   let parsed
   try {
     parsed = new URL(inner === -1 ? text : text.slice(inner + 1))
   } catch {
-    return []
+    return { folders: [], slug: "" }
   }
-  const parts = parsed.pathname.split("/").filter(Boolean)
-  return parts.slice(0, -1).map((part) => fold(part))
+  const parts = parsed.pathname
+    .split("/")
+    .filter(Boolean)
+    .map((part) => fold(part))
+  return { folders: parts.slice(0, -1), slug: parts.at(-1) ?? "" }
 }
 
 const plain = (html) =>
@@ -148,13 +155,21 @@ export const detectNotNews = (entry) => {
     }
     found.get(kind).push({ code, value })
   }
-  for (const folder of foldersOf(entry.url)) {
+  const { folders, slug } = placeOf(entry.url)
+  const tags = Array.isArray(entry.tags) ? entry.tags : []
+  for (const folder of folders) {
     const kind = kindBySection.get(folder)
     if (kind) {
       add(kind, "section", `/${folder}/`)
     }
   }
-  for (const tag of Array.isArray(entry.tags) ? entry.tags : []) {
+  // A story may be about sponsored content; its title then starts with the same word.
+  const paidPart = [...folders, slug].find((part) => SPONSORED_SLUG.test(part))
+  const [paidSlug] = SPONSORED_SLUG.exec(paidPart ?? "") ?? []
+  if (paidSlug && !title.replaceAll(" ", "-").startsWith(paidSlug)) {
+    add("sponsored", "section", paidSlug.slice(0, -1))
+  }
+  for (const tag of tags) {
     const kind = kindByTag.get(fold(tag))
     if (kind) {
       add(kind, "tag", String(tag))
@@ -181,7 +196,10 @@ export const detectNotNews = (entry) => {
     for (const { code, value } of offerReasons(title, entry.content)) {
       add("deal", code, value)
     }
-    const guide = SERVICE.test(title) ? null : firstMatch(title, GUIDE_TITLE)
+    const isOpinion = [...folders, ...tags.map((tag) => fold(tag))].some((place) =>
+      opinionPlaces.has(place),
+    )
+    const guide = SERVICE.test(title) || isOpinion ? null : firstMatch(title, GUIDE_TITLE)
     if (guide) {
       add("guide", "title", guide)
     }

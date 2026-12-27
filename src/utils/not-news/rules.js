@@ -66,6 +66,7 @@ export const TAGS = Object.freeze({
     "cupom",
     "cupons",
     "guia de compras",
+    "guias de compras",
     "mm ofertas",
     "buying guides",
     "gear / buying guides",
@@ -88,9 +89,19 @@ export const TAGS = Object.freeze({
   ],
 })
 
+// Where a site keeps its columns and essays. "How to avoid an AI apocalypse" there is an opinion.
+export const OPINION_PLACES = words(`
+  opiniao opinion colunas coluna colunistas colunista columnists ensaio ensaios essays editorial
+  editoriais op-ed comentario commentary
+`)
+
 // Who signs it.
 export const AUTHORS =
   /^(?:por )?(?:publieditorial|conteudo (?:de marca|patrocinado|publicitario)|especial publicitario|informe publicitario|brand ?voice|branded content|sponsored|paid program|dino|estudio folha|mashable shopping|stackcommerce)\b/u
+
+// Paid stories some sites mark only at the start of the story's own address.
+export const SPONSORED_SLUG =
+  /^(?:sponsored|partner-content|paid-post|publieditorial|branded-content|conteudo-patrocinado|conteudo-de-marca)-/u
 
 // What a paid story must say about itself. Only sentences that name this story: a site's standing
 // note on shop links says nothing about the item.
@@ -129,7 +140,8 @@ export const DEAL_TITLE = [
   // "Melhor headset em 2026: 10 modelos", "5 celulares para fugir das redes".
   /^(?:os |as )?(?:\d+ )?melhor(?:es)? [\w -]+ (?:em|de|para) .*\b(?:modelos|opcoes|comprar)\b/u,
   /(?:^|[:?!] )(?:veja |confira |conheca )?(?:os |as )?(?:\d+|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez) (?:\w+ ){0,2}(?:celulares|smartphones|tablets|notebooks|processadores|monitores|fones|tvs|teclados|mouses|cadeiras|relogios|smartwatches|achadinhos|presentes|eletrodomesticos|air ?fryers|ventiladores|tenis|perfumes) (?:\w+ ){0,4}(?:para|ate|por|bons|baratos)\b/u,
-  /\b(?:jogos?|games?) gratis (?:nesta|na|da|esta|para)\b|\b(?:libera|recebe|ganhe|baixe) (?:\S+ ){0,3}jogos? gratis\b|\besta de graca (?:na|no|por)\b|\bresgate (?:aqui|gratis|ja)\b/u,
+  /\b(?:jogos?|games?) gratis (?:nesta|na|da|esta|para)\b|\b(?:libera|recebe|ganhe|baixe) (?:\S+ ){0,3}jogos? gratis\b|\besta de graca (?:na|no|por)\b|\bde graca hoje\b|\bresgate (?:aqui|gratis|ja|agora)\b/u,
+  /^black friday(?: 20\d\d)?: (?:veja|confira|onde|os|as|\d+) |\bmelhores (?:[\w-]+ ){1,3}com desconto\b/u,
   /\bqual (?:o |a |e o |e a )?(?:melhor )?\w+ (?:comprar|escolher)\b/u,
   /(?:\$|£|€)\s?[\d,.]+\+? off\b|\b\d{1,2}% off\b|\b(?:half|half-price) off\b/u,
   /\bsave (?:up to |over |an extra |nearly )?(?:\$|£|€)?[\d.,]+ ?%?(?: or more)? (?:on|off|with|when)\b/u,
@@ -139,6 +151,7 @@ export const DEAL_TITLE = [
   /\b(?:black friday|cyber monday|cyber week|prime day|boxing day|last-minute) (?:[\w-]+ ){0,2}sale\b|\blast-minute (?:[\w-]+ )?sales\b/u,
   /\b(?:after-christmas|memorial day|labor day|presidents' day) (?:[\w-]+ ){0,2}sales\b(?! (?:r[io]se|f[ae]ll|gr[eo]w|jump|surge|climb|hit|top|reach|drop|slump|figures|data|up|down))/u,
   /\b(?:mattresses|laptops|tablets|tvs|phones|headphones|earbuds|speakers|monitors|toys) under (?:\$|£|€)\s?\d/u,
+  /^\d+ (?:[\w'-]+ ){1,4}to buy (?:instead|now|today|before|for|this)\b/u,
   /\bwhen buying an? (?:new )?(?:[\w-]+ )?(?:phone|laptop|tablet|tv|monitor|mattress|camera|smartwatch)\b/u,
   /\bepic (?:games )?(?:store )?(?:is )?giv(?:es|ing) away\b/u,
   /\b(?:for|to|at) (?:just|only|under|as low as|as little as) (?:\$|£|€)\s?\d[\d.,]*(?![\d.,]| ?(?:million|billion|trillion|m\b|bn|k\b))/u,
@@ -167,17 +180,17 @@ const DO =
   "(?:nao )?(?:se )?(?:[a-z]+(?:ar|er|ir)|(?:com|dis|re|su)?por|[a-z]+[aei]-l[oa]s?)(?:-[a-z]+)?"
 export const GUIDE_TITLE = [
   // "Como tirar print", "saiba como limpar". Portuguese infinitives tell a tutorial from an analysis
-  // ("Como o calor afeta a economia"). A tail after a comma or semicolon does not count: news often
-  // ends in "; veja como se proteger".
+  // ("Como o calor afeta a economia"). News often ends in "; veja como se proteger" or ": veja como
+  // sacar": past the start of the title, "veja" and "confira" count only as the answer to a question.
   new RegExp(
-    String.raw`(?:^|[:?!.–-] )(?:saiba |veja |confira |aprenda |entenda |descubra )?como (?!mulher|poder|militar|lugar|celular|bar |par |mar )${DO}\b`,
+    String.raw`(?:^(?:saiba |veja |confira |aprenda |entenda |descubra )?|[:?–-] (?:saiba |aprenda |descubra )?|\? (?:veja |confira ))como (?!mulher|poder|militar|lugar|celular|bar |par |mar )${DO}\b`,
     "u",
   ),
-  /^(?:aprenda|passo a passo|tutorial|guia (?:completo|pratico|rapido))\b/u,
+  /^(?:aprenda|passo a passo|tutorial|guia (?:completo|pratico|rapido))\b|\baprenda a [a-z]+r\b/u,
   /\b(?:passo a passo|truque (?:caseiro|simples|para)|o jeito certo de|jeito facil de)\b/u,
   /^o que (?:e|sao) .*\b(?:e como|e para que)\b|\b(?:o que significa sonhar|para que serve|qual (?:e )?a diferenca entre)\b/u,
   /\b(?:e|onde \w+ e|quando \w+ e) como (?:usar|limpar|lavar|tirar|fazer|evitar|cuidar|escolher|guardar|preparar|plantar|conservar|resolver|remover|aproveitar|desembaracar|ativar|desativar|instalar|configurar)\b/u,
-  /\bo que fazer (?:em|quando|se|no|na)\b/u,
+  /\bo que fazer (?:em|quando|se|no|na)\b|\b\d+ passos (?:a seguir|para|simples)\b/u,
   // Numbered lists. Bare "dez cidades" or "cinco jogos" may count things that happened.
   /(?:^|[:?!] )(?:veja |confira |conheca )?(?:os |as )?(?:\d+|tres|quatro|cinco|seis|sete|oito|nove|dez) (?:\w+ )?(?:coisas|dicas|truques|receitas|curiosidades|sinais|habitos|erros|formas|maneiras|ideias|exercicios|motivos|razoes|sugestoes)\b/u,
   /\b\d+ itens (?:\w+ )?para (?:conferir|levar|ter|incluir)\b|\bo que (?:comer|beber|vestir|levar) (?:para|em|no|na)\b/u,
@@ -187,11 +200,14 @@ export const GUIDE_TITLE = [
   /\byour (?:[\w'-]+ )?guide to\b|\b(?:fastest|easiest|quickest|simplest|right) way to\b/u,
   /\b(?:use these|these|here are|with these) \d+ (?:[\w'-]+ ){0,2}(?:tips|methods|steps|tricks|ways)\b/u,
   /^(?:the )?(?:\d+|three|four|five|six|seven|eight|nine|ten) (?:[\w'.-]+ ){0,4}(?:tips|hacks|tricks|ways to|recipes|gadgets|mistakes (?:to|you)|habits|hidden \w+|things (?:to do|you can|you should|every)|places (?:to|you)|reasons (?:to|you))\b/u,
-  /\b\d+ (?:[\w-]+ ){0,2}(?:things|settings|features) (?:you (?:should|need to|have to)|to) (?:do|change|try|turn|check|cook|buy|avoid|tweak|enable|disable)\b|\bchange these \d+ settings\b/u,
+  /\b\d+ (?:[\w-]+ ){0,2}(?:things|settings|features) (?:you (?:should|need to|have to)|to) (?:do|change|try|turn|check|cook|buy|avoid|tweak|enable|disable)\b|\bchange these \d+ (?:[\w-]+ ){0,3}settings\b/u,
+  /\bhere.?s how to (?:use|fix|turn|stop|set|clean|change|make) \b|\(and how to (?:fix|stop|avoid|prevent) (?:it|them|that)\)/u,
   /\b(?:just )?(?:got|unwrapped|bought) (?:a|your) new (?:[\w-]+ )?(?:iphone|ipad|mac|macbook|phone|tablet|tv|laptop|apple watch|airpods|console|kindle)\b.*\?/u,
   /\b(?:tips and tricks|step[- ]by[- ]step|beginner.?s guide|ultimate guide|complete guide)\b/u,
   // Where to watch, what time.
   /\b(?:onde (?:assistir|ver)|como assistir|que horas (?:e|joga|comeca|passa)|horario e onde|how to (?:watch|stream)|where to (?:watch|stream)|live ?stream(?:ing)?:)/u,
+  /^o que (?:assistir|ver) (?:n[ao]|hoje|nest[ae]|em) /u,
+  /\b(?:lancamentos|estreias|novidades) d[aoe] (?:netflix|globoplay|disney\+?|prime video|hbo max|max|mubi|apple tv\+?|paramount\+?|crunchyroll|streaming)(?=\s|$).*\b(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|semana|mes)\b/u,
   /\bwhat to watch (?:this|tonight|on|in|over)\b|\b\d+ (?:[\w'+-]+ ){0,7}(?:movies|shows|series|films) (?:and (?:movies|shows|series) )?to (?:watch|stream|binge)\b/u,
   /\b(?:new|everything (?:new|coming)) (?:on|to) (?:netflix|hulu|disney\+?|prime video|hbo max|max|apple tv\+?|paramount\+?|peacock)\b.*\b(?:in|this) (?:january|february|march|april|may|june|july|august|september|october|november|december|week|month)\b/u,
   // The daily fill.
