@@ -123,7 +123,6 @@ export const appendReaderPageEntries = ({
   direction,
   source,
   removeDuplicates = "none",
-  expandedIds = new Set(),
   homeHighlightIds = [],
 }) => {
   const knownIds = new Set(currentEntries.map(({ id }) => String(id)))
@@ -153,7 +152,6 @@ export const appendReaderPageEntries = ({
     sequenceIds: projectDuplicates(
       combinedEntries,
       ["starred", "history"].includes(source) ? "none" : removeDuplicates,
-      expandedIds,
     ).entries.map(({ id }) => id),
     newEntries,
   }

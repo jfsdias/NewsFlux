@@ -14,6 +14,7 @@ const EditorialBrief = ({
   hideSource = false,
   metaBadge,
   quickActions,
+  copiesButton,
   sourceDescriptionId,
   sourceName,
 }) => {
@@ -37,6 +38,7 @@ const EditorialBrief = ({
           detailed={showDetailedRelativeTime}
           value={entry.published_at}
         />
+        {copiesButton}
       </div>
       {quickActions}
       <h3 className="article-entry-title editorial-brief-title">{displayTitle}</h3>

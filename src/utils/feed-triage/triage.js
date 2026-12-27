@@ -397,31 +397,23 @@ export const findRepeatedGroups = (
   return groups.toSorted((left, right) => left.representativeId - right.representativeId)
 }
 
-/**
- * View-only projection of the repeated groups, like duplicate-projection: collapsed by default,
- * every member except the representative is hidden until the group is expanded. Canonical entry
- * order is untouched and nothing is marked read.
- */
-export const projectRepeatedGroups = (entries, groups, expandedIds = new Set()) => {
+// Worker results can outlive a filter change. Never hide a member if its representative left.
+export const projectRepeatedGroups = (entries, groups) => {
+  const present = new Set(entries.map((entry) => Number(entry.id)))
   const hidden = new Set()
-  const counts = new Map()
   const membersByRep = new Map()
-  for (const group of groups) {
-    counts.set(group.representativeId, group.memberIds.length)
-    membersByRep.set(group.representativeId, group.memberIds)
-    if (!expandedIds.has(group.representativeId)) {
-      for (const id of group.memberIds) {
-        if (id !== group.representativeId) {
-          hidden.add(id)
-        }
+  for (const { representativeId, memberIds } of groups) {
+    if (!present.has(representativeId)) {
+      continue
+    }
+    membersByRep.set(representativeId, memberIds)
+    for (const id of memberIds) {
+      if (id !== representativeId) {
+        hidden.add(id)
       }
     }
   }
-  return {
-    entries: entries.filter((entry) => !hidden.has(Number(entry?.id))),
-    counts,
-    membersByRep,
-  }
+  return { entries: entries.filter((entry) => !hidden.has(Number(entry.id))), membersByRep }
 }
 
 /**

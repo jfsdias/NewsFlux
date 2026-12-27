@@ -19,7 +19,8 @@ import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } 
 
 import ArticleSelectionCheckbox from "./ArticleSelectionCheckbox"
 import NotNewsBadge from "./NotNewsBadge"
-import ReaderActionSheet from "./ReaderActionSheet"
+import ProminenceReasons from "./ProminenceReasons"
+import { useStoryCopies } from "./StoryCopies"
 
 import useEntryActions from "@/hooks/useEntryActions"
 import useEntryExcerpt from "@/hooks/useEntryExcerpt"
@@ -31,13 +32,14 @@ import useReadingSignalImpression from "@/hooks/useReadingSignalImpression"
 import { hasCoarsePointerState } from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import { openLinkLabel } from "@/platform/runtime"
-import { contentState, createEntrySelectedState } from "@/store/contentState"
+import { contentState } from "@/store/contentState"
 import { catalogFeedsByIdState, hasIntegrationsState } from "@/store/dataState"
 import { visibleEntriesState } from "@/store/feedTriageState"
 import { requestMuteSource } from "@/store/muteState"
 import { requestStoryKind } from "@/store/notNewsState"
 import { ownerMarksState } from "@/store/ownerMarksState"
 import { articleEntryInteractionSettingsState } from "@/store/settingsState"
+import { createCardOpenState } from "@/store/storyCopiesState"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 import {
   getSwipeDirectionAction,
@@ -51,7 +53,6 @@ import {
   MARK_ALL_READ_UNDO_DURATION_MS,
 } from "@/utils/mark-all-read-undo"
 import { notNewsVerdict } from "@/utils/not-news/verdict"
-import { PROMINENCE_WEIGHTS } from "@/utils/prominence/score"
 import { getRelativeUnreadTargetIds } from "@/utils/relative-read-targets"
 import { getSourceDisplayName } from "@/utils/source-identity"
 import { dismissUndoNotice, showUndoNotice } from "@/utils/undo-notice"
@@ -71,26 +72,9 @@ const getEntrySwipeUndoNotificationId = (token) => `entry-swipe-undo-${token}`
 const findCurrentEntry = (entry) =>
   contentState.get().entries.find((item) => item.id === entry.id) ?? entry
 
-function prominenceReasons({ components, otherSources, affinityFromServer }) {
-  const keys = Object.keys(components)
-    .filter((key) => components[key] * PROMINENCE_WEIGHTS[key] > 0)
-    .toSorted(
-      (a, b) => components[b] * PROMINENCE_WEIGHTS[b] - components[a] * PROMINENCE_WEIGHTS[a],
-    )
-    .slice(0, 3)
-  return keys.length > 0
-    ? keys.map((key) =>
-        key === "coverage" && otherSources === 1
-          ? "one"
-          : key === "affinity" && affinityFromServer
-            ? "affinity_server"
-            : key,
-      )
-    : ["fallback"]
-}
-
 const ArticleEntry = ({
   articleActivation,
+  copies,
   entry,
   layout,
   observeRead,
@@ -120,7 +104,7 @@ const ArticleEntry = ({
   const hasIntegrations = useStore(hasIntegrationsState)
   const { polyglot } = useStore(polyglotState)
   const { isCompact } = useWindowClass()
-  const selectedState = useMemo(() => createEntrySelectedState(entry.id), [entry.id])
+  const selectedState = useMemo(() => createCardOpenState(entry.id), [entry.id])
   const isSelected = useStore(selectedState)
   const isUnread = entry.status === "unread"
   const isStarred = entry.starred
@@ -128,6 +112,13 @@ const ArticleEntry = ({
     entry.title,
     polyglot.t("article_card.untitled_article"),
   )
+  const storyCopies = useStoryCopies({
+    articleActivation,
+    copies: selectionMode ? null : copies,
+    displayTitle,
+    entry,
+    hasMenu: enableContextMenu,
+  })
   const sourceFeed = catalogFeedsById.get(String(entry.feed?.id)) ?? entry.feed ?? {}
   const sourceName = getSourceDisplayName(sourceFeed) ?? ""
   const sourceDescriptionId = `${useId()}-source`
@@ -372,6 +363,7 @@ const ArticleEntry = ({
       aria-describedby={describedBy}
       aria-keyshortcuts={enableContextMenu ? "Shift+F10" : undefined}
       data-entry-id={entry.id}
+      data-story-copies={copies?.length || undefined}
       className={classNames(
         "article-entry",
         ENTRY_CLASS_NAMES[layout],
@@ -407,20 +399,9 @@ const ArticleEntry = ({
 
   return (
     <>
+      {storyCopies.sheet}
       {showReasons && prominence && (
-        <ReaderActionSheet
-          visible
-          closeLabel={polyglot.t("reader_chrome.close")}
-          label={polyglot.t("prominence.why")}
-          title={polyglot.t("prominence.why")}
-          onClose={() => setShowReasons(false)}
-        >
-          <ul className="prominence-reasons">
-            {prominenceReasons(prominence).map((key) => (
-              <li key={key}>{polyglot.t(`prominence.${key}`, { n: prominence.otherSources })}</li>
-            ))}
-          </ul>
-        </ReaderActionSheet>
+        <ProminenceReasons prominence={prominence} onClose={() => setShowReasons(false)} />
       )}
       <Dropdown
         {...dropdownProps}
@@ -439,6 +420,7 @@ const ArticleEntry = ({
 
             <Divider style={{ margin: "4px 0" }} />
 
+            {storyCopies.menuItem}
             {prominence && (
               <Menu.Item key="prominence" onClick={() => setShowReasons(true)}>
                 <div className="settings-menu-item prominence-action">
@@ -575,12 +557,17 @@ const ArticleEntry = ({
               <Presenter
                 {...storyProps}
                 compactRow={isCompactRow}
+                copiesButton={storyCopies.button}
                 quickActions={cardQuickActions}
               />
             </div>
           </div>
         ) : (
-          articleLink
+          // Always there: a link that changed parents when its first copy arrives would be a new link.
+          <div className="list-entry-shell">
+            {articleLink}
+            {storyCopies.button}
+          </div>
         )}
       </Dropdown>
     </>

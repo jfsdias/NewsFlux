@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 164
+export const E2E_SCENARIO_CONTRACT_VERSION = 165
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -323,6 +323,12 @@ export const EXPECTED_SCENARIOS = [
   { id: "EDITORIAL-3", state: "PASSED" },
   { id: "EDITORIAL-4", state: "PASSED" },
   { id: "AI-TAP-1", state: "PASSED" },
+  { id: "SAME-STORY-1", state: "PASSED" },
+  { id: "SAME-STORY-2", state: "PASSED" },
+  { id: "SAME-STORY-3", state: "PASSED" },
+  { id: "SAME-STORY-4", state: "PASSED" },
+  { id: "SAME-STORY-5", state: "PASSED" },
+  { id: "SAME-STORY-6", state: "PASSED" },
   { id: "DUP-GRID-1", state: "PASSED" },
   { id: "MAGAZINE-1-951-light", state: "PASSED" },
   { id: "MAGAZINE-1-951-dark", state: "PASSED" },
@@ -755,6 +761,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "FEED-MAG-beside-magazine", state: "PASSED" },
   { id: "FEED-MAG-beside-editorial", state: "PASSED" },
   { id: "FEED-MAG-beside-list", state: "PASSED" },
+  { id: "FEED-MAG-beside-copy", state: "PASSED" },
   { id: "FEED-MAG-beside-gone-magazine", state: "PASSED" },
   { id: "FEED-MAG-beside-gone-card", state: "PASSED" },
   { id: "FEED-MAG-beside-turned", state: "PASSED" },

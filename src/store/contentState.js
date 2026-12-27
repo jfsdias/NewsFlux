@@ -1,4 +1,4 @@
-import { atom, computed, map } from "nanostores"
+import { computed, map } from "nanostores"
 
 import {
   dataState,
@@ -13,7 +13,6 @@ import { settingsState } from "./settingsState"
 
 import { reconcileArticleListFilterScope } from "@/utils/article-list-filter-scope"
 import { hasArticleListFilters } from "@/utils/article-list-filters"
-import createArticleListSnapshotIdentity from "@/utils/article-list-snapshot-identity"
 import { extractHeadings } from "@/utils/dom"
 import { projectDuplicates } from "@/utils/duplicate-projection"
 import { withFetchedContent } from "@/utils/fetched-content"
@@ -61,8 +60,6 @@ export const isOriginalContentLoadingState = selectStore(
   ({ activeContent, originalContentRequestTokens }) =>
     activeContent ? Object.hasOwn(originalContentRequestTokens, activeContent.id) : false,
 )
-export const createEntrySelectedState = (entryId) =>
-  selectStore(activeContentIdState, (activeContentId) => activeContentId === entryId)
 
 export const articleHeadingsState = selectStore(activeContentState, (activeContent) => {
   if (!activeContent) {
@@ -106,45 +103,18 @@ export const notNewsProjectionState = computed(
 export const filteredEntriesState = computed(notNewsProjectionState, ({ visible }) => visible)
 
 // Presentation state is shared by the list, relative actions and reader navigation.
-export const duplicateViewState = atom({ scope: null, ids: new Set(), selectionMode: false })
 export const duplicateProjectionState = computed(
-  [contentState, settingsState, dataState, duplicateViewState, filteredEntriesState],
-  (content, settings, data, view, entries) => {
-    const identity = createArticleListSnapshotIdentity({
-      content,
-      settings,
-      info: { from: content.infoFrom, id: content.infoId },
-      sessionRevision: data.sessionRevision,
-    })
-    const scope = `${data.sessionRevision}:${identity}:${settings.removeDuplicates}`
-    const ids = view.scope === scope ? view.ids : new Set()
-    const option =
-      view.selectionMode || ["starred", "history"].includes(content.infoFrom)
-        ? "none"
-        : settings.removeDuplicates
-    return { ...projectDuplicates(entries, option, ids), scope, ids }
-  },
+  [contentState, settingsState, dataState, filteredEntriesState],
+  (content, settings, _data, entries) =>
+    projectDuplicates(
+      entries,
+      ["starred", "history"].includes(content.infoFrom) ? "none" : settings.removeDuplicates,
+    ),
 )
 export const displayedEntriesState = computed(
   duplicateProjectionState,
   (projection) => projection.entries,
 )
-export const toggleDuplicateGroup = (id) => {
-  const { scope, ids } = duplicateProjectionState.get()
-  const next = new Set(ids)
-  if (next.has(id)) {
-    next.delete(id)
-  } else {
-    next.add(id)
-  }
-  duplicateViewState.set({ ...duplicateViewState.get(), scope, ids: next })
-}
-export const setDuplicateSelectionMode = (selectionMode) => {
-  if (duplicateViewState.get().selectionMode !== selectionMode) {
-    duplicateViewState.set({ ...duplicateViewState.get(), selectionMode })
-  }
-}
-
 // The counts arrive after the first stories, or not at all: until then a list has no number to show,
 // and "0 unread" over a full list would be wrong. The header leaves out a negative count.
 const COUNT_PENDING = -1

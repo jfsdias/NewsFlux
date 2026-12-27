@@ -34,7 +34,7 @@ does the same, deterministically, from data the list already has.
 | `brief`   | Items that were already read when first laid out         | One meta line (source · time), headline (2 lines, `--nf-type-label`), ⋯                  | none                                                        |
 
 Story clusters: the list keeps the existing duplicate projection (`removeDuplicates`, URL by
-default). A grouped item keeps its "Show N duplicates" control under whatever module it gets.
+default). A grouped item carries its "Also in N sources" button inside whatever module it gets.
 Home/Essentials keeps "+N sources" from #370; it is not reused here because Home's grouping
 reorders items, which would break list stability.
 

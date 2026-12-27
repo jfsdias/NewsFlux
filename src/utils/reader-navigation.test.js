@@ -1073,7 +1073,7 @@ test("MARK_ALL_READ_JUMP_TO_NEXT_PRESERVED", () => {
   assert.equal(getNextUnreadSource({ type: "category", id: 1 }, categories, feeds).id, 2)
 })
 
-test("reader sequence follows expanded groups while retaining canonical entries", () => {
+test("reader sequence skips grouped copies while retaining canonical entries", () => {
   const entries = [{ ...entry(1), title: "same" }, { ...entry(2), title: "same" }, entry(3)]
   const args = {
     currentEntries: entries.slice(0, 1),
@@ -1084,11 +1084,11 @@ test("reader sequence follows expanded groups while retaining canonical entries"
     removeDuplicates: "title",
   }
   const collapsed = readerNavigation.appendReaderPageEntries(args)
-  const expanded = readerNavigation.appendReaderPageEntries({ ...args, expandedIds: new Set([1]) })
+  const ungrouped = readerNavigation.appendReaderPageEntries({ ...args, removeDuplicates: "none" })
   assert.deepEqual(
     collapsed.entries.map(({ id }) => id),
     [1, 2, 3],
   )
   assert.deepEqual(collapsed.sequenceIds, [1, 3])
-  assert.deepEqual(expanded.sequenceIds, [1, 2, 3])
+  assert.deepEqual(ungrouped.sequenceIds, [1, 2, 3])
 })

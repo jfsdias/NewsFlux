@@ -28,6 +28,7 @@ const ArticleTileCard = ({
   hideSource = false,
   previewContent,
   quickActions,
+  copiesButton,
   metaBadge,
   sourceDescriptionId,
   sourceName,
@@ -103,6 +104,7 @@ const ArticleTileCard = ({
             </span>
           )}
           {entry.starred && <IconStarFill aria-hidden="true" className="row-card-star" />}
+          {copiesButton}
         </div>
       </div>
       {quickActions}

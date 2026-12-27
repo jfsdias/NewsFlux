@@ -411,7 +411,7 @@ test("representative is most words, then oldest, then smallest id", () => {
   assert.equal(findRepeatedGroups(prepared(tie))[0].representativeId, 4)
 })
 
-test("projectRepeatedGroups hides non-representatives until expanded, order untouched", () => {
+test("projectRepeatedGroups hides non-representatives, order untouched", () => {
   const entries = [entry(1), entry(2), entry(3), entry(4)]
   for (const item of entries) {
     item.url = "https://portal.example.invalid/news/same"
@@ -424,12 +424,8 @@ test("projectRepeatedGroups hides non-representatives until expanded, order unto
     collapsed.entries.map((item) => item.id),
     [4],
   )
-  assert.equal(collapsed.counts.get(4), 4)
-  const expanded = projectRepeatedGroups(entries, groups, new Set([4]))
-  assert.deepEqual(
-    expanded.entries.map((item) => item.id),
-    [1, 2, 3, 4],
-  )
+  assert.deepEqual(collapsed.membersByRep.get(4), [1, 2, 3, 4])
+  assert.deepEqual(projectRepeatedGroups(entries.slice(0, 3), groups).entries, entries.slice(0, 3))
 })
 
 test("triageView only runs on large views", () => {

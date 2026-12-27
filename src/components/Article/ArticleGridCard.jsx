@@ -172,6 +172,7 @@ const ArticleGridCard = ({
   onCoverFailed,
   failedCover = false,
   quickActions,
+  copiesButton,
   sourceDescriptionId,
   sourceName,
 }) => {
@@ -432,6 +433,7 @@ const ArticleGridCard = ({
               <span>{generateReadingTime(entry.reading_time)}</span>
             </span>
           )}
+          {copiesButton}
           <IconStarFill
             aria-hidden="true"
             className="grid-card-star"

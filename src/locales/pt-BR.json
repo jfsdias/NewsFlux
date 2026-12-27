@@ -361,6 +361,9 @@
     "coach_more": "Mais"
   },
   "article_card": {
+    "also_in": "Também em %{name}",
+    "also_in_sources": "Também em %{smart_count} fonte |||| Também em %{smart_count} fontes",
+    "other_versions": "Outras versões",
     "reading_time": "Leitura de %{time}",
     "starred": "Salva",
     "unstarred": "Removida dos salvos",
@@ -431,8 +434,6 @@
   },
   "article_list": {
     "back_to_top": "Voltar ao início de %{title}",
-    "show_duplicates": "Mostrar %{smart_count} duplicado |||| Mostrar %{smart_count} duplicados",
-    "hide_duplicates": "Ocultar %{smart_count} duplicado |||| Ocultar %{smart_count} duplicados",
     "sort_direction_desc": "Mais recentes primeiro",
     "sort_direction_asc": "Mais antigos primeiro",
     "filter_status_group_label": "Filtrar artigos por status",
@@ -529,9 +530,7 @@
     "view_picker_unpin": "Desafixar %{name}",
     "view_picker_empty": "Nenhuma pasta ou fonte com esse nome.",
     "view_picker_all": "Todas as pastas",
-    "view_picker_option": "%{name}, não lidos: %{count}",
-    "show_repeated": "Mostrar %{smart_count} repetição |||| Mostrar %{smart_count} repetições",
-    "hide_repeated": "Ocultar repetições"
+    "view_picker_option": "%{name}, não lidos: %{count}"
   },
   "owner_marks": {
     "marked_kind": "Marcada: %{kind} |||| %{smart_count} marcadas: %{kind}",

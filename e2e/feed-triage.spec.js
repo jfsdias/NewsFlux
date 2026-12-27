@@ -69,13 +69,13 @@ const openTriage = async (openApp, options = {}) => {
   return app
 }
 
-const repeatedToggle = (page, entryId) =>
-  page.locator(`[data-testid="repeated-toggle"][data-entry-id="${entryId}"]`)
+const groupedCard = (page, entryId) =>
+  page.locator(`a.article-entry[data-story-copies][data-entry-id="${entryId}"]`)
 const cardFor = (page, entryId) => page.locator(`a.article-entry[data-entry-id="${entryId}"]`)
 
 const waitForTriage = async (page) => {
-  // The triage result arrives asynchronously: wait until the repeated toggles render.
-  await expect(page.locator('[data-testid="repeated-toggle"]').first()).toBeVisible()
+  // The triage result arrives asynchronously: wait until the grouped cards render.
+  await expect(page.locator("a.article-entry[data-story-copies]").first()).toBeVisible()
 }
 
 // Triage's L2 near-duplicates call must never happen in these scenarios (small view / kill
@@ -93,7 +93,7 @@ const noTriageL2Request = async (mock) => {
 }
 
 test.describe("Feed Triage (FEED-TRIAGE)", () => {
-  test("FEED-TRIAGE-1: repeated articles collapse under the representative with an expandable +N line", async ({
+  test("FEED-TRIAGE-1: repeated articles collapse under the representative with every version reachable in the menu", async ({
     openApp,
     mock,
   }) => {
@@ -103,7 +103,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
 
     // Three groups: the 3 republications, the 2 ATUALIZADO variants, the paraphrase pair.
     // The representative is chosen by the triage rules, so find the visible member per group.
-    await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
+    await expect(page.locator("a.article-entry[data-story-copies]")).toHaveCount(3)
     const visibleOf = async (ids) => {
       const visible = await entryIds(page)
       return visible.filter((id) => ids.includes(id))
@@ -118,9 +118,9 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
       expect(visible).toHaveLength(1)
       reps[name] = visible[0]
     }
-    await expect(repeatedToggle(page, reps.chuva)).toHaveText("Show 2 repeats")
-    await expect(repeatedToggle(page, reps.incendio)).toHaveText("Show 1 repeat")
-    await expect(repeatedToggle(page, reps.paraphrase)).toHaveText("Show 1 repeat")
+    await expect(groupedCard(page, reps.chuva)).toHaveAttribute("data-story-copies", "2")
+    await expect(groupedCard(page, reps.incendio)).toHaveAttribute("data-story-copies", "1")
+    await expect(groupedCard(page, reps.paraphrase)).toHaveAttribute("data-story-copies", "1")
 
     // Collapsed: only the representative of each group is displayed.
     const collapsed = await entryIds(page)
@@ -132,16 +132,24 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
       }
     }
 
-    // Expanding reveals every repeat; collapsing hides them again.
-    await repeatedToggle(page, reps.chuva).click()
-    let expanded = await entryIds(page)
-    for (const id of CHUVA) {
-      expect(expanded).toContain(id)
+    for (const [name, group] of [
+      ["chuva", CHUVA],
+      ["incendio", INCENDIO],
+      ["paraphrase", PARAPHRASE],
+    ]) {
+      await groupedCard(page, reps[name]).click({ button: "right" })
+      await page.getByText("Other versions", { exact: true }).click()
+      const copies = page.locator(".story-copy")
+      await expect(copies).toHaveCount(group.length - 1)
+      expect(
+        await copies.evaluateAll((nodes) =>
+          nodes.map((node) => Number(node.dataset.copyId)).toSorted((a, b) => a - b),
+        ),
+      ).toEqual(group.filter((id) => id !== reps[name]))
+      await page.locator(".list-sheet-wrap .accessible-modal-close-button").click()
+      await expect(copies).toHaveCount(0)
+      expect(await entryIds(page)).toEqual(collapsed)
     }
-    await repeatedToggle(page, reps.chuva).click()
-    expanded = await entryIds(page)
-    expect(expanded).toContain(reps.chuva)
-    expect(expanded).not.toContain(CHUVA.find((id) => id !== reps.chuva))
 
     // Nothing was sent to Miniflux: triage is a view-only projection.
     expect(await mock.mutations()).toEqual([])
@@ -156,11 +164,11 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
 
-    // Both entries stay visible and neither carries a repeats toggle.
+    // Both entries stay visible and neither carries a copies marker.
     for (const id of NUMBERS) {
       await expect(cardFor(page, id)).toBeVisible()
       expect(
-        await page.locator(`[data-testid="repeated-toggle"][data-entry-id="${id}"]`).count(),
+        await page.locator(`a.article-entry[data-story-copies][data-entry-id="${id}"]`).count(),
       ).toBe(0)
     }
     expect(await mock.mutations()).toEqual([])
@@ -174,7 +182,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     })
     await expect(cards(page).first()).toBeVisible()
     await page.waitForTimeout(1500)
-    expect(await page.locator('[data-testid="repeated-toggle"]').count()).toBe(0)
+    expect(await page.locator("a.article-entry[data-story-copies]").count()).toBe(0)
     await noTriageL2Request(mock)
     expect(await mock.mutations()).toEqual([])
   })
@@ -186,7 +194,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await seedTriage(mock)
     const { page } = await openTriage(openApp, { settings: { feedTriage: false } })
     await page.waitForTimeout(1500)
-    expect(await page.locator('[data-testid="repeated-toggle"]').count()).toBe(0)
+    expect(await page.locator("a.article-entry[data-story-copies]").count()).toBe(0)
     // Nothing is collapsed: every repeated entry is displayed.
     const ids = await entryIds(page)
     for (const id of [...CHUVA, ...INCENDIO, ...PARAPHRASE]) {
@@ -205,7 +213,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
     // L1 (canonical URL / normalized title) still groups the republications and ATUALIZADO pair.
-    await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
+    await expect(page.locator("a.article-entry[data-story-copies]")).toHaveCount(3)
     expect(await mock.mutations()).toEqual([])
   })
 
@@ -280,8 +288,10 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await seedTriage(mock)
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
-    // Interact with the triage UI: expand a group.
-    await page.locator('[data-testid="repeated-toggle"]').first().click()
+    // Interact with the triage UI: inspect a group.
+    await page.locator("a.article-entry[data-story-copies]").first().click({ button: "right" })
+    await page.getByText("Other versions", { exact: true }).click()
+    await page.locator(".list-sheet-wrap .accessible-modal-close-button").click()
     await page.waitForTimeout(500)
     expect(await mock.mutations()).toEqual([])
     expect(await mock.readIds()).toEqual([])
@@ -323,7 +333,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
       expect(hits.some((hit) => hit.includes("triage-review"))).toBe(false)
     }
     // The vetoed 3/5-mortos pair stays ungrouped even though the review "confirms" it.
-    await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
+    await expect(page.locator("a.article-entry[data-story-copies]")).toHaveCount(3)
     expect(await mock.mutations()).toEqual([])
   })
 
@@ -356,7 +366,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
       expect(hits.some((hit) => hit.includes("triage-review"))).toBe(false)
       expect(await mock.triageReviewRequests()).toEqual([])
     }
-    await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
+    await expect(page.locator("a.article-entry[data-story-copies]")).toHaveCount(3)
     // Fail-open is silent: no error toast or notification.
     await expect(page.locator(".arco-notification, .arco-message")).toHaveCount(0)
     expect(await mock.mutations()).toEqual([])
@@ -373,7 +383,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
     // L1 still groups the republications, the ATUALIZADO pair and the paraphrase pair.
-    await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
+    await expect(page.locator("a.article-entry[data-story-copies]")).toHaveCount(3)
     const hits = await mock.requests()
     // In the unflagged build the L2 endpoint is not wired: no near-duplicates request at all,
     // and no review request either — L1 alone produced the marks above.
@@ -400,9 +410,9 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
       settings: SETTINGS,
     })
     await expect(cards(page).first()).toBeVisible()
-    // No repeated-toggle may ever render: any collapsed group would show one.
+    // No copies marker may ever render: any collapsed group would show one.
     await page.waitForTimeout(2500)
-    expect(await page.locator('[data-testid="repeated-toggle"]').count()).toBe(0)
+    expect(await page.locator("a.article-entry[data-story-copies]").count()).toBe(0)
     // Scroll the whole virtualized list with the wheel (as the other list specs do) and collect
     // every rendered card id: all 150 entries stay visible, none is collapsed away.
     const scroller = page
@@ -474,7 +484,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await expect(list.locator("[role=list] a.article-entry").first()).toBeVisible()
     await waitForTriage(page)
     // Triage ran on this large feed view and collapsed the three repeated groups.
-    await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
+    await expect(page.locator("a.article-entry[data-story-copies]")).toHaveCount(3)
 
     // Scroll deep into the list: a continuity record is saved for this scope.
     await list.hover()
@@ -515,7 +525,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
       })
       .toBe(0)
     await waitForTriage(page)
-    await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
+    await expect(page.locator("a.article-entry[data-story-copies]")).toHaveCount(3)
     const visible = await entryIds(page)
     const reps = {}
     for (const [name, group] of [

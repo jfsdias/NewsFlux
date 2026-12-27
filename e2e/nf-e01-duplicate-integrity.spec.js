@@ -4,8 +4,8 @@ import { expect, test } from "./support/fixtures.js"
 /**
  * NF-E01 residual validation (closes the open items of PR #295 / #299).
  *
- * Invariant under test: duplicate presentation is a view-only projection. Showing, collapsing,
- * expanding or navigating duplicate groups must never send a read/unread change to Miniflux; only
+ * Invariant under test: duplicate presentation is a view-only projection. Opening, closing or
+ * navigating sheets must never send a read/unread change to Miniflux; only
  * explicit user actions may, and they act on exactly what the user chose.
  *
  * The synthetic Miniflux records every `PUT /v1/entries` as a mutation, so "no implicit mutation"
@@ -40,11 +40,31 @@ const seedDuplicates = async (mock) => {
   return { all: ids, A: ids.slice(0, 3), U: ids[3], B: ids.slice(4, 6) }
 }
 
-const duplicatesNoun = (hidden) => (hidden === 1 ? "duplicate" : "duplicates")
-const showButton = (page, hidden) =>
-  page.getByRole("button", { name: `Show ${hidden} ${duplicatesNoun(hidden)}`, exact: true })
-const hideButton = (page, hidden) =>
-  page.getByRole("button", { name: `Hide ${hidden} ${duplicatesNoun(hidden)}`, exact: true })
+const showButton = (page, count) =>
+  page.getByRole("button", {
+    name:
+      count === 2
+        ? /^Also in 2 sources — Duplicate story/
+        : /^Also in (Gama Econ|Zeta Brasil) — Duplicate story/,
+  })
+const closeButton = (page) => page.locator(".list-sheet-wrap .accessible-modal-close-button")
+const copies = (page) => page.locator(".story-copy")
+const expectCopies = async (page, ids) => {
+  await expect(copies(page)).toHaveCount(ids.length)
+  expect(
+    await copies(page).evaluateAll((nodes) => nodes.map((node) => Number(node.dataset.copyId))),
+  ).toEqual(ids)
+}
+const close = async (page) => {
+  await closeButton(page).click()
+  await expect(copies(page)).toHaveCount(0)
+}
+const versions = async (page, id) => {
+  await page
+    .locator(`a.article-entry[data-entry-id="${id}"]`)
+    .dispatchEvent("contextmenu", { button: 2 })
+  await page.getByText("Other versions", { exact: true }).click()
+}
 
 const firstIds = async (page, count) => {
   const ids = await entryIds(page)
@@ -68,7 +88,7 @@ const openList = async (openApp, options = {}) => {
 }
 
 test.describe("NF-E01 duplicate presentation integrity", () => {
-  test("NF-E01-DUP-1: load, collapse and expand never mutate read state and keep canonical order", async ({
+  test("NF-E01-DUP-1: load, inspect and close never mutate read state and keep canonical order", async ({
     openApp,
     mock,
   }) => {
@@ -81,17 +101,13 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     expect(await firstIds(page, 3)).toEqual([seed.A[0], seed.U, seed.B[0]])
 
     await showButton(page, 2).click()
-    await expect(hideButton(page, 2)).toHaveAttribute("aria-expanded", "true")
-    expect(await firstIds(page, 5)).toEqual([...seed.A, seed.U, seed.B[0]])
-    await showButton(page, 1).click()
-    expect(await firstIds(page, 6)).toEqual(seed.all)
-
-    await hideButton(page, 2).click()
-    await hideButton(page, 1).click()
+    await expectCopies(page, seed.A.slice(1))
     expect(await firstIds(page, 3)).toEqual([seed.A[0], seed.U, seed.B[0]])
-
-    // Title matching groups distinct stories (different feeds, different ids); expansion reveals
-    // every loaded duplicate, and nothing was written back.
+    await close(page)
+    await showButton(page, 1).click()
+    await expectCopies(page, seed.B.slice(1))
+    await close(page)
+    expect(await firstIds(page, 3)).toEqual([seed.A[0], seed.U, seed.B[0]])
     await expectNoMutations(mock)
   })
 
@@ -105,8 +121,8 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
       await expect(showButton(page, 2)).toBeVisible()
       expect(await firstIds(page, 3)).toEqual([seed.A[0], seed.U, seed.B[0]])
       await showButton(page, 2).click()
-      expect(await firstIds(page, 5)).toEqual([...seed.A, seed.U, seed.B[0]])
-      await hideButton(page, 2).click()
+      await expectCopies(page, seed.A.slice(1))
+      await close(page)
       expect(await firstIds(page, 3)).toEqual([seed.A[0], seed.U, seed.B[0]])
     }
     await expectNoMutations(mock)
@@ -121,20 +137,21 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     const control = showButton(keyboard.page, 2)
     await control.focus()
     await keyboard.page.keyboard.press("Enter")
-    await expect(hideButton(keyboard.page, 2)).toBeFocused()
+    await expectCopies(keyboard.page, seed.A.slice(1))
+    await closeButton(keyboard.page).focus()
     await keyboard.page.keyboard.press("Space")
     await expect(showButton(keyboard.page, 2)).toBeFocused()
     expect(await firstIds(keyboard.page, 3)).toEqual([seed.A[0], seed.U, seed.B[0]])
 
     const touch = await openList(openApp, { touch: true, width: 390, height: 844 })
     await showButton(touch.page, 2).tap()
-    expect(await firstIds(touch.page, 4)).toEqual([...seed.A, seed.U])
-    await hideButton(touch.page, 2).tap()
+    await expectCopies(touch.page, seed.A.slice(1))
+    await closeButton(touch.page).tap()
     expect(await firstIds(touch.page, 2)).toEqual([seed.A[0], seed.U])
     await expectNoMutations(mock)
   })
 
-  test("NF-E01-DUP-4: reader previous/next follows displayed entries; expansion adds duplicates", async ({
+  test("NF-E01-DUP-4: reader previous/next follows displayed entries; the sheet opens each hidden entry", async ({
     openApp,
     mock,
   }) => {
@@ -158,14 +175,21 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     await expect.poll(activeId).toContain(String(seed.A[0]))
     await expectNoMutations(mock)
 
-    // Once the user expands the group, its members join the previous/next sequence.
-    await page.getByRole("button", { name: "Back to list" }).first().click()
-    await showButton(page, 2).click()
-    await openEntry(seed.A[0])
-    await page.keyboard.press("j")
-    await expect.poll(activeId).toContain(String(seed.A[1]))
-    await page.keyboard.press("j")
-    await expect.poll(activeId).toContain(String(seed.A[2]))
+    for (const id of seed.A.slice(1)) {
+      await page.getByRole("button", { name: "Back to list" }).first().click()
+      await showButton(page, 2).click()
+      await page.locator(`[data-copy-id="${id}"]`).click()
+      await expect.poll(activeId).toContain(String(id))
+      // A hidden copy stands where its card is: the card is marked, and next and previous go on from there.
+      await expect(page.locator(`a.article-entry[data-entry-id="${seed.A[0]}"]`)).toHaveClass(
+        /\bselected\b/,
+      )
+      await expect(page.locator(".list-sheet-wrap")).toBeHidden() // an open dialog takes the keys
+      await page.keyboard.press("j")
+      await expect.poll(activeId).toContain(String(seed.U))
+      await page.keyboard.press("k")
+      await expect.poll(activeId).toContain(String(seed.A[0]))
+    }
     await expectNoMutations(mock)
   })
 
@@ -183,18 +207,22 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
         ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper",
       )
       await showButton(page, 2).click()
+      await expectCopies(page, seed.A.slice(1))
+      await close(page)
       await list.hover()
       for (let step = 0; step < 4; step += 1) {
         await page.mouse.wheel(0, 900)
       }
       // All four have landed: a late one would move the list again after the return to the top.
       await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThanOrEqual(3600)
-      // Scrolling the group out of the virtualized window and back keeps it expanded and intact.
+      // Scrolling the group out of the virtualized window and back keeps every link intact.
       await list.evaluate((node) => {
         node.scrollTop = 0
       })
-      await expect(hideButton(page, 2)).toBeVisible()
-      expect(await firstIds(page, 3)).toEqual(seed.A)
+      await showButton(page, 2).click()
+      await expectCopies(page, seed.A.slice(1))
+      expect(await firstIds(page, 3)).toEqual([seed.A[0], seed.U, seed.B[0]])
+      await close(page)
     }
     await expectNoMutations(mock)
   })
@@ -234,7 +262,7 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     }
   })
 
-  test("NF-E01-DUP-7: pagination grows a group and keeps the user's expansion", async ({
+  test("NF-E01-DUP-7: pagination grows a group and keeps the sheet open", async ({
     openApp,
     mock,
   }) => {
@@ -268,13 +296,10 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     await expect(showButton(page, 1).first()).toBeVisible()
     expect(await entryIds(page)).toEqual([seed.A[0]])
     await showButton(page, 1).first().click()
-    expect(await entryIds(page)).toEqual([seed.A[0], seed.A[1]])
-
-    // Page two brings A3: the group grows to three and the expanded group reveals it.
+    await expectCopies(page, [seed.A[1]])
     releasePageTwo()
-    await expect(hideButton(page, 2)).toBeVisible()
-    expect(await firstIds(page, 3)).toEqual(seed.A)
-    await hideButton(page, 2).click()
+    await expectCopies(page, seed.A.slice(1))
+    await close(page)
     await expect(showButton(page, 2)).toBeVisible()
     expect(await firstIds(page, 2)).toEqual([seed.A[0], seed.U])
     await expectNoMutations(mock)
@@ -287,6 +312,8 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     const seed = await seedDuplicates(mock)
     const { page } = await openList(openApp)
     await showButton(page, 2).click()
+    await expectCopies(page, seed.A.slice(1))
+    await close(page)
     await mock.inject(1, { title: TITLE_B, feed: 7, age: 0 })
     const { entries: fresh } = await mock.json(
       "/v1/entries?limit=1&order=published_at&direction=desc&status=unread",
@@ -294,10 +321,13 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     const newest = fresh[0].id
 
     await page.getByRole("button", { name: "Refresh" }).first().click()
-    // The refreshed group B now has a newer canonical entry; A keeps the user's expansion.
+    // The refreshed group B now has a newer canonical entry; A keeps its versions.
     await expect(page.locator(`a.article-entry[data-entry-id="${newest}"]`)).toBeVisible()
-    await expect(showButton(page, 2)).toBeVisible()
-    expect(await firstIds(page, 5)).toEqual([newest, ...seed.A, seed.U])
+    await expect(showButton(page, 2)).toHaveCount(2)
+    expect(await firstIds(page, 3)).toEqual([newest, seed.A[0], seed.U])
+    await showButton(page, 2).nth(1).click()
+    await expectCopies(page, seed.A.slice(1))
+    await close(page)
     await expectNoMutations(mock)
 
     // A server page that repeats entries must not show them twice or count them as duplicates.
@@ -308,7 +338,10 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     expect(new Set(ids).size).toBe(ids.length)
     // Repeated copies of the first five entries must not turn "2 duplicates" into more.
     await expect(showButton(page, 2).first()).toBeVisible()
-    await expect(page.getByRole("button", { name: /^Show [3-9] duplicates$/ })).toHaveCount(0)
+    await expect(showButton(page, 2)).toHaveCount(2)
+    await showButton(page, 2).first().click()
+    await expectCopies(page, seed.B)
+    await close(page)
     await expectNoMutations(mock)
   })
 
@@ -331,7 +364,9 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     await expect(showButton(page, 2)).toBeVisible()
     await expect.poll(() => entryIds(page)).toEqual([seed.A[0]])
     await showButton(page, 2).click()
-    await expect.poll(() => entryIds(page)).toEqual(seed.A)
+    await expectCopies(page, seed.A.slice(1))
+    await close(page)
+    await expect.poll(() => entryIds(page)).toEqual([seed.A[0]])
 
     // Clearing the search restores the full projection.
     const again = await openSearch()
@@ -341,7 +376,7 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     await expectNoMutations(mock)
   })
 
-  test("NF-E01-DUP-10: selection mode shows every duplicate and marks exactly the chosen entries", async ({
+  test("NF-E01-DUP-10: selection mode keeps grouping and marks exactly the chosen entries", async ({
     openApp,
     mock,
   }) => {
@@ -352,15 +387,14 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     await page.getByRole("button", { name: "Select", exact: true }).click()
     const checkboxes = page.locator("input[data-bulk-entry-checkbox]")
     await expect(checkboxes.first()).toBeVisible()
-    // Selection bypasses collapsing, so a hidden duplicate can be selected on its own.
-    expect(await firstIds(page, 6)).toEqual(seed.all)
+    expect(await firstIds(page, 3)).toEqual([seed.A[0], seed.U, seed.B[0]])
+    await expect(showButton(page, 2)).toHaveCount(0)
     await expectNoMutations(mock)
-
-    await checkboxes.nth(1).check()
+    await checkboxes.first().check()
     await page.getByRole("button", { name: "Mark as read", exact: true }).click()
-    await expect.poll(() => mock.readIds()).toEqual([seed.A[1]])
+    await expect.poll(() => mock.readIds()).toEqual([seed.A[0]])
     expect(await mock.mutations()).toEqual([
-      { entryIds: [seed.A[1]], status: "read", outcome: "applied" },
+      { entryIds: [seed.A[0]], status: "read", outcome: "applied" },
     ])
   })
 
@@ -368,17 +402,17 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     await mock.inject(2, { title: "Starred twin", feed: 2, age: 1, starred: true })
     await mock.inject(2, { title: "History twin", feed: 3, age: 2, status: "read" })
     const all = await openApp({ path: "/all", settings: { ...SETTINGS, showStatus: "all" } })
-    await expect(showButton(all.page, 1).first()).toBeVisible()
+    await expect(all.page.locator("a.article-entry[data-story-copies='1']").first()).toBeVisible()
 
     const starred = await openApp({ path: "/starred", settings: SETTINGS })
     await expect(cards(starred.page).first()).toBeVisible()
     await expect(starred.page.getByText("Starred twin")).toHaveCount(2)
-    await expect(starred.page.getByRole("button", { name: /duplicates?$/ })).toHaveCount(0)
+    await expect(starred.page.locator("a.article-entry[data-story-copies]")).toHaveCount(0)
 
     const history = await openApp({ path: "/history", settings: SETTINGS })
     await expect(cards(history.page).first()).toBeVisible()
     await expect(history.page.getByText("History twin")).toHaveCount(2)
-    await expect(history.page.getByRole("button", { name: /duplicates?$/ })).toHaveCount(0)
+    await expect(history.page.locator("a.article-entry[data-story-copies]")).toHaveCount(0)
     expect(await mock.mutations()).toEqual([])
   })
 
@@ -393,7 +427,9 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
       path: "/feed/1",
       settings: { ...SETTINGS, articleListLayout: "card" },
     })
-    await expect(showButton(page, 2)).toBeVisible()
+    await versions(page, twinIds[0])
+    await expectCopies(page, twinIds.slice(1))
+    await close(page)
     expect(await entryIds(page)).toEqual(expect.not.arrayContaining(twinIds.slice(1)))
     await expectNoMutations(mock)
 
@@ -409,7 +445,7 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
       .toBe(3)
   })
 
-  test("NF-E01-DUP-13: unread counts stay server-true while groups collapse and expand", async ({
+  test("NF-E01-DUP-13: unread counts stay server-true while the sheet opens and closes", async ({
     openApp,
     mock,
   }) => {
@@ -423,7 +459,7 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     await expect.poll(() => bodyHas(String(unreadTotal))).toBe(true)
     await showButton(page, 2).click()
     expect(await bodyHas(String(unreadTotal))).toBe(true)
-    await hideButton(page, 2).click()
+    await close(page)
     expect(await bodyHas(String(unreadTotal))).toBe(true)
     const after = await mock.state()
     expect(after.unread).toBe(unreadTotal)

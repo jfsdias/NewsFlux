@@ -54,10 +54,8 @@ const { updateSettings } = await load("store/settingsState.js")
 const {
   feedTriageProjectionState,
   feedTriageResultState,
-  feedTriageViewState,
   nearDupPairsState,
   startFeedTriageRuntime,
-  toggleRepeatedGroup,
   triageReviewState,
 } = await import("./feedTriageState.js") // eslint-disable-line import/extensions -- literal specifier: knip follows it, so the atoms the test reads stay counted as used
 
@@ -75,32 +73,23 @@ const start = () => {
   setArticleListSource({ from: "feed", id: 7 })
   setEntries(entries)
   feedTriageResultState.set({ scope: null, largeView: false, groups: [] })
-  feedTriageViewState.set({ scope: null, ids: new Set() })
 }
 
 test("passthrough returns the duplicate projection's entries array when no triage ran", () => {
   start()
   assert.deepEqual(projectedIds(), [1, 2, 3])
-  assert.equal(feedTriageProjectionState.get().counts.size, 0)
+  assert.equal(feedTriageProjectionState.get().membersByRep.size, 0)
 })
 
-test("repeated groups collapse under the representative and expand on toggle", () => {
+test("repeated groups collapse under the representative with all member ids", () => {
   start()
   feedTriageResultState.set({
     scope: "s1",
     largeView: true,
     groups: [{ representativeId: 1, memberIds: [1, 2], repeatedCount: 1 }],
   })
-  feedTriageViewState.set({ scope: "s1", ids: new Set() })
   assert.deepEqual(projectedIds(), [1, 3])
-  assert.equal(feedTriageProjectionState.get().counts.get(1), 2)
-
-  toggleRepeatedGroup(1)
-  assert.deepEqual(projectedIds(), [1, 2, 3])
-
-  // A view state from another scope starts collapsed again.
-  feedTriageViewState.set({ scope: "other", ids: new Set([1]) })
-  assert.deepEqual(projectedIds(), [1, 3])
+  assert.deepEqual(feedTriageProjectionState.get().membersByRep.get(1), [1, 2])
 })
 
 test("a small view or the kill switch passes every entry through untouched", () => {
@@ -110,7 +99,6 @@ test("a small view or the kill switch passes every entry through untouched", () 
     largeView: false,
     groups: [{ representativeId: 1, memberIds: [1, 2], repeatedCount: 1 }],
   })
-  feedTriageViewState.set({ scope: "s1", ids: new Set() })
   assert.deepEqual(projectedIds(), [1, 2, 3])
 
   updateSettings({ feedTriage: false })

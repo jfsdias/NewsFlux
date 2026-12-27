@@ -9,8 +9,9 @@ thresholds it uses.
 In "large" views (the current feed/category/All/Today list with **40+ loaded entries**, or one
 feed with **30+ entries published in the last 24 h**), NewsFlux groups repeated articles (the same
 story republished with tracking URLs, AMP variants, "ATUALIZADO" prefixes or site-name suffixes)
-under one entry, with an expandable "+N repeats" line. The representative is the entry with the most
-body words, then the oldest, then the smallest id.
+under one entry. The others are one tap away: in the "Also in N sources" sheet of the card or, when
+they are all from its own source, in "Other versions" of its "…" menu (`StoryCopies.jsx`). The
+representative is the entry with the most body words, then the oldest, then the smallest id.
 
 Default product behavior: **group, never hide without an explicit action**. Nothing is marked as read;
 everything is reversible. Kill switch: `feedTriage` (default **on**) in Settings › Reading.
@@ -65,10 +66,10 @@ nothing else. Titles only, own server; no content, no URLs, no persistence serve
   `services/story_ranker/tests/test_near_duplicates.py`, Caddy routes
   `/api/story-candidates/v1/near-duplicates`.
 - Client: `src/utils/feed-triage/` (`normalize`, `canonical-url`, `simhash`, `triage`,
-  `api`, `strings`), `src/workers/feed-triage.worker.js`,
+  `api`), `src/workers/feed-triage.worker.js`,
   `src/store/feedTriageState.js`.
-- UI: `+N repeats` line in the article list, toggle in `Settings/Reading.jsx`, setting `feedTriage`,
-  copy in PT-BR/EN/ES (`strings.js`).
+- UI: the copies in `StoryCopies.jsx` (`storyCopiesState.js`), toggle in `Settings/Reading.jsx`,
+  setting `feedTriage`.
 - E2E: `e2e/feed-triage.spec.js` (FEED-TRIAGE; 11–13 run in both the flagged and the
   unflagged build, 14 is the low-vocabulary SimHash mass-collapse regression).
 

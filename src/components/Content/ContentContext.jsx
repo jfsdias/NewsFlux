@@ -7,6 +7,7 @@ import { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
 import { contentState, setActiveContent } from "@/store/contentState"
 import { settingsState } from "@/store/settingsState"
+import { cardIdOf } from "@/store/storyCopiesState"
 import { isStepBeingUndone } from "@/utils/back-closes-layer"
 import openWithStoryTransition from "@/utils/story-transition"
 import handleUnavailableEntry from "@/utils/unavailable-entry"
@@ -34,7 +35,7 @@ export const ContextProvider = ({ children }) => {
   const restoreEntryListFocus = useCallback((entryId) => {
     scheduleAfterNextPaint(() => {
       const entryList = entryListRef.current
-      const numericEntryId = Number(entryId)
+      const numericEntryId = cardIdOf(Number(entryId))
       const entryElement = Number.isFinite(numericEntryId)
         ? [...(entryList?.el?.querySelectorAll("[data-entry-id]") ?? [])].find(
             (element) => Number(element.dataset.entryId) === numericEntryId,
