@@ -1,10 +1,16 @@
-import { atom, computed } from "nanostores"
+import { atom } from "nanostores"
 
-// The owner's own marks on stories: "clickbait" (clickbait/propaganda) or "not-clickbait".
-// One local map entryId -> { mark, feedId, at }, kept in localStorage under a versioned key and
-// capped to the newest OWNER_MARKS_CAP marks by time. It is never sent to any server: it feeds
-// the prominence score's `ownerMark` input and the per-feed clickbait threshold learning, all
-// on-device.
+import { NOT_NEWS_KINDS } from "@/utils/not-news/rules"
+import { detectOnce, listedKind } from "@/utils/not-news/verdict"
+
+// The owner's own word on stories: "clickbait" means "not news" and "not-clickbait" means "this is
+// news" (the stored values are older than the wording on the screen). One local map
+// entryId -> { mark, feedId, at, kind, was, from, sample }: `kind` is what the owner said a story is,
+// `was` what the rules had taken it for, `from` the kind its list had placed it by until then, and
+// `sample` the few words the app can learn from (title, address, labels, author), kept for the newest
+// OWNER_SAMPLES_CAP marks. The map is in localStorage under a
+// versioned key, capped to the newest OWNER_MARKS_CAP marks by time. It is never sent to any server:
+// utils/not-news/verdict.js reads it on the device.
 //
 // Migration (from the previous local feedback: `feed-triage:not-clickbait-entries`, a bare id
 // set, and the per-feed `feed-triage:dismissed:<feedId>` counters): the versioned key is written
@@ -21,21 +27,39 @@ import { atom, computed } from "nanostores"
 // deleted while the status is "pending", so an aborted migration can never lose legacy data.
 // The old ids become "not-clickbait" marks
 // (feedId unknown, oldest timestamps so the cap evicts them first, and the newest
-// OWNER_MARKS_CAP of them are kept), and the old counters become `legacyDismissals`, a one-way
-// base added to the feed's derived "not clickbait" count (their entry ids cannot be attributed
-// to a feed anymore, so they are kept as a base).
+// OWNER_MARKS_CAP of them are kept), and the old counters stay in the record as `legacyDismissals`.
 
 export const OWNER_MARKS_KEY = "owner-marks:v1"
 export const OWNER_MARKS_CAP = 2000
-export const OWNER_MARK_CLICKBAIT = "clickbait"
-export const OWNER_MARK_NOT_CLICKBAIT = "not-clickbait"
+export const OWNER_SAMPLES_CAP = 300
+const OWNER_MARK_NOT_NEWS = "clickbait"
+const OWNER_MARK_NEWS = "not-clickbait"
 
 const LEGACY_ENTRIES_KEY = "feed-triage:not-clickbait-entries"
 const LEGACY_DISMISS_PREFIX = "feed-triage:dismissed:"
 
-const isOwnerMark = (value) => value === OWNER_MARK_CLICKBAIT || value === OWNER_MARK_NOT_CLICKBAIT
+const isOwnerMark = (value) => value === OWNER_MARK_NOT_NEWS || value === OWNER_MARK_NEWS
 
-// { revision: number, legacyDismissals: { [feedId]: number }, marks: { [id]: { mark, feedId, at } } }
+const toText = (value, max) => (typeof value === "string" ? value.slice(0, max) : "")
+
+const toSample = ({ title, url, tags, author }) => ({
+  title: toText(title, 240),
+  url: toText(url, 300),
+  tags: Array.isArray(tags) ? tags.slice(0, 8).map((tag) => toText(tag, 60)) : [],
+  author: toText(author, 60),
+})
+
+const toRecord = ({ mark, feedId, at, kind, was, from, sample }) => ({
+  mark,
+  feedId: feedId === null || feedId === undefined ? null : String(feedId),
+  at: Number.isFinite(at) ? at : 0,
+  ...(mark === OWNER_MARK_NOT_NEWS && NOT_NEWS_KINDS.includes(kind) ? { kind } : {}),
+  ...(NOT_NEWS_KINDS.includes(was) ? { was } : {}),
+  ...(NOT_NEWS_KINDS.includes(from) ? { from } : {}),
+  ...(sample && typeof sample === "object" ? { sample: toSample(sample) } : {}),
+})
+
+// { revision, legacyDismissals: { [feedId]: number }, marks: { [id]: record } }
 export const ownerMarksState = atom({ revision: 0, legacyDismissals: {}, marks: {} })
 
 const storage = () => {
@@ -81,11 +105,7 @@ const sanitizeMarks = (raw) => {
     if (!Number.isFinite(numericId) || !value || !isOwnerMark(value.mark)) {
       continue
     }
-    marks[String(numericId)] = {
-      mark: value.mark,
-      feedId: value.feedId === null || value.feedId === undefined ? null : String(value.feedId),
-      at: Number.isFinite(value.at) ? value.at : 0,
-    }
+    marks[String(numericId)] = toRecord(value)
   }
   return marks
 }
@@ -156,9 +176,8 @@ const legacyMarksFrom = (raw) => {
     : []
   const marks = {}
   for (const id of ids.slice(-OWNER_MARKS_CAP)) {
-    // Oldest timestamps: the runtime cap evicts the migrated marks first, and their feed
-    // learning is preserved through legacyDismissals instead.
-    marks[String(id)] = { mark: OWNER_MARK_NOT_CLICKBAIT, feedId: null, at: 0 }
+    // Oldest timestamps: the runtime cap evicts the migrated marks first.
+    marks[String(id)] = { mark: OWNER_MARK_NEWS, feedId: null, at: 0 }
   }
   return marks
 }
@@ -274,63 +293,79 @@ const persist = (state) => {
   })
 }
 
-// Keeps the newest OWNER_MARKS_CAP marks by time (ties broken by id) and bumps the revision so
-// subscribers (prominence scope, triage projection) can react.
+const newest = (rows, cap) =>
+  rows
+    .toSorted((a, b) => a[1].at - b[1].at || Number(a[0]) - Number(b[0]))
+    .slice(Math.max(0, rows.length - cap))
+
+// Keeps the newest OWNER_MARKS_CAP marks by time (ties broken by id), the samples of the newest
+// OWNER_SAMPLES_CAP of them, and bumps the revision so subscribers can react.
 const commit = (marks, legacyDismissals) => {
   const state = ownerMarksState.get()
   const rows = Object.entries(marks)
   let next = marks
   if (rows.length > OWNER_MARKS_CAP) {
-    rows.sort((a, b) => a[1].at - b[1].at || Number(a[0]) - Number(b[0]))
-    next = Object.fromEntries(rows.slice(rows.length - OWNER_MARKS_CAP))
+    next = Object.fromEntries(newest(rows, OWNER_MARKS_CAP))
+  }
+  const sampled = Object.entries(next).filter(([, record]) => record.sample)
+  if (sampled.length > OWNER_SAMPLES_CAP) {
+    const kept = new Set(newest(sampled, OWNER_SAMPLES_CAP).map(([id]) => id))
+    next = Object.fromEntries(
+      Object.entries(next).map(([id, record]) => {
+        const { sample, ...rest } = record
+        return [id, sample && !kept.has(id) ? rest : record]
+      }),
+    )
   }
   const nextState = { revision: state.revision + 1, legacyDismissals, marks: next }
   ownerMarksState.set(nextState)
   persist(nextState)
 }
 
-export const getOwnerMark = (entryId) => ownerMarksState.get().marks[String(entryId)]?.mark ?? null
-
 /**
- * Sets (or changes) the owner mark on one entry. Returns true when a write happened, false when
- * nothing changed (invalid mark, or a repeated identical mark). Callers take a whole-map
- * `snapshotOwnerMarks()` before the operation and offer it as the Undo.
+ * The reader's word on what some stories are: one of the kinds, or null for news. A story the rules
+ * already see that way needs no mark, so an opposite one is only taken back, unless that would move the
+ * story out of the list on screen (loaded at `loadedAt`). Returns true when something changed. Callers
+ * take a `snapshotOwnerMarks()` first and offer it as the Undo.
+ *
+ * @param {any[]} entries
+ * @param {string | null} kind
+ * @param {{ loadedAt?: number | null }} [options]
  */
-export const setOwnerMark = (entryId, mark, feedId = null) => {
-  if (!isOwnerMark(mark)) {
-    return false
-  }
-  const id = String(entryId)
+export const setStoriesKind = (entries, kind, { loadedAt = null } = {}) => {
   const state = ownerMarksState.get()
-  const current = state.marks[id]
-  if (current && current.mark === mark) {
-    return false
-  }
-  commit(
-    {
-      ...state.marks,
-      [id]: {
-        mark,
-        feedId: feedId === null || feedId === undefined ? null : String(feedId),
-        at: Date.now(),
-      },
-    },
-    state.legacyDismissals,
-  )
-  return true
-}
-
-/** Clears the owner mark on one entry. Returns true when a write happened. */
-export const clearOwnerMark = (entryId) => {
-  const id = String(entryId)
-  const state = ownerMarksState.get()
-  if (!state.marks[id]) {
-    return false
-  }
   const marks = { ...state.marks }
-  delete marks[id]
-  commit(marks, state.legacyDismissals)
-  return true
+  const mark = kind ? OWNER_MARK_NOT_NEWS : OWNER_MARK_NEWS
+  let changed = false
+  for (const entry of entries) {
+    const id = String(entry.id)
+    const previous = marks[id]
+    const was = detectOnce(entry)?.kind ?? null
+    const from = kind && listedKind(entry, previous, { loadedAt })
+    if (kind === was && from === kind) {
+      changed ||= Boolean(previous)
+      delete marks[id]
+      continue
+    }
+    if (previous?.mark === mark && (previous.kind ?? null) === kind) {
+      continue
+    }
+    changed = true
+    marks[id] = toRecord({
+      mark,
+      feedId: entry.feed?.id ?? entry.feed_id,
+      at: Date.now(),
+      kind,
+      was,
+      from,
+      // The rules had it right: nothing to learn.
+      sample: kind === was ? null : entry,
+    })
+  }
+  if (changed) {
+    commit(marks, state.legacyDismissals)
+  }
+  return changed
 }
 
 /**
@@ -358,57 +393,7 @@ export const restoreOwnerMarks = (snapshot) => {
 const snapshotOwnerMarksShape = (snapshot) => {
   const marks = {}
   for (const [id, record] of Object.entries(snapshot)) {
-    marks[String(id)] = {
-      mark: record.mark,
-      feedId: record.feedId === null || record.feedId === undefined ? null : String(record.feedId),
-      at: Number.isFinite(record.at) ? record.at : 0,
-    }
+    marks[String(id)] = toRecord(record)
   }
   return marks
 }
-
-/** entryId (number) -> "clickbait" | "not-clickbait"; the `ownerMark` input of the prominence score. */
-export const ownerMarkByIdState = computed(ownerMarksState, ({ marks }) => {
-  const byId = new Map()
-  for (const [id, value] of Object.entries(marks)) {
-    byId.set(Number(id), value.mark)
-  }
-  return byId
-})
-
-/** Entry ids the owner marked "not clickbait" (local only); they lose the badge immediately. */
-export const dismissedClickbaitEntriesState = computed(ownerMarksState, ({ marks }) => {
-  const ids = new Set()
-  for (const [id, value] of Object.entries(marks)) {
-    if (value.mark === OWNER_MARK_NOT_CLICKBAIT) {
-      ids.add(Number(id))
-    }
-  }
-  return ids
-})
-
-/**
- * Per-feed mark counts: { [feedId]: { clickbait, notClickbait } }. Thresholds are derived from
- * these current counts (not incremental counters), so changing or clearing a mark reverses its
- * contribution. `legacyDismissals` (migrated pre-owner-marks counters) add a one-way base to
- * notClickbait, documented above.
- */
-export const feedMarkCountsState = computed(ownerMarksState, ({ marks, legacyDismissals }) => {
-  const counts = {}
-  for (const { mark, feedId } of Object.values(marks)) {
-    if (feedId === null) {
-      continue
-    }
-    counts[feedId] ??= { clickbait: 0, notClickbait: 0 }
-    if (mark === OWNER_MARK_CLICKBAIT) {
-      counts[feedId].clickbait += 1
-    } else {
-      counts[feedId].notClickbait += 1
-    }
-  }
-  for (const [feedId, count] of Object.entries(legacyDismissals ?? {})) {
-    counts[feedId] ??= { clickbait: 0, notClickbait: 0 }
-    counts[feedId].notClickbait += count
-  }
-  return counts
-})

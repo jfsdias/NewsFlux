@@ -268,7 +268,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("TOUCH-SIZE-") &&
         !id.startsWith("SHARE-SELECTED-") &&
         !id.startsWith("VISUAL-CLOSE-") &&
-        !id.startsWith("OWNER-MARK-") &&
+        !id.startsWith("NOT-NEWS-") &&
         !id.startsWith("READER-FIT-") &&
         !id.startsWith("READER-STYLE-") &&
         !id.startsWith("CLOCK-BAND-") &&
@@ -301,7 +301,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 162)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 163)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -402,7 +402,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SETTINGS-PANES-")).length, 8)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-META-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-NAV-")).length, 18)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FEED-TRIAGE-")).length, 15)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FEED-TRIAGE-")).length, 12)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0601-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("BAR-PILL-")).length, 9)
   for (const id of [
@@ -511,7 +511,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   for (const id of ["LARGE-TEXT-1-420", "LARGE-TEXT-2-951", "LARGE-TEXT-3-420"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OWNER-MARK-")).length, 4)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NOT-NEWS-")).length, 10)
   for (const id of [
     "NF-0601-BRIEFING-DUO-CLOSED",
     "NF-0601-AI-OFF",

@@ -13,6 +13,11 @@ const OPERATION_MESSAGES = {
     partial: "article_list.mark_relative_as_read_partial_scoped",
     failure: "article_list.mark_relative_as_read_error_scoped",
   },
+  listed: {
+    success: "article_list.mark_relative_as_read_success",
+    partial: "article_list.mark_relative_as_read_partial",
+    failure: "article_list.mark_relative_as_read_error",
+  },
   selected: {
     success: "article_selection.read_success_scoped",
     partial: "article_selection.partial_result_scoped",

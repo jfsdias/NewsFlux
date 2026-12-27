@@ -1,6 +1,7 @@
 import { Button, InputNumber, Message, Radio, Select, Slider, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 
+import NotNewsSettings from "./NotNewsSettings"
 import PanoramaFolders from "./PanoramaFolders"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
@@ -42,7 +43,6 @@ const Reading = () => {
     enableSwipeGesture,
     feedTriage,
     groupHomeStories,
-    hideClickbait,
     homePanorama,
     markAllReadJumpToNext,
     markReadBy,
@@ -64,7 +64,6 @@ const Reading = () => {
       "enableSwipeGesture",
       "feedTriage",
       "groupHomeStories",
-      "hideClickbait",
       "homePanorama",
       "markAllReadJumpToNext",
       "markReadBy",
@@ -184,19 +183,6 @@ const Reading = () => {
 
         {feedTriage && (
           <SettingItem
-            description={polyglot.t("settings.hide_clickbait_description")}
-            title={polyglot.t("settings.hide_clickbait_label")}
-          >
-            <Switch
-              checked={hideClickbait}
-              data-testid="setting-hide-clickbait"
-              onChange={(value) => updateSettings({ hideClickbait: value })}
-            />
-          </SettingItem>
-        )}
-
-        {feedTriage && (
-          <SettingItem
             description={polyglot.t("settings.triage_review_keep_candidates_description")}
             title={polyglot.t("settings.triage_review_keep_candidates_label")}
           >
@@ -208,6 +194,8 @@ const Reading = () => {
           </SettingItem>
         )}
       </SettingSection>
+
+      <NotNewsSettings />
 
       <SettingSection title={polyglot.t("settings.section_read_status")}>
         <SettingItem

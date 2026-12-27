@@ -41,18 +41,12 @@ const LABELS = {
   "en-US": {
     options: "More list options",
     select: "Select",
-    bar: ["Cancel", "Share", "Mark as read", "Mark as clickbait/propaganda", "Not clickbait"],
+    bar: ["Cancel", "Share", "Mark as read", "Set type"],
   },
   "pt-BR": {
     options: "Mais opções da lista",
     select: "Selecionar",
-    bar: [
-      "Cancelar",
-      "Enviar",
-      "Marcar como lido",
-      "Marcar como clickbait/propaganda",
-      "Não é clickbait",
-    ],
+    bar: ["Cancelar", "Enviar", "Marcar como lido", "Definir tipo"],
   },
 }
 
@@ -187,10 +181,11 @@ test("SHARE-SELECTED-3-951: stories already read can be sent from their list, an
   await expect
     .poll(() => shared(page))
     .toEqual([{ title: story.title, url: await linkOf(mock, story.id) }])
-  // The marks act on a read story too.
-  await bar(page).getByTestId("selection-mark-clickbait").tap()
+  // A read story gets a type too.
+  await bar(page).getByTestId("selection-set-kind").tap()
+  await page.getByTestId("story-kind-sponsored").tap()
   await expect(
-    page.locator(`[data-testid="clickbait-badge"][data-entry-id="${story.id}"]`),
+    page.locator(`[data-testid="not-news-badge"][data-entry-id="${story.id}"]`),
   ).toBeVisible()
   expect(await mock.mutations()).toEqual([])
   expect(errors).toEqual([])

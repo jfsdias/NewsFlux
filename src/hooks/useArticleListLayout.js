@@ -5,7 +5,7 @@ import useProminence from "./useProminence"
 
 import { getProminenceWindow } from "@/apis/entries"
 import { contentState } from "@/store/contentState"
-import { feedMarkCountsState, ownerMarkByIdState } from "@/store/ownerMarksState"
+import { ownerMarksState } from "@/store/ownerMarksState"
 import { learnFromReadingState } from "@/store/readingSignalsState"
 import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
 import { readWindowSegments } from "@/utils/book-fold"
@@ -175,8 +175,7 @@ const useArticleListLayout = ({
   const isEditorial = listLayout === "editorial"
   // The magazine makes its own pairs, so a story keeps its size when the phone opens or closes.
   const editorialWidth = getEditorialWidth(isMagazine ? 1 : cardColumnCount)
-  const ownerMarks = useStore(ownerMarkByIdState)
-  const markCounts = useStore(feedMarkCountsState)
+  const { marks } = useStore(ownerMarksState)
   const layoutScopeKey = `${scopeKey}|${editorialWidth}`
   const prominence = useProminence(entries, {
     enabled: isEditorial,
@@ -187,12 +186,9 @@ const useArticleListLayout = ({
     learning: learnFromReadingState.get(),
     // The affinity store reads consent itself from this same settings store at every send.
     consentStore: learnFromReadingState,
-    ownerMarks,
-    markCounts,
+    marks,
   })
-  // Owner marks never change the open page's layout: the sealed prominence map is used as-is,
-  // so a mark/clear only shows/hides the badge and takes effect at the next seal (list load,
-  // refresh, or a load-more page).
+  // A new mark takes effect in the layout when the next page is sealed.
   const editorialLayout = useMemo(
     () =>
       isEditorial

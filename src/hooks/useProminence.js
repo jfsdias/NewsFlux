@@ -3,12 +3,7 @@ import { useEffect, useMemo } from "react"
 
 import { authState } from "../store/authState.js"
 import { getEditorialImageClass } from "../utils/editorial-layout.js"
-import {
-  CLICKBAIT_MODEL,
-  deriveFeedThreshold,
-  scoreClickbait,
-} from "../utils/feed-triage/clickbait.js"
-import { plainText } from "../utils/feed-triage/normalize.js"
+import { notNewsVerdict } from "../utils/not-news/verdict.js"
 import {
   affinityScore,
   readRecordsForLearning,
@@ -85,8 +80,7 @@ export function prominenceForPage(
     serverPairs = null,
     serverAffinity = null,
     history = {},
-    ownerMarks = new Map(),
-    markCounts = {},
+    marks = {},
   } = {},
 ) {
   if (excluded(routeKind)) {
@@ -100,15 +94,13 @@ export function prominenceForPage(
     }
     const key = source(entry)
     const previous = stats.get(key)
-    const threshold = deriveFeedThreshold(CLICKBAIT_MODEL.threshold, markCounts[key] ?? {})
     const record = scoreProminence(entry, {
       now,
       stats: previous,
       crossFeed: mergedCrossFeedFacts(entry, crossFeed, serverPairs),
       affinity: affinityScore(entry.title, history),
       serverAffinity: serverAffinity?.get(entry.id) ?? 0,
-      clickbait: scoreClickbait(entry.title, plainText(entry.content), { threshold }),
-      ownerMark: entry.ownerMark ?? ownerMarks.get(entry.id) ?? null,
+      notNews: notNewsVerdict(entry, marks[String(entry.id)] ?? null) !== null,
       imageClass: getEditorialImageClass(entry),
     })
     const index = previous?.seen.indexOf(String(entry.id)) ?? -1
@@ -143,11 +135,6 @@ function rememberStars(entries, revision) {
     }
   }
 }
-
-// Match the editorial assignment session: replay known IDs until the scope changes. The sealed
-// page is frozen: a later owner-mark change never re-scores it (the layout overlays only the
-// `disqualified` flag on the sealed records), so a late cross-feed window — and a late server
-// pairs response — cannot leak in either; they only affect later pages.
 
 // The server-pairs store is module-level (one per browser session), so its record-id cache is
 // shared by every list scope of the session, like the cross-feed window's session above.
@@ -185,12 +172,14 @@ const affinityHistoryFor = (stars, now) =>
     now,
   )
 
+// A sealed page keeps its scores and verdicts. New marks and late server responses apply
+// only to entries that the session has yet to score.
 export function createPageSession(active, pairs = null, affinity = null) {
   const stats = active ? loadSourceStats() : new Map()
   let frozen = new Map()
   let windowRef = null
   let affinityRef = null
-  function score(entries, revision, learning, routeKind, ownerMarks, markCounts) {
+  function score(entries, revision, learning, routeKind, marks = {}) {
     if (!active) {
       return new Map()
     }
@@ -224,8 +213,7 @@ export function createPageSession(active, pairs = null, affinity = null) {
       crossFeed: rows ? buildCrossFeedIndex(rows, now) : null,
       serverPairs: pairs ? serverPairsFor(pairs, rows, entries, now) : null,
       serverAffinity: cachedAffinityScores ? serverAffinityById(cachedAffinityScores) : null,
-      ownerMarks,
-      markCounts,
+      marks,
     })
     return frozen
   }
@@ -259,8 +247,7 @@ export default function useProminence(
     revision,
     fetchWindow,
     learning,
-    ownerMarks,
-    markCounts,
+    marks,
     pairsStore: pairsOption,
     affinityStore: affinityOption,
     consentStore: consentOption,
@@ -274,7 +261,7 @@ export default function useProminence(
     () => ({ key: scopeKey, ...createPageSession(active, pairs, affinity) }),
     [scopeKey, active, pairs, affinity],
   )
-  const result = scope.score(entries, revision, learning, routeKind, ownerMarks, markCounts)
+  const result = scope.score(entries, revision, learning, routeKind, marks)
   useEffect(() => {
     if (!active || result.size === 0) {
       return

@@ -413,8 +413,8 @@
 }
 
 /*
- * The bar of a selection: leave, count and the two actions of every day in one group, the two marks
- * in another. The second group goes to a row of its own where both do not fit.
+ * The bar of a selection: leave, count and the two actions of every day in one group, the type of the
+ * stories in another. The second group goes to a row of its own where both do not fit.
  */
 .article-selection-controls {
   display: flex;

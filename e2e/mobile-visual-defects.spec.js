@@ -72,15 +72,12 @@ const openOfflineDataSettings = async (page, options) => {
 }
 
 // The toggles that moved out of the old Reading tab into Reading & gestures (all off by
-// default), plus the feed-triage toggles that ship on the same panel (also off by default; the
-// "Story triage" master switch is on by default, so it is not an off switch), so both panels get
-// the same off-switch validation.
+// default), so both panels get the same off-switch validation.
 const READING_GESTURES_OFF_TOGGLES = [
   "Mark articles as read when scrolled off screen",
   "Jump to next unread after marking all as read",
   "Open source links when clicking articles",
   "Auto-save fetched content",
-  "Hide clickbait",
   "Keep LLM verdicts as training candidates",
 ]
 
@@ -154,9 +151,7 @@ test.describe("NF-VISUAL off-state switches", () => {
           }
         }
 
-        // The Reading split moved four toggles into Reading & gestures (six there with the
-        // feed-triage pair): the same validation runs on that panel, so the off switches
-        // inspected total 7.
+        // The Reading split moved toggles into Reading & gestures: the same validation runs there.
         if (compact) {
           await page.getByRole("button", { name: "Back to Settings" }).click()
           await expect(page.locator('[data-settings-tab-key="reading"]')).toBeVisible()
@@ -191,8 +186,8 @@ test.describe("NF-VISUAL off-state switches", () => {
           expect(parseRgb(background).rgb).toEqual(track.rgb)
         }
 
-        // 7 off switches at either width (Offline & data + Reading & gestures).
-        expect(offlineOffCount + (await readingOff.count())).toBe(7)
+        // 6 off switches at either width (Offline & data + Reading & gestures).
+        expect(offlineOffCount + (await readingOff.count())).toBe(6)
       })
     }
   }

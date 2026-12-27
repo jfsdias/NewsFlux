@@ -184,6 +184,12 @@ test("VISUAL-CLOSE-6-933: a medium story alone in its row keeps the image beside
   openApp,
 }) => {
   await mock.dataset("lists")
+  // Read between two unread ones: the two medium stories of the first block cannot stand together.
+  await fetch(`${mock.url}/v1/entries`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ entry_ids: [522], status: "read" }),
+  })
   const { page, errors } = await openApp({
     path: "/all",
     width: 933,

@@ -67,9 +67,8 @@ const SearchAndSortBar = ({
   markAllAction,
   onMarkOlderRead,
   onMarkSelectedRead,
-  onMarkSelectedClickbait,
-  onMarkSelectedNotClickbait,
   onRefresh,
+  onSetSelectedKind,
   onShareSelected,
 }) => {
   const {
@@ -310,10 +309,9 @@ const SearchAndSortBar = ({
         onCancelSelection={onCancelSelection}
         onEnterSelectionMode={onEnterSelectionMode}
         onMarkOlderRead={onMarkOlderRead}
-        onMarkSelectedClickbait={onMarkSelectedClickbait}
-        onMarkSelectedNotClickbait={onMarkSelectedNotClickbait}
         onMarkSelectedRead={onMarkSelectedRead}
         onRefresh={onRefresh}
+        onSetSelectedKind={onSetSelectedKind}
         onShareSelected={onShareSelected}
       />
     )
@@ -362,10 +360,9 @@ const SearchAndSortBar = ({
         onCancelSelection={onCancelSelection}
         onEnterSelectionMode={onEnterSelectionMode}
         onMarkOlderRead={onMarkOlderRead}
-        onMarkSelectedClickbait={onMarkSelectedClickbait}
-        onMarkSelectedNotClickbait={onMarkSelectedNotClickbait}
         onMarkSelectedRead={onMarkSelectedRead}
         onRefresh={onRefresh}
+        onSetSelectedKind={onSetSelectedKind}
         onShareSelected={onShareSelected}
       />
     )
@@ -412,8 +409,7 @@ const SearchAndSortBar = ({
           onCancel={onCancelSelection}
           onEnter={onEnterSelectionMode}
           onMarkAsRead={onMarkSelectedRead}
-          onMarkClickbait={onMarkSelectedClickbait}
-          onMarkNotClickbait={onMarkSelectedNotClickbait}
+          onSetKind={onSetSelectedKind}
           onShare={onShareSelected}
         />
         {!selectionMode && (

@@ -1,7 +1,7 @@
 // Client for the feed-triage LLM review: POST /api/story-candidates/v1/triage-review on the
 // story ranker sidecar. Same privacy contract as /v1/near-duplicates — the request carries only
 // id/feed_id/kind/title(/pair_title), never bodies or URLs — same auth headers, same build flag
-// (VITE_STORY_CANDIDATE_RANKING). The caller treats every failure as fail-open: the marks stay
+// (VITE_STORY_CANDIDATE_RANKING). The caller treats every failure as fail-open: the groups stay
 // exactly as the heuristics left them and nothing is surfaced as an error.
 
 // Node's direct contract tests require explicit sibling extensions.
@@ -74,15 +74,20 @@ export const truncateTitleForReview = (title) => {
   return (boundary > 0 ? window.slice(0, boundary) : window).join("").trimEnd()
 }
 
-// The items exactly as they go on the wire: titles (and pair titles) truncated to the cap.
+// The items exactly as they go on the wire: only dup_pair items, titles truncated to the cap.
 const wireItems = (items) =>
-  items.map((item) => ({
-    ...item,
-    title: truncateTitleForReview(item?.title),
-    ...("pair_title" in (item ?? {})
-      ? { pair_title: truncateTitleForReview(item.pair_title) }
-      : {}),
-  }))
+  items.map((item) => {
+    if (item?.kind !== "dup_pair") {
+      throw new TypeError("Invalid triage-review item")
+    }
+    return {
+      ...item,
+      title: truncateTitleForReview(item?.title),
+      ...("pair_title" in (item ?? {})
+        ? { pair_title: truncateTitleForReview(item.pair_title) }
+        : {}),
+    }
+  })
 
 // The triage-review endpoint when this build enables story candidate ranking, else null (same
 // flag as /v1/rank and /v1/near-duplicates, read through storyCandidateRankingEndpoint so the
@@ -90,14 +95,14 @@ const wireItems = (items) =>
 export const triageReviewEndpoint = (configured, endpoint = TRIAGE_REVIEW_ENDPOINT) =>
   storyCandidateRankingEndpoint(configured, endpoint)
 
-const REVIEW_KINDS = Object.freeze(["clickbait", "dup_pair"])
+const REVIEW_KINDS = Object.freeze(["dup_pair"])
 const REVIEW_VERDICTS = Object.freeze(["confirm", "clear"])
 
 const normalizeVerdict = (verdict) => {
   const rawId = verdict?.id
   const kind = verdict?.kind
   const value = verdict?.verdict
-  // A dup_pair item id is the deterministic `pair:<min>:<max>` string; clickbait ids stay ints.
+  // A dup_pair item id is the deterministic `pair:<min>:<max>` string (or a positive int).
   const id = kind === "dup_pair" && isDupPairReviewId(rawId) ? rawId : Number(rawId)
   if (
     !(typeof id === "string" || (Number.isSafeInteger(id) && id > 0)) ||
@@ -142,7 +147,7 @@ const authHeaders = (auth) => {
 }
 
 /**
- * Ask the sidecar to confirm or clear the uncertain triage marks (at most 40 items). Throws on
+ * Ask the sidecar to confirm or clear the uncertain triage pairs (at most 40 items). Throws on
  * HTTP errors so the caller can fail open; an {available: false} body is a normal answer, not an
  * error.
  */

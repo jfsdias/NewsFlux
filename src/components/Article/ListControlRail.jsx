@@ -74,10 +74,9 @@ const ListControlRail = ({
   onCancelSelection,
   onEnterSelectionMode,
   onMarkOlderRead,
-  onMarkSelectedClickbait,
-  onMarkSelectedNotClickbait,
   onMarkSelectedRead,
   onRefresh,
+  onSetSelectedKind,
   onShareSelected,
 }) => {
   // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: measured, and not worth its size (roadmap, 2026-12-23).
@@ -273,8 +272,7 @@ const ListControlRail = ({
             onCancel={onCancelSelection}
             onEnter={onEnterSelectionMode}
             onMarkAsRead={onMarkSelectedRead}
-            onMarkClickbait={onMarkSelectedClickbait}
-            onMarkNotClickbait={onMarkSelectedNotClickbait}
+            onSetKind={onSetSelectedKind}
             onShare={onShareSelected}
           />
         ) : (

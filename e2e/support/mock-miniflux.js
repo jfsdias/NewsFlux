@@ -3,6 +3,8 @@ import { createServer } from "node:http"
 import process from "node:process"
 import { deflateSync } from "node:zlib"
 
+import { buildNotNewsEntries, buildNotNewsFeeds, notNewsCategories } from "./not-news-dataset.js"
+
 /**
  * Synthetic Miniflux used by the e2e suite. It implements only the endpoints NewsFlux calls and a
  * control API under /__e2e/ to reset state, inject failures and inspect requests. No real data.
@@ -1224,6 +1226,11 @@ const createMockMiniflux = ({ port }) => {
       categories = morningCategories
       feeds = buildMorningFeeds(datasetNow)
       entries = buildImmersiveEntries(datasetNow, feeds, imageBase)
+    } else if (name === "not-news") {
+      const datasetNow = currentNow()
+      categories = notNewsCategories
+      feeds = buildNotNewsFeeds(datasetNow)
+      entries = buildNotNewsEntries(datasetNow, feeds, imageBase)
     } else if (name === "sidebar") {
       const datasetNow = currentNow()
       categories = sidebarCategories

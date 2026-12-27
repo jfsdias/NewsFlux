@@ -1,6 +1,6 @@
-// Feed triage (spec §1): combines L1 local heuristics, L2 server cosine pairs and L3 clickbait
-// into one deterministic, pure, testable decision. Nothing here touches the network or storage;
-// the worker and the stores call it.
+// Feed triage (spec §1): combines L1 local heuristics and L2 server cosine pairs into one
+// deterministic, pure, testable decision. Nothing here touches the network or storage; the worker
+// and the stores call it.
 //
 // A pair (a, b) is a "repetida" (same article republished) when ANY of:
 //   - canonical URL equal (utm_*/fbclid/gclid/ref/amp/outputType=amp/fragment/www/trailing slash
@@ -25,7 +25,6 @@ import { HOME_STORY_WINDOW_MS } from "../home-story-window.js" // eslint-disable
 import { headlineConflict, headlineSignature } from "../story-headline-match.js" // eslint-disable-line import/extensions
 
 import { canonicalUrl } from "./canonical-url.js" // eslint-disable-line import/extensions
-import { CLICKBAIT_MODEL, deriveFeedThreshold, scoreClickbait } from "./clickbait.js" // eslint-disable-line import/extensions
 import {
   distinctContentTokens,
   normalizeTitleKey,
@@ -75,8 +74,8 @@ const TITLE_DICE_MIN = 0.6
 // Hamming 3). The content rule now requires enough distinct tokens, title agreement, and a
 // sane group size.
 //
-// Why these constants (dataset: research/feed-triage/clickbait-labeled.jsonl, 455 hand-written
-// titles, plus the low-vocabulary regression fixture):
+// Why these constants (evaluated over 455 hand-written titles, plus the low-vocabulary
+// regression fixture):
 // - SIMHASH_MIN_DISTINCT_TOKENS = 40 (simhash.js): the old mock boilerplate body is 223 words but
 //   only 15 distinct tokens, while a real 146-word article body has 95 — 40 sits between
 //   boilerplate and any real >= 80-word article, whose type-token ratio keeps it above the floor.
@@ -111,15 +110,11 @@ const logSimhashGuardOnce = (groupSize, viewSize) => {
   }
 }
 
-// LLM review (POST /v1/triage-review): only the uncertain band is ever sent — clickbait scores in
-// [0.35, 0.70) and near-dup pairs with cosine in [0.85, near_dup_min_cosine). At most 40 items
-// per view. The LLM may only confirm or clear marks inside that band.
+// LLM review (POST /v1/triage-review): only the uncertain band is ever sent — near-dup pairs
+// with cosine in [0.85, near_dup_min_cosine). At most 40 items per view. The LLM may only
+// confirm or clear pairs inside that band.
 export const TRIAGE_REVIEW_MAX_ITEMS = 40
-const UNCERTAIN_CLICKBAIT_MIN = 0.35
-const UNCERTAIN_CLICKBAIT_MAX = 0.7
 const UNCERTAIN_DUP_COSINE_MIN = 0.85
-// Signal appended to a confirmed badge so the tooltip shows "LLM" as a source.
-const LLM_SIGNAL = "llm"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -217,7 +212,7 @@ export const isDupPairReviewId = (value) => {
 
 /**
  * The "repetida" groups of a prepared view. `nearDupPairs` is the server L2 answer
- * ([{ entryAId, entryBId, cosine }], optional — fail-open means L1+L3 still work without it).
+ * ([{ entryAId, entryBId, cosine }], optional — fail-open means L1 still works without it).
  * Deterministic: union-find over pairs in id order, representative = most words, then oldest,
  * then smallest id.
  */
@@ -430,77 +425,28 @@ export const projectRepeatedGroups = (entries, groups, expandedIds = new Set()) 
 }
 
 /**
- * Clickbait (L3) for every entry of a large view. `markCounts` maps feedId -> the feed's current
- * owner-mark counts { clickbait, notClickbait }; the per-feed threshold is derived from them
- * (+0.1 per 3 "not clickbait", -0.05 per 3 "clickbait", see clickbait.js). `ownerMarks` maps
- * entryId -> the owner's mark: it wins over the model here (baked into the result as
- * `ownerMark`, so a later projection can tell a baked mark from an in-place one).
- */
-const scoreViewClickbait = (
-  prepared,
-  entries,
-  { markCounts = {}, ownerMarks = {}, model = CLICKBAIT_MODEL } = {},
-) => {
-  const byId = new Map(entries.map((entry) => [Number(entry?.id), entry]))
-  const clickbait = {}
-  for (const item of prepared) {
-    const entry = byId.get(item.id)
-    const bodyText = plainText(entry?.content ?? "")
-    const threshold = deriveFeedThreshold(model.threshold, markCounts[item.feedId] ?? {})
-    const result = scoreClickbait(item.title, bodyText, { model, threshold })
-    const mark = ownerMarks[item.id] ?? ownerMarks[String(item.id)] ?? null
-    const isOwnerMark = mark === "clickbait" || mark === "not-clickbait"
-    const signals = isOwnerMark ? ["owner"] : result.signals
-    clickbait[item.id] = {
-      score: result.score,
-      isClickbait: isOwnerMark ? mark === "clickbait" : result.isClickbait,
-      signals,
-      threshold: result.threshold,
-      ...(isOwnerMark ? { ownerMark: mark } : {}),
-    }
-  }
-  return clickbait
-}
-
-/**
- * The whole triage of one view: large-view gate, repeated groups and clickbait. Pure.
+ * The whole triage of one view: large-view gate and repeated groups. Pure.
  * `entries` are the loaded entries of the current view (feed/category/All/Today).
  */
 export const triageView = (
   entries,
-  {
-    nearDupPairs = [],
-    nearDupMinCosine = null,
-    markCounts = {},
-    ownerMarks = {},
-    nowMs = Date.now(),
-    model,
-  } = {},
+  { nearDupPairs = [], nearDupMinCosine = null, nowMs = Date.now() } = {},
 ) => {
   const list = Array.isArray(entries) ? entries : []
   if (!isLargeView(list, nowMs)) {
-    return { largeView: false, groups: [], clickbait: {} }
+    return { largeView: false, groups: [] }
   }
   const prepared = list
-    .map((entry) => ({ entry, prepared: prepareEntry(entry) }))
-    .filter(({ prepared }) => Number.isFinite(prepared.id))
-    .map(({ entry, prepared }) => ({ entry, prepared }))
+    .map((entry) => prepareEntry(entry))
+    .filter((item) => Number.isFinite(item.id))
   // The L2 cosine floor comes from the active similarity profile (the server echoes it in the
   // near-duplicates response); the frozen constant is the fallback for an older sidecar.
   const minCosine =
     Number.isFinite(nearDupMinCosine) && nearDupMinCosine >= 0 && nearDupMinCosine <= 1
       ? nearDupMinCosine
       : NEAR_DUP_COSINE_MIN
-  const groups = findRepeatedGroups(
-    prepared.map(({ prepared: item }) => item),
-    { nearDupPairs, minCosine, nowMs },
-  )
-  const clickbait = scoreViewClickbait(
-    prepared.map(({ prepared: item }) => item),
-    list,
-    { markCounts, ownerMarks, model },
-  )
-  return { largeView: true, groups, clickbait }
+  const groups = findRepeatedGroups(prepared, { nearDupPairs, minCosine, nowMs })
+  return { largeView: true, groups }
 }
 
 const reviewThreshold = (nearDupMinCosine) =>
@@ -512,37 +458,25 @@ const entryFeedId = (entry) => Number(entry?.feed_id ?? entry?.feed?.id)
 
 /**
  * The uncertain band of one triage result, as review items (titles only) for
- * POST /v1/triage-review: clickbait scores in [0.35, 0.70) and near-dup pairs with cosine in
- * [0.85, near_dup_min_cosine). At most TRIAGE_REVIEW_MAX_ITEMS items. Returns the items plus
- * `pairById`, which maps a dup_pair item id back to its [a, b] entry ids.
+ * POST /v1/triage-review: near-dup pairs with cosine in [0.85, near_dup_min_cosine). At most
+ * TRIAGE_REVIEW_MAX_ITEMS items. Returns the items plus `pairById`, which maps a dup_pair item
+ * id back to its [a, b] entry ids.
  */
 export const uncertainReviewItems = (
   entries,
-  { clickbait = {}, nearDupPairs = [], nearDupMinCosine = null } = {},
+  { nearDupPairs = [], nearDupMinCosine = null } = {},
 ) => {
   const threshold = reviewThreshold(nearDupMinCosine)
   const list = Array.isArray(entries) ? entries : []
   const byId = new Map(list.map((entry) => [Number(entry?.id), entry]))
 
-  const clickbaitItems = []
-  for (const [idKey, value] of Object.entries(clickbait ?? {})) {
-    const score = Number(value?.score)
-    if (!(score >= UNCERTAIN_CLICKBAIT_MIN && score < UNCERTAIN_CLICKBAIT_MAX)) {
-      continue
-    }
-    const entry = byId.get(Number(idKey))
-    const feedId = entryFeedId(entry)
-    const title = typeof entry?.title === "string" ? entry.title : ""
-    if (!entry || !Number.isFinite(feedId) || !title) {
-      continue
-    }
-    clickbaitItems.push({ id: Number(idKey), feed_id: feedId, kind: "clickbait", title })
-  }
-
   const dupItems = []
   const pairById = new Map()
   const seenPairs = new Set()
   for (const pair of nearDupPairs ?? []) {
+    if (dupItems.length >= TRIAGE_REVIEW_MAX_ITEMS) {
+      break
+    }
     const a = Number(pair?.entryAId ?? pair?.entry_a_id)
     const b = Number(pair?.entryBId ?? pair?.entry_b_id)
     const cosine = Number(pair?.cosine)
@@ -586,40 +520,20 @@ export const uncertainReviewItems = (
     pairById.set(pairId, [minId, maxId])
   }
 
-  const items = [...clickbaitItems, ...dupItems].slice(0, TRIAGE_REVIEW_MAX_ITEMS)
-  const keptIds = new Set(items.map((item) => `${item.kind}:${item.id}`))
-  const keptPairById = new Map()
-  for (const [id, pair] of pairById) {
-    if (keptIds.has(`dup_pair:${id}`)) {
-      keptPairById.set(id, pair)
-    }
-  }
-  return { items, pairById: keptPairById }
+  return { items: dupItems, pairById }
 }
 
 /**
- * Merge LLM verdicts into a triage result. The LLM may only confirm or clear marks inside the
+ * Merge LLM verdicts into a triage result. The LLM may only confirm or clear pairs inside the
  * uncertain band; it never overrides a heuristic hit (same canonical URL / identical normalized
  * title — those already group) or the number/negation vetoes (applied in findRepeatedGroups
- * before any confirmed pair). Hide/dismiss decisions use the OPEN-TIME marks snapshot
- * (`ownerMarks`, entryId -> mark taken when the list was opened), never the live marks
- * (`liveOwnerMarks`): precedence is snapshot owner mark > LLM verdict > model threshold, so a
- * `clear` never overrides a snapshot "clickbait" mark, and a `confirm` never applies to an
- * entry whose snapshot mark is "not-clickbait" or that was marked after opening. Live marks only
- * affect the badge overlay in the projection.
+ * before any confirmed pair).
  */
 export const applyReviewVerdicts = (
   result,
   entries,
   verdicts,
-  {
-    pairById = new Map(),
-    nearDupPairs = [],
-    nearDupMinCosine = null,
-    ownerMarks = {},
-    liveOwnerMarks = null,
-    nowMs = Date.now(),
-  } = {},
+  { pairById = new Map(), nearDupPairs = [], nearDupMinCosine = null, nowMs = Date.now() } = {},
 ) => {
   if (!result?.largeView || !Array.isArray(verdicts) || verdicts.length === 0) {
     return result
@@ -630,58 +544,9 @@ export const applyReviewVerdicts = (
     .map((entry) => prepareEntry(entry))
     .filter((item) => Number.isFinite(item.id))
 
-  const band = new Set()
-  for (const [idKey, value] of Object.entries(result.clickbait ?? {})) {
-    const score = Number(value?.score)
-    if (score >= UNCERTAIN_CLICKBAIT_MIN && score < UNCERTAIN_CLICKBAIT_MAX) {
-      band.add(Number(idKey))
-    }
-  }
-
   const confirmedPairs = new Set()
-  const clickbait = { ...result.clickbait }
   for (const verdict of verdicts) {
-    if (verdict?.kind === "clickbait") {
-      const id = Number(verdict?.id)
-      if (!Number.isFinite(id)) {
-        continue
-      }
-      if (!band.has(id)) {
-        continue
-      }
-      const current = clickbait[id]
-      if (!current) {
-        continue
-      }
-      const snapshotMark = ownerMarks[id] ?? ownerMarks[String(id)] ?? null
-      const liveMark = liveOwnerMarks?.get(id) ?? null
-      const changedAfterOpen = liveMark !== (snapshotMark ?? null)
-      if (verdict?.verdict === "confirm") {
-        // The snapshot owner mark wins over a confirm; an entry marked after opening is left
-        // to its live mark (badge only) — the verdict must not hide it.
-        if (snapshotMark === "not-clickbait" || snapshotMark === "clickbait" || changedAfterOpen) {
-          continue
-        }
-        const signals = [...(current.signals ?? [])]
-        if (!signals.includes(LLM_SIGNAL)) {
-          signals.push(LLM_SIGNAL)
-        }
-        clickbait[id] = {
-          ...current,
-          isClickbait: true,
-          signals: signals.slice(0, 4),
-          llmVerdict: "confirm",
-        }
-      } else if (verdict?.verdict === "clear") {
-        // A clear never overrides a snapshot "clickbait" owner mark.
-        if (snapshotMark === "clickbait") {
-          continue
-        }
-        // The verdict is stored (not just the flag) so a later reprojection against a moved
-        // per-feed threshold does not bring the badge back.
-        clickbait[id] = { ...current, isClickbait: false, llmVerdict: "clear" }
-      }
-    } else if (verdict?.kind === "dup_pair" && verdict?.verdict === "confirm") {
+    if (verdict?.kind === "dup_pair" && verdict?.verdict === "confirm") {
       // The pair item id is the deterministic `pair:<min>:<max>` string (older callers may still
       // key the map by the numeric entry id).
       const rawId = verdict?.id
@@ -703,5 +568,5 @@ export const applyReviewVerdicts = (
     confirmedPairs,
     nowMs,
   })
-  return { ...result, groups, clickbait }
+  return { ...result, groups }
 }

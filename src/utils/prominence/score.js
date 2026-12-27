@@ -6,7 +6,6 @@ export const PROMINENCE_WEIGHTS = Object.freeze({
   freshness: 0.6,
   affinity: 0.6,
   image: 0.3,
-  clickbait: -1.5,
   read: -0.5,
   readElsewhere: -0.7,
 })
@@ -26,8 +25,7 @@ export function scoreProminence(
     crossFeed,
     affinity,
     serverAffinity = 0,
-    clickbait,
-    ownerMark = null,
+    notNews = false,
     imageClass,
   } = {},
 ) {
@@ -46,7 +44,6 @@ export function scoreProminence(
     freshness: clamp(0.5 ** (age / halfLife)),
     affinity: mergedAffinity,
     image: Number(imageClass === "strong"),
-    clickbait: ownerMark ? Number(ownerMark === "clickbait") : clamp(clickbait?.score),
     read: Number(entry.status === "read"),
     readElsewhere: Number(Boolean(crossFeed?.readElsewhere)),
   }
@@ -58,7 +55,7 @@ export function scoreProminence(
     score,
     components,
     otherSources,
-    disqualified: ownerMark ? ownerMark === "clickbait" : Boolean(clickbait?.isClickbait),
+    disqualified: notNews === true,
     // The explanation says the server term won when it is strictly the larger one.
     affinityFromServer: clamp(serverAffinity) > phaseAffinity,
   }

@@ -22,6 +22,7 @@ import ArticleEntry from "./ArticleEntry"
 import ArticleListItem from "./ArticleListItem"
 import ArticleRowCard from "./ArticleRowCard"
 import ArticleTileCard from "./ArticleTileCard"
+import AsideStories from "./AsideStories"
 import EditorialListRow from "./EditorialListRow"
 import FeedMagazineItem from "./FeedMagazineItem"
 import LoadingCards from "./LoadingCards"
@@ -472,12 +473,12 @@ const ArticleList = forwardRef(
     const renderEditorialEntry = (entry, moduleProps) => (
       <>
         <ArticleEntry
+          observeRead={observeRead}
           {...moduleProps}
           articleActivation={articleActivation}
           bulkSelected={selectedEntryIds.has(entry.id)}
           entry={entry}
           hideSource={hideSource}
-          observeRead={observeRead}
           selectionDisabled={selectionBusy}
           selectionMode={selectionMode}
           onSelectionCheckboxFocus={onSelectionCheckboxFocus}
@@ -672,6 +673,14 @@ const ArticleList = forwardRef(
               }}
             </Virtualizer>
           </FadeTransition>
+        )}
+        {canRenderResults && (
+          <AsideStories
+            key={continuitySnapshot}
+            foldStyle={foldGrid && foldStyle}
+            isSelecting={selectionMode}
+            renderEntry={renderEditorialEntry}
+          />
         )}
         <LoadMoreSentinel
           getEntries={getEntries}
