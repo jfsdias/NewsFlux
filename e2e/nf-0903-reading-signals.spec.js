@@ -29,7 +29,10 @@ const mockHealthyService = async (page) => {
   await page.route(SIGNALS, async (route) => {
     const request = route.request()
     const { pathname } = new URL(request.url())
-    if (pathname.endsWith("/healthz")) {
+    if (!request.headers()["x-miniflux-api-key"]) {
+      // What a proxy in front of the server does with a service call that names no account.
+      await route.fulfill({ status: 403, contentType: "text/html", body: "<title>Blocked</title>" })
+    } else if (pathname.endsWith("/healthz")) {
       await route.fulfill({ status: 200, contentType: "application/json", body: '{"status":"ok"}' })
     } else if (pathname.endsWith("/v1/signals/reset")) {
       resets.push(request.headers())
@@ -85,7 +88,12 @@ test.describe("NF-0903 reading signals", () => {
   test("NF-0903-2: turning learning on keeps it off when the service is unavailable", async ({
     openApp,
   }) => {
-    const { page } = await openApp({ path: "/all", width: 1440, height: 900 })
+    const { page } = await openApp({
+      path: "/all",
+      width: 1440,
+      height: 900,
+      provisionedApiKey: true,
+    })
     const requests = watchSignalRequests(page)
     const toggle = await openOfflineDataSettings(page)
     await expect(toggle).not.toBeChecked()
@@ -97,6 +105,16 @@ test.describe("NF-0903 reading signals", () => {
     expect(requests.map((request) => new URL(request.url()).pathname)).toEqual([
       "/api/reading-signals/healthz",
     ])
+
+    // No answer at all is another matter: the server is out of reach.
+    await mockHealthyService(page)
+    await page.route("**/api/reading-signals/healthz", (route) => route.abort(), { times: 1 })
+    await toggle.click()
+    await expect(page.getByText("Your server did not answer")).toBeVisible()
+    await expect(toggle).not.toBeChecked()
+
+    await toggle.click()
+    await expect(toggle).toBeChecked()
   })
 
   test("NF-0903-3: with learning on, only per-feed daily counters are sent with the Miniflux key", async ({

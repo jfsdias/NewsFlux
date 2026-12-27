@@ -27,18 +27,31 @@ const authenticatedHeaders = () => {
 const isJson = (response) =>
   response.headers.get("content-type")?.toLowerCase().includes("application/json")
 
-// Unauthenticated liveness check, used only when the user turns learning on. A missing route
-// falls through to the app shell (HTML), which is not a healthy service.
-export const probeReadingSignals = async ({ signal } = {}) => {
+const PROBE_TIMEOUT_MS = 10_000
+
+/**
+ * Asked only when the user turns learning on: "ready"; "missing", this server does not have the
+ * service (a missing route falls through to the app shell, HTML); or "unreachable", nobody
+ * answered, which says nothing about the service.
+ */
+export const probeReadingSignals = async () => {
   try {
-    const response = await fetch(`${READING_SIGNALS_BASE_PATH}/healthz`, { ...baseRequest, signal })
+    const response = await fetch(`${READING_SIGNALS_BASE_PATH}/healthz`, {
+      ...baseRequest,
+      // The service answers without the key. A proxy in front of the server may not.
+      headers: hasProvisionedApiKey(authState.get()) ? authenticatedHeaders().headers : {},
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    })
+    if (response.status >= 500) {
+      return "unreachable"
+    }
     if (!response.ok || !isJson(response)) {
-      return false
+      return "missing"
     }
     const payload = await response.json()
-    return payload?.status === "ok"
+    return payload?.status === "ok" ? "ready" : "missing"
   } catch {
-    return false
+    return "unreachable"
   }
 }
 

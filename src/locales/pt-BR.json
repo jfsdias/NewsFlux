@@ -1271,6 +1271,7 @@
     "learn_from_reading_label": "Aprender com minha leitura",
     "learn_from_reading_description": "Conta as histórias que você abre, por fonte, e envia somente esses totais ao seu servidor. Muda a ordem no Início, nunca o que você pode ver.",
     "learn_from_reading_unavailable": "O serviço de sinais de leitura não está disponível neste servidor, então o aprendizado fica desativado.",
+    "learn_from_reading_unreachable": "O seu servidor não respondeu, então o aprendizado fica desativado. Confira a conexão e tente de novo.",
     "learn_from_reading_reset_label": "Redefinir aprendizado",
     "learn_from_reading_reset_description": "Exclui todos os totais de leitura salvos para esta conta no servidor e neste navegador.",
     "learn_from_reading_reset_title": "Redefinir o aprendizado?",
