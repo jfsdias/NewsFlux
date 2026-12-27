@@ -72,6 +72,18 @@ const createMockClient = () => ({
     const body = await control("/__e2e/state")
     return body.state.triageReviewRequests
   },
+  // Scripts POST /api/story-candidates/v1/same-story mode and optional data/delayMs.
+  sameStory: ({ mode = "off", data = null, delayMs = 0 } = {}) => {
+    const query = new URLSearchParams({ mode, delayMs: String(delayMs) })
+    if (data !== null) {
+      query.set("data", JSON.stringify(data))
+    }
+    return control(`/__e2e/samestory?${query}`)
+  },
+  sameStoryRequests: async () => {
+    const body = await control("/__e2e/state")
+    return body.state.sameStoryRequests
+  },
   // Every POST /api/story-candidates/v1/rank body the stand-in received ({ profile, entries }).
   storyRankRequests: async () => {
     const body = await control("/__e2e/state")

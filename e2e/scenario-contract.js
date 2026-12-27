@@ -908,4 +908,9 @@ export const EXPECTED_SCENARIOS = [
   { id: "HOME-LEAD-5", state: "PASSED" },
   { id: "HOME-LEAD-6", state: "PASSED" },
   { id: "HOME-LEAD-7", state: "PASSED" },
+  { id: "SAME-SERVER-1", state: "PASSED" },
+  { id: "SAME-SERVER-2", state: "PASSED" },
+  { id: "SAME-SERVER-3", state: "PASSED" },
+  { id: "SAME-SERVER-4", state: "PASSED" },
+  { id: "SAME-SERVER-5", state: "PASSED" },
 ]

@@ -69,9 +69,9 @@ const getValidatedEntryList = async (url) => {
   return withPendingChanges(requireUsablePage(page))
 }
 
-export const getEntry = async (entryId) => {
+export const getEntry = async (entryId, options) => {
   const response = await withOfflineFallback(
-    () => apiClient.get(`/v1/entries/${entryId}`),
+    () => apiClient.get(`/v1/entries/${entryId}`, options),
     (offline) => offline.readEntry(entryId),
   )
   try {

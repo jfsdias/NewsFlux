@@ -1265,6 +1265,12 @@ const createMockMiniflux = ({ port }) => {
   // so scenarios that do not exercise the review see unchanged marks). Requests are recorded.
   let triageReviewMode = "unavailable"
   const triageReviewRequests = []
+  // Same-story stand-in (POST /api/story-candidates/v1/same-story): defaults to "off" (200
+  // INDEX_OFF, so existing scenarios never see unexpected pills or console errors).
+  let sameStoryMode = "off"
+  let sameStoryData = null
+  let sameStoryDelayMs = 0
+  const sameStoryRequests = []
   // Miniflux's own discovery and subscribe calls that Follow makes: what POST /v1/discover answers
   // ("one", "many", "none" or "error") and what was asked and subscribed.
   let followMode = "one"
@@ -1287,6 +1293,10 @@ const createMockMiniflux = ({ port }) => {
     affinityRequests.length = 0
     triageReviewMode = "unavailable"
     triageReviewRequests.length = 0
+    sameStoryMode = "off"
+    sameStoryData = null
+    sameStoryDelayMs = 0
+    sameStoryRequests.length = 0
     followMode = "one"
     followDiscoveries.length = 0
     feedPosts.length = 0
@@ -1410,6 +1420,7 @@ const createMockMiniflux = ({ port }) => {
     nearDupRequests: [...nearDupRequests],
     affinityRequests: [...affinityRequests],
     triageReviewRequests: [...triageReviewRequests],
+    sameStoryRequests: [...sameStoryRequests],
     followDiscoveries: [...followDiscoveries],
     feedPosts: [...feedPosts],
   })
@@ -1467,6 +1478,11 @@ const createMockMiniflux = ({ port }) => {
           : null
     } else if (pathname === "/__e2e/triage-review") {
       triageReviewMode = searchParams.get("mode") ?? "ok"
+    } else if (pathname === "/__e2e/samestory") {
+      sameStoryMode = searchParams.get("mode") ?? "off"
+      sameStoryDelayMs = Number(searchParams.get("delayMs") ?? 0)
+      const rawData = searchParams.get("data")
+      sameStoryData = rawData ? JSON.parse(rawData) : null
     } else if (pathname === "/__e2e/follow") {
       followMode = searchParams.get("mode") ?? "one"
     } else if (pathname === "/__e2e/dataset") {
@@ -1883,6 +1899,70 @@ const createMockMiniflux = ({ port }) => {
         reason_code: null,
         persistent_state: false,
       })
+    } else if (pathname === "/api/story-candidates/v1/same-story" && request.method === "POST") {
+      const rawBody = await readBody(request)
+      const payload = JSON.parse(rawBody || "{}")
+      const floatIdLiteral = /(?:\d+\.\d+|\d+[eE][+-]?\d+)/.test(rawBody ?? "")
+      const bodyKeys =
+        payload && typeof payload === "object" && !Array.isArray(payload)
+          ? Object.keys(payload)
+          : []
+      const ids = Array.isArray(payload?.ids) ? payload.ids : null
+      const validIds =
+        bodyKeys.length === 1 &&
+        bodyKeys[0] === "ids" &&
+        ids !== null &&
+        ids.length > 0 &&
+        ids.length <= 500 &&
+        !floatIdLiteral &&
+        ids.every((id) => typeof id === "number" && Number.isSafeInteger(id) && id > 0) &&
+        new Set(ids).size === ids.length
+      if (!validIds) {
+        send(response, 400, { reason_code: "IDS_INVALID" })
+        return
+      }
+      sameStoryRequests.push({
+        ids: [...ids],
+        apiKey: request.headers["x-miniflux-api-key"] ?? null,
+        bodyKeys,
+      })
+      if (request.headers["x-miniflux-api-key"] !== "e2e-token") {
+        send(response, 401, { error: "unauthenticated" })
+        return
+      }
+      if (sameStoryDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, sameStoryDelayMs))
+        if (response.destroyed || response.writableEnded) {
+          return
+        }
+      }
+      if (sameStoryMode === "403") {
+        send(response, 403, { error: "forbidden" })
+      } else if (sameStoryMode === "404") {
+        send(response, 404, { error: "not_found" })
+      } else if (sameStoryMode === "starting") {
+        send(response, 200, { available: false, reason_code: "INDEX_STARTING" })
+      } else if (sameStoryMode === "garbage") {
+        send(response, 200, sameStoryData ?? "{not json")
+      } else if (sameStoryMode === "ok") {
+        const idSet = new Set(ids)
+        const stories = {}
+        for (const [idStr, story] of Object.entries(sameStoryData?.stories ?? {})) {
+          if (idSet.has(Number(idStr))) {
+            stories[idStr] = story
+          }
+        }
+        const pending = (sameStoryData?.pending ?? []).filter((id) => idSet.has(id))
+        send(response, 200, {
+          available: true,
+          complete: sameStoryData?.complete ?? true,
+          stories,
+          pending,
+          persistent_state: false,
+        })
+      } else {
+        send(response, 200, { available: false, reason_code: "INDEX_OFF" })
+      }
     } else if (pathname.startsWith("/api/story-candidates/")) {
       // Only the near-duplicates and affinity routes are mocked; /v1/rank stays unavailable
       // (fail-open), like the E2E deployment without the sidecar.
