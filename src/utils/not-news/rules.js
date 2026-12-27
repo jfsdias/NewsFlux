@@ -169,7 +169,9 @@ export const SHOP_NAME = /\b(?:amazon|best buy|walmart|target|costco|ebay)\b/u
 // Shops and link sellers whose address earns the site a commission.
 export const SHOP_LINKS =
   /(?:^|\.)(?:amzn\.to|link\.amazon|howl\.link|zdcs\.link|click\.linksynergy\.com|awin1\.com|go\.skimresources\.com|go\.redirectingat\.com|s\.shopee\.com\.br|shopee\.com\.br|mercadolivre\.com(?:\.br)?|magazinevoce\.com\.br|magazineluiza\.com\.br|magalu\.com|tidd\.ly|shareasale\.com|narrativ\.com|bhphotovideo\.com|anrdoezrs\.net|dpbolvw\.net|jdoqocy\.com|kqzyfj\.com|tkqlhce\.com|s\.click\.aliexpress\.com)$/u
-export const PRICE = /(?:r\$|us\$|\$|£|€)\s?\d/u
+// The price of a thing in a shop, not an investment or a debt.
+export const PRICE =
+  /(?:r\$|us\$|\$|£|€)\s?\d[\d.,]*(?![\d.,]|\s?(?:mil\b|mi\b|bi\b|tri\b|milh|bilh|trilh|million|billion|trillion|bn\b|m\b|k\b))/u
 
 // What prices do on their own: never an offer, whatever the title says of a discount or a low.
 export const ECONOMY =
