@@ -9,9 +9,8 @@ const useSetSelectedKind = (selection) =>
   useCallback(() => {
     const entries = getSelectedArticles(selection.selectedIds, contentState.get().entries)
     if (entries.length > 0) {
-      requestStoryKind(entries, () =>
-        selection.exitSelectionMode({ restoreFocus: !contentState.get().activeContent }),
-      )
+      // The sheet is still closing then, and gives the focus to the first of them.
+      requestStoryKind(entries, () => selection.exitSelectionMode({ restoreFocus: false }))
     }
   }, [selection])
 

@@ -11,7 +11,6 @@ import "./ReaderActionSheet.css"
  * it focuses the title, not an item: a tap lands nowhere, and screen readers start at the top.
  *
  * @param {{
- *   afterClose?: () => void,
  *   children?: import("react").ReactNode,
  *   closeLabel: string,
  *   fallbackFocusSelector?: string,
@@ -23,7 +22,6 @@ import "./ReaderActionSheet.css"
  * }} props `children` take the place of the groups.
  */
 const ReaderActionSheet = ({
-  afterClose,
   children,
   closeLabel,
   fallbackFocusSelector,
@@ -39,7 +37,6 @@ const ReaderActionSheet = ({
     <AccessibleModal
       maskClosable
       unmountOnExit
-      afterClose={afterClose}
       className="reader-sheet reader-action-sheet"
       closeLabel={closeLabel}
       dialogLabel={label}

@@ -38,7 +38,7 @@ export const setAsideOpen = (isOpen) =>
 
 /**
  * The stories whose kind the reader is choosing in the sheet. They stay after it closes, so nothing
- * in it changes while it leaves the screen. `onChosen` runs once a choice has closed it.
+ * in it changes while it leaves the screen. `onChosen` runs with a choice, not when it closes without one.
  */
 export const storyKindRequestState = atom(
   /** @type {{ entries: any[], isOpen: boolean, onChosen?: () => void }} */ ({

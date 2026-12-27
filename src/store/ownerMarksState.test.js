@@ -126,7 +126,6 @@ test("the reader's word: a kind, another kind, news, and Undo; every change pers
 
   assert.equal(setStoriesKind([news(1)], "guide"), true)
   assert.equal(ownerMarksState.get().marks["1"].kind, "guide")
-  assert.equal(ownerMarksState.get().marks["1"].at, at, "another kind keeps its place in the list")
   // The rules already take it for news: no mark is needed to say so.
   assert.equal(setStoriesKind([news(1)], null), true)
   assert.equal(storedMarks()["1"], undefined)
@@ -143,15 +142,26 @@ test("the reader's word: a kind, another kind, news, and Undo; every change pers
 
 test("a correction remembers what the rules had said, and agreeing with them takes it back", () => {
   const before = snapshotOwnerMarks()
-  setStoriesKind([offer(5)], null)
-  assert.equal(markOf(5), "not-clickbait")
-  assert.equal(storedMarks()["5"].was, "deal")
-  assert.equal(storedMarks()["5"].kind, undefined)
   setStoriesKind([offer(5)], "guide")
   assert.equal(storedMarks()["5"].kind, "guide")
   assert.equal(storedMarks()["5"].was, "deal")
   setStoriesKind([offer(5)], "deal")
   assert.equal(storedMarks()["5"], undefined)
+  restoreOwnerMarks(before)
+})
+
+test("a story back in the list stays there when the reader takes it for what the rules had said", () => {
+  const before = snapshotOwnerMarks()
+  setStoriesKind([offer(5)], null)
+  assert.equal(markOf(5), "not-clickbait")
+  assert.equal(storedMarks()["5"].was, "deal")
+  assert.equal(storedMarks()["5"].kind, undefined)
+  assert.ok(storedMarks()["5"].sample)
+  setStoriesKind([offer(5)], "deal")
+  const { at, ...record } = storedMarks()["5"]
+  assert.ok(at > 0)
+  // It says nothing the rules did not say: there is nothing to learn from it.
+  assert.deepEqual(record, { mark: "clickbait", feedId: "7", kind: "deal", was: "deal" })
   restoreOwnerMarks(before)
 })
 

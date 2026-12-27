@@ -71,10 +71,23 @@ export const notNewsVerdict = (entry, mark = null) => {
 }
 
 /**
+ * The kind a list places a story by, or null for news. A mark made after the list loaded waits for the
+ * next load: until then the story stays where its `from` had put it, so nothing jumps under the finger.
+ *
+ * @param {{ id?: number, title?: string, url?: string, content?: string }} entry
+ * @param {{ mark: string, kind?: string, from?: string, at: number } | null} [mark]
+ * @param {{ loadedAt?: number | null }} [options]
+ */
+export const listedKind = (entry, mark = null, { loadedAt = null } = {}) =>
+  mark?.mark === "clickbait" && mark.at > (loadedAt ?? 0)
+    ? (mark.from ?? null)
+    : (notNewsVerdict(entry, mark)?.kind ?? null)
+
+/**
  * Splits a list by what the reader chose for each kind: `visible` stays, `aside` goes to the row at
  * the end, `hidden` leaves the screen. `isApplied: false` (what the reader saved, read or searched
- * for) moves nothing. A story given a kind after the list loaded stays where the rules had put it
- * until the next load, so nothing jumps under the finger; "This is news" brings one back at once.
+ * for) moves nothing. A story given a kind after the list loaded stays where it was until the next
+ * load (`listedKind`); "This is news" brings one back at once.
  */
 export const projectNotNews = (
   entries,
@@ -89,8 +102,7 @@ export const projectNotNews = (
       if (!verdict) {
         continue
       }
-      const isFresh = verdict.byOwner && mark.at > (loadedAt ?? 0)
-      const mode = modes[isFresh ? detectOnce(entry)?.kind : verdict.kind] ?? "label"
+      const mode = modes[listedKind(entry, mark, { loadedAt })] ?? "label"
       if (mode !== "label") {
         ;(mode === "hide" ? hidden : aside).push({ entry, ...verdict })
       }

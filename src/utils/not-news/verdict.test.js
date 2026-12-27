@@ -85,7 +85,7 @@ test("a fresh mark keeps its place until the next load; the opposite one acts at
 })
 
 test("another kind for a story already set apart leaves it where it is until the next load", () => {
-  const marks = { 2: { mark: "clickbait", kind: "guide", at: 2000 } }
+  const marks = { 2: { mark: "clickbait", kind: "guide", from: "deal", at: 2000 } }
   const modes = { ...DEFAULT_NOT_NEWS_MODES, guide: "label" }
   const now = project({ marks, modes })
   assert.deepEqual(ids(now.aside), [2, 3])

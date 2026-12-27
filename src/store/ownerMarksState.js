@@ -1,13 +1,14 @@
 import { atom } from "nanostores"
 
 import { NOT_NEWS_KINDS } from "@/utils/not-news/rules"
-import { detectOnce } from "@/utils/not-news/verdict"
+import { detectOnce, listedKind } from "@/utils/not-news/verdict"
 
 // The owner's own word on stories: "clickbait" means "not news" and "not-clickbait" means "this is
 // news" (the stored values are older than the wording on the screen). One local map
-// entryId -> { mark, feedId, at, kind, was, sample }: `kind` is what the owner said a story is, `was`
-// what the rules had taken it for, and `sample` the few words the app can learn from (title, address,
-// labels, author), kept for the newest OWNER_SAMPLES_CAP marks. The map is in localStorage under a
+// entryId -> { mark, feedId, at, kind, was, from, sample }: `kind` is what the owner said a story is,
+// `was` what the rules had taken it for, `from` the kind its list had placed it by until then, and
+// `sample` the few words the app can learn from (title, address, labels, author), kept for the newest
+// OWNER_SAMPLES_CAP marks. The map is in localStorage under a
 // versioned key, capped to the newest OWNER_MARKS_CAP marks by time. It is never sent to any server:
 // utils/not-news/verdict.js reads it on the device.
 //
@@ -48,12 +49,13 @@ const toSample = ({ title, url, tags, author }) => ({
   author: toText(author, 60),
 })
 
-const toRecord = ({ mark, feedId, at, kind, was, sample }) => ({
+const toRecord = ({ mark, feedId, at, kind, was, from, sample }) => ({
   mark,
   feedId: feedId === null || feedId === undefined ? null : String(feedId),
   at: Number.isFinite(at) ? at : 0,
   ...(mark === OWNER_MARK_NOT_NEWS && NOT_NEWS_KINDS.includes(kind) ? { kind } : {}),
   ...(NOT_NEWS_KINDS.includes(was) ? { was } : {}),
+  ...(NOT_NEWS_KINDS.includes(from) ? { from } : {}),
   ...(sample && typeof sample === "object" ? { sample: toSample(sample) } : {}),
 })
 
@@ -322,10 +324,15 @@ const commit = (marks, legacyDismissals) => {
 
 /**
  * The reader's word on what some stories are: one of the kinds, or null for news. A story the rules
- * already see that way needs no mark, so an opposite one is only taken back. Returns true when
- * something changed. Callers take a `snapshotOwnerMarks()` first and offer it as the Undo.
+ * already see that way needs no mark, so an opposite one is only taken back, unless that would move the
+ * story out of the list on screen (loaded at `loadedAt`). Returns true when something changed. Callers
+ * take a `snapshotOwnerMarks()` first and offer it as the Undo.
+ *
+ * @param {any[]} entries
+ * @param {string | null} kind
+ * @param {{ loadedAt?: number | null }} [options]
  */
-export const setStoriesKind = (entries, kind) => {
+export const setStoriesKind = (entries, kind, { loadedAt = null } = {}) => {
   const state = ownerMarksState.get()
   const marks = { ...state.marks }
   const mark = kind ? OWNER_MARK_NOT_NEWS : OWNER_MARK_NEWS
@@ -334,7 +341,8 @@ export const setStoriesKind = (entries, kind) => {
     const id = String(entry.id)
     const previous = marks[id]
     const was = detectOnce(entry)?.kind ?? null
-    if (kind === was) {
+    const from = kind && listedKind(entry, previous, { loadedAt })
+    if (kind === was && from === kind) {
       changed ||= Boolean(previous)
       delete marks[id]
       continue
@@ -346,11 +354,12 @@ export const setStoriesKind = (entries, kind) => {
     marks[id] = toRecord({
       mark,
       feedId: entry.feed?.id ?? entry.feed_id,
-      // A story that only changes its kind keeps the place it has in the list.
-      at: previous?.mark === OWNER_MARK_NOT_NEWS && kind ? previous.at : Date.now(),
+      at: Date.now(),
       kind,
       was,
-      sample: entry,
+      from,
+      // The rules had it right: nothing to learn.
+      sample: kind === was ? null : entry,
     })
   }
   if (changed) {

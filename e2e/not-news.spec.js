@@ -133,10 +133,10 @@ test("NOT-NEWS-3-420: a story the rules missed gets its type from the reader, st
   const { page } = await openList({ mock, openApp }, { ...AIR, height: 6000 })
   await expect(inList(page, 701)).toBeVisible()
 
-  await page
+  const menu = page
     .locator(`.article-entry-card-shell:has(> a[data-entry-id="701"])`)
-    .getByRole("button")
-    .tap()
+    .getByRole("button", { name: /^More actions for/ })
+  await menu.tap()
   await page.getByTestId("story-kind-action").tap()
   await expect(page.getByRole("dialog", { name: "What is this story?" })).toBeVisible()
   await expect(kindChoice(page, "news")).toHaveAttribute("aria-current", "true")
@@ -146,8 +146,8 @@ test("NOT-NEWS-3-420: a story the rules missed gets its type from the reader, st
   await expect(badge(page, 701)).toHaveText("Shop offer")
   await expect(inList(page, 701)).toBeVisible()
   await expect(page.getByText("Marked: Shop offer")).toBeVisible()
-  // The menu that opened the sheet is gone; whoever listens to the page is back at the story.
-  await expect(inList(page, 701)).toBeFocused()
+  // Whoever listens to the page is back where the sheet was opened from.
+  await expect(menu).toBeFocused()
   await expect(toggle(page)).toContainText("Outside the news · 6")
   const { 701: mark } = await storedMarks(page)
   expect(mark).toMatchObject({ mark: "clickbait", kind: "deal", feedId: "41" })
@@ -296,6 +296,8 @@ test("NOT-NEWS-8-420: several stories get their type at once, in Portuguese", as
   await expect(badge(page, 721)).toBeVisible()
   await expect(badge(page, 725)).toBeVisible()
   await expect(page.locator(".article-selection-controls")).toHaveCount(0)
+  // The bar that opened the sheet is gone with the selection.
+  await expect(inList(page, 721)).toBeFocused()
 
   await page.getByRole("button", { name: "Desfazer", exact: true }).tap()
   await expect(badge(page, 721)).toHaveCount(0)

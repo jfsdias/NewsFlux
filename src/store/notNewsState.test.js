@@ -157,6 +157,25 @@ test("This is news brings a story back at once; a new kind waits for the next lo
   assert.deepEqual(aside(), [1, 3])
 })
 
+test("no change of type moves a story of the list on screen", () => {
+  start({ modes: { guide: "label" } })
+  // In the row by an earlier word of the reader, now a type that stays in the list.
+  restoreOwnerMarks({ 1: { mark: "clickbait", kind: "deal", at: 10 } })
+  assert.deepEqual(aside(), [1, 2, 3])
+  setStoriesKind([NEWS], "guide", { loadedAt })
+  setStoriesKind([OFFER], "guide", { loadedAt })
+  assert.deepEqual(aside(), [1, 2, 3])
+  setStoriesKind([OFFER], "deal", { loadedAt })
+  assert.deepEqual(aside(), [1, 2, 3])
+  // Back in the list as news, then taken for an offer after all.
+  setStoriesKind([OFFER], null, { loadedAt })
+  setStoriesKind([OFFER], "deal", { loadedAt })
+  assert.deepEqual(shown(), [2, 4])
+  contentState.setKey("articleListUpdatedAt", Date.now() + 1)
+  assert.deepEqual(shown(), [1, 4])
+  assert.deepEqual(aside(), [2, 3])
+})
+
 test("changes elsewhere in the page give the list the same rows", () => {
   start()
   const before = notNewsProjectionState.get().visible

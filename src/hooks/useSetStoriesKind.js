@@ -2,6 +2,7 @@ import { useStore } from "@nanostores/react"
 import { useCallback } from "react"
 
 import { polyglotState } from "@/hooks/useLanguage"
+import { contentState } from "@/store/contentState"
 import { restoreOwnerMarks, setStoriesKind, snapshotOwnerMarks } from "@/store/ownerMarksState"
 import { showOwnerMarkToast } from "@/utils/owner-mark-feedback"
 
@@ -15,7 +16,8 @@ const useSetStoriesKind = () => {
   return useCallback(
     (entries, kind) => {
       const before = snapshotOwnerMarks()
-      if (!setStoriesKind(entries, kind)) {
+      const { articleListUpdatedAt: loadedAt } = contentState.get()
+      if (!setStoriesKind(entries, kind, { loadedAt })) {
         return
       }
       showOwnerMarkToast({
