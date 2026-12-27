@@ -46,40 +46,54 @@ export const detectOnce = (entry) => {
 
 /**
  * The answer for one story, or null when it is news. `mark` is the reader's own record on it
- * (`{ mark, at }`, see ownerMarksState) and always wins. A story only the reader set apart follows
- * what they chose for clickbait and says "Not news" (`byOwner`).
+ * (`{ mark, kind, at }`, see ownerMarksState) and always wins. `label` is the name to show: the kind,
+ * or "owner" ("Not news") for a mark from before the reader could say which kind, on a story the
+ * rules take for news; that one follows what they chose for clickbait.
+ *
+ * @param {{ id?: number, title?: string, url?: string, content?: string }} entry
+ * @param {{ mark: string, kind?: string, at?: number } | null} [mark]
  */
 export const notNewsVerdict = (entry, mark = null) => {
   if (mark?.mark === "not-clickbait") {
     return null
   }
   const found = detectOnce(entry)
-  if (mark?.mark === "clickbait") {
-    return found
-      ? { ...found, byOwner: true }
-      : { kind: "clickbait", reasons: [{ code: "owner", value: "" }], byOwner: true }
+  if (mark?.mark !== "clickbait") {
+    return found && { ...found, label: found.kind, byOwner: false }
   }
-  return found ? { ...found, byOwner: false } : null
+  const kind = mark.kind ?? found?.kind ?? "clickbait"
+  return {
+    kind,
+    label: mark.kind || found ? kind : "owner",
+    reasons: found?.kind === kind ? found.reasons : [{ code: "owner", value: "" }],
+    byOwner: true,
+  }
 }
 
 /**
  * Splits a list by what the reader chose for each kind: `visible` stays, `aside` goes to the row at
  * the end, `hidden` leaves the screen. `isApplied: false` (what the reader saved, read or searched
- * for) moves nothing. A story marked "Not news" after the list loaded keeps its place until the next
- * load, so nothing jumps under the finger; "This is news" brings one back at once.
+ * for) moves nothing. A story given a kind after the list loaded stays where the rules had put it
+ * until the next load, so nothing jumps under the finger; "This is news" brings one back at once.
  */
-export const projectNotNews = (entries, { isApplied, loadedAt, marks, modes }) => {
+export const projectNotNews = (
+  entries,
+  { isApplied, loadedAt = null, marks = {}, modes = DEFAULT_NOT_NEWS_MODES },
+) => {
   const aside = []
   const hidden = []
   if (isApplied) {
     for (const entry of entries) {
       const mark = marks[String(entry.id)] ?? null
       const verdict = notNewsVerdict(entry, mark)
-      const mode = verdict ? modes[verdict.kind] : "label"
-      if (mode === "label" || (verdict.byOwner && mark.at > (loadedAt ?? 0))) {
+      if (!verdict) {
         continue
       }
-      ;(mode === "hide" ? hidden : aside).push({ entry, ...verdict })
+      const isFresh = verdict.byOwner && mark.at > (loadedAt ?? 0)
+      const mode = modes[isFresh ? detectOnce(entry)?.kind : verdict.kind] ?? "label"
+      if (mode !== "label") {
+        ;(mode === "hide" ? hidden : aside).push({ entry, ...verdict })
+      }
     }
   }
   if (aside.length === 0 && hidden.length === 0) {
@@ -87,4 +101,18 @@ export const projectNotNews = (entries, { isApplied, loadedAt, marks, modes }) =
   }
   const moved = new Set([...aside, ...hidden].map(({ entry }) => entry.id))
   return { visible: entries.filter((entry) => !moved.has(entry.id)), aside, hidden }
+}
+
+/** `projectNotNews`, whose answer is the same object until the list or a choice changes. */
+export const createProjectOnce = () => {
+  let known = { entries: null, options: {}, result: projectNotNews([], { isApplied: false }) }
+  return (entries, options) => {
+    if (
+      entries !== known.entries ||
+      Object.entries(options).some(([name, value]) => value !== known.options[name])
+    ) {
+      known = { entries, options, result: projectNotNews(entries, options) }
+    }
+    return known.result
+  }
 }

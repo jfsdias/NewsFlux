@@ -35,14 +35,28 @@ test("the reader's word wins over the rules, both ways", () => {
   assert.equal(notNewsVerdict(OFFER).kind, "deal")
   assert.equal(notNewsVerdict(OFFER).byOwner, false)
   assert.equal(notNewsVerdict(OFFER, { mark: "not-clickbait", at: 1 }), null)
-  assert.deepEqual(notNewsVerdict(NEWS, { mark: "clickbait", at: 1 }), {
-    kind: "clickbait",
-    reasons: [{ code: "owner", value: "" }],
+  const owner = [{ code: "owner", value: "" }]
+  assert.deepEqual(notNewsVerdict(NEWS, { mark: "clickbait", kind: "sponsored", at: 1 }), {
+    kind: "sponsored",
+    label: "sponsored",
+    reasons: owner,
     byOwner: true,
   })
+  // The kind the reader chose, not the one the rules saw.
+  const corrected = notNewsVerdict(OFFER, { mark: "clickbait", kind: "guide", at: 1 })
+  assert.equal(corrected.kind, "guide")
+  assert.deepEqual(corrected.reasons, owner)
+})
+
+test("a mark from before the kinds says only that it is not news", () => {
+  const old = notNewsVerdict(NEWS, { mark: "clickbait", at: 1 })
+  assert.equal(old.kind, "clickbait")
+  assert.equal(old.label, "owner")
   const both = notNewsVerdict(OFFER, { mark: "clickbait", at: 1 })
   assert.equal(both.kind, "deal")
+  assert.equal(both.label, "deal")
   assert.equal(both.byOwner, true)
+  assert.equal(both.reasons[0].code, "title")
 })
 
 test("each kind goes where the reader chose, in the list's own order", () => {
@@ -68,6 +82,15 @@ test("a fresh mark keeps its place until the next load; the opposite one acts at
   assert.deepEqual(ids(project({ marks }).visible), [1, 2, 4])
   assert.deepEqual(ids(project({ marks, loadedAt: 3000 }).visible), [2, 4])
   assert.deepEqual(ids(project({ marks, loadedAt: 3000 }).aside), [1, 3])
+})
+
+test("another kind for a story already set apart leaves it where it is until the next load", () => {
+  const marks = { 2: { mark: "clickbait", kind: "guide", at: 2000 } }
+  const modes = { ...DEFAULT_NOT_NEWS_MODES, guide: "label" }
+  const now = project({ marks, modes })
+  assert.deepEqual(ids(now.aside), [2, 3])
+  assert.equal(now.aside[0].label, "guide")
+  assert.deepEqual(ids(project({ marks, modes, loadedAt: 3000 }).visible), [1, 2, 4])
 })
 
 test("a story read or starred keeps its answer, and its first text may still change it", () => {

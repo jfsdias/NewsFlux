@@ -8,6 +8,7 @@ import {
   duplicateProjectionState,
 } from "./contentState"
 import { dataState } from "./dataState"
+import { asideItemsState, isAsideOpenState } from "./notNewsState"
 import { settingsState } from "./settingsState"
 
 import { getNearDuplicates, nearDuplicatesEndpoint } from "@/utils/feed-triage/api"
@@ -428,9 +429,11 @@ export const toggleRepeatedGroup = (id) => {
   feedTriageViewState.set({ scope: scope ?? current.scope, ids: next })
 }
 
+// Every story on the screen, in order: the list, then what the open row at its end holds.
 export const visibleEntriesState = computed(
-  feedTriageProjectionState,
-  (projection) => projection.entries,
+  [feedTriageProjectionState, asideItemsState, isAsideOpenState],
+  ({ entries }, asideItems, isAsideOpen) =>
+    isAsideOpen ? [...entries, ...asideItems.map(({ entry }) => entry)] : entries,
 )
 
 export const activeEntryIndexState = computed(

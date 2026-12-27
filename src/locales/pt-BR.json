@@ -533,7 +533,7 @@
     "hide_repeated": "Ocultar repetições"
   },
   "owner_marks": {
-    "marked_not_news": "Marcada como não notícia |||| %{smart_count} marcadas como não notícia",
+    "marked_kind": "Marcada: %{kind} |||| %{smart_count} marcadas: %{kind}",
     "marked_news": "Marcada como notícia |||| %{smart_count} marcadas como notícia"
   },
   "not_news": {
@@ -547,6 +547,7 @@
       "clickbait": "Caça-cliques"
     },
     "badges": {
+      "news": "Notícia",
       "sponsored": "Patrocinado",
       "lottery": "Loteria",
       "deal": "Oferta de loja",
@@ -571,11 +572,13 @@
       "links": "Leva para %{value}",
       "owner": "Você marcou"
     },
-    "why": "Por que está fora das notícias",
     "this_is_news": "Isto é notícia",
-    "not_news": "Não é notícia",
+    "not_news": "Não é notícia…",
     "mark_read": "Marcar como lida |||| Marcar estas %{smart_count} como lidas",
-    "show_more": "Mostrar mais %{smart_count}"
+    "show_more": "Mostrar mais %{smart_count}",
+    "change_kind": "Corrigir tipo",
+    "set_kind": "Definir tipo",
+    "choose_kind": "O que é esta matéria? |||| O que são estas %{smart_count} matérias?"
   },
   "article_toc": {
     "tooltip": "Sumário",

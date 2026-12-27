@@ -5,9 +5,11 @@ import { detectOnce } from "@/utils/not-news/verdict"
 
 // The owner's own word on stories: "clickbait" means "not news" and "not-clickbait" means "this is
 // news" (the stored values are older than the wording on the screen). One local map
-// entryId -> { mark, feedId, at, kind }, where `kind` is what the rules had taken a corrected story
-// for, kept in localStorage under a versioned key and capped to the newest OWNER_MARKS_CAP marks by
-// time. It is never sent to any server: utils/not-news/verdict.js reads it on the device.
+// entryId -> { mark, feedId, at, kind, was, sample }: `kind` is what the owner said a story is, `was`
+// what the rules had taken it for, and `sample` the few words the app can learn from (title, address,
+// labels, author), kept for the newest OWNER_SAMPLES_CAP marks. The map is in localStorage under a
+// versioned key, capped to the newest OWNER_MARKS_CAP marks by time. It is never sent to any server:
+// utils/not-news/verdict.js reads it on the device.
 //
 // Migration (from the previous local feedback: `feed-triage:not-clickbait-entries`, a bare id
 // set, and the per-feed `feed-triage:dismissed:<feedId>` counters): the versioned key is written
@@ -28,6 +30,7 @@ import { detectOnce } from "@/utils/not-news/verdict"
 
 export const OWNER_MARKS_KEY = "owner-marks:v1"
 export const OWNER_MARKS_CAP = 2000
+export const OWNER_SAMPLES_CAP = 300
 const OWNER_MARK_NOT_NEWS = "clickbait"
 const OWNER_MARK_NEWS = "not-clickbait"
 
@@ -36,14 +39,25 @@ const LEGACY_DISMISS_PREFIX = "feed-triage:dismissed:"
 
 const isOwnerMark = (value) => value === OWNER_MARK_NOT_NEWS || value === OWNER_MARK_NEWS
 
-const toRecord = ({ mark, feedId, at, kind }) => ({
+const toText = (value, max) => (typeof value === "string" ? value.slice(0, max) : "")
+
+const toSample = ({ title, url, tags, author }) => ({
+  title: toText(title, 240),
+  url: toText(url, 300),
+  tags: Array.isArray(tags) ? tags.slice(0, 8).map((tag) => toText(tag, 60)) : [],
+  author: toText(author, 60),
+})
+
+const toRecord = ({ mark, feedId, at, kind, was, sample }) => ({
   mark,
   feedId: feedId === null || feedId === undefined ? null : String(feedId),
   at: Number.isFinite(at) ? at : 0,
-  ...(NOT_NEWS_KINDS.includes(kind) ? { kind } : {}),
+  ...(mark === OWNER_MARK_NOT_NEWS && NOT_NEWS_KINDS.includes(kind) ? { kind } : {}),
+  ...(NOT_NEWS_KINDS.includes(was) ? { was } : {}),
+  ...(sample && typeof sample === "object" ? { sample: toSample(sample) } : {}),
 })
 
-// { revision, legacyDismissals: { [feedId]: number }, marks: { [id]: { mark, feedId, at, kind? } } }
+// { revision, legacyDismissals: { [feedId]: number }, marks: { [id]: record } }
 export const ownerMarksState = atom({ revision: 0, legacyDismissals: {}, marks: {} })
 
 const storage = () => {
@@ -277,58 +291,72 @@ const persist = (state) => {
   })
 }
 
-// Keeps the newest OWNER_MARKS_CAP marks by time (ties broken by id) and bumps the revision so
-// subscribers can react.
+const newest = (rows, cap) =>
+  rows
+    .toSorted((a, b) => a[1].at - b[1].at || Number(a[0]) - Number(b[0]))
+    .slice(Math.max(0, rows.length - cap))
+
+// Keeps the newest OWNER_MARKS_CAP marks by time (ties broken by id), the samples of the newest
+// OWNER_SAMPLES_CAP of them, and bumps the revision so subscribers can react.
 const commit = (marks, legacyDismissals) => {
   const state = ownerMarksState.get()
   const rows = Object.entries(marks)
   let next = marks
   if (rows.length > OWNER_MARKS_CAP) {
-    rows.sort((a, b) => a[1].at - b[1].at || Number(a[0]) - Number(b[0]))
-    next = Object.fromEntries(rows.slice(rows.length - OWNER_MARKS_CAP))
+    next = Object.fromEntries(newest(rows, OWNER_MARKS_CAP))
+  }
+  const sampled = Object.entries(next).filter(([, record]) => record.sample)
+  if (sampled.length > OWNER_SAMPLES_CAP) {
+    const kept = new Set(newest(sampled, OWNER_SAMPLES_CAP).map(([id]) => id))
+    next = Object.fromEntries(
+      Object.entries(next).map(([id, record]) => {
+        const { sample, ...rest } = record
+        return [id, sample && !kept.has(id) ? rest : record]
+      }),
+    )
   }
   const nextState = { revision: state.revision + 1, legacyDismissals, marks: next }
   ownerMarksState.set(nextState)
   persist(nextState)
 }
 
-const setOwnerMark = (entryId, mark, feedId, kind) => {
-  const id = String(entryId)
-  const state = ownerMarksState.get()
-  if (state.marks[id]?.mark === mark) {
-    return false
-  }
-  commit(
-    { ...state.marks, [id]: toRecord({ mark, feedId, at: Date.now(), kind }) },
-    state.legacyDismissals,
-  )
-  return true
-}
-
-const clearOwnerMark = (entryId) => {
-  const id = String(entryId)
-  const state = ownerMarksState.get()
-  if (!state.marks[id]) {
-    return false
-  }
-  const marks = { ...state.marks }
-  delete marks[id]
-  commit(marks, state.legacyDismissals)
-  return true
-}
-
 /**
- * The reader's word on one story: news, or not. A story the rules already see that way needs no
- * mark, so an opposite one is only taken back. Returns true when something changed. Callers take a
- * `snapshotOwnerMarks()` first and offer it as the Undo.
+ * The reader's word on what some stories are: one of the kinds, or null for news. A story the rules
+ * already see that way needs no mark, so an opposite one is only taken back. Returns true when
+ * something changed. Callers take a `snapshotOwnerMarks()` first and offer it as the Undo.
  */
-export const setStoryIsNews = (entry, isNews) => {
-  const found = detectOnce(entry)
-  if (isNews === !found) {
-    return clearOwnerMark(entry.id)
+export const setStoriesKind = (entries, kind) => {
+  const state = ownerMarksState.get()
+  const marks = { ...state.marks }
+  const mark = kind ? OWNER_MARK_NOT_NEWS : OWNER_MARK_NEWS
+  let changed = false
+  for (const entry of entries) {
+    const id = String(entry.id)
+    const previous = marks[id]
+    const was = detectOnce(entry)?.kind ?? null
+    if (kind === was) {
+      changed ||= Boolean(previous)
+      delete marks[id]
+      continue
+    }
+    if (previous?.mark === mark && (previous.kind ?? null) === kind) {
+      continue
+    }
+    changed = true
+    marks[id] = toRecord({
+      mark,
+      feedId: entry.feed?.id ?? entry.feed_id,
+      // A story that only changes its kind keeps the place it has in the list.
+      at: previous?.mark === OWNER_MARK_NOT_NEWS && kind ? previous.at : Date.now(),
+      kind,
+      was,
+      sample: entry,
+    })
   }
-  const feedId = entry.feed?.id ?? entry.feed_id ?? null
-  return setOwnerMark(entry.id, isNews ? OWNER_MARK_NEWS : OWNER_MARK_NOT_NEWS, feedId, found?.kind)
+  if (changed) {
+    commit(marks, state.legacyDismissals)
+  }
+  return changed
 }
 
 /**

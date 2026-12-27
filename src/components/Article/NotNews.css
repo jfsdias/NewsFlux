@@ -1,0 +1,204 @@
+/* What is not news (docs/design/not-news.md): the label in a story's meta line, the row at the end of
+   a list and the sheet where the reader says what a story is. */
+
+.not-news-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin: 0;
+  padding: 0 7px;
+  border: 1px solid var(--nf-separator-strong, var(--color-border-2));
+  border-radius: 999px;
+  background: none;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: 500 12px/18px var(--nf-font-ui);
+  white-space: nowrap;
+}
+
+button.not-news-badge {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* The finger gets more than the label shows. */
+button.not-news-badge::after {
+  position: absolute;
+  inset: -12px -6px;
+  content: "";
+}
+
+@media (hover: hover) {
+  button.not-news-badge:hover {
+    border-color: currentColor;
+    color: var(--nf-text-primary, var(--color-text-1));
+  }
+}
+
+:is(button.not-news-badge, .aside-stories-toggle):focus-visible {
+  outline: 2px solid var(--nf-accent-focus, var(--nf-focus-ring, rgb(var(--primary-6))));
+  outline-offset: 2px;
+}
+
+/* ---------- the row at the end ---------- */
+.aside-stories {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 10px 0 14px;
+}
+
+.entry-list-layout-editorial .aside-stories {
+  padding-inline: 12px;
+}
+
+.aside-stories-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  margin: 0;
+  padding: 12px 18px;
+  border: 1px solid var(--nf-card-border, transparent);
+  border-radius: var(--nf-radius-row, 20px);
+  background-color: var(--nf-surface-card, var(--nf-surface-raised));
+  color: var(--nf-text-primary, var(--color-text-1));
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.aside-stories-toggle .arco-icon {
+  flex: none;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font-size: 18px;
+  transition: transform var(--nf-motion-fast, 180ms) ease-out;
+}
+
+.aside-stories-toggle[aria-expanded="true"] .arco-icon {
+  transform: rotate(180deg);
+}
+
+.aside-stories-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aside-stories-heading > strong {
+  font: 600 16px/21px var(--nf-font-ui);
+}
+
+.aside-stories-heading > span {
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: 400 13px/18px var(--nf-font-ui);
+}
+
+.aside-stories-rows {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+/* The story and why it is here are one card. */
+.aside-story {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--nf-card-border, transparent);
+  border-radius: var(--nf-radius-row, 20px);
+  background-color: var(--nf-surface-card, var(--nf-surface-raised));
+}
+
+.entry-list .aside-story .article-entry-card-shell.row-card-shell {
+  flex: 1 1 auto;
+  height: auto;
+  border: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.aside-story-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  min-height: 44px;
+  padding: 0 8px 4px 20px;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: 400 13px/18px var(--nf-font-ui);
+}
+
+.aside-story-note > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aside-stories .arco-btn {
+  height: auto;
+  min-height: 44px;
+  padding-inline: 12px;
+  white-space: normal;
+}
+
+.aside-stories-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 14px;
+}
+
+/* A vertical fold: one column on each half and nothing on the crease; what is alone keeps left. */
+.aside-stories-fold {
+  max-width: none;
+}
+
+.aside-stories-fold .aside-stories-rows {
+  grid-template-columns: minmax(0, var(--list-fold-left)) minmax(0, 1fr);
+  column-gap: var(--list-fold-gap);
+}
+
+.aside-stories-fold :is(.aside-stories-toggle, .aside-stories-actions) {
+  max-width: var(--list-fold-left);
+}
+
+/* ---------- the sheet ---------- */
+.story-kind-story {
+  padding: 0 4px 10px;
+  color: var(--nf-text-secondary);
+}
+
+.story-kind-title {
+  margin: 0;
+  color: var(--nf-text-primary);
+  font: 600 15px/20px var(--nf-font-ui);
+  overflow-wrap: anywhere;
+}
+
+.story-kind-reasons {
+  margin: 6px 0 0;
+  padding: 0;
+  font: 400 13px/18px var(--nf-font-ui);
+  list-style: none;
+}
+
+.story-kind-item {
+  justify-content: space-between;
+}
+
+.story-kind-item[aria-current="true"] {
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aside-stories-toggle .arco-icon {
+    transition: none;
+  }
+}

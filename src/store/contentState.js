@@ -8,6 +8,7 @@ import {
   visibleFeedsState,
 } from "./dataState"
 import { muteClockState, muteScopeState, muteState } from "./muteState"
+import { ownerMarksState } from "./ownerMarksState"
 import { settingsState } from "./settingsState"
 
 import { reconcileArticleListFilterScope } from "@/utils/article-list-filter-scope"
@@ -18,6 +19,7 @@ import { projectDuplicates } from "@/utils/duplicate-projection"
 import { withFetchedContent } from "@/utils/fetched-content"
 import { partitionMutedEntries } from "@/utils/mutes"
 import createSetter, { selectStore } from "@/utils/nanostores"
+import { createProjectOnce } from "@/utils/not-news/verdict"
 
 /** @type {import("@/app-types").ContentState} */
 const defaultValue = {
@@ -81,7 +83,27 @@ export const mutedProjectionState = computed(
       { now, scope },
     ),
 )
-export const filteredEntriesState = computed(mutedProjectionState, ({ visible }) => visible)
+
+// What is not news leaves the list here: gathered at its end, or hidden, as the reader chose for each
+// kind (utils/not-news). Only in the lists a reader goes through; what they saved, read or searched
+// for stays whole, and Home and Catch up only label it.
+const NOT_NEWS_LISTS = new Set(["all", "today", "feed", "category"])
+const projectOnce = createProjectOnce()
+
+export const notNewsProjectionState = computed(
+  [contentState, mutedProjectionState, settingsState, ownerMarksState],
+  (content, { visible }, { notNewsModes, showStatus }, { marks }) =>
+    projectOnce(visible, {
+      isApplied:
+        NOT_NEWS_LISTS.has(content.infoFrom) &&
+        showStatus !== "starred" &&
+        !content.filterString?.trim(),
+      loadedAt: content.articleListUpdatedAt,
+      marks,
+      modes: notNewsModes,
+    }),
+)
+export const filteredEntriesState = computed(notNewsProjectionState, ({ visible }) => visible)
 
 // Presentation state is shared by the list, relative actions and reader navigation.
 export const duplicateViewState = atom({ scope: null, ids: new Set(), selectionMode: false })
@@ -200,11 +222,13 @@ const serverCountState = computed(
   },
 )
 
-// The server count minus the loaded entries hidden by mutes; entries not loaded yet cannot be
-// matched, so the count may still include some until they load.
+// The server count minus the loaded entries that mutes or the reader's choice for what is not news
+// hide; entries not loaded yet cannot be matched, so the count may still include some until they
+// load. What is only gathered at the end of the list still counts.
 export const dynamicCountState = computed(
-  [serverCountState, mutedProjectionState, settingsState],
-  (count, { hidden }, { showStatus }) => {
+  [serverCountState, mutedProjectionState, notNewsProjectionState, settingsState],
+  (count, muted, notNews, { showStatus }) => {
+    const hidden = [...muted.hidden, ...notNews.hidden]
     const hiddenCount =
       showStatus === "unread"
         ? hidden.filter(({ entry }) => entry.status === "unread").length

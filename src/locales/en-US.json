@@ -533,7 +533,7 @@
     "hide_repeated": "Hide repeats"
   },
   "owner_marks": {
-    "marked_not_news": "Marked as not news |||| %{smart_count} marked as not news",
+    "marked_kind": "Marked: %{kind} |||| %{smart_count} marked: %{kind}",
     "marked_news": "Marked as news |||| %{smart_count} marked as news"
   },
   "not_news": {
@@ -547,6 +547,7 @@
       "clickbait": "Clickbait"
     },
     "badges": {
+      "news": "News",
       "sponsored": "Sponsored",
       "lottery": "Lottery",
       "deal": "Shop offer",
@@ -555,11 +556,11 @@
       "owner": "Not news"
     },
     "counts": {
-      "sponsored": "%{smart_count} sponsored",
+      "sponsored": "%{smart_count} sponsored |||| %{smart_count} sponsored",
       "lottery": "%{smart_count} lottery",
       "deal": "%{smart_count} shop offer |||| %{smart_count} shop offers",
       "guide": "%{smart_count} tip or how-to |||| %{smart_count} tips and how-tos",
-      "clickbait": "%{smart_count} clickbait",
+      "clickbait": "%{smart_count} clickbait |||| %{smart_count} clickbait",
       "owner": "%{smart_count} marked by you"
     },
     "reasons": {
@@ -571,11 +572,13 @@
       "links": "Links to %{value}",
       "owner": "You marked it"
     },
-    "why": "Why this is outside the news",
     "this_is_news": "This is news",
-    "not_news": "Not news",
+    "not_news": "Not news…",
     "mark_read": "Mark this one as read |||| Mark these %{smart_count} as read",
-    "show_more": "Show %{smart_count} more"
+    "show_more": "Show %{smart_count} more",
+    "change_kind": "Change type",
+    "set_kind": "Set type",
+    "choose_kind": "What is this story? |||| What are these %{smart_count} stories?"
   },
   "article_toc": {
     "tooltip": "Table of contents",

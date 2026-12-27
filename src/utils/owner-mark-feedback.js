@@ -13,7 +13,7 @@ const getOwnerMarkUndoNotificationId = (token) => `owner-mark-undo-${token}`
  * One pending owner-mark Undo at a time: a new mark replaces the previous offer.
  * `undo` restores the marks as they were before the action.
  */
-export const showOwnerMarkToast = ({ polyglot, titleKey, smartCount = 1, undo }) => {
+export const showOwnerMarkToast = ({ message, undo, undoLabel }) => {
   const previousToken = ownerMarkUndoActions.getCurrentToken()
   if (previousToken !== null) {
     ownerMarkUndoActions.clear(previousToken)
@@ -29,9 +29,9 @@ export const showOwnerMarkToast = ({ polyglot, titleKey, smartCount = 1, undo })
   )
   showUndoNotice({
     id: getOwnerMarkUndoNotificationId(token),
-    message: polyglot.t(titleKey, { smart_count: smartCount }),
+    message,
     duration: OWNER_MARK_UNDO_DURATION_MS,
-    undoLabel: polyglot.t("actions.undo"),
+    undoLabel,
     onUndo: () => {
       const pending = ownerMarkUndoActions.consume(token)
       if (pending) {

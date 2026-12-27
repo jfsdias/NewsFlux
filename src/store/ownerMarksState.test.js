@@ -11,7 +11,7 @@ const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier.startsWith("@/")) {
-      const target = path.resolve(sourceRoot, specifier.slice(2))
+      const target = `${path.resolve(sourceRoot, specifier.slice(2)).replace(/\.js$/, "")}.js`
       if (existsSync(target)) {
         return nextResolve(pathToFileURL(target).href, context)
       }
@@ -79,16 +79,25 @@ test.beforeEach(() => {
 const {
   OWNER_MARKS_CAP,
   OWNER_MARKS_KEY,
-  clearOwnerMark,
-  dismissedClickbaitEntriesState,
-  feedMarkCountsState,
-  getOwnerMark,
+  OWNER_SAMPLES_CAP,
   ownerMarksState,
   restoreOwnerMarks,
-  setOwnerMark,
+  setStoriesKind,
   snapshotOwnerMarks,
 } = await import("./ownerMarksState.js")
-const { deriveFeedThreshold } = await import("@/utils/feed-triage/clickbait.js")
+
+// The rules take the first for news and the second for a shop offer.
+const news = (id, feedId = 7) => ({
+  id,
+  title: `The harbour reopens after ${id} days`,
+  url: `https://site.example/city/${id}`,
+  feed: { id: feedId },
+})
+const offer = (id, feedId = 7) => ({
+  ...news(id, feedId),
+  title: "Wireless earbuds are 45% off today only",
+})
+const markOf = (id, state = ownerMarksState) => state.get().marks[String(id)]?.mark ?? null
 
 const storedMarks = () => JSON.parse(storage.get(OWNER_MARKS_KEY)).marks
 
@@ -96,7 +105,7 @@ test("migrates the legacy not-clickbait set and dismiss counters into the versio
   const state = ownerMarksState.get()
   assert.equal(state.marks["11"].mark, "not-clickbait")
   assert.equal(state.marks["12"].mark, "not-clickbait")
-  // Their feed is unknown, so the threshold learning survives as a legacy base instead.
+  // Their feed is unknown.
   assert.equal(state.marks["11"].feedId, null)
   assert.deepEqual(state.legacyDismissals, { 7: 4, 8: 2 })
   // The versioned key is written and the read-and-included legacy keys are gone.
@@ -104,69 +113,84 @@ test("migrates the legacy not-clickbait set and dismiss counters into the versio
   assert.equal(JSON.parse(storage.get(OWNER_MARKS_KEY)).version, 1)
   assert.equal(storage.has("feed-triage:not-clickbait-entries"), false)
   assert.equal(storage.has("feed-triage:dismissed:7"), false)
-  assert.deepEqual([...dismissedClickbaitEntriesState.get()].toSorted(), [11, 12])
-  assert.equal(feedMarkCountsState.get()["7"].notClickbait, 4)
-  assert.equal(feedMarkCountsState.get()["8"].notClickbait, 2)
 })
 
-test("set, change, clear and undo a mark; every write persists and bumps the revision", () => {
+test("the reader's word: a kind, another kind, news, and Undo; every change persists", () => {
   const revisionBefore = ownerMarksState.get().revision
-  assert.equal(setOwnerMark(1, "clickbait", 7), true)
-  assert.equal(getOwnerMark(1), "clickbait")
-  assert.equal(setOwnerMark(1, "clickbait", 7), false, "a repeated identical mark is a no-op")
-  assert.equal(setOwnerMark(1, "not-clickbait", 7), true, "changing the mark commits")
-  assert.equal(getOwnerMark(1), "not-clickbait")
-  assert.equal(clearOwnerMark(1), true)
-  assert.equal(getOwnerMark(1), null)
-  assert.equal(clearOwnerMark(1), false, "clearing an unmarked entry is a no-op")
-  assert.ok(ownerMarksState.get().revision > revisionBefore)
+  assert.equal(setStoriesKind([news(1)], "lottery"), true)
+  const { at, sample, ...record } = ownerMarksState.get().marks["1"]
+  assert.deepEqual(record, { mark: "clickbait", feedId: "7", kind: "lottery" })
+  assert.ok(at > 0)
+  assert.equal(sample.title, news(1).title)
+  assert.equal(setStoriesKind([news(1)], "lottery"), false, "the same word again changes nothing")
+
+  assert.equal(setStoriesKind([news(1)], "guide"), true)
+  assert.equal(ownerMarksState.get().marks["1"].kind, "guide")
+  assert.equal(ownerMarksState.get().marks["1"].at, at, "another kind keeps its place in the list")
+  // The rules already take it for news: no mark is needed to say so.
+  assert.equal(setStoriesKind([news(1)], null), true)
   assert.equal(storedMarks()["1"], undefined)
-  // Undo restores the whole-map snapshot taken before the operation.
-  const before2 = snapshotOwnerMarks()
-  setOwnerMark(2, "clickbait", 7)
-  setOwnerMark(3, "clickbait", 7)
-  setOwnerMark(3, "not-clickbait", 7)
-  restoreOwnerMarks(before2)
-  assert.equal(getOwnerMark(2), null)
-  assert.equal(getOwnerMark(3), null)
-  assert.deepEqual(ownerMarksState.get().marks, before2)
-  assert.deepEqual(storedMarks(), before2)
+  assert.equal(setStoriesKind([news(1)], null), false)
+  assert.ok(ownerMarksState.get().revision > revisionBefore)
+
+  const before = snapshotOwnerMarks()
+  setStoriesKind([news(2), news(3), offer(4)], "sponsored")
+  assert.equal(Object.keys(storedMarks()).length, Object.keys(before).length + 3)
+  restoreOwnerMarks(before)
+  assert.deepEqual(ownerMarksState.get().marks, before)
+  assert.deepEqual(storedMarks(), before)
 })
 
-test("thresholds derive from the current marks, so clearing a mark reverses its contribution", () => {
-  for (const id of [101, 102, 103]) {
-    setOwnerMark(id, "clickbait", 7)
+test("a correction remembers what the rules had said, and agreeing with them takes it back", () => {
+  const before = snapshotOwnerMarks()
+  setStoriesKind([offer(5)], null)
+  assert.equal(markOf(5), "not-clickbait")
+  assert.equal(storedMarks()["5"].was, "deal")
+  assert.equal(storedMarks()["5"].kind, undefined)
+  setStoriesKind([offer(5)], "guide")
+  assert.equal(storedMarks()["5"].kind, "guide")
+  assert.equal(storedMarks()["5"].was, "deal")
+  setStoriesKind([offer(5)], "deal")
+  assert.equal(storedMarks()["5"], undefined)
+  restoreOwnerMarks(before)
+})
+
+test("only the newest marks keep the words to learn from, and those are few", () => {
+  const before = snapshotOwnerMarks()
+  const long = {
+    ...offer(6),
+    title: `45% off ${"x".repeat(999)}`,
+    tags: Array.from({ length: 20 }, () => "Deals"),
   }
-  const counts = feedMarkCountsState.get()["7"]
-  assert.deepEqual(counts, { clickbait: 3, notClickbait: 4 })
-  assert.ok(Math.abs(deriveFeedThreshold(0.57, counts) - 0.62) < 1e-12)
-  // Clearing one mark drops the clickbait step again (floor(2/3) = 0): full reversal.
-  clearOwnerMark(103)
-  const afterClear = feedMarkCountsState.get()["7"]
-  assert.deepEqual(afterClear, { clickbait: 2, notClickbait: 4 })
-  assert.ok(Math.abs(deriveFeedThreshold(0.57, afterClear) - 0.67) < 1e-12)
-  // Changing a mark to the other kind reverses it too.
-  setOwnerMark(101, "not-clickbait", 7)
-  const afterChange = feedMarkCountsState.get()["7"]
-  assert.deepEqual(afterChange, { clickbait: 1, notClickbait: 5 })
-  assert.ok(Math.abs(deriveFeedThreshold(0.57, afterChange) - 0.67) < 1e-12)
-  for (const id of [101, 102]) {
-    clearOwnerMark(id)
-  }
+  setStoriesKind([long], null)
+  const { sample } = storedMarks()["6"]
+  assert.equal(sample.title.length, 240)
+  assert.equal(sample.tags.length, 8)
+  assert.equal(sample.author, "")
+  const later = Array.from({ length: OWNER_SAMPLES_CAP }, (_, index) => news(5000 + index))
+  setStoriesKind(later, "clickbait")
+  assert.equal(storedMarks()["6"].sample, undefined)
+  assert.equal(storedMarks()["6"].was, "deal")
+  assert.equal(
+    Object.values(storedMarks()).filter((record) => record.sample).length,
+    OWNER_SAMPLES_CAP,
+  )
+  restoreOwnerMarks(before)
 })
 
 test(`the map is capped at the newest ${OWNER_MARKS_CAP} marks by time`, () => {
   const first = 1000
   const total = OWNER_MARKS_CAP + 5
-  for (let id = first; id < first + total; id += 1) {
-    setOwnerMark(id, "clickbait", 9)
-  }
+  setStoriesKind(
+    Array.from({ length: total }, (_, index) => news(first + index)),
+    "clickbait",
+  )
   const { marks } = ownerMarksState.get()
   assert.equal(Object.keys(marks).length, OWNER_MARKS_CAP)
   // The oldest marks (the migrated at=0 ones and the first inserts) are evicted, the newest kept.
   assert.equal(marks["11"], undefined)
-  assert.equal(getOwnerMark(first), null)
-  assert.equal(getOwnerMark(first + total - 1), "clickbait")
+  assert.equal(markOf(first), null)
+  assert.equal(markOf(first + total - 1), "clickbait")
   assert.equal(Object.keys(storedMarks()).length, OWNER_MARKS_CAP)
 })
 
@@ -186,7 +210,6 @@ test("a failed versioned write (quota) keeps the legacy keys and retries on the 
   assert.equal(state.marks["21"].mark, "not-clickbait")
   assert.equal(state.marks["23"].feedId, null)
   assert.deepEqual(state.legacyDismissals, { 5: 3 })
-  assert.equal(mod.feedMarkCountsState.get()["5"].notClickbait, 3)
   // ...but nothing legacy was deleted and no versioned key survived the failed write.
   assert.equal(map.has("feed-triage:not-clickbait-entries"), true)
   assert.equal(map.has("feed-triage:dismissed:5"), true)
@@ -202,7 +225,7 @@ test("a failed versioned write (quota) keeps the legacy keys and retries on the 
   assert.ok(map.has(retried.OWNER_MARKS_KEY))
   assert.equal(map.has("feed-triage:not-clickbait-entries"), false)
   assert.equal(map.has("feed-triage:dismissed:5"), false)
-  assert.equal(retried.getOwnerMark(21), "not-clickbait")
+  assert.equal(markOf(21, retried.ownerMarksState), "not-clickbait")
 })
 
 test("a failed read-back verification keeps the legacy keys untouched", async () => {
@@ -304,18 +327,13 @@ test("undo restores the exact snapshot, including migrated feedId-null records",
   const map = new Map([["feed-triage:not-clickbait-entries", JSON.stringify([51])]])
   installStorage(map)
   const mod = await import("./ownerMarksState.js?undo")
-  const { deriveFeedThreshold: derive } = await import("@/utils/feed-triage/clickbait.js")
   const before = mod.ownerMarksState.get().marks["51"]
   assert.deepEqual(before, { mark: "not-clickbait", feedId: null, at: 0 })
-  const countsBefore = mod.feedMarkCountsState.get()
-  const thresholdBefore = derive(0.57, countsBefore["7"] ?? {})
   const snapshot = mod.snapshotOwnerMarks()
-  mod.setOwnerMark(51, "clickbait", 7)
-  assert.notEqual(mod.feedMarkCountsState.get()["7"]?.clickbait, countsBefore["7"]?.clickbait)
+  mod.setStoriesKind([news(51)], "clickbait")
+  assert.equal(markOf(51, mod.ownerMarksState), "clickbait")
   mod.restoreOwnerMarks(snapshot)
   assert.deepEqual(mod.ownerMarksState.get().marks["51"], before, "record restored verbatim")
-  assert.deepEqual(mod.feedMarkCountsState.get(), countsBefore)
-  assert.equal(derive(0.57, mod.feedMarkCountsState.get()["7"] ?? {}), thresholdBefore)
   // And the persisted copy matches too.
   assert.deepEqual(JSON.parse(map.get(mod.OWNER_MARKS_KEY)).marks["51"], before)
 })
@@ -324,41 +342,43 @@ test(`undo with eviction: ${OWNER_MARKS_CAP} marks + 1 new -> Undo -> exactly th
   const map = new Map()
   installStorage(map)
   const mod = await import("./ownerMarksState.js?evict")
-  for (let id = 1; id <= OWNER_MARKS_CAP; id += 1) {
-    mod.setOwnerMark(id, "clickbait", 9)
-  }
+  mod.setStoriesKind(
+    Array.from({ length: OWNER_MARKS_CAP }, (_, index) => news(index + 1)),
+    "clickbait",
+  )
   const before = mod.snapshotOwnerMarks()
   assert.equal(Object.keys(before).length, OWNER_MARKS_CAP)
   // One more mark overflows the cap and evicts the oldest record (id 1).
-  mod.setOwnerMark(OWNER_MARKS_CAP + 1, "clickbait", 9)
+  mod.setStoriesKind([news(OWNER_MARKS_CAP + 1)], "clickbait")
   assert.equal(Object.keys(mod.ownerMarksState.get().marks).length, OWNER_MARKS_CAP)
-  assert.equal(mod.getOwnerMark(1), null, "id 1 was evicted")
+  assert.equal(markOf(1, mod.ownerMarksState), null, "id 1 was evicted")
   mod.restoreOwnerMarks(before)
   assert.deepEqual(mod.ownerMarksState.get().marks, before)
   assert.deepEqual(JSON.parse(map.get(mod.OWNER_MARKS_KEY)).marks, before)
-  assert.equal(mod.getOwnerMark(1), "clickbait", "the evicted record is back")
-  assert.equal(mod.getOwnerMark(OWNER_MARKS_CAP + 1), null, "the new mark is gone")
+  assert.equal(markOf(1, mod.ownerMarksState), "clickbait", "the evicted record is back")
+  assert.equal(markOf(OWNER_MARKS_CAP + 1, mod.ownerMarksState), null, "the new mark is gone")
 })
 
 test("batch undo restores the whole-map snapshot even when a batch target evicts a later target", async () => {
   const map = new Map()
   installStorage(map)
   const mod = await import("./ownerMarksState.js?batchundo")
-  for (let id = 1; id <= OWNER_MARKS_CAP; id += 1) {
-    mod.setOwnerMark(id, "clickbait", 9)
-  }
+  mod.setStoriesKind(
+    Array.from({ length: OWNER_MARKS_CAP }, (_, index) => news(index + 1)),
+    "clickbait",
+  )
   const before = mod.snapshotOwnerMarks()
   // The batch's first commit evicts record 1, which is itself a later target: per-target
   // previous records would lose it. The whole-map snapshot must not.
-  mod.setOwnerMark(OWNER_MARKS_CAP + 1, "clickbait", 9) // evicts id 1
-  mod.setOwnerMark(1, "not-clickbait", 9) // id 1 was already evicted here
-  mod.setOwnerMark(OWNER_MARKS_CAP + 2, "clickbait", 9) // evicts id 2
-  assert.equal(mod.getOwnerMark(1), "not-clickbait")
+  mod.setStoriesKind([news(OWNER_MARKS_CAP + 1)], "clickbait") // evicts id 1
+  mod.setStoriesKind([offer(1)], null) // id 1 was already evicted here
+  mod.setStoriesKind([news(OWNER_MARKS_CAP + 2)], "clickbait") // evicts id 2
+  assert.equal(markOf(1, mod.ownerMarksState), "not-clickbait")
   mod.restoreOwnerMarks(before)
   assert.deepEqual(mod.ownerMarksState.get().marks, before, "exactly the original 2000 records")
   assert.deepEqual(JSON.parse(map.get(mod.OWNER_MARKS_KEY)).marks, before)
-  assert.equal(mod.getOwnerMark(1), "clickbait")
-  assert.equal(mod.getOwnerMark(2), "clickbait")
+  assert.equal(markOf(1, mod.ownerMarksState), "clickbait")
+  assert.equal(markOf(2, mod.ownerMarksState), "clickbait")
 })
 
 test("an aborted migration never loses legacy data across sessions (pending status)", async () => {
@@ -370,11 +390,11 @@ test("an aborted migration never loses legacy data across sessions (pending stat
   const mod1 = await import("./ownerMarksState.js?pending1")
   // Aborted: nothing written, nothing deleted, the session runs on the legacy data read so far.
   assert.equal(map.has(mod1.OWNER_MARKS_KEY), false)
-  assert.equal(mod1.getOwnerMark(42), "not-clickbait")
+  assert.equal(markOf(42, mod1.ownerMarksState), "not-clickbait")
   assert.equal(map.has("feed-triage:not-clickbait-entries"), true)
   // New marks in the same aborted session persist the map as "pending"; legacy is kept.
-  mod1.setOwnerMark(99, "clickbait", 9)
-  mod1.setOwnerMark(42, "clickbait", 7) // changes a legacy id in-session
+  mod1.setStoriesKind([news(99)], "clickbait")
+  mod1.setStoriesKind([news(42)], "clickbait") // changes a legacy id in-session
   const persisted = JSON.parse(map.get(mod1.OWNER_MARKS_KEY))
   assert.equal(persisted.migration, "pending", "writes during an aborted session are pending")
   assert.equal(
@@ -416,7 +436,7 @@ test("a failed write during a pending re-run keeps the earlier pending map", asy
   ])
   installStorage(map, { throwOnSet: true }) // quota: the previous value stays as it was
   const mod = await import("./ownerMarksState.js?pending-quota")
-  assert.equal(mod.getOwnerMark(99), "clickbait")
+  assert.equal(markOf(99, mod.ownerMarksState), "clickbait")
   const kept = JSON.parse(map.get(mod.OWNER_MARKS_KEY) ?? "null")
   assert.equal(
     kept?.marks?.["99"]?.mark,

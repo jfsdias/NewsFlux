@@ -12,6 +12,7 @@ import SplitScrollKeeper from "./SplitScrollKeeper"
 import { getEntry } from "@/apis"
 import ArticleList from "@/components/Article/ArticleList"
 import SearchAndSortBar from "@/components/Article/SearchAndSortBar"
+import StoryKindSheet from "@/components/Article/StoryKindSheet"
 import MutedNotice from "@/components/Mutes/MutedNotice"
 import MuteSourceDialog from "@/components/Mutes/MuteSourceDialog"
 import FadeTransition from "@/components/ui/FadeTransition"
@@ -27,13 +28,13 @@ import useDocumentTitle from "@/hooks/useDocumentTitle"
 import useKeyHandlers from "@/hooks/useKeyHandlers"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListHeaderInset, { LIST_HEADER_INSET_PROPERTY } from "@/hooks/useListHeaderInset"
-import useMarkSelectedOwnerMarks from "@/hooks/useMarkSelectedOwnerMarks"
 import useMarkSelectedRead from "@/hooks/useMarkSelectedRead"
 import useReaderNavigation from "@/hooks/useReaderNavigation"
 import useReaderPanes from "@/hooks/useReaderPanes"
 import useReaderSurface from "@/hooks/useReaderSurface"
 import useRevealOpenStory from "@/hooks/useRevealOpenStory"
 import useScreenWidth, { hasCoarsePointerState, isShortWindowState } from "@/hooks/useScreenWidth"
+import useSetSelectedKind from "@/hooks/useSetSelectedKind"
 import useShareSelected from "@/hooks/useShareSelected"
 import useSidewaysTouchClaim from "@/hooks/useSidewaysTouchClaim"
 import useWindowClass from "@/hooks/useWindowClass"
@@ -219,17 +220,8 @@ const Content = ({
     homeMode: Boolean(ListContent),
   })
   const { isBusy: isMarkingSelectedRead, markSelectedRead } = useMarkSelectedRead(selection)
-  const { isBusy: isApplyingOwnerMarks, applySelectedMarks } = useMarkSelectedOwnerMarks(selection)
+  const setSelectedKind = useSetSelectedKind(selection)
   const shareSelected = useShareSelected(selection)
-  const selectionBusy = isMarkingSelectedRead || isApplyingOwnerMarks
-  const handleMarkSelectedClickbait = useCallback(
-    () => applySelectedMarks("clickbait"),
-    [applySelectedMarks],
-  )
-  const handleMarkSelectedNotClickbait = useCallback(
-    () => applySelectedMarks("not-clickbait"),
-    [applySelectedMarks],
-  )
 
   useEffect(() => {
     const { activeContent: storedActiveContent, infoFrom, infoId } = contentState.get()
@@ -439,16 +431,15 @@ const Content = ({
         selectedCount={selection.selectedCount}
         selectedUnreadCount={selection.selectedUnreadCount}
         selectionAvailable={selection.isAvailable}
-        selectionBusy={selectionBusy}
+        selectionBusy={isMarkingSelectedRead}
         selectionMode={selection.isSelectionMode}
         selectionTriggerRef={selection.selectionTriggerRef}
         onCancelSelection={selection.exitSelectionMode}
         onEnterSelectionMode={selection.enterSelectionMode}
         onMarkOlderRead={setAgePresetDays}
-        onMarkSelectedClickbait={handleMarkSelectedClickbait}
-        onMarkSelectedNotClickbait={handleMarkSelectedNotClickbait}
         onMarkSelectedRead={markSelectedRead}
         onRefresh={fetchArticleListWithRelatedData}
+        onSetSelectedKind={setSelectedKind}
         onShareSelected={shareSelected}
       />
       <MutedNotice />
@@ -460,6 +451,7 @@ const Content = ({
       <>
         <ContentHotkeyRegistration handleRefreshArticleList={fetchArticleListWithRelatedData} />
         <MuteSourceDialog />
+        <StoryKindSheet />
         {!activeContent && !hasVisiblePageHeading && (
           <h1 className="a11y-visually-hidden" tabIndex={-1}>
             {pageTitle}
@@ -516,16 +508,15 @@ const Content = ({
                     selectedCount={selection.selectedCount}
                     selectedUnreadCount={selection.selectedUnreadCount}
                     selectionAvailable={selection.isAvailable}
-                    selectionBusy={selectionBusy}
+                    selectionBusy={isMarkingSelectedRead}
                     selectionMode={selection.isSelectionMode}
                     selectionTriggerRef={selection.selectionTriggerRef}
                     onCancelSelection={selection.exitSelectionMode}
                     onEnterSelectionMode={selection.enterSelectionMode}
                     onMarkOlderRead={setAgePresetDays}
-                    onMarkSelectedClickbait={handleMarkSelectedClickbait}
-                    onMarkSelectedNotClickbait={handleMarkSelectedNotClickbait}
                     onMarkSelectedRead={markSelectedRead}
                     onRefresh={fetchArticleListWithRelatedData}
+                    onSetSelectedKind={setSelectedKind}
                     onShareSelected={shareSelected}
                   />
                   <MutedNotice />
@@ -540,7 +531,7 @@ const Content = ({
                 refreshArticleList={fetchArticleListWithRelatedData}
                 retryArticleList={fetchArticleList}
                 selectedEntryIds={selection.selectedIds}
-                selectionBusy={selectionBusy}
+                selectionBusy={isMarkingSelectedRead}
                 selectionMode={selection.isSelectionMode}
                 suppressEmptyState={isMarkAllReadJumpPending}
                 onSelectionCheckboxFocus={selection.noteCheckboxFocus}
@@ -558,7 +549,7 @@ const Content = ({
                       <FooterPanel
                         rail
                         agePresetDays={agePresetDays}
-                        bulkOperationsDisabled={selectionBusy}
+                        bulkOperationsDisabled={isMarkingSelectedRead}
                         getEntries={getEntries}
                         info={info}
                         refreshArticleList={fetchArticleListWithRelatedData}
@@ -580,7 +571,7 @@ const Content = ({
               ) : (
                 <FooterPanel
                   agePresetDays={agePresetDays}
-                  bulkOperationsDisabled={selectionBusy}
+                  bulkOperationsDisabled={isMarkingSelectedRead}
                   getEntries={getEntries}
                   info={info}
                   refreshArticleList={fetchArticleListWithRelatedData}

@@ -4,7 +4,6 @@ import {
   IconClose,
   IconCopy,
   IconExclamationCircle,
-  IconRecord,
   IconShareExternal,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
@@ -25,8 +24,7 @@ const ArticleSelectionControls = memo(
     onEnter,
     onCancel,
     onMarkAsRead,
-    onMarkClickbait,
-    onMarkNotClickbait,
+    onSetKind,
     onShare,
   }) => {
     const { polyglot } = useStore(polyglotState)
@@ -87,23 +85,14 @@ const ArticleSelectionControls = memo(
         </div>
         <div className="article-selection-marks">
           <Button
-            aria-label={polyglot.t("article_list.mark_clickbait_action")}
-            className="nf-glass-control article-selection-mark-clickbait"
-            data-testid="selection-mark-clickbait"
+            aria-haspopup="dialog"
+            className="nf-glass-control"
+            data-testid="selection-set-kind"
             disabled={nothingToDo}
-            onClick={onMarkClickbait}
+            onClick={onSetKind}
           >
             <IconExclamationCircle aria-hidden="true" />
-            {polyglot.t("article_selection.clickbait")}
-          </Button>
-          <Button
-            className="nf-glass-control article-selection-not-clickbait"
-            data-testid="selection-not-clickbait"
-            disabled={nothingToDo}
-            onClick={onMarkNotClickbait}
-          >
-            <IconRecord aria-hidden="true" />
-            {polyglot.t("article_list.not_clickbait_action")}
+            {polyglot.t("not_news.set_kind")}
           </Button>
         </div>
       </div>

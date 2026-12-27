@@ -1,4 +1,4 @@
-import { Divider, Dropdown, Menu, Tooltip } from "@arco-design/web-react/es"
+import { Divider, Dropdown, Menu } from "@arco-design/web-react/es"
 import {
   IconArrowDown,
   IconArrowUp,
@@ -12,13 +12,13 @@ import {
   IconSave,
   IconStar,
   IconStarFill,
-  IconUndo,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import ArticleSelectionCheckbox from "./ArticleSelectionCheckbox"
+import NotNewsBadge from "./NotNewsBadge"
 import ReaderActionSheet from "./ReaderActionSheet"
 
 import useEntryActions from "@/hooks/useEntryActions"
@@ -33,16 +33,10 @@ import useWindowClass from "@/hooks/useWindowClass"
 import { openLinkLabel } from "@/platform/runtime"
 import { contentState, createEntrySelectedState } from "@/store/contentState"
 import { catalogFeedsByIdState, hasIntegrationsState } from "@/store/dataState"
-import { feedTriageProjectionState } from "@/store/feedTriageState"
 import { requestMuteSource } from "@/store/muteState"
-import {
-  clearOwnerMark,
-  ownerMarkByIdState,
-  restoreOwnerMarks,
-  setOwnerMark,
-  snapshotOwnerMarks,
-} from "@/store/ownerMarksState"
-import { articleEntryInteractionSettingsState, settingsState } from "@/store/settingsState"
+import { requestStoryKind } from "@/store/notNewsState"
+import { ownerMarksState } from "@/store/ownerMarksState"
+import { articleEntryInteractionSettingsState } from "@/store/settingsState"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 import {
   getSwipeDirectionAction,
@@ -51,12 +45,11 @@ import {
   isSwipeSwapped,
   SWIPE_ACTIONS,
 } from "@/utils/entry-swipe"
-import { feedTriageT } from "@/utils/feed-triage/strings"
 import {
   createTimedOneShotActionStore,
   MARK_ALL_READ_UNDO_DURATION_MS,
 } from "@/utils/mark-all-read-undo"
-import { showOwnerMarkToast } from "@/utils/owner-mark-feedback"
+import { notNewsVerdict } from "@/utils/not-news/verdict"
 import { PROMINENCE_WEIGHTS } from "@/utils/prominence/score"
 import { getRelativeUnreadTargetIds } from "@/utils/relative-read-targets"
 import { getSourceDisplayName } from "@/utils/source-identity"
@@ -119,10 +112,8 @@ const ArticleEntry = ({
     articleEntryInteractionSettingsState,
   )
   const { infoFrom } = useStore(contentState, { keys: ["infoFrom"] })
-  const { language } = useStore(settingsState, { keys: ["language"] })
-  const triage = useStore(feedTriageProjectionState)
-  // The owner's own mark on this story ("clickbait" | "not-clickbait" | null), local only.
-  const ownerMark = useStore(ownerMarkByIdState).get(entry.id) ?? null
+  const { marks } = useStore(ownerMarksState)
+  const notNews = notNewsVerdict(entry, marks[String(entry.id)])
   const catalogFeedsById = useStore(catalogFeedsByIdState)
   const hasIntegrations = useStore(hasIntegrationsState)
   const { polyglot } = useStore(polyglotState)
@@ -136,37 +127,6 @@ const ArticleEntry = ({
     polyglot.t("article_card.untitled_article"),
   )
   const sourceFeed = catalogFeedsById.get(String(entry.feed?.id)) ?? entry.feed ?? {}
-  // Feed triage (L3): a discreet badge in the meta line, with the top signals in the tooltip.
-  const clickbait = triage.clickbaitById?.[Number(entry.id)]
-  const triageLocale = { locale: language }
-  const clickbaitBadge = clickbait?.isClickbait ? (
-    <Tooltip
-      trigger="hover"
-      content={
-        <div className="clickbait-tooltip" data-testid="clickbait-tooltip">
-          <div className="clickbait-tooltip-title">
-            {feedTriageT("tooltip_title", triageLocale)}
-          </div>
-          <ul className="clickbait-tooltip-signals">
-            {(clickbait.signals ?? []).map((signal) => (
-              <li key={signal}>{feedTriageT(`signals.${signal}`, triageLocale)}</li>
-            ))}
-          </ul>
-        </div>
-      }
-    >
-      <button
-        aria-label={feedTriageT("badge_label", triageLocale)}
-        className="clickbait-badge"
-        data-entry-id={entry.id}
-        data-testid="clickbait-badge"
-        type="button"
-        onClick={(event) => event.preventDefault()}
-      >
-        {feedTriageT("badge_label", triageLocale)}
-      </button>
-    </Tooltip>
-  ) : null
   const sourceName = getSourceDisplayName(sourceFeed) ?? ""
   const sourceDescriptionId = `${useId()}-source`
   const [showReasons, setShowReasons] = useState(false)
@@ -347,35 +307,6 @@ const ArticleEntry = ({
     selected: isSelected,
     unread: isUnread,
   }
-  // Owner marks commit at once (no confirm dialog) and offer Undo in a toast for ~4 s. Marking
-  // clickbait never marks the story read and never hides it by itself.
-  const entryFeedId = () => entry.feed?.id ?? entry.feed_id ?? null
-  const handleOwnerMark = (mark) => {
-    const before = snapshotOwnerMarks()
-    if (!setOwnerMark(entry.id, mark, entryFeedId())) {
-      return
-    }
-    showOwnerMarkToast({
-      polyglot,
-      titleKey:
-        mark === "clickbait" ? "owner_marks.marked_clickbait" : "owner_marks.marked_not_clickbait",
-      smartCount: 1,
-      // Undo restores the whole-map snapshot taken before the mark.
-      undo: () => restoreOwnerMarks(before),
-    })
-  }
-  const handleClearOwnerMark = () => {
-    const before = snapshotOwnerMarks()
-    if (!clearOwnerMark(entry.id)) {
-      return
-    }
-    showOwnerMarkToast({
-      polyglot,
-      titleKey: "owner_marks.cleared",
-      smartCount: 1,
-      undo: () => restoreOwnerMarks(before),
-    })
-  }
   const focusFirstMenuItem = () =>
     globalThis.requestAnimationFrame?.(() => {
       document
@@ -419,7 +350,9 @@ const ArticleEntry = ({
     feed: sourceFeed,
     // The list's header already names the source of every story.
     hideSource,
-    metaBadge: clickbaitBadge,
+    metaBadge: notNews && (
+      <NotNewsBadge entry={entry} isStatic={selectionMode} label={notNews.label} />
+    ),
     previewContent,
     sourceDescriptionId,
     sourceName,
@@ -561,44 +494,16 @@ const ArticleEntry = ({
               </Menu.Item>
             )}
 
-            {ownerMark !== "clickbait" && (
-              <Menu.Item
-                key="mark-clickbait"
-                data-testid="mark-clickbait-action"
-                onClick={() => handleOwnerMark("clickbait")}
-              >
-                <div className="settings-menu-item">
-                  <span>{polyglot.t("article_list.mark_clickbait_action")}</span>
-                  <IconExclamationCircle aria-hidden="true" />
-                </div>
-              </Menu.Item>
-            )}
-
-            {ownerMark !== "not-clickbait" && (
-              <Menu.Item
-                key="not-clickbait"
-                data-testid="not-clickbait-action"
-                onClick={() => handleOwnerMark("not-clickbait")}
-              >
-                <div className="settings-menu-item">
-                  <span>{polyglot.t("article_list.not_clickbait_action")}</span>
-                  <IconRecord aria-hidden="true" />
-                </div>
-              </Menu.Item>
-            )}
-
-            {ownerMark && (
-              <Menu.Item
-                key="clear-mark"
-                data-testid="clear-mark-action"
-                onClick={handleClearOwnerMark}
-              >
-                <div className="settings-menu-item">
-                  <span>{polyglot.t("article_list.clear_mark_action")}</span>
-                  <IconUndo aria-hidden="true" />
-                </div>
-              </Menu.Item>
-            )}
+            <Menu.Item
+              key="story-kind"
+              data-testid="story-kind-action"
+              onClick={() => requestStoryKind([entry])}
+            >
+              <div className="settings-menu-item">
+                <span>{polyglot.t(notNews ? "not_news.change_kind" : "not_news.not_news")}</span>
+                <IconExclamationCircle aria-hidden="true" />
+              </div>
+            </Menu.Item>
 
             <Divider style={{ margin: "4px 0" }} />
 
