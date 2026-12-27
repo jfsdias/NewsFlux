@@ -570,8 +570,10 @@
       "tag": "O site classifica em “%{value}”",
       "author": "Assinado por “%{value}”",
       "links": "Leva para %{value}",
-      "owner": "Você marcou"
+      "owner": "Você marcou",
+      "learned": "Como uma que você corrigiu nesta fonte: “%{value}” |||| Como %{smart_count} que você corrigiu nesta fonte: “%{value}”"
     },
+    "given_back": "Parece “%{kind}”, mas você devolveu outras como esta",
     "this_is_news": "Isto é notícia",
     "not_news": "Não é notícia…",
     "mark_read": "Marcar como lida |||| Marcar estas %{smart_count} como lidas",
@@ -1462,6 +1464,12 @@
     "not_news_deal_description": "Descontos, cupons, listas de presentes e guias de compra.",
     "not_news_guide_description": "Tutoriais, receitas, onde assistir, horóscopo e quiz.",
     "not_news_clickbait_description": "Títulos que escondem o assunto, e o que você marcou como “Não é notícia”.",
+    "learn_not_news_label": "Aprender com as minhas correções",
+    "learn_not_news_description": "Usa os tipos que você define e o “Isto é notícia” para reconhecer matérias parecidas na mesma fonte. Precisa de %{count} correções para começar, vale quando uma lista carrega e fica neste aparelho.",
+    "learned_not_news": "%{smart_count} correção para aprender |||| %{smart_count} correções para aprender",
+    "learned_not_news_description": "Esquecer recomeça do zero. As matérias que você já corrigiu mantêm o tipo.",
+    "learned_not_news_forget": "Esquecer",
+    "learned_not_news_forgotten": "Esquecido",
     "triage_review_keep_candidates_label": "Manter os pareceres do LLM como candidatos de treinamento",
     "triage_review_keep_candidates_description": "Quando a triagem de notícias consulta o modelo de revisão do servidor sobre marcas incertas, mantenha esses pareceres neste dispositivo como candidatos a treinamento futuro do modelo. Eles nunca são enviados a lugar nenhum. Desativado por padrão."
   },

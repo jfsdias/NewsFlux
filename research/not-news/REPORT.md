@@ -35,6 +35,31 @@ Reach on the fresh set, by kind: shop offers 23 of 34, tutorials 20 of 37, paid 
 was almost no lottery on those sites; among 300 items set aside on the dev sites, all 34 lottery ones
 were right.
 
+## Learning from the reader's corrections
+
+`src/utils/not-news/learn.js` was measured on the 2,885 labelled headlines of all 90 sites. One half of
+each site stands for what a reader has already seen, and a share of the rules' mistakes in it is
+corrected; the other half is what comes next. Each line is the mean of four splits.
+
+| Corrections | Not news missed | News wrongly set aside | New answers: right / wrong, in all four splits |
+| ----------- | --------------- | ---------------------- | ---------------------------------------------- |
+| none        | 31.0%           | 0.60%                  |                                                |
+| 25          | 30.5%           | 0.60%                  | 11 / 0                                         |
+| 48          | 30.2%           | 0.60%                  | 17 / 1                                         |
+| 92          | 28.8%           | 0.71%                  | 45 / 4                                         |
+| 125         | 27.4%           | 0.79%                  | 72 / 7                                         |
+| 160         | 25.9%           | 1.13%                  | 104 / 20                                       |
+
+- The gain is real and small at first. It comes from the sources that mix a lot of filler with news,
+  where the rules see nothing in the title and the section says it all. These sites give about 16 seen
+  headlines each; a reader who stays with a few sources gives each one many more, which this does not
+  measure.
+- Without the stories left alone it would be harmful: the corrections by themselves set aside 5% to 15%
+  of the news, and nearly all of it with no need for a similar correction.
+- Tried and left out: rules made from single traits (little gain), a word model trained on other sites
+  (28.8% missed, 0.77% of news), and a model over the title vectors of the story ranker (28.3% and
+  0.74%), which needs a change in the server. The last one is the next step if this is not enough.
+
 ## The label it replaces
 
 The logistic regression of `research/feed-triage` (trained on 455 invented titles) marked 80 items of

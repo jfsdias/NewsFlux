@@ -8,6 +8,7 @@ import {
   visibleFeedsState,
 } from "./dataState"
 import { muteClockState, muteScopeState, muteState } from "./muteState"
+import { applyLearned, learnedState } from "./notNewsLearningState"
 import { ownerMarksState } from "./ownerMarksState"
 import { settingsState } from "./settingsState"
 
@@ -88,13 +89,14 @@ const NOT_NEWS_LISTS = new Set(["all", "today", "feed", "category"])
 const projectOnce = createProjectOnce()
 
 export const notNewsProjectionState = computed(
-  [contentState, mutedProjectionState, settingsState, ownerMarksState],
-  (content, { visible }, { notNewsModes, showStatus }, { marks }) =>
+  [contentState, mutedProjectionState, settingsState, ownerMarksState, learnedState],
+  (content, { visible }, { notNewsModes, showStatus }, { marks }, learned) =>
     projectOnce(visible, {
       isApplied:
         NOT_NEWS_LISTS.has(content.infoFrom) &&
         showStatus !== "starred" &&
         !content.filterString?.trim(),
+      learned,
       loadedAt: content.articleListUpdatedAt,
       marks,
       modes: notNewsModes,
@@ -239,6 +241,7 @@ export const commitArticleListSnapshot = ({
 }) => {
   const current = contentState.get()
 
+  applyLearned()
   contentState.set({
     ...current,
     articleListSnapshotIdentity: snapshotIdentity,

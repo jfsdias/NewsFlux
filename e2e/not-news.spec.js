@@ -353,3 +353,117 @@ test("NOT-NEWS-10-420: Settings chooses where each kind goes, and the list follo
     clickbait: "aside",
   })
 })
+
+// Six corrections of the past in one section of the paper, and the news of the paper left alone.
+const seedLesson = () => {
+  // eslint-disable-next-line unicorn/consistent-function-scoping -- Runs inside the page.
+  const sample = (title, section, id) => ({
+    title,
+    url: `https://feed41.example.invalid/${section}/story-${id}`,
+    tags: [],
+    author: "Desk",
+  })
+  const corrected = [
+    "Ten carved chairs we would like at home",
+    "The museum shop has a lamp for every shelf",
+    "A weekend among the oldest doors of the coast",
+    "Three small theatres with very good soup",
+    "What to wear to an opening night",
+    "Postcards worth framing",
+  ]
+  const left = [
+    "Senate delays the vote on ferry fares",
+    "Two bridges close for repairs until spring",
+    "Court frees the port of a ten-year fine",
+    "Snow keeps schools shut for a second day",
+    "Central bank holds rates for the third time",
+    "Bus drivers accept the new contract",
+    "Fishermen report the best season in a decade",
+    "Town hall sells its oldest building",
+  ]
+  const marks = Object.fromEntries(
+    corrected.map((title, index) => [
+      601 + index,
+      {
+        mark: "clickbait",
+        feedId: "41",
+        at: 1000 + index,
+        kind: "guide",
+        sample: sample(title, "culture", 601 + index),
+      },
+    ]),
+  )
+  const stories = left.map((title, index) => ({
+    id: String(651 + index),
+    source: "41",
+    kind: null,
+    sample: sample(title, "world", 651 + index),
+  }))
+  localStorage.setItem(
+    "owner-marks:v1",
+    JSON.stringify({
+      version: 1,
+      migration: "complete",
+      revision: 1,
+      legacyDismissals: {},
+      marks,
+    }),
+  )
+  localStorage.setItem("not-news-left:v1", JSON.stringify({ version: 1, stories }))
+}
+
+test("NOT-NEWS-11-420: the reader's corrections recognize a similar story, say so, and can be forgotten or switched off", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("not-news")
+  const { context, page } = await openApp({ path: null, ...AIR, height: 6000, settings: SETTINGS })
+  await context.addInitScript(seedLesson)
+  await page.goto("/feed/41")
+
+  // 711 is news to the rules; its section is what this reader keeps correcting.
+  await expect(toggle(page)).toContainText("Outside the news · 7")
+  await expect(inList(page, 711)).toHaveCount(0)
+  await toggle(page).tap()
+  const learned = "Like 6 you corrected in this source: “/culture/”"
+  await expect(asideRow(page, 711)).toContainText(learned)
+  await badge(page, 711).tap()
+  await expect(page.getByTestId("story-kind-reasons")).toContainText(learned)
+  await page.keyboard.press("Escape")
+
+  // One tap gives it back, and that word is kept even though the rules had said the same.
+  await asideRow(page, 711).getByTestId("this-is-news").tap()
+  await expect(inList(page, 711)).toBeVisible()
+  const { 711: mark } = await storedMarks(page)
+  expect(mark).toMatchObject({ mark: "not-clickbait", feedId: "41" })
+  await undo(page).tap()
+  await expect(asideRow(page, 711)).toBeVisible()
+
+  await page.getByTestId("compact-nav-sources").tap()
+  await page.getByRole("button", { name: "User menu" }).tap()
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).tap()
+  await page.locator('[data-settings-tab-key="reading"]').tap()
+  const forget = page.getByTestId("forget-not-news")
+  await expect(page.getByText("6 corrections to learn from")).toBeVisible()
+  await forget.tap()
+  await expect(forget).toHaveCount(0)
+  expect(Object.values(await storedMarks(page)).filter(({ sample }) => sample)).toEqual([])
+  await undo(page).tap()
+  await expect(forget).toBeVisible()
+
+  const learning = page.getByRole("switch", { name: "Learn from my corrections" })
+  await expect(learning).toHaveAttribute("aria-checked", "true")
+  await learning.tap()
+  await expect(learning).toHaveAttribute("aria-checked", "false")
+  // Back: out of the page of Settings, out of Settings, and from Sources to the list.
+  const settings = page.locator(".settings-modal")
+  await page.goBack()
+  await expect(settings.getByRole("heading", { level: 1 })).toHaveText("Settings")
+  await page.goBack()
+  await expect(settings).toBeHidden()
+  await page.goBack()
+  await expect(page).toHaveURL(/\/feed\/41$/)
+  await expect(toggle(page)).toContainText("Outside the news · 6")
+  await expect(inList(page, 711)).toBeVisible()
+  expect(await mock.mutations()).toEqual([])
+})

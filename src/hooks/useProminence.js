@@ -80,6 +80,7 @@ export function prominenceForPage(
     serverPairs = null,
     serverAffinity = null,
     history = {},
+    learned = null,
     marks = {},
   } = {},
 ) {
@@ -100,7 +101,7 @@ export function prominenceForPage(
       crossFeed: mergedCrossFeedFacts(entry, crossFeed, serverPairs),
       affinity: affinityScore(entry.title, history),
       serverAffinity: serverAffinity?.get(entry.id) ?? 0,
-      notNews: notNewsVerdict(entry, marks[String(entry.id)] ?? null) !== null,
+      notNews: notNewsVerdict(entry, marks[String(entry.id)] ?? null, learned) !== null,
       imageClass: getEditorialImageClass(entry),
     })
     const index = previous?.seen.indexOf(String(entry.id)) ?? -1
@@ -179,7 +180,7 @@ export function createPageSession(active, pairs = null, affinity = null) {
   let frozen = new Map()
   let windowRef = null
   let affinityRef = null
-  function score(entries, revision, learning, routeKind, marks = {}) {
+  function score(entries, revision, learning, routeKind, { learned = null, marks = {} } = {}) {
     if (!active) {
       return new Map()
     }
@@ -213,6 +214,7 @@ export function createPageSession(active, pairs = null, affinity = null) {
       crossFeed: rows ? buildCrossFeedIndex(rows, now) : null,
       serverPairs: pairs ? serverPairsFor(pairs, rows, entries, now) : null,
       serverAffinity: cachedAffinityScores ? serverAffinityById(cachedAffinityScores) : null,
+      learned,
       marks,
     })
     return frozen
@@ -247,6 +249,7 @@ export default function useProminence(
     revision,
     fetchWindow,
     learning,
+    learned,
     marks,
     pairsStore: pairsOption,
     affinityStore: affinityOption,
@@ -261,7 +264,7 @@ export default function useProminence(
     () => ({ key: scopeKey, ...createPageSession(active, pairs, affinity) }),
     [scopeKey, active, pairs, affinity],
   )
-  const result = scope.score(entries, revision, learning, routeKind, marks)
+  const result = scope.score(entries, revision, learning, routeKind, { learned, marks })
   useEffect(() => {
     if (!active || result.size === 0) {
       return

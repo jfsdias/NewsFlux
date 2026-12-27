@@ -59,17 +59,41 @@ Rules that hold in every place:
   said and a short sample of the story (title, address, tags, author) for the latest 300 corrections,
   so that the app can learn from them. Nothing leaves the device.
 
+## Learning from the corrections
+
+The rules know no source in particular. The reader does: that everything in one paper's "/finds/" is
+shopping, or that a column the rules take for a tutorial is worth reading. With "Learn from my
+corrections" (Settings › Reading › Outside the news, on by default) the app picks that up:
+
+- `src/utils/not-news/learn.js` trains a small logistic regression on the device, in some milliseconds,
+  over the folder, tags, author and title words of the kept corrections, mostly as each source uses
+  them. No weights are stored: the same corrections always teach the same.
+- Corrections alone would teach that everything is not news. So each correction also keeps up to 25
+  stories of the same source that were around it and were left alone (`not-news-left:v1`, at most 800,
+  the same short sample). A source with fewer than three of them as news teaches nothing.
+- Those stories are the exam too: each half of the samples is judged by what the other half taught, and
+  the bar stands above almost all the news left alone.
+- It answers only from five corrections on, only where it disagrees with the rules, and only when it
+  can point at corrections of the same source: "Like 6 you corrected in this source: “/finds/”". A
+  shared word needs two of them; a shared folder, tag or author, one.
+- It works both ways: stories like the ones the reader gave back stop being taken away, and the type
+  sheet says so.
+- A new lesson takes effect when a list loads, so correcting one story never moves another.
+- "Forget" drops the samples and starts over, with Undo; the stories already corrected keep their type.
+  With the switch off nothing more is kept and nothing is used.
+
 ## Files
 
-- Rules and verdicts: `src/utils/not-news/`; the list projection: `notNewsProjectionState` in
+- Rules, learning and verdicts: `src/utils/not-news/`; what the corrections taught:
+  `src/store/notNewsLearningState.js`; the list projection: `notNewsProjectionState` in
   `src/store/contentState.js`; the end row and the sheet: `src/store/notNewsState.js`.
 - UI: `AsideStories.jsx`, `NotNewsBadge.jsx`, `StoryKindSheet.jsx` and `NotNews.css` in
-  `src/components/Article/`; `src/components/Settings/NotNewsSettings.jsx`.
+  `src/components/Article/`; `NotNewsSettings.jsx` and `NotNewsLearning.jsx` in
+  `src/components/Settings/`.
 - Tests: `e2e/not-news.spec.js`, on the invented papers of `e2e/support/not-news-dataset.js`.
 
 ## Next
 
-- Learn from the corrections on the device, behind a switch.
 - The same row at the end of Home's sections and of Catch up.
 - The story ranker still answers about clickbait titles (`triage_review.py`) for the installed phone
   apps, which carry their own copy of the screens; that part goes with their next version.

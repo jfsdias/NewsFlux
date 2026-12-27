@@ -36,6 +36,7 @@ import { contentState } from "@/store/contentState"
 import { catalogFeedsByIdState, hasIntegrationsState } from "@/store/dataState"
 import { visibleEntriesState } from "@/store/feedTriageState"
 import { requestMuteSource } from "@/store/muteState"
+import { learnedState } from "@/store/notNewsLearningState"
 import { requestStoryKind } from "@/store/notNewsState"
 import { ownerMarksState } from "@/store/ownerMarksState"
 import { articleEntryInteractionSettingsState } from "@/store/settingsState"
@@ -99,7 +100,8 @@ const ArticleEntry = ({
   )
   const { infoFrom } = useStore(contentState, { keys: ["infoFrom"] })
   const { marks } = useStore(ownerMarksState)
-  const notNews = notNewsVerdict(entry, marks[String(entry.id)])
+  const learned = useStore(learnedState)
+  const notNews = notNewsVerdict(entry, marks[String(entry.id)], learned)
   const catalogFeedsById = useStore(catalogFeedsByIdState)
   const hasIntegrations = useStore(hasIntegrationsState)
   const { polyglot } = useStore(polyglotState)

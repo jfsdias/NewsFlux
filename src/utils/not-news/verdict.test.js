@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import {
+  answerOnce,
   DEFAULT_NOT_NEWS_MODES,
   detectOnce,
   notNewsVerdict,
@@ -100,6 +101,23 @@ test("a story read or starred keeps its answer, and its first text may still cha
   assert.equal(detectOnce(paid).kind, "sponsored")
   assert.equal(detectOnce({ ...paid, status: "read" }), detectOnce(paid))
   assert.equal(detectOnce({ ...bare, status: "read" }).kind, "sponsored")
+})
+
+test("a lesson's answer is kept by story, and a story without a number is asked every time", () => {
+  let asked = 0
+  const learned = {
+    judge: ({ url }) => {
+      asked += 1
+      return url.endsWith("/deal") ? { kind: "deal", reasons: [] } : null
+    },
+  }
+  const numbered = { ...NEWS, url: "https://site.example/deal" }
+  assert.equal(answerOnce(numbered, learned).kind, "deal")
+  assert.equal(answerOnce(numbered, learned).kind, "deal")
+  assert.equal(asked, 1)
+  const bare = { title: NEWS.title, url: "https://site.example/deal" }
+  assert.equal(answerOnce(bare, learned).kind, "deal")
+  assert.equal(answerOnce({ ...bare, url: "https://site.example/a" }, learned), null)
 })
 
 test("a stored choice keeps the kinds and the ways it knows", () => {
