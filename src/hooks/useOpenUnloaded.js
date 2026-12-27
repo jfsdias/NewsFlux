@@ -78,8 +78,11 @@ const useOpenUnloaded = ({ articleActivation, isLoaded }) => {
           return props
         }
         const opensSource = openSourceOnCardClick && getSafeExternalUrl(entry.url) !== null
+        // An address not known yet is not an invalid one: the browser opens the article's own page.
+        const noAddress = entry.url === undefined
         return {
           ...props,
+          ...(noAddress && { onAuxClick: undefined }),
           onClick: (event) => {
             if (event.defaultPrevented) {
               return
@@ -87,9 +90,9 @@ const useOpenUnloaded = ({ articleActivation, isLoaded }) => {
             if (!opensSource && !isModifiedActivation(event)) {
               event.preventDefault()
               void openUnloaded(entry)
-              return
+            } else if (!noAddress) {
+              props.onClick(event)
             }
-            props.onClick(event)
           },
         }
       },

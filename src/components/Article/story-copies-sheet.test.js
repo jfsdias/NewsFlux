@@ -8,7 +8,8 @@ import { createDomHarness } from "#scripts/support/dom-harness.js"
 const dom = await createDomHarness()
 const { act, createElement, render } = dom
 
-const [{ useStore }, { MemoryRouter }] = await Promise.all([
+const [{ useState }, { useStore }, { MemoryRouter }] = await Promise.all([
+  import("react"),
   import("@nanostores/react"),
   import("react-router"),
 ])
@@ -22,6 +23,9 @@ globalThis.ResizeObserver ??= class {
 const { default: AppDataContext } = await dom.load("/src/contexts/app-data-context.js")
 const { default: ArticleEntry } = await dom.load("/src/components/Article/ArticleEntry.jsx")
 const { useStoryCopies } = await dom.load("/src/components/Article/StoryCopies.jsx")
+const { default: useArticleCardActivation } = await dom.load(
+  "/src/hooks/useArticleCardActivation.js",
+)
 const { authState, resetAuth } = await dom.load("/src/store/authState.js")
 const { resetContent, setArticleListSource, setEntries } = await dom.load(
   "/src/store/contentState.js",
@@ -253,19 +257,14 @@ const openSheet = async (copies) => {
     return gate.promise
   }
   const opened = []
-  const invalid = []
-  const articleActivation = {
-    getPrimaryLinkProps: (item) => ({
-      href: `#/entry/${item.id}`,
-      onClick: () => (item.status ? opened : invalid).push(item),
-    }),
-    openInReactFlux: (item) => opened.push(item),
-    opensSourceOnCardClick: false,
-  }
+  let setCopies
   const Card = () => {
+    const [shown, setShown] = useState(copies)
+    setCopies = setShown
+    const articleActivation = useArticleCardActivation((item) => opened.push(item))
     const { button, sheet } = useStoryCopies({
       articleActivation,
-      copies,
+      copies: shown,
       displayTitle: entry.title,
       entry,
       hasMenu: true,
@@ -276,7 +275,7 @@ const openSheet = async (copies) => {
   await act(async () => container.querySelector(".story-copies-button").click())
   const answer = (id, body, status = 200) =>
     act(async () => requests.get(id).resolve(Response.json(body, { status })))
-  return { answer, invalid, opened, requests }
+  return { answer, opened, requests, show: (next) => act(async () => setCopies(next)) }
 }
 
 test("the sheet shows every line at once, then what is unread; a story that is gone leaves", async () => {
@@ -301,7 +300,7 @@ test("the sheet asks for twenty at most, says so when nothing is left, and closi
   const many = await openSheet(Array.from({ length: 23 }, (_, index) => unloaded(300 + index)))
   assert.equal(many.requests.size, 20)
   assert.equal(lines().length, 23)
-  await dom.cleanup()
+  await act(async () => document.querySelector(".reader-action-sheet [aria-label='Close']").click())
   assert.ok([...many.requests.values()].every(({ signal }) => signal.aborted))
 
   const { answer } = await openSheet([unloaded(205)])
@@ -309,23 +308,59 @@ test("the sheet asks for twenty at most, says so when nothing is left, and closi
   assert.equal(document.querySelector(".story-copy-empty")?.textContent, "No stories")
 })
 
-test("a tap on a copy opens it, loaded or not, and never calls its link invalid", async () => {
+test("a copy the index learns of while the sheet is open is the only one asked for", async () => {
+  const { answer, requests, show } = await openSheet([unloaded(201), unloaded(202, 3)])
+  await answer(202, { error_message: "Not found" }, 404)
+  const [first, second] = [requests.get(201), requests.get(202)]
+  await show([unloaded(201), unloaded(202, 3), unloaded(203)])
+  assert.equal(requests.get(201), first)
+  assert.equal(requests.get(202), second)
+  assert.equal(first.signal.aborted, false)
+  assert.ok(requests.has(203))
+  await answer(201, makeEntry(201, 2, entry.title))
+  assert.ok(line(201).querySelector(".story-copy-dot"))
+  assert.equal(line(202), null)
+})
+
+const press = (element, type, init = {}) =>
+  act(async () => {
+    element.dispatchEvent(
+      new MouseEvent(type, { bubbles: true, cancelable: true, composed: true, ...init }),
+    )
+  })
+
+test("a copy opens however it is tapped, loaded or not, and its link is never called invalid", async () => {
   updateSettings({ openSourceOnCardClick: true })
   const early = await openSheet([unloaded(201)])
-  await act(async () => line(201).click())
+  assert.equal(line(201).getAttribute("href"), "/entry/201")
+  await press(line(201), "auxclick", { button: 1 })
+  assert.equal(document.querySelector(".arco-message"), null)
+  await press(line(201), "click")
+  assert.equal(document.querySelector(".arco-message"), null)
   await early.answer(201, makeEntry(201, 2, entry.title))
   assert.deepEqual(
     early.opened.map(({ id }) => id),
     [201],
   )
-  assert.deepEqual(early.invalid, [])
   await dom.cleanup()
 
-  const late = await openSheet([unloaded(202)])
-  await late.answer(202, makeEntry(202, 2, entry.title))
-  await act(async () => line(202).click())
+  const newTab = await openSheet([unloaded(202)])
+  await press(line(202), "click", { metaKey: true })
+  assert.equal(document.querySelector(".arco-message"), null)
+  assert.deepEqual(newTab.opened, [])
+  await dom.cleanup()
+
+  const late = await openSheet([unloaded(203)])
+  await late.answer(203, makeEntry(203, 2, entry.title))
+  assert.equal(line(203).getAttribute("href"), "https://example.invalid/203")
+  await dom.cleanup()
+
+  updateSettings({ openSourceOnCardClick: false })
+  const inApp = await openSheet([unloaded(204)])
+  await inApp.answer(204, makeEntry(204, 2, entry.title))
+  await press(line(204), "click")
   assert.deepEqual(
-    late.opened.map(({ id }) => id),
-    [202],
+    inApp.opened.map(({ id }) => id),
+    [204],
   )
 })

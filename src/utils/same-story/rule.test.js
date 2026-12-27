@@ -209,6 +209,7 @@ test("rejects outlet own-piece titles including accented Portuguese words", () =
     "A day with the night ferry crew",
   ]) {
     assert.equal(isOwnPiece(title), true, title)
+    assert.equal(isOwnPiece(title.normalize("NFD")), true, `decomposed: ${title}`)
     assert.equal(
       check({ entry: makeEntry({ title }), other: makeOther({ title: `${title} today` }) }),
       false,

@@ -133,10 +133,10 @@ test("fresh answers wait 10 min; pending, available:false and failures retry aft
   }
   await requestSameStory([10], opts2)
   assert.deepEqual(asked.at(-1), [10])
+  const countBefore = asked.length
   clock += 59_000
   await requestSameStory([10], opts2)
-  assert.equal(asked.at(-1)[0], 10)
-  const countBefore = asked.length
+  assert.equal(asked.length, countBefore)
   clock += 1000
   shouldFail = false
   await requestSameStory([10], opts2)
@@ -279,4 +279,11 @@ test("caps cached ids at 2000, evicting oldest", async () => {
   assert.equal(sameStoryState.get().has(2), false)
   assert.equal(sameStoryState.get().has(3), true)
   assert.equal(sameStoryState.get().has(2002), true)
+
+  // A list longer than the limit keeps every story it shows, and asks for none of them again.
+  const long = Array.from({ length: 2100 }, (_, index) => 3001 + index)
+  await requestSameStory(long, opts)
+  await new Promise((resolve) => setTimeout(resolve, 20)) // the later batches follow by themselves
+  assert.ok(long.every((id) => sameStoryState.get().has(id)))
+  assert.equal(await requestSameStory(long, opts), null)
 })

@@ -74,6 +74,8 @@ const canAsk = (opts) => {
 const createSameStoryStore = (targetAtom) => {
   // Ordered by most recent update; oldest key sits at the front for eviction at 2,000 ids.
   const cache = new Map()
+  // The stories on screen: a list longer than the limit keeps them all.
+  let shownIds = new Set()
   const queuedIds = new Set()
   let inFlight = /** @type {{ promise: Promise<unknown> } | null} */ (null)
   let sessionRevision = getDataSessionRevision()
@@ -96,6 +98,7 @@ const createSameStoryStore = (targetAtom) => {
     sessionRevision = current
     inFlight = null
     cache.clear()
+    shownIds.clear()
     queuedIds.clear()
     if (targetAtom.get().size > 0) {
       targetAtom.set(new Map())
@@ -113,16 +116,21 @@ const createSameStoryStore = (targetAtom) => {
       cache.delete(id)
     }
     cache.set(id, entry)
-    while (cache.size > MAX_SAME_STORY_CACHE_IDS) {
-      const oldest = cache.keys().next().value
-      if (oldest === undefined) {
+  }
+
+  const evictOldest = () => {
+    for (const id of cache.keys()) {
+      if (cache.size <= MAX_SAME_STORY_CACHE_IDS) {
         break
       }
-      cache.delete(oldest)
+      if (!shownIds.has(id)) {
+        cache.delete(id)
+      }
     }
   }
 
   const publishFromCache = () => {
+    evictOldest()
     const prev = targetAtom.get()
     const next = new Map()
     for (const [id, hit] of cache) {
@@ -222,7 +230,9 @@ const createSameStoryStore = (targetAtom) => {
       return Promise.resolve(null)
     }
     const time = opts.now()
-    const needed = positiveIdsOf(rawIds).filter((id) => !isFresh(id, time))
+    const ids = positiveIdsOf(rawIds)
+    shownIds = new Set(ids)
+    const needed = ids.filter((id) => !isFresh(id, time))
     if (needed.length === 0) {
       return Promise.resolve(null)
     }

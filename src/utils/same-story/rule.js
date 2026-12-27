@@ -44,7 +44,7 @@ const isVideoHost = (rawUrl) => {
 export const isVideoSource = (feed) => isVideoHost(feed?.feed_url) || isVideoHost(feed?.site_url)
 
 export const isOwnPiece = (title) =>
-  typeof title === "string" && OWN_PIECE_PATTERN.test(title.trim())
+  typeof title === "string" && OWN_PIECE_PATTERN.test(title.normalize("NFC").trim())
 
 /**
  * Decides whether one server-suggested `other` story reports the same news as `entry`.

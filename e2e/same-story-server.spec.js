@@ -63,6 +63,13 @@ const waitForSameStoryCount = async (mock, minimum) => {
     .toBeGreaterThanOrEqual(minimum)
 }
 
+/** From here on the entry is answered only once the gate opens. */
+const answerAfter = (gate, context, entry) =>
+  context.route(new RegExp(`/v1/entries/${entry.id}$`), async (route) => {
+    await gate
+    await route.fulfill({ status: 200, json: entry })
+  })
+
 const measureCopyRow = (page, copyId) =>
   sheet(page)
     .locator(`[data-copy-id="${copyId}"]`)
@@ -272,35 +279,28 @@ test("SAME-SERVER-2: sheet shows lines at once, adds unread dot without moving l
     })
 
     const feeds = await mock.json("/v1/feeds")
-    const feed25 = feeds.find((feed) => feed.id === 25)
-    await context.route(/\/v1\/entries\/9001$/, async (route) => {
-      await firstGate
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          id: 9001,
-          user_id: 1,
-          feed_id: 25,
-          status: "unread",
-          hash: "s9001",
-          title: "Cooler pavements along the riverfront lanes",
-          url: "https://feed25.example.invalid/story/9001",
-          comments_url: "",
-          published_at: iso(40),
-          created_at: iso(40),
-          changed_at: iso(40),
-          content: "<p>Full report for copy 9001 from Harbour Notes.</p>",
-          author: "Desk",
-          share_code: "",
-          starred: false,
-          reading_time: 3,
-          enclosures: [],
-          tags: [],
-          feed: feed25,
-        }),
-      })
-    })
+    const copy9001 = {
+      id: 9001,
+      user_id: 1,
+      feed_id: 25,
+      status: "unread",
+      hash: "s9001",
+      title: "Cooler pavements along the riverfront lanes",
+      url: "https://feed25.example.invalid/story/9001",
+      comments_url: "",
+      published_at: iso(40),
+      created_at: iso(40),
+      changed_at: iso(40),
+      content: "<p>Full report for copy 9001 from Harbour Notes.</p>",
+      author: "Desk",
+      share_code: "",
+      starred: false,
+      reading_time: 3,
+      enclosures: [],
+      tags: [],
+      feed: feeds.find((feed) => feed.id === 25),
+    }
+    await answerAfter(firstGate, context, copy9001)
     await context.route(/\/v1\/entries\/9002$/, async (route) => {
       await secondGate
       await route.fulfill({
@@ -358,10 +358,27 @@ test("SAME-SERVER-2: sheet shows lines at once, adds unread dot without moving l
     await expect(sheet(page).locator('[data-copy-id="9002"]')).toHaveCount(0)
 
     if (width === 420) {
+      // Reopened, the sheet asks again: a tap before the answer waits for it and opens the copy.
+      let releaseTapped
+      await sheet(page).getByRole("button", { name: "Close", exact: true }).tap()
+      await expect(sheet(page)).toHaveCount(0)
+      const tappedGate = new Promise((resolve) => {
+        releaseTapped = resolve
+      })
+      await answerAfter(tappedGate, context, copy9001)
+      await button.tap()
+      const copy = sheet(page).locator('[data-copy-id="9001"]')
+      await expect(copy).toBeVisible()
+      await expect(copy.locator(".story-copy-dot")).toHaveCount(0)
+      await copy.tap()
+      await expect(sheet(page)).toHaveCount(0)
+      await expect(page).toHaveURL(/\/feed\/21$/)
+      releaseTapped()
+    } else {
       await links(page).first().tap()
-      await expect(page).toHaveURL(/\/feed\/21\/entry\/9001$/)
-      await expect(page.getByText("Full report for copy 9001 from Harbour Notes.")).toBeVisible()
     }
+    await expect(page).toHaveURL(/\/feed\/21\/entry\/9001$/)
+    await expect(page.getByText("Full report for copy 9001 from Harbour Notes.")).toBeVisible()
 
     expect(errors).toEqual([])
     expect(await mock.mutations()).toEqual([])
@@ -373,6 +390,18 @@ test("SAME-SERVER-3: old server, INDEX_OFF, INDEX_STARTING, garbage and 5s delay
   openApp,
   mock,
 }) => {
+  const title = "Rooftop gardens cool a narrow street by two degrees"
+  const published = new Date(Date.now() - 40 * 60_000).toISOString()
+  const other = { id: 9001, feed_id: 27, published_at: published, title, score: 7.5, cosine: 0.91 }
+  const data = { stories: { 504: { title, near: 0, others: [{ ...other, near: 0 }] } } }
+  // The same answer, in time: what the late one below must not show.
+  await mock.sameStory({ mode: "ok", data })
+  const inTime = await openFeed21({ mock, openApp })
+  await expect(cards(inTime.page).first()).toBeVisible()
+  await expect(pill(inTime.page)).toHaveCount(RANKING_BUILD ? 1 : 0)
+  await inTime.context.close()
+  await mock.sameStory({ mode: "off" })
+
   const { context, page, errors } = await openFeed21({ mock, openApp })
   const consoleErrors = []
   page.on("console", (message) => {
@@ -389,11 +418,12 @@ test("SAME-SERVER-3: old server, INDEX_OFF, INDEX_STARTING, garbage and 5s delay
     { mode: "off" },
     { mode: "starting" },
     { mode: "garbage", data: "{not-json" },
-    { mode: "ok", delayMs: 5000 },
+    { mode: "ok", data, delayMs: 5000 },
     { mode: "403" },
     { mode: "404" },
   ]) {
     await mock.sameStory(setup)
+    const asked = await mock.sameStoryRequests()
     const run = await openFeed21({ mock, openApp })
     const runConsoleErrors = []
     run.page.on("console", (message) => {
@@ -403,9 +433,9 @@ test("SAME-SERVER-3: old server, INDEX_OFF, INDEX_STARTING, garbage and 5s delay
     })
     await expect(cards(run.page).first()).toBeVisible()
     if (RANKING_BUILD && setup.delayMs) {
-      await waitForSameStoryCount(mock, 1)
-      // Allow the 4 s AbortController deadline to trip cleanly.
-      await run.page.waitForTimeout(4300)
+      await waitForSameStoryCount(mock, asked.length + 1)
+      // Past the 4 s deadline and past the answer itself.
+      await run.page.waitForTimeout(5400)
     } else {
       await run.page.waitForTimeout(700)
     }
@@ -578,6 +608,22 @@ test("SAME-SERVER-5: pairs failing the rule show nothing", async ({ openApp, moc
             },
           ],
         },
+        // The one pair that passes, in the same answer
+        511: {
+          title: "Street lamps that dim when the last bus has gone",
+          near: 0,
+          others: [
+            {
+              id: 9110,
+              feed_id: 25,
+              published_at: iso(2),
+              title: "Street lamps that dim when the last bus has gone",
+              score: 8,
+              cosine: 0.95,
+              near: 0,
+            },
+          ],
+        },
         // entry near >= 10
         517: {
           title: "The bridge painters who start at one end and never finish",
@@ -620,12 +666,14 @@ test("SAME-SERVER-5: pairs failing the rule show nothing", async ({ openApp, moc
   await page.goto("/feed/21")
   await expect(cards(page).first()).toBeVisible()
   if (RANKING_BUILD) {
-    await waitForSameStoryCount(mock, 1)
-    await page.waitForTimeout(300)
+    await expect(
+      page.getByRole("button", { name: /^Also in Harbour Notes — Street lamps that dim/ }),
+    ).toBeAttached()
+    await expect(pill(page)).toHaveCount(1)
   } else {
     await page.waitForTimeout(700)
+    await expect(pill(page)).toHaveCount(0)
   }
-  await expect(pill(page)).toHaveCount(0)
   expect(errors).toEqual([])
   await context.close()
 })

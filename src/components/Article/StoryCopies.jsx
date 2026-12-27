@@ -111,18 +111,17 @@ const isLoaded = (copy) => copy.status !== undefined
 /** The copies as entries, asked for while the sheet is open. One that no longer exists leaves the list. */
 const useLoadedCopies = (copies) => {
   const [answers, setAnswers] = useState(() => new Map())
+  const requestsRef = useRef(/** @type {Map<number, AbortController>} */ (new Map()))
   const missing = copies
     .filter((copy) => !isLoaded(copy))
     .slice(0, MAX_LOADED)
     .map(({ id }) => id)
     .join(",")
   useEffect(() => {
-    if (!missing) {
-      return
-    }
-    const controller = new AbortController()
-    const { signal } = controller
     const load = async (id) => {
+      const controller = new AbortController()
+      const { signal } = controller
+      requestsRef.current.set(id, controller)
       let answer
       try {
         answer = prepareEntry(await getEntry(id, { retry: false, signal }))
@@ -136,11 +135,22 @@ const useLoadedCopies = (copies) => {
         setAnswers((before) => new Map(before).set(id, answer))
       }
     }
-    for (const id of missing.split(",")) {
-      void load(Number(id))
+    // The list may learn of another copy while the sheet is open: only that one is asked for.
+    for (const id of missing.split(",").filter(Boolean).map(Number)) {
+      if (!requestsRef.current.has(id)) {
+        void load(id)
+      }
     }
-    return () => controller.abort()
   }, [missing])
+  useEffect(() => {
+    const requests = requestsRef.current
+    return () => {
+      for (const controller of requests.values()) {
+        controller.abort()
+      }
+      requests.clear()
+    }
+  }, [])
   return copies
     .map((copy) => answers.get(copy.id) ?? copy)
     .filter(({ id }) => answers.get(id) !== null)
