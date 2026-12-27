@@ -604,8 +604,14 @@ test("FEED-MAG-beside-turned: a story closed upright leaves the list where it is
   await page.waitForTimeout(500)
   await page.setViewportSize({ height: DUO_REAL.height, width: DUO_REAL.width })
   await page.waitForTimeout(800)
-  const { y } = await link.boundingBox()
-  expect(y).toBeLessThan(DUO_REAL.height / 3)
+  // Across the fold a tall story and those beside it are one block, and the list starts at a block:
+  // the one with that story stands at the top of the screen, whole, not where the story was opened.
+  await expect(link).toBeInViewport()
+  const top = await link.evaluate(
+    (node) => node.closest('[role="list"] > * > *').getBoundingClientRect().top,
+  )
+  expect(top).toBeGreaterThan(-1)
+  expect(top).toBeLessThan(DUO_REAL.height / 3)
 })
 
 // Beside a story the lists of every layout become one column; closed, they are as they were. With
