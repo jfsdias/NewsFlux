@@ -499,9 +499,12 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
       )
       .toBeGreaterThan(0)
 
-    // markReadOnScroll sends the rows this scroll passed in a delayed batch. Wait for it, or it can
-    // land after the snapshot below and look like a write made by the resume.
-    await expect.poll(() => mock.mutations()).not.toEqual([])
+    // markReadOnScroll sends the rows this scroll passed in a delayed batch, and their copies follow
+    // in another. Wait for both, or one can land after the snapshot below and look like a write made
+    // by the resume.
+    await expect
+      .poll(() => mock.readIds())
+      .toEqual(expect.arrayContaining([...CHUVA, ...INCENDIO, ...PARAPHRASE]))
 
     // Reload: the resume affordance appears and restores the position, without any mutation.
     const mutationsBefore = await mock.mutations()
