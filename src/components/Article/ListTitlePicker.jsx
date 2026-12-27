@@ -13,6 +13,7 @@ import { hasCoarsePointerState } from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import bookFoldState from "@/store/bookFoldState"
 import { visibleCategoriesState, visibleFeedsState } from "@/store/dataState"
+import { getCrease } from "@/utils/book-fold"
 import { shouldShowPickerSearch } from "@/utils/pinned-sources"
 import { isTouchUi } from "@/utils/window-class"
 
@@ -22,12 +23,6 @@ import { isTouchUi } from "@/utils/window-class"
 const POPOVER_WIDTH = 360
 const POPOVER_MAX_HEIGHT = 460
 const WINDOW_MARGIN = 12
-
-/** The crease to keep free, 16 px wide at least (467 to 483 on the open Duo, whose fold has none). */
-const getCrease = ({ hingeLeft, hingeWidth, rightLeft }) =>
-  hingeWidth > 0
-    ? { end: rightLeft, start: hingeLeft }
-    : { end: hingeLeft + 8, start: hingeLeft - 8.5 }
 
 /** The popover's size and the edges it keeps from, with the title and the crease where they are. */
 const computePopoverLayout = (triggerElement, bookFold) => {

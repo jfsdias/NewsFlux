@@ -168,3 +168,9 @@ export const readWindowSegments = (win) => {
 
 /** Whether the current window gets the synthetic fold (see isBookFoldWindow). */
 export const isSyntheticBookFold = (win) => isBookFoldWindow(describeWindow(win))
+
+/** The crease to keep free, 16 px wide at least (467 to 483 on the open Duo, whose fold has none). */
+export const getCrease = ({ hingeLeft, hingeWidth, rightLeft }) =>
+  hingeWidth > 0
+    ? { end: rightLeft, start: hingeLeft }
+    : { end: hingeLeft + 8, start: hingeLeft - 8.5 }

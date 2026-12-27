@@ -50,6 +50,13 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   plain surface. In a source's hero and in its phone header, the plate round the favicon wears the
   source's colour (`SourceHeaderMark`, DESIGN.md §2.3). The hero scrolls away with the list; the pill bar under it
   sticks to the top edge (glass, opaque under `prefers-reduced-transparency`).
+- **The list's name stays (`PinnedListName.jsx`).** From the moment the hero is gone, the pill bar shows
+  the name with the source's icon or a folder. It is never cut: it takes the lines it needs, or a line
+  of its own when its longest word does not fit beside the pills, and the bar grows over the stories
+  without moving them. On an open book with the list on both pages it heads the right page. In a list
+  up to 460px wide the selected pill gives its word to the name. Over a cover photo the name has its
+  own card surface. A tap goes back to the top ("Back to the top of %{title}"). Phones keep the name
+  in their floating header.
 - **Control rail (MEDIUM and DESKTOP window classes, list column only).** Round 44px glass
   buttons, 8px apart, vertically centred on the trailing edge of the list column, never over the
   navigation rail: search, date filter, sort, select; a hairline; mark older as read, refresh, and

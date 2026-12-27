@@ -141,3 +141,18 @@
 .entry-col--rail[data-list-cover="over"] .list-pill-bar > * {
   pointer-events: auto;
 }
+
+/* The name keeps the place it has past the photo; only the shade stays on the photo. */
+.entry-col--rail[data-list-cover="over"] .list-pill-bar[data-pinned] {
+  max-width: none;
+  background-size: var(--list-cover-width) 100%;
+  background-repeat: no-repeat;
+}
+
+/* Over the photo the name brings its own surface, like the pills beside it. */
+.entry-col--rail[data-list-cover="over"] .list-pinned-name {
+  border: 1px solid var(--nf-card-border, var(--nf-separator-subtle));
+  border-radius: 22px;
+  padding: 4px 14px 4px 10px;
+  background-color: var(--nf-surface-card, var(--nf-surface-raised));
+}

@@ -20,6 +20,7 @@ import { ActiveButton, UpdatedLabel } from "./ListHeaderControls.jsx"
 import ListOptionsMenu from "./ListOptionsMenu.jsx"
 import { SearchModal } from "./ListSearch.jsx"
 import ListTitlePicker from "./ListTitlePicker.jsx"
+import PinnedListName from "./PinnedListName.jsx"
 import SidebarTrigger from "./SidebarTrigger.jsx"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
@@ -280,6 +281,12 @@ const ListControlRail = ({
           <>
             {infoFrom !== "history" && <ArticleStatusFilter source={infoFrom} variant="pills" />}
             <ActiveDateFilter />
+            <PinnedListName
+              feed={infoFrom === "feed" ? feed : null}
+              isFolder={infoFrom === "category"}
+              title={title}
+              onBackToTop={() => entryListRef.current?.getScrollElement()?.scroll({ top: 0 })}
+            />
           </>
         )}
       </div>

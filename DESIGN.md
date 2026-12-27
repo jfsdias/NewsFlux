@@ -329,6 +329,8 @@ remains. Warnings and errors with an error text to read keep the snackbar. Detai
   or covers a story.
 - **Top header:** the current place's title (wrapping, never cut) plus at most two actions (filter,
   search). Home's in-flow header and the floating list headers are an accepted hierarchy (D10).
+- **The place is always named.** Where a list's header scrolls away (wide windows), its name joins the
+  bar that stays, whole, and takes back to the top [owner, 2026-12-27] (`LIST-NAME-*`).
 - Targets: 44 × 44 px minimum, 48 preferred (D3).
 
 ### 6.2 Selectors

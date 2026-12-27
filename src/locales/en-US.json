@@ -430,6 +430,7 @@
     "fallback": "Among the highest eligible scores in this group"
   },
   "article_list": {
+    "back_to_top": "Back to the top of %{title}",
     "show_duplicates": "Show %{smart_count} duplicate |||| Show %{smart_count} duplicates",
     "hide_duplicates": "Hide %{smart_count} duplicate |||| Hide %{smart_count} duplicates",
     "sort_direction_desc": "Newest first",
