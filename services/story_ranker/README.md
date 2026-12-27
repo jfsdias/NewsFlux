@@ -55,6 +55,8 @@ The service listens on port `8787` and exposes:
   (prominence phase 2b; titles only, candidates ≤ 200 with required positive `id`, history ≤ 100
   with an `id` that is either ABSENT (id-less row, never excluded) or a positive integer — an
   explicit `"id": null` is rejected with `ID_INVALID`, like `true`/`1.0`; title ≤ 300 chars).
+- `POST /v1/same-story`: for up to 500 entry ids, the stories of other sources close enough to be the same news,
+  from the index below. It runs no model.
 - `POST /v1/triage-review`: LLM confirmation of uncertain triage marks, titles only.
 
 `POST /v1/rank` is CPU-heavy, so it is gated like the reading-signals sidecar. The caller must send its own Miniflux API key (`X-Miniflux-API-Key`) and the Miniflux server (`X-NewsFlux-Miniflux-Server`); the service validates them with Miniflux through `services/article_intel_auth`, requires an allowed web `Origin`, and treats the request as HTTPS only when it comes from a trusted proxy IP that sent `X-Forwarded-Proto: https`. Required environment:
@@ -267,6 +269,30 @@ hour apart by default, so the headlines arrive together: a first page that chang
 - **The key** is mounted read-only at `/run/secrets/story-ranker-miniflux-key` and read again at every turn. It is used only
   for that `GET /v1/entries`, never logged. The Web Push key file fits (same owner and mode). A container keeps the file it
   was created with, so after replacing the file, apply again.
+
+### Same story in other sources
+
+After the Home list, the same thread keeps an index (`same_story.py`) of the last 7 days of that account, read and unread,
+at most 6,000 entries: id, feed, date, title, title vector and links. It lives in memory only and is built again after a
+restart. Nothing is written to Miniflux.
+
+- **What it reads.** `GET /v1/me`, then `GET /v1/entries` by pages of 100; each minute only entries newer than the last id
+  seen, and the whole week again every 6 hours, which drops deleted entries and compares changed titles again.
+- **What it compares.** Titles of different feeds, at most 72 hours apart, with a cosine of at least 0.65: the 40 closest of
+  each new entry go to the reranker, both directions, and a score of at least 2.0 is kept. A pair is scored once.
+- **Who goes first.** A reader's request, then the Home list, then this. It works in small steps (32 titles, or 8 pairs) and
+  looks at the Home list again every minute, also while the index is being built. A failure of one does not stop the other;
+  the log says `background index FAILED <reason>` and the next try comes in 10 minutes.
+- **What it answers.** `{"ids": [1, 2]}` gives
+  `{"available", "complete", "stories": {"<id>": {"title", "near", "others": [{"id", "feed_id", "published_at", "title", "score", "cosine", "near"}]}}, "pending", "persistent_state": false}`.
+  `stories` has only the ids with a link, 20 others at most. Links are direct: A–B and B–C do not make A–C. `near` is how
+  many entries of other feeds have a cosine of at least 0.75 with that title: on a subject that dozens of headlines repeat,
+  a high score says little. `pending` are ids not compared yet, `complete` says that none is left. The caller decides what
+  counts as the same story.
+- **Whose.** Only the key's account gets an answer; another one gets `{"available": false, "reason_code": "OTHER_ACCOUNT"}`.
+  Without the key file, or with a default profile that is not local, the code is `INDEX_OFF`.
+- **Cost.** About 19 MB for 4,000 entries. In 2,570 real headlines of 12 days, 7,768 pairs passed the cosine floor: about
+  630 a day, two inferences each. The first build therefore takes hours of idle CPU, newest stories first.
 
 The log has one line per ranked list: `background ranking READY entries=<n> seconds=<n>`, or `background ranking FAILED <reason>`
 (for example `MINIFLUX_HTTP_401`), after which the next turn comes in 10 minutes. The preflight checks the file

@@ -198,6 +198,14 @@ try {
   })
   assert.equal(affinityAnswered.status, 200)
   assert.deepEqual(await affinityAnswered.json(), { path: "/v1/affinity", protocol: "https" })
+  const sameStory = "http://127.0.0.1:18890/api/story-candidates/v1/same-story"
+  const sameStoryAnswered = await fetch(sameStory, {
+    method: "POST",
+    headers: rankHeaders,
+    body: "{}",
+  })
+  assert.equal(sameStoryAnswered.status, 200)
+  assert.deepEqual(await sameStoryAnswered.json(), { path: "/v1/same-story", protocol: "https" })
   // Feed triage LLM review: same block as /v1/rank, only the path differs.
   const triageReview = "http://127.0.0.1:18890/api/story-candidates/v1/triage-review"
   const reviewed = await fetch(triageReview, { method: "POST", headers: rankHeaders, body: "{}" })
@@ -281,6 +289,13 @@ try {
     [affinity, { method: "GET", headers: rankHeaders }],
     [
       "http://[::1]:18890/api/story-candidates/v1/affinity",
+      { method: "POST", headers: rankHeaders },
+    ],
+    [sameStory, { method: "POST", headers: { "X-Forwarded-Proto": "https" } }],
+    [sameStory, { method: "POST", headers: { "X-Miniflux-API-Key": "synthetic-key" } }],
+    [sameStory, { method: "GET", headers: rankHeaders }],
+    [
+      "http://[::1]:18890/api/story-candidates/v1/same-story",
       { method: "POST", headers: rankHeaders },
     ],
     [triageReview, { method: "POST", headers: { "X-Forwarded-Proto": "https" } }],

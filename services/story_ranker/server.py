@@ -1,12 +1,13 @@
 """HTTP API of the NewsFlux story-candidate ranker sidecar.
 
 Routes: GET /healthz, GET /v1/profiles, POST /v1/rank, POST /v1/near-duplicates, POST
-/v1/affinity, POST /v1/triage-review. Ranking, near-duplicate detection and affinity authenticate
+/v1/affinity, POST /v1/same-story, POST /v1/triage-review. Ranking, near-duplicate detection and affinity authenticate
 the caller's existing Miniflux API key (the same gate as the reading-signals sidecar) and run
 through a bounded, per-account fair queue, because one inference request keeps the CPU busy for a
 long time. Near-duplicates and affinity only compare title vectors, so they have a queue of their
 own and do not need the ranking's place. /v1/triage-review uses the same auth and Origin checks, but talks to the LiteLLM gateway
-(concurrency 1, 30 s timeout) instead of the queue.
+(concurrency 1, 30 s timeout) instead of the queue. /v1/same-story reads the authenticated
+owner's in-memory links without inference.
 
 Ranking runs on a similarity profile: the client may pass a `profile` id in the request body, but only
 one the server declares in GET /v1/profiles; without one it gets the deployment's default. When
@@ -80,6 +81,7 @@ from services.story_ranker.core import (
     near_duplicate_min_cosine,
     rank_story_candidates,
 )
+from services.story_ranker.same_story import validate_ids
 from services.story_ranker.profiles import (
     REASON_INFERENCE_FAILED,
     REASON_UNAVAILABLE,
@@ -476,7 +478,7 @@ def make_handler(
             self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
         def do_POST(self) -> None:  # noqa: N802
-            if self.path not in ("/v1/rank", "/v1/near-duplicates", "/v1/affinity", "/v1/triage-review"):
+            if self.path not in ("/v1/rank", "/v1/near-duplicates", "/v1/affinity", "/v1/same-story", "/v1/triage-review"):
                 self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
                 return
 
@@ -502,7 +504,21 @@ def make_handler(
                 raw_body = self.rfile.read(content_length).decode("utf-8", errors="strict")
                 payload = json.loads(raw_body, object_pairs_hook=_reject_duplicate_keys)
             except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
-                self._write_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_json"})
+                error = {"error": "invalid_json"}
+                if self.path == "/v1/same-story":
+                    error["reason_code"] = "INVALID_JSON"
+                self._write_json(HTTPStatus.BAD_REQUEST, error)
+                return
+
+            if self.path == "/v1/same-story":
+                try:
+                    ids = validate_ids(payload)
+                except AffinityValidationError as exc:
+                    self._write_json(HTTPStatus.BAD_REQUEST, {"reason_code": exc.reason_code})
+                    return
+                index = background.index if background else None
+                answer = index.answer(principal.user_id, ids) if index else {"available": False, "reason_code": "INDEX_OFF"}
+                self._write_json(HTTPStatus.OK, answer)
                 return
 
             if self.path == "/v1/triage-review":

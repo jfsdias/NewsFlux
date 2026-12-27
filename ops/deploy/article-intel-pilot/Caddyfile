@@ -129,6 +129,25 @@ handle @storyAffinity {
     }
 }
 
+# Cross-source links for the authenticated account.
+@storySameStory {
+    path /api/story-candidates/v1/same-story
+    method POST
+    header X-Miniflux-API-Key *
+    header X-Forwarded-Proto https
+    remote_ip {$NEWSFLUX_PILOT_TRUSTED_PROXY_IP}
+}
+handle @storySameStory {
+    request_body {
+        max_size 256KB
+    }
+    uri strip_prefix /api/story-candidates
+    reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787} {
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-For {client_ip}
+    }
+}
+
 # Feed triage LLM review (uncertain band only, titles only): same sidecar, same limits and same
 # trusted-edge requirements as /v1/rank, only the path differs.
 @storyTriageReview {
