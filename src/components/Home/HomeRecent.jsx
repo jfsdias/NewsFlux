@@ -13,7 +13,7 @@ import { authState } from "@/store/authState"
 import { contentState } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
-import { feedMarkCountsState, ownerMarkByIdState } from "@/store/ownerMarksState"
+import { ownerMarksState } from "@/store/ownerMarksState"
 import { learnFromReadingState } from "@/store/readingSignalsState"
 import { settingsState } from "@/store/settingsState"
 import {
@@ -118,8 +118,7 @@ const HomeRecent = ({
 
   const editorial = articleListLayout === "editorial"
   const scopeKey = JSON.stringify([latestScope, identityKey, sessionRevision])
-  const ownerMarks = useStore(ownerMarkByIdState)
-  const markCounts = useStore(feedMarkCountsState)
+  const { marks } = useStore(ownerMarksState)
   const scores = useProminence(entries, {
     enabled: editorial,
     scopeKey,
@@ -128,8 +127,7 @@ const HomeRecent = ({
     fetchWindow: getProminenceWindow,
     learning: learnFromReadingState.get(),
     consentStore: learnFromReadingState,
-    ownerMarks,
-    markCounts,
+    marks,
   })
   const assign = useMemo(
     () => (editorial && scopeKey ? createLatestSession() : null),

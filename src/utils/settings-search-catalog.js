@@ -119,14 +119,23 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
 
   {
-    // Its other switches show only while this one is on, so their words lead here.
     id: "story-triage",
     tabKey: READING,
     tabLabelKey: "settings.reading",
     sectionKey: "settings.section_article_list",
     titleKey: "settings.feed_triage_label",
     descriptionKey: "settings.feed_triage_description",
-    keywords: ["triage", "clickbait", "hide"],
+    keywords: ["triage", "repeated"],
+  },
+  // Reading & Gestures: Outside the news
+  {
+    id: "not-news",
+    tabKey: READING,
+    tabLabelKey: "settings.reading",
+    sectionKey: "settings.section_not_news",
+    titleKey: "settings.section_not_news",
+    descriptionKey: "settings.not_news_description",
+    keywords: ["clickbait", "ads", "offers", "sponsored", "lottery", "tutorials", "hide"],
   },
   // Reading & Gestures: Read status
   {

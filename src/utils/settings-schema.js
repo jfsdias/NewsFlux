@@ -34,6 +34,7 @@ import { sanitizeExcerptLines } from "@/utils/excerpt-lines"
 import { createDefaultHomePages, sanitizeHomePages } from "@/utils/home-page"
 import { DEFAULT_WIDE_SCREEN_MODE, WIDE_SCREEN_MODES } from "@/utils/immersive-reader"
 import { DEFAULT_LIST_RAIL_BUTTONS, sanitizeListRailButtons } from "@/utils/list-rail-buttons"
+import { DEFAULT_NOT_NEWS_MODES, sanitizeNotNewsModes } from "@/utils/not-news/verdict"
 import { sanitizePanoramaScopes } from "@/utils/panorama-scopes"
 import { sanitizePinnedSources } from "@/utils/pinned-sources"
 import { READER_LINE_HEIGHTS, READER_THEME_AUTO, READER_THEMES } from "@/utils/reader-themes"
@@ -252,10 +253,8 @@ const SETTINGS_SCHEMA = {
   enableSwipeGesture: booleanSetting(true),
   // Source ids with the excerpt lines the reader chose; the others follow each layout.
   excerptLinesBySource: { defaultValue: {}, sanitize: sanitizeExcerptLines },
-  // Feed triage (repeated articles + SEO clickbait): groups and marks only, never hides without
-  // an explicit action. Kill switch on, "hide clickbait" off by default.
   feedTriage: booleanSetting(true),
-  hideClickbait: booleanSetting(false),
+  notNewsModes: { defaultValue: { ...DEFAULT_NOT_NEWS_MODES }, sanitize: sanitizeNotNewsModes },
   // Opt-in, OFF by default: keep the LLM triage-review verdicts locally as distillation
   // candidates (localStorage only, never sent anywhere).
   triageReviewKeepCandidates: booleanSetting(false),
@@ -353,6 +352,10 @@ export const sanitizeSettings = (value, fallbackSettings = DEFAULT_SETTINGS) => 
   for (const [key, { defaultValue, sanitize }] of Object.entries(SETTINGS_SCHEMA)) {
     const fallback = sanitize(fallbacks[key], defaultValue)
     sanitizedSettings[key] = sanitize(settings[key], fallback)
+  }
+
+  if (settings.hideClickbait === true && !Object.hasOwn(settings, "notNewsModes")) {
+    sanitizedSettings.notNewsModes = { ...DEFAULT_NOT_NEWS_MODES, clickbait: "hide" }
   }
 
   return sanitizedSettings

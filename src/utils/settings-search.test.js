@@ -56,11 +56,21 @@ test("searchSettingsCatalog finds settings across tabs and ranks title matches f
 const first = (query) =>
   searchSettingsCatalog({ query, polyglot, isBelowMedium: true, discoverBuild: true })[0]?.id
 
-test("searchSettingsCatalog finds Pure black and Story triage", () => {
+test("searchSettingsCatalog finds Pure black, Story triage and Outside the news", () => {
   assert.equal(first("pure black"), "pure-black")
   assert.equal(first("oled"), "pure-black")
   assert.equal(first("triage"), "story-triage")
-  assert.equal(first("clickbait"), "story-triage")
+  assert.equal(first("clickbait"), "not-news")
+})
+
+test("Outside the news follows the article list on Reading", () => {
+  const index = SETTINGS_SEARCH_CATALOG.findIndex(({ id }) => id === "not-news")
+  const item = SETTINGS_SEARCH_CATALOG[index]
+  assert.equal(item.tabKey, "reading")
+  assert.equal(item.sectionKey, "settings.section_not_news")
+  assert.equal(item.titleKey, item.sectionKey)
+  assert.equal(SETTINGS_SEARCH_CATALOG[index - 1].id, "story-triage")
+  assert.equal(SETTINGS_SEARCH_CATALOG[index + 1].sectionKey, "settings.section_read_status")
 })
 
 test("searchSettingsCatalog respects viewport and discover build visibility", () => {

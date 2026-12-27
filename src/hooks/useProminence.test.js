@@ -120,6 +120,28 @@ const createRecordingStore = ({ clock, consent }) => {
   return { store, calls, responses }
 }
 
+test("a page seals the verdict with the reader's marks and only new entries use later marks", () => {
+  const session = createPageSession(true)
+  const entries = [entry(1, "How to bake bread"), entry(2, "The harbour reopens")]
+  const score = (items, marks) => session.score(items, "rev-marks", false, "feed", marks)
+  const first = score(entries)
+  assert.equal(first.get(1).disqualified, true)
+  assert.equal(first.get(2).disqualified, false)
+
+  const news = { mark: "not-clickbait" }
+  const other = { mark: "clickbait" }
+  const marks = { 1: news, 2: other, 3: news, 4: other }
+  assert.equal(score(entries, marks), first)
+  const next = score(
+    [...entries, entry(3, "How to bake bread"), entry(4, "The harbour reopens")],
+    marks,
+  )
+  assert.equal(next.get(1), first.get(1))
+  assert.equal(next.get(2), first.get(2))
+  assert.equal(next.get(3).disqualified, false)
+  assert.equal(next.get(4).disqualified, true)
+})
+
 test("session: consent is enforced by the store at send time — revoking while A is in flight discards A and the next send has no read-to-end titles", async () => {
   const clock = createFakeClock()
   const consent = createConsentStore(true)
@@ -132,9 +154,9 @@ test("session: consent is enforced by the store at send time — revoking while 
   ]
   const entriesB = [...entriesA, entry(2, "story b", { minutes: 4 })]
 
-  session.score(entriesA, "rev-1", true, "feed", new Map(), {})
+  session.score(entriesA, "rev-1", true, "feed")
   session.refreshAffinity() // window A in flight
-  session.score(entriesB, "rev-1", true, "feed", new Map(), {})
+  session.score(entriesB, "rev-1", true, "feed")
   session.refreshAffinity() // window B queued behind A
   assert.equal(calls.length, 1)
   assert.deepEqual(
@@ -155,7 +177,7 @@ test("session: consent is enforced by the store at send time — revoking while 
   assert.equal(store.cacheSize(), 0, "A's response was discarded: stale generation, not cached")
 
   // The next scope's refresh re-filters at its own send: no read-to-end titles.
-  session.score(entriesB, "rev-2", false, "feed", new Map(), {})
+  session.score(entriesB, "rev-2", false, "feed")
   session.refreshAffinity()
   assert.equal(calls.length, 2)
   assert.deepEqual(
@@ -175,7 +197,7 @@ test("session: consent off from the start — only starred titles are sent; seal
   seedReadToEnd()
   const session = createPageSession(true, null, store)
   const entries = [entry(1, "story a"), entry(9, STAR_TITLE, { starred: true, minutes: 30 })]
-  session.score(entries, "rev-consent-off", false, "feed", new Map(), {})
+  session.score(entries, "rev-consent-off", false, "feed")
   session.refreshAffinity()
   assert.equal(calls.length, 1)
   assert.deepEqual(
@@ -191,13 +213,11 @@ test("session: consent off from the start — only starred titles are sent; seal
     "rev-consent-off",
     false,
     "feed",
-    new Map(),
-    {},
   )
   assert.equal(resealed.get(1).components.affinity, 0, "the sealed page keeps its phase-1 values")
   // A new scope (the re-seal) reads the cached starred-only window: cosine 0.95 -> affinity 1.
   const nextScope = createPageSession(true, null, store)
-  const sealed = nextScope.score(entries, "rev-consent-off-2", false, "feed", new Map(), {})
+  const sealed = nextScope.score(entries, "rev-consent-off-2", false, "feed")
   assert.equal(
     sealed.get(1).components.affinity,
     1,
@@ -213,14 +233,14 @@ test("session: lifecycle — replacing a scope mid-flight neither blocks nor orp
   seedReadToEnd()
   const entriesA = [entry(1, "story a"), entry(9, STAR_TITLE, { starred: true, minutes: 30 })]
   const sessionA = createPageSession(true, null, store)
-  sessionA.score(entriesA, "rev-life", true, "feed", new Map(), {})
+  sessionA.score(entriesA, "rev-life", true, "feed")
   sessionA.refreshAffinity() // A in flight
   assert.equal(calls.length, 1)
   // "Unmount / replaced scope": session A is simply abandoned — there is no dispose; a remount
   // (StrictMode cleanup+setup included) creates a new session over the same module-level store.
   const sessionB = createPageSession(true, null, store)
   const entriesB = [...entriesA, entry(2, "story b", { minutes: 4 })]
-  sessionB.score(entriesB, "rev-life-2", true, "feed", new Map(), {})
+  sessionB.score(entriesB, "rev-life-2", true, "feed")
   sessionB.refreshAffinity() // queued behind A
   assert.equal(calls.length, 1)
   responses[0].resolve(new Map([[1, 0.95]]))
@@ -231,7 +251,7 @@ test("session: lifecycle — replacing a scope mid-flight neither blocks nor orp
   assert.equal(store.cacheSize(), 1, "A's window is cached for every scope")
   // The next scope seals with the cached scores applied.
   const sessionC = createPageSession(true, null, store)
-  const sealed = sessionC.score(entriesA, "rev-life-3", true, "feed", new Map(), {})
+  const sealed = sessionC.score(entriesA, "rev-life-3", true, "feed")
   assert.equal(
     sealed.get(1).components.affinity,
     1,

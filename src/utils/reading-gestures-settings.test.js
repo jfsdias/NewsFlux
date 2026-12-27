@@ -5,8 +5,7 @@ import path from "node:path"
 import { test } from "node:test"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-// The reading-gesture device settings as the settings schema sanitises them: what a swipe to the
-// left does on a list row, and which half of a half-folded screen holds the Catch up buttons.
+// Reading and gesture preferences pass through the same schema on load and import.
 const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 
 registerHooks({
@@ -76,4 +75,55 @@ test("a bad value keeps the previous good one rather than resetting it", () => {
   )
   assert.equal(settings.swipeLeftAction, "later")
   assert.equal(settings.deskControlsPosition, "top")
+})
+
+const aside = {
+  sponsored: "aside",
+  lottery: "aside",
+  deal: "aside",
+  guide: "aside",
+  clickbait: "aside",
+}
+
+test("each kind defaults to aside and ignores invalid modes and unknown kinds", () => {
+  assert.deepEqual(createDefaultSettings().notNewsModes, aside)
+  for (const notNewsModes of [null, false, 1, "hide", ["hide"], { guide: "skip", other: "hide" }]) {
+    assert.deepEqual(sanitizeSettings({ notNewsModes }).notNewsModes, aside)
+  }
+})
+
+test("partial choices keep valid fallback modes and fill malformed ones from defaults", () => {
+  const fallback = { notNewsModes: { sponsored: "hide", deal: "skip", guide: "label" } }
+  const modes = { guide: "hide", lottery: "label", sponsored: "skip", other: "hide" }
+  assert.deepEqual(sanitizeSettings({ notNewsModes: modes }, fallback).notNewsModes, {
+    ...aside,
+    sponsored: "hide",
+    guide: "hide",
+    lottery: "label",
+  })
+})
+
+test("load and import migrate only an explicit legacy hide choice", () => {
+  for (const hideClickbait of [true, false, "true", 1]) {
+    const legacy = { hideClickbait }
+    const expected = hideClickbait === true ? { ...aside, clickbait: "hide" } : aside
+    for (const settings of [decodeSettings(JSON.stringify(legacy)), sanitizeSettings(legacy)]) {
+      assert.deepEqual(settings.notNewsModes, expected)
+      assert.ok(!Object.hasOwn(settings, "hideClickbait"))
+    }
+  }
+})
+
+test("stored modes take precedence over the legacy switch even when partial", () => {
+  const migrated = decodeSettings('{"hideClickbait":true}')
+  const changed = { ...migrated.notNewsModes, clickbait: "label" }
+  const saved = encodeSettings({ ...migrated, notNewsModes: changed })
+  assert.deepEqual(decodeSettings(saved).notNewsModes, changed)
+  for (const notNewsModes of [changed, { guide: "hide" }]) {
+    const both = { hideClickbait: true, notNewsModes }
+    assert.deepEqual(decodeSettings(JSON.stringify(both)).notNewsModes, {
+      ...aside,
+      ...notNewsModes,
+    })
+  }
 })

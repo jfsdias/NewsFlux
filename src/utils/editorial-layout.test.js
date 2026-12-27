@@ -14,8 +14,8 @@ import {
   getEditorialWidth,
   getUrlSizeHint,
 } from "./editorial-layout.js"
-import { scoreClickbait } from "./feed-triage/clickbait.js"
 import golden from "./fixtures/prominence-golden-v1.json" with { type: "json" }
+import { notNewsVerdict } from "./not-news/verdict.js"
 import { PROMINENCE_WEIGHTS, scoreProminence } from "./prominence/score.js"
 import { buildCrossFeedIndex, crossFeedFacts } from "./prominence/title-match.js"
 
@@ -786,7 +786,6 @@ test("golden pages use the real classifier and preserve text leads", () => {
     freshness: 0.6,
     affinity: 0.6,
     image: 0.3,
-    clickbait: -1.5,
     read: -0.5,
     readElsewhere: -0.7,
   })
@@ -797,7 +796,7 @@ test("golden pages use the real classifier and preserve text leads", () => {
   for (const page of golden.pages) {
     const prominence = new Map()
     for (const id of page.ids) {
-      const title = page.clickbait.includes(id) ? golden.bait : golden.title
+      const title = page.notNews.includes(id) ? golden.bait : golden.title
       const item = {
         ...entry(id, { image: page.strong.includes(id) ? "strong" : "none" }),
         published_at: golden.now,
@@ -805,13 +804,13 @@ test("golden pages use the real classifier and preserve text leads", () => {
         feed_id: 1,
       }
       entries.push(item)
-      const clickbait = scoreClickbait(title, "", { threshold: golden.threshold })
-      assert.equal(clickbait.isClickbait, page.clickbait.includes(id))
+      const notNews = notNewsVerdict(item) !== null
+      assert.equal(notNews, page.notNews.includes(id))
       prominence.set(id, {
         ...scoreProminence(item, {
           now,
           stats: golden.stats,
-          clickbait,
+          notNews,
           crossFeed: crossFeedFacts(item, index),
           imageClass: getEditorialImageClass(item),
         }),
@@ -863,7 +862,7 @@ test("a mark change on the open page does not reassign anything", () => {
   assert.ok(shape(first).includes("lead:1"))
   assert.ok(shape(first).includes("lead:5"))
 
-  // The owner marks entry 5 clickbait (its `disqualified` flag flips): the layout of the open
+  // The owner marks entry 5 not news (its `disqualified` flag flips): the layout of the open
   // page is untouched — same decision records, same rows.
   const marked = session(entries, {
     scopeKey: "mark-scope",

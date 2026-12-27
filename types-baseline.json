@@ -191,7 +191,6 @@
   "src/utils/entry-presentation.js",
   "src/utils/feed-error-copy.js",
   "src/utils/feed-triage/api.js",
-  "src/utils/feed-triage/clickbait.js",
   "src/utils/feed-triage/review.js",
   "src/utils/feed-triage/simhash.js",
   "src/utils/feed-triage/triage.js",
