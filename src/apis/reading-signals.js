@@ -35,11 +35,12 @@ const PROBE_TIMEOUT_MS = 10_000
  * answered, which says nothing about the service.
  */
 export const probeReadingSignals = async () => {
+  const auth = authState.get()
   try {
     const response = await fetch(`${READING_SIGNALS_BASE_PATH}/healthz`, {
       ...baseRequest,
       // The service answers without the key. A proxy in front of the server may not.
-      headers: hasProvisionedApiKey(authState.get()) ? authenticatedHeaders().headers : {},
+      headers: hasProvisionedApiKey(auth) && auth.server ? authenticatedHeaders().headers : {},
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     })
     if (response.status >= 500) {

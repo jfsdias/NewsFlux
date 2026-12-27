@@ -376,6 +376,24 @@
     width: 100%;
     max-width: none;
   }
+
+  /* Under the title, the control starts where the title does. */
+  .settings-compact
+    .setting-control
+    > :is(.input-slider, .input-number, .home-page-summary.arco-btn) {
+    margin-left: 0;
+    width: 100%;
+    max-width: none;
+  }
+
+  .settings-compact .setting-control > .home-page-summary.arco-btn {
+    justify-content: space-between;
+    min-height: 44px;
+  }
+
+  .settings-compact .hotkey-editor {
+    justify-content: flex-start;
+  }
 }
 
 /* Selects sit beside their title only when it keeps at least 120px; on narrower pages (most phones)

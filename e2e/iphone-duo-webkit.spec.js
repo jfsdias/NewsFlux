@@ -582,6 +582,18 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
             .map((node) => node.querySelector("h6")?.textContent),
         )
         expect(squeezed, name).toEqual([])
+        // Under its title, a control starts at the title's edge.
+        const indented = await settingRows.evaluateAll((nodes) =>
+          nodes
+            .filter((node) => node.getClientRects().length > 0)
+            .filter((node) => {
+              const text = node.querySelector(".setting-row-header").getBoundingClientRect()
+              const control = node.querySelector(".setting-control > *").getBoundingClientRect()
+              return control.top >= text.bottom - 1 && Math.abs(control.left - text.left) > 1
+            })
+            .map((node) => node.querySelector("h6")?.textContent),
+        )
+        expect(indented, name).toEqual([])
       }
       await sheet.getByRole("tab", { name: "Appearance", exact: true }).tap()
       const colours = await sheet
