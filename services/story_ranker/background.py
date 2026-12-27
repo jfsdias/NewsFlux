@@ -147,7 +147,7 @@ class BackgroundRanker:
                 return delay
             if delay == PAUSE_SECONDS and not self._wake.is_set():
                 self._home_retry = time.monotonic() + PAUSE_SECONDS
-        deadline = now + CHECK_SECONDS
+        deadline = time.monotonic() + CHECK_SECONDS
         try:
             self.index.expire(time.time())
             if now < self._index_retry:
@@ -160,7 +160,8 @@ class BackgroundRanker:
                 if self._wake.is_set() or time.monotonic() >= deadline:
                     return 0.0
             self._pages = None
-            _, runtime = self._service.resolve(self.profile_id)
+            if self.index.pending:
+                _, runtime = self._service.resolve(self.profile_id)
             while self.index.pending:
                 if self._wake.is_set() or time.monotonic() >= deadline:
                     return 0.0

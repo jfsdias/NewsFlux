@@ -301,6 +301,17 @@ class IndexTests(unittest.TestCase):
         self.assertIn("background index FAILED MINIFLUX_HTTP_502", logs.output[0])
         self.assertEqual(self.index.answer(1, [1, 2])["stories"], {})
 
+    def test_a_finished_index_needs_no_model(self):
+        work = self.work()
+        work._home_list.side_effect = ValueError("failed")
+        work._service.resolve.side_effect = RuntimeError("PROFILE_UNAVAILABLE")
+        self.source.pages = [[], []]
+        with self.assertLogs(background._LOGGER, "WARNING") as logs:
+            work.cycle()
+            work.cycle()
+        self.assertEqual([line for line in logs.output if "background index" in line], [])
+        self.assertEqual(len(self.source.paths), 3)
+
     def test_a_reader_wakes_home_after_its_failure(self):
         work = self.work()
         self.source.pages = [[]]
