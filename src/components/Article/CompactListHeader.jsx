@@ -57,7 +57,7 @@ const CompactListHeader = ({
   sortLabel,
   title,
   toggleOrderDirection,
-  undoNotice,
+  showUndoPill,
   onCancelSelection,
   onEnterSelectionMode,
   onMarkOlderRead,
@@ -180,17 +180,21 @@ const CompactListHeader = ({
             <div className="list-header-collapsible-inner">
               <div className="list-header-row list-header-row-secondary">
                 <ArticleStatusFilter source={infoFrom} variant="pills" />
-                {/* The Undo offer has a fixed place: in place of the count / "Updated" block, so
-                    neither the row's height nor the filter pills move by a pixel. */}
-                <UndoSlot className="list-header-undo-pill" look="pill" />
-                {!undoNotice && isArticleListReady && !articleListError && (
+                {!showUndoPill && isArticleListReady && !articleListError && (
                   <div className="list-header-status">
                     {count >= 0 && (
-                      <span className="list-header-meta list-header-count">{getCountLabel()}</span>
+                      <span className="list-header-meta list-header-count" data-count={count}>
+                        <span className="list-header-count-full">{getCountLabel()}</span>
+                      </span>
                     )}
-                    <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+                    <UpdatedLabel compact polyglot={polyglot} updatedAt={articleListUpdatedAt} />
                   </div>
                 )}
+                <UndoSlot
+                  permanent
+                  className="list-header-undo"
+                  look={showUndoPill ? "pill" : "round"}
+                />
               </div>
               <ActiveDateFilter />
             </div>

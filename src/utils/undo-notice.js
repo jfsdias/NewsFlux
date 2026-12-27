@@ -7,7 +7,7 @@ import { createUndoNoticeStore } from "./undo-notice-store"
 
 /**
  * The Undo offer the mounted slots show, or null (also null while the offer is in the snackbar, so
- * it never shows twice). `{ id, message, detail, reveal, onUndo }`.
+ * it never shows twice). `{ id, message, detail, reveal, atRest, onUndo }`.
  */
 export const undoNoticeState = atom(null)
 
@@ -26,9 +26,12 @@ const snackbar = {
 
 const defaultStore = createUndoNoticeStore({ snackbar, state: undoNoticeState })
 
+export const resetUndoNotices = () => defaultStore.reset()
+
 /**
- * Offers Undo for a success notice. Replaces any current notice (its `onClose` runs) and starts
- * its own timer for `duration`, which dismisses it.
+ * Offers an Undo: `{ id, message, detail, duration, undoLabel, onUndo, onClose }`, passing unless
+ * `lasting`. A lasting `onUndo(start)` calls `start` once the write begins and resolves to
+ * `{ status }`; `onRestored(message)` follows an Undo made at rest.
  */
 export const showUndoNotice = (notice) => defaultStore.show(notice)
 

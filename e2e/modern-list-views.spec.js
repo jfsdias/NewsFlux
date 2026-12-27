@@ -272,7 +272,14 @@ test.describe("MODERN-LIST column rows", () => {
           const labels = await rail
             .locator("button")
             .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")))
-          expect(labels).toEqual(["Search", "More list options", "Refresh", "Mark all as read"])
+          expect(labels).toEqual([
+            "Search",
+            "More list options",
+            "Refresh",
+            "Mark all as read",
+            // Not one of the choosable buttons: always the last one.
+            "Undo",
+          ])
           const more = rail.getByRole("button", { name: "More list options" })
           await more.click()
           const items = await chosen
@@ -321,7 +328,7 @@ test.describe("MODERN-LIST column rows", () => {
             await rail
               .locator("button")
               .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
-          ).toEqual(["More list options", "Refresh", "Mark all as read"])
+          ).toEqual(["More list options", "Refresh", "Mark all as read", "Undo"])
           await more.click()
           await expect(chosen.getByRole("menuitem", { name: "Search" })).toBeVisible()
           await chosen.keyboard.press("Escape")

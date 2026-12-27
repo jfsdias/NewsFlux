@@ -206,3 +206,72 @@ test("the last of two slots decides: one unmounting leaves the offer in the othe
   clock.advance(UNDO_NOTICE_FALLBACK_DELAY_MS)
   assert.equal(calls.show.length, 1)
 })
+
+test("a bulk offer rests after eight seconds and follows the session across slots", () => {
+  const { calls, clock, state, store } = createHarness()
+  store.show(notice({ lasting: true }))
+  clock.advance(300)
+  assert.equal(calls.show.length, 1)
+  clock.advance(7700)
+  assert.equal(state.get()?.atRest, true)
+  assert.equal(state.get().reveal, false)
+  store.registerUndoSlot()()
+  clock.advance(86_400_000)
+  assert.equal(calls.show.length, 1)
+  assert.equal(state.get().id, "notice-1")
+  store.reset()
+  assert.equal(state.get(), null)
+})
+
+test("passing offers cover a bulk offer until used or expired, and a newer bulk offer replaces it", () => {
+  const { clock, state, store } = createHarness()
+  store.registerUndoSlot()
+  let closed = 0
+  store.show(notice({ lasting: true, onClose: () => closed++ }))
+  store.show(notice({ id: "swipe" }))
+  assert.equal(state.get().id, "swipe")
+  state.get().onUndo()
+  assert.equal(state.get()?.id, "notice-1")
+  assert.equal(state.get().atRest, true)
+  store.show(notice({ id: "highlight" }))
+  clock.advance(8000)
+  assert.equal(state.get()?.id, "notice-1")
+  assert.equal(closed, 0)
+  store.show(notice({ lasting: true, id: "next" }))
+  assert.equal(closed, 1)
+  clock.advance(8000)
+  assert.equal(state.get()?.id, "next")
+  store.dismiss("next")
+  assert.equal(state.get(), null)
+})
+
+test("busy leaves the offer intact, failed restores at rest and only a late success confirms", async () => {
+  const { state, store } = createHarness()
+  store.registerUndoSlot()
+  const confirmed = []
+  let status = "busy"
+  store.show(
+    notice({
+      lasting: true,
+      onUndo: async (start) => {
+        if (status !== "busy") {
+          start()
+        }
+        return { status }
+      },
+      onRestored: (message) => confirmed.push(message),
+    }),
+  )
+  await state.get().onUndo()
+  assert.equal(state.get()?.atRest, false)
+  status = "failed"
+  const pending = state.get().onUndo()
+  assert.equal(state.get(), null)
+  await pending
+  assert.equal(state.get()?.atRest, true)
+  assert.deepEqual(confirmed, [])
+  status = "success"
+  await state.get().onUndo()
+  assert.equal(state.get(), null)
+  assert.deepEqual(confirmed, [notice().message])
+})

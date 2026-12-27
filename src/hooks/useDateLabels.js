@@ -9,6 +9,7 @@ import {
   formatSectionDate,
   formatShortDate,
   generateCompactRelativeTime,
+  generateCompactTimeAgo,
   generateReadableDate,
   generateReadingTime,
   generateRelativeTime,
@@ -50,6 +51,8 @@ const dateLabelsState = computed(polyglotState, ({ polyglot }) => ({
 const timeLabelsState = computed([polyglotState, clockState], () => ({
   /** @param {string} date */
   generateCompactRelativeTime: (date) => generateCompactRelativeTime(date),
+  /** @param {string} date */
+  generateCompactTimeAgo: (date) => generateCompactTimeAgo(date),
   /**
    * @param {string} date
    * @param {boolean} [detailed]

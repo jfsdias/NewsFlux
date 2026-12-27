@@ -73,12 +73,16 @@ List and Editorial appearances only take the shared chrome; their rows are descr
     mark all on History) appears neither in the rail nor in More.
   - **Beside an open story.** The rail stays whole: mark all as read acts on the list and leaves the
     story open.
-  - **Undo slot.** While an Undo offer is pending, a round button hangs directly below the rail's
-    last button, absolutely placed so no rail button moves (DESIGN.md §5.3). Windows lower than
-    520px do not mount it; the offer falls back to the snackbar there.
+  - **Undo.** The last button, directly under mark all as read, in every list (History and an empty
+    pick included), dim and `aria-disabled` when there is nothing to undo (DESIGN.md §5.3). Under
+    520px of height the rail takes 44px buttons with 4px gaps; under 400px Undo is not mounted and a
+    fresh offer falls back to the snackbar.
 - **Phones held upright (COMPACT).** The glass header overlay stays: title with picker and count,
   then round 44px glass Search and More buttons 8px apart; pills and "Updated" on the second row,
-  which folds away on scroll as before. Everything else stays in More, with "Mark all as read"
+  which folds away on scroll as before. Undo closes that row (round at rest, a pill while an offer is
+  fresh, which also unfolds the header). Beside it the time is short ("Updated 44 min ago"), loses
+  its word where that does not fit ("44 min ago"), and on the narrowest phones leaves the
+  number alone, which the selected pill names; nothing there is ever cut. Everything else stays in More, with "Mark all as read"
   right after Refresh (not in History). Nothing floats over the stories but the bottom bar.
 - **Cover (one source or one folder, Editorial).** The photo of the first story shown opens the
   list: it reaches the top edge of the screen, behind the clock and the header, and dissolves into

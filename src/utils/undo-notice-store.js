@@ -1,15 +1,15 @@
-// A pending notice moves to the snackbar only after this long without a mounted slot, so a slot
-// that mounts right away (a list appearing, a jump to the next source) keeps the offer in the
-// chrome and nothing ever shows twice.
+// Give a newly mounted list time to register before using the snackbar.
 export const UNDO_NOTICE_FALLBACK_DELAY_MS = 300
 
 /**
- * Owns WHERE the Undo offer is shown, never WHAT Undo does (the one-shot stores in
- * mark-all-read-undo.js keep that). An offer lives in `undoNoticeState` while an UndoSlot can show
- * it; with none for UNDO_NOTICE_FALLBACK_DELAY_MS it moves to the Arco snackbar for the time that
- * remains. That is the Sources page (no stories to cover) and an offer made from the sidebar while
- * an article covers the list: the list's slot is mounted, but inert and out of sight. An offer
- * already in a slot stays there when an article opens over it: it never moves over the text.
+ * Owns WHEN and WHERE the Undo offer is shown, never WHAT Undo does (mark-all-read-undo.js keeps
+ * that). A `lasting` offer (a bulk mark as read) is fresh for its duration and then rests, with no
+ * timer, until it is used, replaced by a newer lasting one, or the session is reset. A passing offer
+ * covers it meanwhile and ends when used or expired.
+ *
+ * An offer lives in `state` while an UndoSlot can show it. A fresh one with no reachable slot for
+ * UNDO_NOTICE_FALLBACK_DELAY_MS moves to the snackbar for the time that remains: the Sources page,
+ * or an offer made from the sidebar while an article covers the list (the slot is mounted but inert).
  *
  * Pure: `state` is the atom the slots read and `snackbar` is `{ show, remove }`; undo-notice.js
  * wires both to the app.
@@ -21,117 +21,180 @@ export const createUndoNoticeStore = ({
   snackbar,
   state,
 }) => {
-  let current = null
+  let bulk = null
+  let passing = null
   const slots = new Set()
+  const current = () => passing ?? (bulk?.running ? null : bulk)
 
   const hasReachableSlot = () => {
     for (const getElement of slots) {
-      if (!getElement?.()?.closest("[inert]")) {
+      if (!getElement()?.closest("[inert]")) {
         return true
       }
     }
     return false
   }
 
-  const clearFallbackTimer = () => {
-    if (current?.fallbackTimer != null) {
-      clearTimer(current.fallbackTimer)
-      current.fallbackTimer = null
+  const cancelFallback = (notice) => {
+    if (notice.fallbackTimer != null) {
+      clearTimer(notice.fallbackTimer)
     }
+    notice.fallbackTimer = null
+  }
+
+  const stop = (notice) => {
+    cancelFallback(notice)
+    if (notice.timer != null) {
+      clearTimer(notice.timer)
+    }
+    notice.timer = null
+    notice.inFallback = false
+    snackbar.remove(notice.id)
+  }
+
+  const rest = (notice) => {
+    stop(notice)
+    notice.atRest = true
+    notice.reveal = false
   }
 
   const publish = () => {
-    if (!current || current.inFallback) {
+    const notice = current()
+    if (!notice || notice.inFallback) {
       state.set(null)
       return
     }
-    const { detail, id, message, onUndo, reveal } = current
-    state.set({ detail, id, message, onUndo, reveal })
+    const { detail, id, message, reveal, atRest } = notice
+    state.set({ detail, id, message, reveal, atRest, onUndo: () => undo(notice) })
   }
 
   const dismiss = (id) => {
-    // Wherever the notice is (atom or Arco snackbar), that id goes; another id is left alone.
-    snackbar.remove(id)
-    if (!current || current.id !== id) {
+    const notice = passing?.id === id ? passing : bulk?.id === id ? bulk : null
+    if (!notice) {
+      snackbar.remove(id)
       return false
     }
-    clearTimer(current.timer)
-    clearFallbackTimer()
-    const { onClose } = current
-    current = null
+    stop(notice)
+    if (notice === passing) {
+      passing = null
+    } else {
+      bulk = null
+    }
     publish()
-    onClose?.()
+    notice.onClose?.()
     return true
   }
 
-  const moveToFallback = () => {
-    if (!current) {
+  const undo = async (notice) => {
+    if (notice !== current()) {
       return
     }
-    const notice = current
-    notice.fallbackTimer = null
-    if (notice.inFallback || hasReachableSlot()) {
-      return
-    }
-    notice.inFallback = true
-    publish()
-    snackbar.show({
-      id: notice.id,
-      message: notice.message,
-      detail: notice.detail,
-      duration: Math.max(0, notice.expiresAt - now()),
-      undoLabel: notice.undoLabel,
-      onUndo: () => {
-        notice.onUndo?.()
+    if (notice === passing) {
+      notice.onUndo?.()
+      if (notice === passing) {
         dismiss(notice.id)
-      },
+      }
+      return
+    }
+    const wasAtRest = notice.atRest
+    // The coordinator calls start only after acquiring the lease and finding the action.
+    const result = await notice.onUndo(() => {
+      notice.running = true
+      rest(notice)
+      publish()
     })
+    if (bulk !== notice || result.status === "busy") {
+      return
+    }
+    if (result.status === "failed") {
+      notice.running = false
+      publish()
+      return
+    }
+    dismiss(notice.id)
+    if (wasAtRest && result.status === "success") {
+      notice.onRestored?.(notice.message)
+    }
   }
 
   const scheduleFallback = () => {
-    if (!current || current.fallbackTimer != null || current.inFallback || hasReachableSlot()) {
+    const notice = current()
+    if (
+      !notice ||
+      notice.atRest ||
+      notice.fallbackTimer != null ||
+      notice.inFallback ||
+      hasReachableSlot()
+    ) {
       return
     }
-    current.fallbackTimer = setTimer(moveToFallback, UNDO_NOTICE_FALLBACK_DELAY_MS)
+    notice.fallbackTimer = setTimer(() => {
+      notice.fallbackTimer = null
+      if (current() !== notice || hasReachableSlot()) {
+        return
+      }
+      notice.inFallback = true
+      publish()
+      snackbar.show({
+        id: notice.id,
+        message: notice.message,
+        detail: notice.detail,
+        duration: Math.max(0, notice.expiresAt - now()),
+        undoLabel: notice.undoLabel,
+        onUndo: () => undo(notice),
+      })
+    }, UNDO_NOTICE_FALLBACK_DELAY_MS)
   }
 
-  const show = ({ id, message, detail, duration, reveal = true, undoLabel, onUndo, onClose }) => {
-    if (current) {
-      clearTimer(current.timer)
-      clearFallbackTimer()
-      snackbar.remove(current.id)
-      current.onClose?.()
+  const reset = () => {
+    if (bulk) {
+      dismiss(bulk.id)
     }
-    const timer = setTimer(() => dismiss(id), duration)
-    current = {
-      id,
-      message,
-      detail,
-      reveal,
-      undoLabel,
-      onUndo,
-      onClose,
-      expiresAt: now() + duration,
-      timer,
-      fallbackTimer: null,
-      inFallback: false,
+    if (passing) {
+      dismiss(passing.id)
     }
+  }
+
+  const show = (options) => {
+    if (passing) {
+      dismiss(passing.id)
+    }
+    if (bulk) {
+      if (options.lasting) {
+        dismiss(bulk.id)
+      } else if (!bulk.atRest) {
+        rest(bulk)
+      }
+    }
+    const notice = { reveal: true, ...options, atRest: false, expiresAt: now() + options.duration }
+    if (options.lasting) {
+      bulk = notice
+    } else {
+      passing = notice
+    }
+    // Only the presentation has a deadline. The bulk action itself has no timer.
+    notice.timer = setTimer(() => {
+      if (notice === bulk) {
+        rest(notice)
+        publish()
+      } else if (notice === passing) {
+        dismiss(notice.id)
+      }
+    }, options.duration)
     publish()
     scheduleFallback()
-    return id
+    return notice.id
   }
 
   const registerUndoSlot = (getElement = () => null) => {
-    // One entry per registration, so the same function registered twice counts twice.
     const slot = () => getElement()
     slots.add(slot)
-    if (current && hasReachableSlot()) {
-      // A slot is here: cancel a pending fallback and take the offer back from the snackbar, so
-      // nothing shows twice.
-      clearFallbackTimer()
-      if (current.inFallback) {
-        current.inFallback = false
-        snackbar.remove(current.id)
+    const notice = current()
+    if (notice && hasReachableSlot()) {
+      cancelFallback(notice)
+      if (notice.inFallback) {
+        notice.inFallback = false
+        snackbar.remove(notice.id)
         publish()
       }
     }
@@ -142,5 +205,5 @@ export const createUndoNoticeStore = ({
     }
   }
 
-  return { dismiss, registerUndoSlot, show }
+  return { dismiss, registerUndoSlot, reset, show }
 }

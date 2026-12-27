@@ -563,7 +563,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
     await revealCardActions(page)
     await button.click()
     await page.getByRole("menuitem", { name: /Mark articles below as read/i }).click()
-    const undo = page.getByRole("button", { name: "Undo", exact: true })
+    const undo = page.getByRole("button", { name: "Undo", exact: true, disabled: false })
     await expect(undo).toBeVisible()
     await undo.click()
     await expect.poll(() => mock.readIds()).not.toContain(2)

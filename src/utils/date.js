@@ -116,6 +116,15 @@ export const generateCompactRelativeTime = (dateString) => {
   return polyglot.t("date.short_years", { count: Math.floor(days / 365) })
 }
 
+// The short form as a phrase of its own: "just now", "18 min ago", "2 h ago".
+export const generateCompactTimeAgo = (dateString) => {
+  const { polyglot } = polyglotState.get()
+
+  return dayjs().diff(dayjs(dateString), "minute") < 1
+    ? polyglot.t("date.just_now")
+    : polyglot.t("date.time_ago", { time: generateCompactRelativeTime(dateString) })
+}
+
 export const generateReadingTime = (time) => {
   const { polyglot } = polyglotState.get()
 

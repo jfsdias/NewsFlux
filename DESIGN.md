@@ -291,13 +291,24 @@ While selecting, a tap anywhere on a row selects it; nothing opens. Read stories
 and "Mark as read" acts on the unread ones. A selected row has the accent tint over its whole width
 and its check. Leave and count come first in the bar, then the actions; every button is 44 px high.
 
-Every reversible action commits at once and offers **Undo** for about 4 seconds; no
-confirm dialog [lead]. The Undo offer has a fixed place in the chrome and never lies over a
-story: on phone lists a pill in the header's second row (in place of the count / "Updated" block,
-so nothing moves), in rail windows a round button directly below the rail's last button (absolutely
-placed, so no rail button moves), and on Home a round button immediately before Search. Only where
-no such place exists (the Sources page) does the offer fall back to the snackbar for the time that
-remains. Warnings and errors with an error text to read keep the snackbar. Detailed tiers:
+Every reversible action commits at once and offers **Undo**; no confirm dialog [lead]. There are two
+kinds of offer:
+
+- A **lasting** offer is a bulk "mark as read" (all, older, above or below, a source or folder,
+  selected stories, the row of what is not news). It is announced for 8 seconds and then rests: it ends only when it is used,
+  when a newer bulk mark replaces it, or when the session changes. Undoing it at rest says what came
+  back.
+- A **passing** offer is everything else (a row swipe, the type of a story, a highlight). It lasts
+  its own few seconds, covers the lasting one meanwhile, and never costs it.
+
+The Undo has a fixed place in the chrome and never lies over a story. Lists keep the button at all
+times, dim when there is nothing to undo: on phones it closes the header's second row (a pill with
+the word while an offer is fresh, in place of the count / "Updated" block; a round button at rest),
+in rail windows it is the last button under Mark all as read (windows lower than 400px have no room
+for it). Home shows it only while an offer is fresh, immediately before Search. Only where no such
+place exists (the Sources page) does a fresh offer fall back to the snackbar for the time that
+remains. A partial failure keeps its own 8-second warning in the snackbar, and warnings and errors
+with a text to read stay there. The ↶ icon means only "undo". Detailed tiers:
 `docs/design/LIST_ACTION_HIERARCHY.md`.
 
 ### 5.4 What is not news
@@ -333,8 +344,9 @@ remains. Warnings and errors with an error text to read keep the snackbar. Detai
   sort, select; mark older as read, refresh, mark all as read. The owner picks which ones stay in
   Settings › Appearance › List buttons (default all seven, empty pick valid); the others move to the
   rail's More button, which closes the first group so Mark all stays last, and whose menu ends with
-  "Choose buttons". The rail's Undo slot hangs below its last button; nothing in the rail ever moves
-  or covers a story.
+  "Choose buttons". Undo is always the rail's last button and is not one of the choosable ones;
+  nothing in the rail moves when an offer comes or goes. Under 520px of height the rail uses 44px
+  buttons with 4px gaps.
 - **Top header:** the current place's title (wrapping, never cut) plus at most two actions (filter,
   search). Home's in-flow header and the floating list headers are an accepted hierarchy (D10).
 - **The place is always named.** Where a list's header scrolls away (wide windows), its name joins the

@@ -85,6 +85,16 @@ test("the list header does not say 'just now' for ever", async () => {
   assert.equal(container.textContent, "Updated 2 minutes ago")
 })
 
+test("the phone header has a short time, with the word and without it", async () => {
+  const { container } = await render(
+    createElement(UpdatedLabel, { compact: true, polyglot: english.polyglot, updatedAt: START }),
+  )
+  const texts = () => [...container.querySelectorAll("span > span")].map((el) => el.textContent)
+  assert.deepEqual(texts(), ["Updated just now", "just now"])
+  await pass(44)
+  assert.deepEqual(texts(), ["Updated 44 min ago", "44 min ago"])
+})
+
 test("the next and previous stories at the end of an article tell their age", async () => {
   const neighbor = { id: 2, title: "Ferry times", feed: { title: "Outlet" }, published_at: ago(37) }
   const commands = { canNavigateNext: true, canNavigatePrevious: false, nextEntry: neighbor }

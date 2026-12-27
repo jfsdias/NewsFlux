@@ -619,8 +619,8 @@
 
 .list-header-row-secondary {
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+  flex-wrap: nowrap;
+  gap: 6px;
   min-height: 52px;
   padding: 0 16px 8px;
 }
@@ -737,6 +737,7 @@
   align-items: flex-end;
   gap: 2px;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .list-header-status .list-header-meta {
@@ -748,6 +749,58 @@
 
 .list-header-status .list-header-count {
   color: var(--nf-text-secondary);
+}
+
+/* "Updated 44 min ago" where it fits whole, "44 min ago" where it does not. */
+.list-header-updated-time {
+  display: none;
+}
+
+@container (width < 136px) {
+  .list-header-updated-full {
+    display: none;
+  }
+
+  .list-header-updated-time {
+    display: inline;
+  }
+}
+
+/* Narrower than any phone of the owner's: closer spacing keeps the count whole, and the fresh Undo
+   without its word stays inside the window. */
+@media (width < 360px) {
+  .list-header-row-secondary {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+
+  .list-header-row-secondary .list-status-pills.arco-radio-group {
+    gap: 4px;
+  }
+
+  .list-header-undo .nf-undo-slot-label {
+    display: none;
+  }
+}
+
+/* Beside the Undo button the narrowest phones have room for the number alone: the selected pill
+   next to it says what it counts. Screen readers keep the whole label. */
+@container (width < 80px) {
+  .list-header-status .list-header-count-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .list-header-status .list-header-count::after {
+    content: attr(data-count) / "";
+  }
+
+  .list-header-status .list-header-updated {
+    display: none;
+  }
 }
 
 .list-header-date-anchor {
@@ -945,9 +998,9 @@ body[arco-theme="dark"]
   opacity: 0.4;
 }
 
-/* The Undo pill takes the count / "Updated" block's place in the secondary row: the row keeps its
-   height (min-height 52px) and the filter pills keep their position, so nothing moves. */
-.list-header-undo-pill {
+/* Undo closes the secondary row. Its pill takes the count / "Updated" block's place: the row keeps
+   its height (min-height 52px) and the filter pills keep their position, so nothing moves. */
+.list-header-undo {
   flex: none;
   height: 44px;
   margin-inline-start: auto;

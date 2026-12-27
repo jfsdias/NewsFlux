@@ -227,7 +227,9 @@ test("MOBILE-LIST-2: the header shows title, unread count, Unread | All, search 
   const header = page.locator(".search-and-sort-bar-compact")
   await expect(header.locator(".list-header-name")).toHaveText("All")
   await expect(header.locator(".list-header-meta").first()).toHaveText(/^\d+ unread$/)
-  await expect(header.getByText(/^Updated /)).toBeVisible()
+  await expect(header.locator(".list-header-updated")).toHaveText(/just now$/, {
+    useInnerText: true,
+  })
 
   const filter = page.getByRole("radiogroup", { name: "Filter articles by status" })
   await expect(filter.getByRole("radio", { name: "Unread" })).toBeChecked()
@@ -314,7 +316,9 @@ test("MOBILE-LIST-4: the Mark all menu item marks on the first tap and offers Un
   await pill.click()
   await expect(page.getByText("Mark all as read?", { exact: true })).toHaveCount(0)
   await expect.poll(() => readCount(mock)).toBeGreaterThan(100)
-  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Undo", exact: true, disabled: false }),
+  ).toBeVisible()
 
   // The unread list is now empty: calm empty state, and nothing left to mark.
   await expect(page.getByText("No unread stories")).toBeVisible()
@@ -324,7 +328,7 @@ test("MOBILE-LIST-4: the Mark all menu item marks on the first tap and offers Un
   await page.keyboard.press("Escape")
   await expect(pill).toBeHidden()
 
-  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await page.getByRole("button", { name: "Undo", exact: true, disabled: false }).click()
   await expect.poll(() => readCount(mock)).toBe(0)
   await expect(cards(page).first()).toBeVisible()
   await openOptionsMenu(page)
@@ -429,7 +433,7 @@ test("MOBILE-LIST-9: a short swipe toggles read with an indicator and Undo, with
   await expect(page.getByText("Marked as read", { exact: true })).toBeVisible()
   await expect(row.locator(".entry-swipe-indicator")).toHaveCount(0)
 
-  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await page.getByRole("button", { name: "Undo", exact: true, disabled: false }).click()
   await expect.poll(() => mock.readIds()).not.toContain(entryId)
 
   // A drag that stops short of the threshold changes nothing and opens nothing.
@@ -458,7 +462,7 @@ test("MOBILE-LIST-10: a swipe right saves the story for later (the star) instead
   await expect.poll(() => isStarred(mock, entryId)).toBe(!wasStarred)
   expect(await isRead(mock, entryId)).toBe(readBefore)
   await expect(page).toHaveURL(/\/all$/)
-  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await page.getByRole("button", { name: "Undo", exact: true, disabled: false }).click()
   await expect.poll(() => isStarred(mock, entryId)).toBe(wasStarred)
 })
 
@@ -714,7 +718,7 @@ test("MOBILE-LIST-14: menu confirmation marks the list and Undo restores it", as
   await dialog.getByRole("button", { name: "Mark all as read", exact: true }).click()
   await expect.poll(() => readCount(mock)).toBeGreaterThan(0)
   await expect(page).toHaveURL(/\/feed\/(?!1$)\d+$/)
-  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await page.getByRole("button", { name: "Undo", exact: true, disabled: false }).click()
   await expect.poll(() => readCount(mock)).toBe(0)
 })
 

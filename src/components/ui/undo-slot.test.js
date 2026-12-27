@@ -34,3 +34,26 @@ test("an offer is announced, and its button undoes once and leaves", async () =>
   assert.equal(container.querySelector("button"), null)
   assert.equal(container.querySelector("[role=status]").textContent, "")
 })
+
+test("the same focusable list control dims after use and ignores further clicks", async () => {
+  const { container } = await render(createElement(UndoSlot, { permanent: true }))
+  const button = container.querySelector("button")
+  assert.equal(button.getAttribute("aria-disabled"), "true")
+  assert.equal(button.disabled, false)
+  let undone = 0
+  await act(async () =>
+    showUndoNotice({
+      message: "Saved",
+      onUndo: () => (undone += 1),
+      duration: 4000,
+      id: "swipe",
+    }),
+  )
+  assert.equal(button.getAttribute("aria-disabled"), "false")
+  button.focus()
+  await act(async () => button.click())
+  assert.equal(button.ownerDocument.activeElement, button)
+  assert.equal(button.getAttribute("aria-disabled"), "true")
+  button.click()
+  assert.equal(undone, 1)
+})
