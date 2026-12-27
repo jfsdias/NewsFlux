@@ -677,7 +677,7 @@ for (const [name, path, settings, stories = LONG_LIST] of [
     if (name === "copy") {
       await page
         .locator(".article-entry-card-shell")
-        .filter({ has: link })
+        .filter({ has: page.locator(`a.article-entry[data-entry-id="${id}"]`) })
         .locator(".story-copies-button")
         .tap()
       await page.locator(".story-copy").tap()
