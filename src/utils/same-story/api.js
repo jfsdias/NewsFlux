@@ -181,9 +181,6 @@ export const getSameStory = async (
     }
   }
   const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs)
-  if (typeof timer === "object" && typeof timer.unref === "function") {
-    timer.unref()
-  }
 
   try {
     const response = await fetchImpl(SAME_STORY_ENDPOINT, {
