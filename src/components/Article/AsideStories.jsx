@@ -5,6 +5,7 @@ import classNames from "classnames"
 import { useEffect, useId, useState } from "react"
 
 import ArticleRowCard from "./ArticleRowCard"
+import NotNewsBadge from "./NotNewsBadge"
 
 import { polyglotState } from "@/hooks/useLanguage"
 import useMarkIdsRead from "@/hooks/useMarkIdsRead"
@@ -23,12 +24,16 @@ const ROWS_AT_A_TIME = 40
 const neverRead = () => {}
 const ROW_PROPS = {
   compactRow: true,
+  // The label stands beside the reason, under the story.
+  hideKind: true,
   layout: "column",
   observeRead: neverRead,
   presentationClassName: "row-card-shell",
   presenter: ArticleRowCard,
 }
 
+// Between two kinds the line may break, not inside one.
+const NBSP = "\u00A0"
 const getBreakdown = (items, polyglot, showCounts) => {
   const counts = new Map()
   for (const { label } of items) {
@@ -41,7 +46,8 @@ const getBreakdown = (items, polyglot, showCounts) => {
         ? polyglot.t(`not_news.counts.${label}`, { smart_count: count })
         : polyglot.t(`not_news.kinds.${label}`),
     )
-    .join(" · ")
+    .map((part) => part.replaceAll(" ", NBSP))
+    .join(`${NBSP}· `)
 }
 
 /**
@@ -115,11 +121,14 @@ const AsideStories = ({ foldStyle, isSelecting, renderEntry }) => {
       {isOpen && (
         <>
           <div className="aside-stories-rows" id={rowsId} role="list">
-            {items.slice(0, limit).map(({ entry, reasons }) => (
+            {items.slice(0, limit).map(({ entry, label, reasons }) => (
               <div key={entry.id} className="aside-story" role="listitem">
                 {renderEntry(entry, ROW_PROPS)}
                 <div className="aside-story-note">
-                  <span>{describeReason(reasons[0], entry, polyglot)}</span>
+                  <NotNewsBadge entry={entry} isStatic={isSelecting} label={label} />
+                  <span className="aside-story-reason">
+                    {describeReason(reasons[0], entry, polyglot)}
+                  </span>
                   {!isSelecting && (
                     <Button
                       data-testid="this-is-news"

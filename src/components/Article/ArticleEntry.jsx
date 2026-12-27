@@ -98,6 +98,7 @@ const ArticleEntry = ({
   // Extra presenter props (the editorial list decides media and deck per module).
   presenterProps,
   prominence,
+  hideKind = false,
   hideSource = false,
   selectionMode = false,
   bulkSelected = false,
@@ -350,7 +351,7 @@ const ArticleEntry = ({
     feed: sourceFeed,
     // The list's header already names the source of every story.
     hideSource,
-    metaBadge: notNews && (
+    metaBadge: notNews && !hideKind && (
       <NotNewsBadge entry={entry} isStatic={selectionMode} label={notNews.label} />
     ),
     previewContent,

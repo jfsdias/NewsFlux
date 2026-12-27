@@ -1,4 +1,4 @@
-# Feed Triage — deduplicação, repetidas e caça-cliques de SEO
+# Feed Triage — repeated articles
 
 Design doc for the owner-facing summary of the Feed Triage feature (spec v1, 2026-12-18). The
 frozen spec lives with the research scratchpad; this file is the repo copy of what ships and the
@@ -7,20 +7,16 @@ thresholds it uses.
 ## What it does
 
 In "large" views (the current feed/category/All/Today list with **40+ loaded entries**, or one
-feed with **30+ entries published in the last 24 h**), NewsFlux now:
+feed with **30+ entries published in the last 24 h**), NewsFlux groups repeated articles (the same
+story republished with tracking URLs, AMP variants, "ATUALIZADO" prefixes or site-name suffixes)
+under one entry, with an expandable "+N repeats" line. The representative is the entry with the most
+body words, then the oldest, then the smallest id.
 
-1. **Groups repeated articles** (the same story republished with tracking URLs, AMP variants,
-   "ATUALIZADO" prefixes or site-name suffixes) under one entry, with an expandable "+N repeats"
-   line. The representative is the entry with the most body words, then the oldest, then the
-   smallest id.
-2. **Marks likely SEO clickbait** with a discreet badge in the row's meta line; the tooltip lists
-   the 2–3 strongest signals. "Not clickbait" per item is local feedback (per feed, 3 dismissals
-   raise that feed's threshold by +0.1, ceiling 0.95).
+Default product behavior: **group, never hide without an explicit action**. Nothing is marked as read;
+everything is reversible. Kill switch: `feedTriage` (default **on**) in Settings › Reading.
 
-Default product behavior: **group and mark, never hide without an explicit action**. Nothing is
-marked as read; everything is reversible. Kill switch: `feedTriage` (default **on**) in
-Settings › Reading. "Hide clickbait" (`hideClickbait`, default **off**) hides badged entries from
-the list and can be turned off to show them again.
+The clickbait label this feature used to add is retired (2026-12-27): what is not news is told apart by
+rules, in five kinds ([not-news.md](not-news.md)).
 
 ## Layers (cheapest first, each useful alone, all fail-open)
 
@@ -35,11 +31,6 @@ the list and can be turned off to show them again.
   **same-feed pairs included**, 72 h window, top-K 400 pairs, no rerank. Threshold
   `NEAR_DUP_MIN_COSINE` 0.92, env `STORY_RANKER_NEAR_DUP_MIN_COSINE` (closed range 0.80–0.99).
   `/v1/rank` is untouched. Gated by the same build flag `VITE_STORY_CANDIDATE_RANKING`.
-- **L3 (client)** — logistic regression over explainable title/body features; weights versioned
-  in `src/utils/feed-triage/clickbait-model.json`, trained offline by
-  `research/feed-triage/train_clickbait.py` on a hand-written labelled set
-  (`research/feed-triage/clickbait-labeled.jsonl`, 455 titles, 51% PT-BR). Holdout: precision
-  1.000, recall 0.609 at threshold 0.57 (see `research/feed-triage/REPORT.md`).
 
 ## Duplicate decision (deterministic), pair (a, b) is a "repeat" when ANY
 
@@ -58,8 +49,7 @@ Cross-feed pairs with cosine between the existing story grouper's threshold and 
 ## Privacy
 
 Nothing new leaves the device: the server receives only `id, feed_id, published_at, title` — the
-same contract as `/v1/rank`. Content/excerpts never leave; SimHash and the title×body feature are
-computed locally in the worker. "Not clickbait" feedback is stored locally per feed.
+same contract as `/v1/rank`. Content/excerpts never leave; SimHash is computed locally in the worker.
 
 The prominence score's affinity (phase 2b) calls `POST /api/story-candidates/v1/affinity` on the
 same own story-ranker sidecar: the request carries `id` + `title` only — the candidates (the
@@ -74,12 +64,12 @@ nothing else. Titles only, own server; no content, no URLs, no persistence serve
 - Server: `services/story_ranker/{server.py,core.py}`, tests
   `services/story_ranker/tests/test_near_duplicates.py`, Caddy routes
   `/api/story-candidates/v1/near-duplicates`.
-- Client: `src/utils/feed-triage/` (`normalize`, `canonical-url`, `simhash`, `clickbait`,
-  `clickbait-model.json`, `triage`, `api`, `strings`), `src/workers/feed-triage.worker.js`,
+- Client: `src/utils/feed-triage/` (`normalize`, `canonical-url`, `simhash`, `triage`,
+  `api`, `strings`), `src/workers/feed-triage.worker.js`,
   `src/store/feedTriageState.js`.
-- UI: `+N repeats` line and badge in the article list, toggles in `Settings/Reading.jsx`,
-  settings `feedTriage` / `hideClickbait`, copy in PT-BR/EN/ES (`strings.js`).
-- E2E: `e2e/feed-triage.spec.js` (FEED-TRIAGE-1..15; 11–13 run in both the flagged and the
+- UI: `+N repeats` line in the article list, toggle in `Settings/Reading.jsx`, setting `feedTriage`,
+  copy in PT-BR/EN/ES (`strings.js`).
+- E2E: `e2e/feed-triage.spec.js` (FEED-TRIAGE; 11–13 run in both the flagged and the
   unflagged build, 14 is the low-vocabulary SimHash mass-collapse regression).
 
 ## Out of scope

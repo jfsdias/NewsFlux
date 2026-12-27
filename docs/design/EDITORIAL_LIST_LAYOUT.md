@@ -70,7 +70,7 @@ Image class (from `coverCardCandidates`, first candidate, falling back to `cover
 - `none`: no candidate.
 
 Each unsealed page is split in display order into blocks of eight. Day changes close
-the current block. Only unread, scored entries without a clickbait verdict qualify.
+the current block. Only unread, scored entries that are news (not-news.md) qualify.
 Stable descending score selects one lead if the top candidate meets its source gate
 (or the gate is off). The next two eligible stories become mediums. If the gate
 fails, the best two become mediums. Text alone can lead. Other unread stories

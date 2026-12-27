@@ -42,15 +42,22 @@ button.not-news-badge::after {
 
 /* ---------- the row at the end ---------- */
 .aside-stories {
+  /* The magazine and the editorial list run from edge to edge; the other lists have a margin. */
+  --aside-inset: 0px;
+
   box-sizing: border-box;
   width: 100%;
   max-width: 760px;
   margin-inline: auto;
-  padding: 10px 0 14px;
+  padding: 10px var(--aside-inset) 14px;
 }
 
 .entry-list-layout-editorial .aside-stories {
-  padding-inline: 12px;
+  --aside-inset: 12px;
+}
+
+.entry-list-magazine .aside-stories {
+  --aside-inset: var(--feedmag-gap);
 }
 
 .aside-stories-toggle {
@@ -123,22 +130,35 @@ button.not-news-badge::after {
   box-shadow: none;
 }
 
+/* The title and the reason are enough to judge it. */
+.entry-list .aside-story .row-card {
+  padding-block-end: 4px;
+}
+
+.entry-list .aside-story .row-card-excerpt {
+  display: none;
+}
+
 .aside-story-note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0 12px;
+  gap: 0 10px;
   min-height: 44px;
   padding: 0 8px 4px 20px;
   color: var(--nf-text-secondary, var(--color-text-2));
   font: 400 13px/18px var(--nf-font-ui);
 }
 
-.aside-story-note > span {
-  flex: 1 1 12rem;
+.aside-story-reason {
+  flex: 1 1 6rem;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.aside-story-note > .arco-btn {
+  margin-inline-start: auto;
 }
 
 .aside-stories .arco-btn {
@@ -158,6 +178,7 @@ button.not-news-badge::after {
 /* A vertical fold: one column on each half and nothing on the crease; what is alone keeps left. */
 .aside-stories-fold {
   max-width: none;
+  padding-inline: 0;
 }
 
 .aside-stories-fold .aside-stories-rows {
@@ -166,7 +187,16 @@ button.not-news-badge::after {
 }
 
 .aside-stories-fold :is(.aside-stories-toggle, .aside-stories-actions) {
-  max-width: var(--list-fold-left);
+  width: calc(var(--list-fold-left) - var(--aside-inset));
+  margin-inline-start: var(--aside-inset);
+}
+
+.aside-stories-fold .aside-story:nth-child(odd) {
+  margin-inline-start: var(--aside-inset);
+}
+
+.aside-stories-fold .aside-story:nth-child(even) {
+  margin-inline-end: var(--aside-inset);
 }
 
 /* ---------- the sheet ---------- */

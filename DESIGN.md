@@ -281,11 +281,11 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
 
 ### 5.3 Item actions
 
-| Tier         | Where              | Actions                                                                                       |
-| ------------ | ------------------ | --------------------------------------------------------------------------------------------- |
-| Frequent     | Swipe on the card  | Mark read / unread, save                                                                      |
-| Secondary    | Long press, or `⋯` | Share, open original, mute source or word, "Why is this large?", mark as clickbait/propaganda |
-| Many at once | Multi-select bar   | Share, mark read, **mark as clickbait/propaganda**, **not clickbait** [owner]                 |
+| Tier         | Where              | Actions                                                                                                |
+| ------------ | ------------------ | ------------------------------------------------------------------------------------------------------ |
+| Frequent     | Swipe on the card  | Mark read / unread, save                                                                               |
+| Secondary    | Long press, or `⋯` | Share, open original, mute source or word, "Why is this large?", set its type (news, offer, lottery …) |
+| Many at once | Multi-select bar   | Share, mark read, **set type** [owner]                                                                 |
 
 While selecting, a tap anywhere on a row selects it; nothing opens. Read stories can be selected too,
 and "Mark as read" acts on the unread ones. A selected row has the accent tint over its whole width
@@ -299,6 +299,14 @@ placed, so no rail button moves), and on Home a round button immediately before 
 no such place exists (the Sources page) does the offer fall back to the snackbar for the time that
 remains. Warnings and errors with an error text to read keep the snackbar. Detailed tiers:
 `docs/design/LIST_ACTION_HIERARCHY.md`.
+
+### 5.4 What is not news
+
+- Offers, lottery, tutorials, paid pieces and bait gather in **one closed row at the end of the list**
+  [owner], which says how many of each kind and, opened, why each story is there. Never marked read by
+  itself, never the story that opens a page; each kind can instead stay in place with a label or hide.
+- **This is news** gives a story back in one tap. The label opens the reason and the types.
+  ([docs/design/not-news.md](docs/design/not-news.md))
 
 ## 6. Bars, selectors and settings
 

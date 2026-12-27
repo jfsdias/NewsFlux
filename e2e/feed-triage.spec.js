@@ -4,13 +4,13 @@ import { cards, entryIds } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /**
- * FEED-TRIAGE-1..15 — feed triage (dedupe + repeats + SEO clickbait + LLM review) end to end.
+ * FEED-TRIAGE — feed triage (repeats of one story in one feed) end to end.
  *
  * The synthetic Miniflux serves `/__e2e/triage`: one big aggregator feed ("Grande Portal", id 90)
  * with 63 entries, including 3 republications of one story (utm/amp URL variants), 2
- * "ATUALIZADO"/site-suffix variants, 1 pair with different numbers (must NOT group), 5 clickbait
- * titles, 5 legitimate "Veja ..." titles, 1 same-feed paraphrase pair, 43 distinct fillers and 1
- * uncertain-band entry (5062) that only the mocked LLM review confirms (FEED-TRIAGE-11).
+ * "ATUALIZADO"/site-suffix variants, 1 pair with different numbers (must NOT group), 1 same-feed
+ * paraphrase pair and 43 distinct fillers. A few of its titles are not news and stand in the row at
+ * the end of the list (e2e/not-news.spec.js).
  * The app server proxies /api/story-candidates/* to the mock, whose near-duplicates stand-in
  * answers title-token cosine pairs (same feed included, 72 h, raw pairs down to the 0.85 review
  * floor, top 400, near_dup_min_cosine 0.92 echoed) and whose triage-review stand-in answers
@@ -22,21 +22,19 @@ import { expect, test } from "./support/fixtures.js"
  * asserts they do NOT collapse.
  *
  * Entry ids: 5000-5002 chuva (republished), 5003-5004 incendio (ATUALIZADO), 5005 "3 mortos",
- * 5006 "5 mortos", 5007-5011 clickbait, 5012-5016 "Veja ..." legit, 5017-5018 paraphrase pair,
- * 5019-5061 fillers, 5062 uncertain-band "Entenda ..." entry; 6000-6149 the low-vocab entries.
+ * 5006 "5 mortos", 5017-5018 paraphrase pair, 5019-5061 fillers; 6000-6149 the low-vocab entries.
  *
- * Invariant under test: triage only groups and marks. It never sends a read/unread mutation to
- * Miniflux and never hides anything without an explicit user action. The LLM review only
- * confirms or clears marks inside the uncertain band and never overrides heuristic hits,
- * the number/negation vetoes or the owner's "not clickbait" feedback.
+ * Invariant under test: triage only groups. It never sends a read/unread mutation to Miniflux and
+ * never hides anything the reader cannot open in place. The LLM review only confirms or clears
+ * uncertain pairs and never overrides heuristic hits or the number/negation vetoes.
  *
  * Build convention (same as e2e/sim-profile.spec.js): every scenario ID passes in BOTH builds —
  * the CI e2e job builds with VITE_DISCOVER=1 only, so VITE_STORY_CANDIDATE_RANKING is off there.
- * L1 (local) and L3 run in both builds; the L2 near-duplicates and the LLM triage-review calls
- * exist only in the flagged build. FEED-TRIAGE-11..13 therefore branch on RANKING_BUILD: in the
- * flagged build they exercise the review; in the unflagged build they assert the feature leaves
- * no trace — no near-duplicates/review request and no LLM badge, marks exactly as L1+L3 left
- * them. FEED-TRIAGE-14 passes in both builds (the low-vocab view must not collapse either way).
+ * L1 (local) runs in both builds; the L2 near-duplicates and the LLM triage-review calls exist only
+ * in the flagged build. FEED-TRIAGE-11..13 therefore branch on RANKING_BUILD: in the flagged build
+ * they exercise the review; in the unflagged build they assert the feature leaves no trace — no
+ * near-duplicates/review request, groups exactly as L1 left them. FEED-TRIAGE-14 passes in both
+ * builds (the low-vocab view must not collapse either way).
  */
 
 const RANKING_BUILD = process.env.VITE_STORY_CANDIDATE_RANKING === "1"
@@ -51,10 +49,7 @@ const SETTINGS = {
 const CHUVA = [5000, 5001, 5002]
 const INCENDIO = [5003, 5004]
 const NUMBERS = [5005, 5006]
-const BAIT = [5007, 5008, 5009, 5010, 5011]
-const VEJA = [5012, 5013, 5014, 5015, 5016]
 const PARAPHRASE = [5017, 5018]
-const UNCERTAIN = 5062
 
 const seedTriage = async (mock) => {
   await fetch(`${mock.url}/__e2e/triage`).then((r) => r.json())
@@ -76,9 +71,6 @@ const openTriage = async (openApp, options = {}) => {
 
 const repeatedToggle = (page, entryId) =>
   page.locator(`[data-testid="repeated-toggle"][data-entry-id="${entryId}"]`)
-const badges = (page) => page.locator('[data-testid="clickbait-badge"]')
-const badgeFor = (page, entryId) =>
-  page.locator(`[data-testid="clickbait-badge"][data-entry-id="${entryId}"]`)
 const cardFor = (page, entryId) => page.locator(`a.article-entry[data-entry-id="${entryId}"]`)
 
 const waitForTriage = async (page) => {
@@ -174,80 +166,6 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     expect(await mock.mutations()).toEqual([])
   })
 
-  test("FEED-TRIAGE-3: clickbait badge with a signals tooltip; legitimate 'Veja' titles are not badged", async ({
-    openApp,
-    mock,
-  }) => {
-    await seedTriage(mock)
-    const { page } = await openTriage(openApp)
-    await waitForTriage(page)
-    // Wait for the clickbait badges (L3 runs with the same triage pass).
-    await expect(badges(page)).toHaveCount(BAIT.length)
-    for (const id of BAIT) {
-      await expect(badgeFor(page, id)).toBeVisible()
-    }
-    for (const id of VEJA) {
-      expect(await badgeFor(page, id).count()).toBe(0)
-    }
-
-    // The tooltip lists the strongest signals. The badge sits inside the card anchor, so hover is
-    // dispatched directly on the badge (pointer events land on the anchor otherwise).
-    await badgeFor(page, BAIT[0]).dispatchEvent("mouseover")
-    const tooltip = page.locator(".clickbait-tooltip").first()
-    await expect(tooltip).toBeVisible()
-    await expect(tooltip.locator("li").first()).toBeVisible()
-    expect(await tooltip.locator("li").count()).toBeGreaterThanOrEqual(1)
-    expect(await mock.mutations()).toEqual([])
-  })
-
-  test("FEED-TRIAGE-4: 'Hide clickbait' hides the badged entries and turning it off brings them back", async ({
-    openApp,
-    mock,
-  }) => {
-    await seedTriage(mock)
-    const hidden = await openTriage(openApp, { settings: { hideClickbait: true } })
-    await waitForTriage(hidden.page)
-    await expect(badges(hidden.page)).toHaveCount(0)
-    for (const id of BAIT) {
-      expect(await cardFor(hidden.page, id).count()).toBe(0)
-    }
-    const hiddenCount = await cards(hidden.page).count()
-
-    // Reversible: with the toggle off the same entries are back and badged again.
-    const shown = await openTriage(openApp, { settings: { hideClickbait: false } })
-    await waitForTriage(shown.page)
-    await expect(badges(shown.page)).toHaveCount(BAIT.length)
-    for (const id of BAIT) {
-      await expect(cardFor(shown.page, id)).toBeVisible()
-    }
-    const shownCount = await cards(shown.page).count()
-    expect(shownCount).toBe(hiddenCount + BAIT.length)
-    expect(await mock.mutations()).toEqual([])
-  })
-
-  test("FEED-TRIAGE-5: 'Not clickbait' removes the badge for that item (local feedback)", async ({
-    openApp,
-    mock,
-  }) => {
-    await seedTriage(mock)
-    const { page } = await openTriage(openApp)
-    await waitForTriage(page)
-    await expect(badges(page)).toHaveCount(BAIT.length)
-
-    // Open the entry's context menu and use the per-item action.
-    await cardFor(page, BAIT[0]).click({ button: "right" })
-    const action = page.getByRole("menuitem", { name: "Not clickbait" })
-    await expect(action).toBeVisible()
-    await action.click()
-
-    await expect(badgeFor(page, BAIT[0])).toHaveCount(0)
-    // The other badged entries are untouched.
-    await expect(badges(page)).toHaveCount(BAIT.length - 1)
-    // Local feedback only: nothing goes to the server.
-    expect(await mock.mutations()).toEqual([])
-    expect(await mock.readIds()).toEqual([])
-  })
-
   test("FEED-TRIAGE-6: a small view (< 40 entries) runs no triage", async ({ openApp, mock }) => {
     // Default dataset: feed 2 has 25 entries, all well spread in time.
     const { page } = await openApp({
@@ -257,7 +175,6 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await expect(cards(page).first()).toBeVisible()
     await page.waitForTimeout(1500)
     expect(await page.locator('[data-testid="repeated-toggle"]').count()).toBe(0)
-    expect(await badges(page).count()).toBe(0)
     await noTriageL2Request(mock)
     expect(await mock.mutations()).toEqual([])
   })
@@ -270,7 +187,6 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     const { page } = await openTriage(openApp, { settings: { feedTriage: false } })
     await page.waitForTimeout(1500)
     expect(await page.locator('[data-testid="repeated-toggle"]').count()).toBe(0)
-    expect(await badges(page).count()).toBe(0)
     // Nothing is collapsed: every repeated entry is displayed.
     const ids = await entryIds(page)
     for (const id of [...CHUVA, ...INCENDIO, ...PARAPHRASE]) {
@@ -280,7 +196,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     expect(await mock.mutations()).toEqual([])
   })
 
-  test("FEED-TRIAGE-8: server down (fail-open) keeps L1+L3 — repeats still group, badges still show", async ({
+  test("FEED-TRIAGE-8: server down (fail-open) keeps L1 — repeats still group", async ({
     openApp,
     mock,
   }) => {
@@ -290,8 +206,6 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await waitForTriage(page)
     // L1 (canonical URL / normalized title) still groups the republications and ATUALIZADO pair.
     await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
-    // L3 still badges the clickbait entries.
-    await expect(badges(page)).toHaveCount(BAIT.length)
     expect(await mock.mutations()).toEqual([])
   })
 
@@ -366,9 +280,8 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await seedTriage(mock)
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
-    // Interact with the triage UI: expand a group and trigger a badge tooltip.
+    // Interact with the triage UI: expand a group.
     await page.locator('[data-testid="repeated-toggle"]').first().click()
-    await badgeFor(page, BAIT[0]).dispatchEvent("mouseover")
     await page.waitForTimeout(500)
     expect(await mock.mutations()).toEqual([])
     expect(await mock.readIds()).toEqual([])
@@ -377,7 +290,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     expect(state.read).toEqual([])
   })
 
-  test("FEED-TRIAGE-11: a mocked review upgrades an uncertain mark (LLM badge, band only)", async ({
+  test("FEED-TRIAGE-11: the review is asked about uncertain pairs only, and never joins two different facts", async ({
     openApp,
     mock,
   }) => {
@@ -385,49 +298,31 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await mock.triageReview("ok")
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
-    if (!RANKING_BUILD) {
-      // Unflagged build: the review feature leaves no trace — no request, no LLM badge, the
-      // marks stay exactly as L1+L3 left them.
+    if (RANKING_BUILD) {
+      // The L1 groups show before L2 answers, so poll until the review request has been sent.
+      await expect
+        .poll(
+          async () => {
+            const requests = await mock.triageReviewRequests()
+            return requests.length
+          },
+          { timeout: 10_000 },
+        )
+        .toBeGreaterThan(0)
+      for (const request of await mock.triageReviewRequests()) {
+        expect(request.items).toBeLessThanOrEqual(40)
+        expect(request.titlesOnly).toBe(true)
+        expect(request.apiKey).toBe("e2e-token")
+        expect(request.kinds).toEqual(["dup_pair"])
+      }
+    } else {
+      // Unflagged build: the review feature leaves no trace.
       await page.waitForTimeout(1500)
       expect(await mock.triageReviewRequests()).toEqual([])
       const hits = await mock.requests()
       expect(hits.some((hit) => hit.includes("triage-review"))).toBe(false)
-      await expect(badges(page)).toHaveCount(BAIT.length)
-      await expect(badgeFor(page, UNCERTAIN)).toHaveCount(0)
-      await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
-      expect(await mock.mutations()).toEqual([])
-      return
     }
-    // The review request carried only the uncertain band: titles only, <= 40 items. (The L1+L3
-    // marks publish before L2 answers, so poll until the review request has been sent.)
-    await expect
-      .poll(
-        async () => {
-          const requests = await mock.triageReviewRequests()
-          return requests.length
-        },
-        { timeout: 10_000 },
-      )
-      .toBeGreaterThan(0)
-    const reviewRequests = await mock.triageReviewRequests()
-    for (const request of reviewRequests) {
-      expect(request.items).toBeLessThanOrEqual(40)
-      expect(request.titlesOnly).toBe(true)
-      expect(request.apiKey).toBe("e2e-token")
-    }
-    const allKinds = new Set(reviewRequests.flatMap((request) => request.kinds))
-    expect(allKinds.has("clickbait")).toBe(true)
-    // The uncertain "Entenda ..." entry (score in [0.35, 0.70), below the 0.57 threshold) is
-    // confirmed by the review and gets the badge with the LLM signal.
-    await expect(badgeFor(page, UNCERTAIN)).toBeVisible()
-    await badgeFor(page, UNCERTAIN).dispatchEvent("mouseover")
-    await expect(page.locator('[data-testid="clickbait-tooltip"]')).toContainText("LLM review")
-    // The 5 real clickbait entries stay badged; the "Veja ..." band entries are cleared, not badged.
-    await expect(badges(page)).toHaveCount(BAIT.length + 1)
-    for (const id of VEJA) {
-      await expect(badgeFor(page, id)).toHaveCount(0)
-    }
-    // The vetoed 3/5-mortos pair stays ungrouped even though the review "confirmed" it.
+    // The vetoed 3/5-mortos pair stays ungrouped even though the review "confirms" it.
     await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
     expect(await mock.mutations()).toEqual([])
   })
@@ -441,8 +336,8 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
     if (RANKING_BUILD) {
-      // The review was attempted (band items exist) but failed: marks stay exactly as L1+L3
-      // left them. (The L1+L3 marks publish before L2 answers, so poll until the request was sent.)
+      // The review was attempted (band items exist) but failed: marks stay exactly as L1
+      // left them. (The L1 marks publish before L2 answers, so poll until the request was sent.)
       await expect
         .poll(
           async () => {
@@ -461,31 +356,27 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
       expect(hits.some((hit) => hit.includes("triage-review"))).toBe(false)
       expect(await mock.triageReviewRequests()).toEqual([])
     }
-    await expect(badges(page)).toHaveCount(BAIT.length)
-    await expect(badgeFor(page, UNCERTAIN)).toHaveCount(0)
     await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
     // Fail-open is silent: no error toast or notification.
     await expect(page.locator(".arco-notification, .arco-message")).toHaveCount(0)
     expect(await mock.mutations()).toEqual([])
   })
 
-  test("FEED-TRIAGE-13: a hung near-duplicates request still publishes the L1+L3 marks", async ({
+  test("FEED-TRIAGE-13: a hung near-duplicates request still publishes the L1 marks", async ({
     openApp,
     mock,
   }) => {
     await seedTriage(mock)
-    // The L2 mock never answers at all: the client must publish L1+L3 immediately and only then
+    // The L2 mock never answers at all: the client must publish L1 immediately and only then
     // give up on L2 within its own timeout.
     await mock.fault("near-duplicates", "hang")
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
     // L1 still groups the republications, the ATUALIZADO pair and the paraphrase pair.
     await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
-    // L3 still badges the clickbait entries.
-    await expect(badges(page)).toHaveCount(BAIT.length)
     const hits = await mock.requests()
     // In the unflagged build the L2 endpoint is not wired: no near-duplicates request at all,
-    // and no review request either — L1+L3 alone produced the marks above.
+    // and no review request either — L1 alone produced the marks above.
     expect(hits.some((hit) => hit.includes("near-duplicates"))).toBe(RANKING_BUILD)
     expect(hits.some((hit) => hit.includes("triage-review"))).toBe(false)
     // Fail-open is silent: no error toast or notification.

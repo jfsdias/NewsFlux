@@ -80,7 +80,6 @@ const READING_GESTURES_OFF_TOGGLES = [
   "Jump to next unread after marking all as read",
   "Open source links when clicking articles",
   "Auto-save fetched content",
-  "Hide clickbait",
   "Keep LLM verdicts as training candidates",
 ]
 
