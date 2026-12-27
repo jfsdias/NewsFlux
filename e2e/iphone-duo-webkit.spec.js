@@ -391,6 +391,20 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
       })
     expect(oneLineTitle).toBeGreaterThanOrEqual(MIN_TARGET)
 
+    // The list keeps all its buttons beside an open story, and marking all leaves the story open.
+    const markAll = entryColumn(page).getByRole("button", { name: "Mark all as read", exact: true })
+    await expect(markAll).toBeVisible()
+    const markAllBox = await boxOf(markAll)
+    expect(markAllBox.right).toBeLessThanOrEqual(467)
+    await markAll.tap()
+    await expect
+      .poll(async () => {
+        const { unread } = await mock.state()
+        return unread
+      })
+      .toBe(0)
+    await expect(reader(page).locator(".article-title")).toContainText(`Notícia ${first}:`)
+
     await page.getByRole("button", { name: "Back to list" }).first().tap()
     await expect(page).toHaveURL(/\/all$/)
     await expect(reader(page)).toHaveCount(0)
@@ -551,6 +565,35 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
         expect(pageBox.left, name).toBeGreaterThanOrEqual(FOLD)
         expect(await textAcrossFold(page, ".settings-modal"), name).toEqual([])
         expect(await targetsInBand(page), name).toEqual([])
+        // Half a screen is a phone's width: a title and its text take the whole line and the control
+        // goes under them. Only a switch keeps the end of the row, and one drop-down where it fits.
+        const settingRows = panel.locator(".setting-row:has(> .setting-row-header)")
+        const squeezed = await settingRows.evaluateAll((nodes) =>
+          nodes
+            .filter((node) => node.getClientRects().length > 0)
+            .filter((node) => {
+              const text = node.querySelector(".setting-row-header").getBoundingClientRect()
+              const control = node.querySelector(".setting-control")
+              const beside = control.getBoundingClientRect().top < text.bottom - 1
+              return (
+                beside && !control.querySelector(":scope > :is(.arco-switch, .arco-select-single)")
+              )
+            })
+            .map((node) => node.querySelector("h6")?.textContent),
+        )
+        expect(squeezed, name).toEqual([])
+        // Under its title, a control starts at the title's edge.
+        const indented = await settingRows.evaluateAll((nodes) =>
+          nodes
+            .filter((node) => node.getClientRects().length > 0)
+            .filter((node) => {
+              const text = node.querySelector(".setting-row-header").getBoundingClientRect()
+              const control = node.querySelector(".setting-control > *").getBoundingClientRect()
+              return control.top >= text.bottom - 1 && Math.abs(control.left - text.left) > 1
+            })
+            .map((node) => node.querySelector("h6")?.textContent),
+        )
+        expect(indented, name).toEqual([])
       }
       await sheet.getByRole("tab", { name: "Appearance", exact: true }).tap()
       const colours = await sheet

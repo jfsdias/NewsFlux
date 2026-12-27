@@ -149,6 +149,7 @@ const SummaryEngineSetting = () => {
   const deviceReady = summarize || translate
   // Always true on the web, where this page does not exist without the server.
   const serverReady = useServerAiReady()
+  const engine = serverReady ? aiSummaryEngine : SUMMARY_ENGINE_DEVICE
 
   const commitName = () => {
     if (nameDraft !== null) {
@@ -169,7 +170,7 @@ const SummaryEngineSetting = () => {
           aria-label={polyglot.t("article_intelligence.engine_label")}
           className="summary-engine__choices"
           direction="vertical"
-          value={serverReady ? aiSummaryEngine : SUMMARY_ENGINE_DEVICE}
+          value={engine}
           onChange={(value) => updateSettings({ aiSummaryEngine: value })}
         >
           <Radio disabled={!serverReady} value={SUMMARY_ENGINE_SERVER}>
@@ -185,7 +186,8 @@ const SummaryEngineSetting = () => {
             </Radio>
           )}
         </Radio.Group>
-        {isNative && (
+        {/* What the phone's AI does when it is the choice, or why it cannot be. */}
+        {isNative && (engine === SUMMARY_ENGINE_DEVICE || !summarize) && (
           <>
             <Typography.Text className="summary-engine__note" type="secondary">
               <PhoneAiStatus polyglot={polyglot} />

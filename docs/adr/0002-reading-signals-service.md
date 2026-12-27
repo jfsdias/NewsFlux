@@ -46,7 +46,7 @@ Not accepted or stored: entry IDs, titles, URLs, content, search text, timestamp
 - `GET /v1/affinity`: per-source decayed counts, affinity, state and window.
 - `GET /v1/export`: all aggregates for the account as JSON.
 - `POST /v1/signals/reset`: reset; deletes every row for the account. (A POST route, because the shared Miniflux-key CORS policy allows only GET, POST and OPTIONS.)
-- `GET /healthz`.
+- `GET /healthz`. Needs no key; the reader sends it anyway, because a proxy in front of the server may refuse `/api` calls without one.
 
 ## Answers to the §6 questions
 

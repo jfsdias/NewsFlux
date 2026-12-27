@@ -363,6 +363,39 @@
   container-type: inline-size;
 }
 
+/* The page beside the list has its rows as a phone has them, whatever the width of the window: the
+   title and its text on the whole line, the control under them. A switch keeps the end of the row. */
+@container (max-width: 640px) {
+  .settings-compact .setting-row:has(> .setting-control > :not(.arco-switch)) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .settings-compact .setting-row > .setting-control:has(> :not(.arco-switch)) {
+    width: 100%;
+    max-width: none;
+  }
+
+  /* Under the title, the control starts where the title does. */
+  .settings-compact
+    .setting-control
+    > :is(.input-slider, .input-number, .home-page-summary.arco-btn) {
+    margin-left: 0;
+    width: 100%;
+    max-width: none;
+  }
+
+  .settings-compact .setting-control > .home-page-summary.arco-btn {
+    justify-content: space-between;
+    min-height: 44px;
+  }
+
+  .settings-compact .hotkey-editor {
+    justify-content: flex-start;
+  }
+}
+
 /* Selects sit beside their title only when it keeps at least 120px; on narrower pages (most phones)
    they stay under it, full width. */
 @container (min-width: 408px) {

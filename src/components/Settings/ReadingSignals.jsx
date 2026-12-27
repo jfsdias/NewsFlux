@@ -10,8 +10,8 @@ import { probeReadingSignals } from "@/apis/reading-signals"
 import { polyglotState } from "@/hooks/useLanguage"
 import { learnFromReadingState, setLearnFromReading } from "@/store/readingSignalsState"
 
-// NF-0903: opt-in learning. Turning it on first checks that the reading-signals service is
-// reachable on this server; otherwise the setting stays off and nothing is sent. Resetting what was
+// NF-0903: opt-in learning. Turning it on first checks that the reading-signals service answers;
+// otherwise the setting stays off, says which of the two went wrong, and nothing is sent. Resetting what was
 // learned lives with the other destructive actions in Data (DataSettings).
 const ReadingSignals = () => {
   const { polyglot } = useStore(polyglotState)
@@ -25,10 +25,17 @@ const ReadingSignals = () => {
     }
     setChecking(true)
     try {
-      if (await probeReadingSignals()) {
+      const service = await probeReadingSignals()
+      if (service === "ready") {
         setLearnFromReading(true)
       } else {
-        Message.warning(polyglot.t("settings.learn_from_reading_unavailable"))
+        Message.warning(
+          polyglot.t(
+            service === "missing"
+              ? "settings.learn_from_reading_unavailable"
+              : "settings.learn_from_reading_unreachable",
+          ),
+        )
       }
     } finally {
       setChecking(false)

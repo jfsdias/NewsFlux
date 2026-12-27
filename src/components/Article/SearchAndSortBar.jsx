@@ -73,7 +73,6 @@ const SearchAndSortBar = ({
   onShareSelected,
 }) => {
   const {
-    activeContent,
     articleListError,
     articleListUpdatedAt,
     filterDate,
@@ -83,7 +82,6 @@ const SearchAndSortBar = ({
     isArticleListReady,
   } = useStore(contentState, {
     keys: [
-      "activeContent",
       "articleListError",
       "articleListUpdatedAt",
       "filterDate",
@@ -324,7 +322,6 @@ const SearchAndSortBar = ({
   if (railMode && !homeMode) {
     return (
       <ListControlRail
-        activeContent={activeContent}
         articleListError={articleListError}
         articleListUpdatedAt={articleListUpdatedAt}
         closeSearchModal={closeSearchModal}

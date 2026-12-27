@@ -71,7 +71,7 @@ Impressions reuse the `IntersectionObserver` pattern of `useReadOnScroll`; read 
 
 ## Client delivery notes (NF-0903)
 
-- No build flag: the client calls the same-origin path `/api/reading-signals`. Turning the setting on first checks `GET /api/reading-signals/healthz` for `{"status": "ok"}`; on any other answer (including the app shell when the route does not exist) the setting stays off.
+- No build flag: the client calls the same-origin path `/api/reading-signals`. Turning the setting on first checks `GET /api/reading-signals/healthz` for `{"status": "ok"}`; on any other answer (including the app shell when the route does not exist) the setting stays off. The check carries the account key like every other call: the service does not ask for it there, but a proxy in front of the server may refuse `/api` calls without one, and learning could then never be turned on from outside. When nobody answers, the message says so, not that the service is missing.
 - While off, nothing is observed, recorded or sent. Turning it off discards unsent local counters; turning it on starts from an empty local state.
 - Pending counters live in `localStorage` (`reading-signals-v1`) under the SHA-256 account fingerprint used by reading continuity, and are flushed after 30 s or when the page is hidden (`keepalive`). Only the current day's entry IDs are kept, to count each entry once, and are dropped at the next day.
 - The setting is excluded from settings backups, so an import never turns learning on.
