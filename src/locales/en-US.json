@@ -407,7 +407,6 @@
     "share": "Share",
     "copy_links": "Copy links",
     "links_copied": "Links copied",
-    "clickbait": "Clickbait/propaganda",
     "read_success": "Marked %{smart_count} selected articles as read",
     "partial_result": "Only %{marked} of %{total} selected articles were confirmed as read",
     "read_error": "Could not mark selected articles as read",
@@ -531,17 +530,52 @@
     "view_picker_all": "All folders",
     "view_picker_option": "%{name}, %{count} unread",
     "show_repeated": "Show %{smart_count} repeat |||| Show %{smart_count} repeats",
-    "hide_repeated": "Hide repeats",
-    "clickbait_badge": "Likely clickbait",
-    "not_clickbait_action": "Not clickbait",
-    "mark_clickbait_action": "Mark as clickbait/propaganda",
-    "clear_mark_action": "Clear mark",
-    "clickbait_signals_title": "Clickbait signals"
+    "hide_repeated": "Hide repeats"
   },
   "owner_marks": {
-    "marked_clickbait": "Marked as clickbait/propaganda |||| %{smart_count} marked as clickbait/propaganda",
-    "marked_not_clickbait": "Marked as not clickbait |||| %{smart_count} marked as not clickbait",
-    "cleared": "Mark cleared |||| %{smart_count} marks cleared"
+    "marked_not_news": "Marked as not news |||| %{smart_count} marked as not news",
+    "marked_news": "Marked as news |||| %{smart_count} marked as news"
+  },
+  "not_news": {
+    "title": "Outside the news",
+    "title_count": "Outside the news · %{count}",
+    "kinds": {
+      "sponsored": "Sponsored",
+      "lottery": "Lottery",
+      "deal": "Shop offers",
+      "guide": "Tips and how-tos",
+      "clickbait": "Clickbait"
+    },
+    "badges": {
+      "sponsored": "Sponsored",
+      "lottery": "Lottery",
+      "deal": "Shop offer",
+      "guide": "Tip or how-to",
+      "clickbait": "Clickbait",
+      "owner": "Not news"
+    },
+    "counts": {
+      "sponsored": "%{smart_count} sponsored",
+      "lottery": "%{smart_count} lottery",
+      "deal": "%{smart_count} shop offer |||| %{smart_count} shop offers",
+      "guide": "%{smart_count} tip or how-to |||| %{smart_count} tips and how-tos",
+      "clickbait": "%{smart_count} clickbait",
+      "owner": "%{smart_count} marked by you"
+    },
+    "reasons": {
+      "title": "“%{value}” in the title",
+      "text": "“%{value}” in the text",
+      "section": "In the site’s %{value} section",
+      "tag": "The site files it under “%{value}”",
+      "author": "Signed by “%{value}”",
+      "links": "Links to %{value}",
+      "owner": "You marked it"
+    },
+    "why": "Why this is outside the news",
+    "this_is_news": "This is news",
+    "not_news": "Not news",
+    "mark_read": "Mark this one as read |||| Mark these %{smart_count} as read",
+    "show_more": "Show %{smart_count} more"
   },
   "article_toc": {
     "tooltip": "Table of contents",
@@ -1414,9 +1448,17 @@
     "learn_from_reading_sources": "%{smart_count} source |||| %{smart_count} sources",
     "discover": "Discover",
     "feed_triage_label": "Story triage",
-    "feed_triage_description": "In large views, group repeated articles under one entry and mark likely SEO clickbait. Nothing is hidden or marked read without your action.",
-    "hide_clickbait_label": "Hide clickbait",
-    "hide_clickbait_description": "When story triage marks an entry as likely clickbait, hide it from the list. Reversible: turn this off to show them again.",
+    "feed_triage_description": "In large views, group repeated articles under one entry. Nothing is hidden or marked read without your action.",
+    "section_not_news": "Outside the news",
+    "not_news_description": "What to do with stories that are something else. Each one says why, and “This is news” brings it back. Nothing is marked as read by itself.",
+    "not_news_option_aside": "Gather at the end",
+    "not_news_option_label": "Keep in place, with a label",
+    "not_news_option_hide": "Hide",
+    "not_news_sponsored_description": "Paid stories that say so.",
+    "not_news_lottery_description": "Draws, numbers and prizes. News about a lottery stays.",
+    "not_news_deal_description": "Discounts, coupons, gift lists and buying guides.",
+    "not_news_guide_description": "Tutorials, recipes, where to watch, horoscopes and quizzes.",
+    "not_news_clickbait_description": "Titles that hide what the story is about, and stories you marked “Not news”.",
     "triage_review_keep_candidates_label": "Keep LLM verdicts as training candidates",
     "triage_review_keep_candidates_description": "When story triage asks the server's review model about uncertain marks, keep those verdicts on this device as candidates for future model training. They are never sent anywhere. Off by default."
   },

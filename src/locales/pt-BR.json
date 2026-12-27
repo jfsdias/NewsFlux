@@ -407,7 +407,6 @@
     "share": "Enviar",
     "copy_links": "Copiar links",
     "links_copied": "Links copiados",
-    "clickbait": "Clickbait/propaganda",
     "read_success": "Artigos selecionados marcados como lidos: %{smart_count}",
     "partial_result": "Somente %{marked} de %{total} artigos selecionados foram confirmados como lidos",
     "read_error": "Não foi possível marcar os artigos selecionados como lidos",
@@ -531,17 +530,52 @@
     "view_picker_all": "Todas as pastas",
     "view_picker_option": "%{name}, não lidos: %{count}",
     "show_repeated": "Mostrar %{smart_count} repetição |||| Mostrar %{smart_count} repetições",
-    "hide_repeated": "Ocultar repetições",
-    "clickbait_badge": "Provável clickbait",
-    "not_clickbait_action": "Não é clickbait",
-    "mark_clickbait_action": "Marcar como clickbait/propaganda",
-    "clear_mark_action": "Remover marcação",
-    "clickbait_signals_title": "Sinais de clickbait"
+    "hide_repeated": "Ocultar repetições"
   },
   "owner_marks": {
-    "marked_clickbait": "Marcada como clickbait/propaganda |||| %{smart_count} marcadas como clickbait/propaganda",
-    "marked_not_clickbait": "Marcada como não clickbait |||| %{smart_count} marcadas como não clickbait",
-    "cleared": "Marcação removida |||| %{smart_count} marcações removidas"
+    "marked_not_news": "Marcada como não notícia |||| %{smart_count} marcadas como não notícia",
+    "marked_news": "Marcada como notícia |||| %{smart_count} marcadas como notícia"
+  },
+  "not_news": {
+    "title": "Fora das notícias",
+    "title_count": "Fora das notícias · %{count}",
+    "kinds": {
+      "sponsored": "Patrocinado",
+      "lottery": "Loteria",
+      "deal": "Ofertas de loja",
+      "guide": "Dicas e tutoriais",
+      "clickbait": "Caça-cliques"
+    },
+    "badges": {
+      "sponsored": "Patrocinado",
+      "lottery": "Loteria",
+      "deal": "Oferta de loja",
+      "guide": "Dica ou tutorial",
+      "clickbait": "Caça-clique",
+      "owner": "Não é notícia"
+    },
+    "counts": {
+      "sponsored": "%{smart_count} patrocinado |||| %{smart_count} patrocinados",
+      "lottery": "%{smart_count} de loteria",
+      "deal": "%{smart_count} oferta de loja |||| %{smart_count} ofertas de loja",
+      "guide": "%{smart_count} dica ou tutorial |||| %{smart_count} dicas e tutoriais",
+      "clickbait": "%{smart_count} caça-clique |||| %{smart_count} caça-cliques",
+      "owner": "%{smart_count} que você marcou"
+    },
+    "reasons": {
+      "title": "“%{value}” no título",
+      "text": "“%{value}” no texto",
+      "section": "Na seção %{value} do site",
+      "tag": "O site classifica em “%{value}”",
+      "author": "Assinado por “%{value}”",
+      "links": "Leva para %{value}",
+      "owner": "Você marcou"
+    },
+    "why": "Por que está fora das notícias",
+    "this_is_news": "Isto é notícia",
+    "not_news": "Não é notícia",
+    "mark_read": "Marcar como lida |||| Marcar estas %{smart_count} como lidas",
+    "show_more": "Mostrar mais %{smart_count}"
   },
   "article_toc": {
     "tooltip": "Sumário",
@@ -1414,9 +1448,17 @@
     "learn_from_reading_sources": "%{smart_count} fonte |||| %{smart_count} fontes",
     "discover": "Descobrir",
     "feed_triage_label": "Triagem de notícias",
-    "feed_triage_description": "Em visualizações grandes, agrupa artigos repetidos sob uma única entrada e marca o provável clickbait de SEO. Nada é ocultado nem marcado como lido sem a sua ação.",
-    "hide_clickbait_label": "Ocultar clickbait",
-    "hide_clickbait_description": "Quando a triagem de notícias marca uma entrada como provável clickbait, oculte-a da lista. Reversível: desative para mostrá-las de novo.",
+    "feed_triage_description": "Em listas grandes, agrupa artigos repetidos sob uma única entrada. Nada é ocultado nem marcado como lido sem a sua ação.",
+    "section_not_news": "Fora das notícias",
+    "not_news_description": "O que fazer com o que não é notícia. Cada item diz por quê, e “Isto é notícia” traz de volta. Nada é marcado como lido sozinho.",
+    "not_news_option_aside": "Juntar no fim",
+    "not_news_option_label": "Deixar no lugar, com etiqueta",
+    "not_news_option_hide": "Esconder",
+    "not_news_sponsored_description": "Conteúdo pago que se declara como tal.",
+    "not_news_lottery_description": "Sorteios, números e prêmios. Notícia sobre loteria fica.",
+    "not_news_deal_description": "Descontos, cupons, listas de presentes e guias de compra.",
+    "not_news_guide_description": "Tutoriais, receitas, onde assistir, horóscopo e quiz.",
+    "not_news_clickbait_description": "Títulos que escondem o assunto, e o que você marcou como “Não é notícia”.",
     "triage_review_keep_candidates_label": "Manter os pareceres do LLM como candidatos de treinamento",
     "triage_review_keep_candidates_description": "Quando a triagem de notícias consulta o modelo de revisão do servidor sobre marcas incertas, mantenha esses pareceres neste dispositivo como candidatos a treinamento futuro do modelo. Eles nunca são enviados a lugar nenhum. Desativado por padrão."
   },
