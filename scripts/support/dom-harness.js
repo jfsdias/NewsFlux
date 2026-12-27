@@ -23,6 +23,15 @@ const shippedCompiler = () => {
   return { ...preset, rolldown: { filter: preset.rolldown.filter } }
 }
 
+// Arco's dialogs hold the focus with a CommonJS package that Node hands over as an object. Nothing takes focus in a page
+// without layout: their content alone does here.
+const plainFocusLock = {
+  name: "plain-focus-lock",
+  enforce: /** @type {const} */ ("pre"),
+  resolveId: (id) => (id === "react-focus-lock" ? "\0focus-lock" : null),
+  load: (id) => (id === "\0focus-lock" ? "export default ({ children }) => children" : null),
+}
+
 /** The page's globals, before any module of the app or React reads them. */
 const installWindow = ({ media }) => {
   const window = new Window({ url: "http://localhost/", width: 420, height: 912 })
@@ -74,11 +83,11 @@ export const createDomHarness = async ({ media = {}, mode = "development" } = {}
     logLevel: "error",
     mode,
     optimizeDeps: { entries: [], include: [], noDiscovery: true },
-    plugins: [react(), babel({ presets: [shippedCompiler()] })],
+    plugins: [plainFocusLock, react(), babel({ presets: [shippedCompiler()] })],
     resolve: { alias: [{ find: "@", replacement: path.resolve(root, "src") }] },
     root,
     server: { middlewareMode: true, ws: { server: hmrServer } },
-    ssr: { noExternal: ["@arco-design/web-react"] },
+    ssr: { noExternal: ["@arco-design/web-react", "react-focus-lock"] },
   })
   const [{ polyglotState }, { default: Polyglot }, { default: phrases }] = await Promise.all([
     vite.ssrLoadModule("/src/hooks/useLanguage.js"),

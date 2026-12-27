@@ -34,6 +34,7 @@ import { LIST_HEADER_INSET_PROPERTY } from "@/hooks/useListHeaderInset"
 import useListStartMargin from "@/hooks/useListStartMargin"
 import usePullToRefresh from "@/hooks/usePullToRefresh"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
+import useSameStory from "@/hooks/useSameStory"
 import useWindowClass from "@/hooks/useWindowClass"
 import articleListEmptyState from "@/store/articleListEmptyState"
 import { contentState, filteredEntriesState } from "@/store/contentState"
@@ -194,6 +195,7 @@ const ArticleList = forwardRef(
     const showEmptyState = emptyState?.phase === "empty"
     const canRenderResults =
       hasCurrentSnapshot || (isArticleListReady && !articleListError && !isWaitingForCatalog)
+    useSameStory(canRenderResults)
     const showStaleRefreshError = hasCurrentSnapshot && isArticleListReady && articleListError
     const showBlockingError = !hasCurrentSnapshot && isArticleListReady && articleListError
     const emptyMessageKey = EMPTY_MESSAGE_KEYS[emptyState?.reason] ?? "article_list.no_articles"

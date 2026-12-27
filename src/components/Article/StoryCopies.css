@@ -128,18 +128,27 @@
   font-weight: 600;
 }
 .story-copy-time {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  padding-inline-start: 13px;
   color: var(--nf-text-tertiary);
   font: var(--nf-type-meta);
   white-space: nowrap;
 }
 .story-copy-dot {
+  position: absolute;
+  inset-inline-start: 0;
   width: 7px;
   height: 7px;
   background: var(--nf-status-unread, var(--nf-accent));
   border-radius: 50%;
+}
+.story-copy-empty {
+  margin: 0;
+  padding: 16px 0;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-body);
 }
 .story-copy-headline {
   grid-column: 2/-1;

@@ -1,15 +1,23 @@
 import { Menu } from "@arco-design/web-react/es"
 import { IconStorage } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import { useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import ReaderActionSheet from "./ReaderActionSheet"
 
+import { getEntry } from "@/apis"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import TimeLabel from "@/components/ui/TimeLabel"
 import useSourceNames from "@/hooks/useHomeSourceNames"
 import { polyglotState } from "@/hooks/useLanguage"
-import { differentHeadline, groupStoryCopies, storyCopiesLabel } from "@/store/storyCopiesState"
+import useOpenUnloaded from "@/hooks/useOpenUnloaded"
+import {
+  differentHeadline,
+  groupStoryCopies,
+  setTappedCopy,
+  storyCopiesLabel,
+} from "@/store/storyCopiesState"
+import prepareEntry from "@/utils/entry-presentation"
 
 import "./StoryCopies.css"
 
@@ -18,6 +26,7 @@ import "./StoryCopies.css"
 const FITS = ["full", "no-reading", "no-reading short", "no-reading short number"]
 const ONE_LINE = 22
 const ICONS = 3
+const MAX_LOADED = 20
 
 /** @returns {HTMLElement} */
 const part = (line, selector) => line.querySelector(selector)
@@ -96,6 +105,131 @@ const CopiesButton = ({ count, label, onOpen, resolveSource, sources, title }) =
   )
 }
 
+// What the index knows of a copy has no status; an entry has one.
+const isLoaded = (copy) => copy.status !== undefined
+
+/** The copies as entries, asked for while the sheet is open. One that no longer exists leaves the list. */
+const useLoadedCopies = (copies) => {
+  const [answers, setAnswers] = useState(() => new Map())
+  const requestsRef = useRef(/** @type {Map<number, AbortController>} */ (new Map()))
+  const missing = copies
+    .filter((copy) => !isLoaded(copy))
+    .slice(0, MAX_LOADED)
+    .map(({ id }) => id)
+    .join(",")
+  useEffect(() => {
+    const load = async (id) => {
+      const controller = new AbortController()
+      const { signal } = controller
+      requestsRef.current.set(id, controller)
+      let answer
+      try {
+        answer = prepareEntry(await getEntry(id, { retry: false, signal }))
+      } catch (error) {
+        if (error?.status !== 404) {
+          return // the line stays as it is, and a tap tries again
+        }
+        answer = null
+      }
+      if (!signal.aborted) {
+        setAnswers((before) => new Map(before).set(id, answer))
+      }
+    }
+    // The list may learn of another copy while the sheet is open: only that one is asked for.
+    for (const id of missing.split(",").filter(Boolean).map(Number)) {
+      if (!requestsRef.current.has(id)) {
+        void load(id)
+      }
+    }
+  }, [missing])
+  useEffect(() => {
+    const requests = requestsRef.current
+    return () => {
+      for (const controller of requests.values()) {
+        controller.abort()
+      }
+      requests.clear()
+    }
+  }, [])
+  return copies
+    .map((copy) => answers.get(copy.id) ?? copy)
+    .filter(({ id }) => answers.get(id) !== null)
+}
+
+const CopyLines = ({ activation, copies, entry, onClose }) => {
+  const { polyglot } = useStore(polyglotState)
+  const resolveSource = useSourceNames()
+  const loaded = useLoadedCopies(copies)
+  const { sources, versions } = groupStoryCopies(entry, loaded)
+  const renderCopy = (copy) => {
+    const { feed, name } = resolveSource(copy)
+    const link = activation.getPrimaryLinkProps(copy)
+    const unread = copy.status === "unread"
+    const headline = differentHeadline(entry.title, copy.title) ? copy.title : null
+    const title = [name, headline].filter(Boolean).join(" — ")
+    const timeId = `story-copy-time-${copy.id}`
+    return (
+      <a
+        {...link}
+        key={copy.id}
+        aria-describedby={timeId}
+        className="story-copy"
+        data-copy-id={copy.id}
+        aria-label={
+          unread ? polyglot.t("article_card.unread_article_aria_label", { title }) : title
+        }
+        onClick={(event) => {
+          setTappedCopy(copy.id, entry.id)
+          onClose()
+          link.onClick(event)
+        }}
+      >
+        <FeedSourceMark feed={feed} size={28} />
+        <span className="story-copy-name">{name}</span>
+        <span className="story-copy-time" id={timeId}>
+          {unread && <span className="story-copy-dot" />}
+          <TimeLabel compact value={copy.published_at} />
+        </span>
+        {headline && <span className="story-copy-headline">{headline}</span>}
+      </a>
+    )
+  }
+  if (loaded.length === 0) {
+    return <p className="story-copy-empty">{polyglot.t("article_list.no_articles")}</p>
+  }
+  return (
+    <>
+      {sources.flat().map((copy) => renderCopy(copy))}
+      {sources.length > 0 && versions.length > 0 && (
+        <h3 className="reader-action-sheet__heading">
+          {polyglot.t("article_card.other_versions")}
+        </h3>
+      )}
+      {versions.map((copy) => renderCopy(copy))}
+    </>
+  )
+}
+
+// It stays while the card does: a copy that is still being fetched opens after the sheet has closed.
+const CopiesSheet = ({ articleActivation, copies, entry, label, onClose, open }) => {
+  const { polyglot } = useStore(polyglotState)
+  const activation = useOpenUnloaded({ articleActivation, isLoaded })
+  return (
+    <ReaderActionSheet
+      listPane
+      closeLabel={polyglot.t("reader_chrome.close")}
+      label={label}
+      title={label}
+      visible={open}
+      onClose={onClose}
+    >
+      {open && (
+        <CopyLines activation={activation} copies={copies} entry={entry} onClose={onClose} />
+      )}
+    </ReaderActionSheet>
+  )
+}
+
 /** What a card shows of the versions of its story that the list hides: a button, a menu item and their sheet. */
 export const useStoryCopies = ({ articleActivation, copies, displayTitle, entry, hasMenu }) => {
   const { polyglot } = useStore(polyglotState)
@@ -119,39 +253,6 @@ export const useStoryCopies = ({ articleActivation, copies, displayTitle, entry,
         )
       : otherVersions
   const show = () => setOpen(true)
-  const close = () => setOpen(false)
-  const renderCopy = (copy) => {
-    const { feed, name } = resolveSource(copy)
-    const link = articleActivation.getPrimaryLinkProps(copy)
-    const unread = copy.status === "unread"
-    const headline = differentHeadline(entry.title, copy.title) ? copy.title : null
-    const title = [name, headline].filter(Boolean).join(" — ")
-    const timeId = `story-copy-time-${copy.id}`
-    return (
-      <a
-        {...link}
-        key={copy.id}
-        aria-describedby={timeId}
-        className="story-copy"
-        data-copy-id={copy.id}
-        aria-label={
-          unread ? polyglot.t("article_card.unread_article_aria_label", { title }) : title
-        }
-        onClick={(event) => {
-          close()
-          link.onClick(event)
-        }}
-      >
-        <FeedSourceMark feed={feed} size={28} />
-        <span className="story-copy-name">{name}</span>
-        <span className="story-copy-time" id={timeId}>
-          {unread && <span className="story-copy-dot" />}
-          <TimeLabel compact value={copy.published_at} />
-        </span>
-        {headline && <span className="story-copy-headline">{headline}</span>}
-      </a>
-    )
-  }
   return {
     // Copies of the same source say nothing about other sources: the card stays silent and its menu has them. With the
     // menu turned off, the button is the only way to them.
@@ -174,24 +275,14 @@ export const useStoryCopies = ({ articleActivation, copies, displayTitle, entry,
       </Menu.Item>
     ),
     sheet: (
-      <ReaderActionSheet
-        listPane
-        closeLabel={polyglot.t("reader_chrome.close")}
+      <CopiesSheet
+        articleActivation={articleActivation}
+        copies={copies}
+        entry={entry}
         label={label}
-        title={label}
-        visible={open}
-        onClose={close}
-      >
-        {open && (
-          <>
-            {sources.flat().map((copy) => renderCopy(copy))}
-            {sources.length > 0 && versions.length > 0 && (
-              <h3 className="reader-action-sheet__heading">{otherVersions}</h3>
-            )}
-            {versions.map((copy) => renderCopy(copy))}
-          </>
-        )}
-      </ReaderActionSheet>
+        open={open}
+        onClose={() => setOpen(false)}
+      />
     ),
   }
 }

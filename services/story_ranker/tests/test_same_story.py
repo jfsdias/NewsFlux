@@ -140,7 +140,8 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(stories["1"]["others"][0]["score"], 2)
         self.assertAlmostEqual(stories["1"]["others"][0]["cosine"], 0.66)
         self.assertIn(3, [other["id"] for other in stories["2"]["others"]])
-        self.assertEqual(stories["1"]["near"], 0)
+        self.assertEqual({k: v for k, v in stories["1"].items() if k != "others"}, {
+            "feed_id": 1, "published_at": entry(1)["published_at"], "title": "Launch 1", "near": 0})
 
     def test_reload_replaces_titles_and_drops_missing_without_rescoring_survivors(self):
         self.load([entry(i) for i in range(1, 5)])

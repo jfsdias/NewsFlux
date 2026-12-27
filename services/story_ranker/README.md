@@ -284,8 +284,9 @@ restart. Nothing is written to Miniflux.
   looks at the Home list again every minute, also while the index is being built. A failure of one does not stop the other;
   the log says `background index FAILED <reason>` and the next try comes in 10 minutes.
 - **What it answers.** `{"ids": [1, 2]}` gives
-  `{"available", "complete", "stories": {"<id>": {"title", "near", "others": [{"id", "feed_id", "published_at", "title", "score", "cosine", "near"}]}}, "pending", "persistent_state": false}`.
-  `stories` has only the ids with a link, 20 others at most. Links are direct: A–B and B–C do not make A–C. `near` is how
+  `{"available", "complete", "stories": {"<id>": {"feed_id", "published_at", "title", "near", "others": [{"id", "feed_id", "published_at", "title", "score", "cosine", "near"}]}}, "pending", "persistent_state": false}`.
+  `stories` has only the ids with a link, 20 others at most. A caller may ask about entries it never loaded (the whole
+  source it marked as read), so each story says its own feed and date too. Links are direct: A–B and B–C do not make A–C. `near` is how
   many entries of other feeds have a cosine of at least 0.75 with that title: on a subject that dozens of headlines repeat,
   a high score says little; it is counted for every entry before the first score. `pending` are ids not compared yet, `complete` says that none is left. The caller decides what
   counts as the same story.

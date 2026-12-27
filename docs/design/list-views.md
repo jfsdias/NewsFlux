@@ -151,7 +151,12 @@ mode works as before.
 
 A story hidden as a copy is listed in the sheet of the "Also in N sources" button of the card that stands
 for it, or in "Other versions" of that card's menu when every copy is from the same source. The button is
-outside the story's link, 24 px high with a 44 px target, and takes no height from the card.
+outside the story's link, 24 px high with a 44 px target, and takes no height from the card. The list also
+asks the ranker's index about the stories on screen, by id only, and copies in other sources that pass the
+rule of `utils/same-story/rule.js` join the same button and sheet, loaded or not. A source that ran several
+matching stories days apart is covering a subject, not repeating a story: it gives no copy. The sheet shows every line
+at once and fills in what is unread as it arrives, without moving a line. With no answer the list is as it
+was; nothing here changes what is read.
 
 ## Tokens
 

@@ -1,23 +1,14 @@
-import { useStore } from "@nanostores/react"
-import { useCallback, useEffect, useId, useMemo, useRef } from "react"
-import { useLocation, useNavigate } from "react-router"
+import { useCallback, useId, useMemo } from "react"
 
 import HomeCoverage from "./HomeCoverage"
 import SourceChip from "./HomeSourceChip"
 
-import { getEntry } from "@/apis"
 import useSourceNames from "@/hooks/useHomeSourceNames"
-import { getDataSessionRevision } from "@/store/dataState"
-import { settingsState } from "@/store/settingsState"
-import prepareEntry from "@/utils/entry-presentation"
+import useOpenUnloaded from "@/hooks/useOpenUnloaded"
 import { getEditorialTitle } from "@/utils/home-editorial-intelligence"
 import { PANORAMA_SCOPES } from "@/utils/panorama-scopes"
-import { buildEntryDetailPath, extractBasePath, getSafeExternalUrl } from "@/utils/url"
 
 import "./HomePanorama.css"
-
-const isModifiedActivation = (event) =>
-  event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
 
 /**
  * One panorama story: the representative's full headline (never ellipsized or clamped, 44 px
@@ -94,86 +85,11 @@ const listsOf = (stories) => {
 const HomePanorama = ({ articleActivation, liveEntryById, othersById, polyglot, stories }) => {
   const headingId = useId()
   const resolveSource = useSourceNames()
-  const { openSourceOnCardClick } = useStore(settingsState, { keys: ["openSourceOnCardClick"] })
-  const location = useLocation()
-  const navigate = useNavigate()
-  // The base path of the router, not an href: navigate() adds the basename itself, as
-  // handleEntryClick does.
-  const basePath = extractBasePath(location.pathname)
-  // While an unloaded article is being fetched, a second tap does nothing.
-  const pendingIdRef = useRef(null)
-  const mountedRef = useRef(true)
-  const pathRef = useRef(location.pathname)
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
-  useEffect(() => {
-    pathRef.current = location.pathname
-  }, [location.pathname])
-
-  const openUnloaded = useCallback(
-    async (member) => {
-      if (pendingIdRef.current !== null) {
-        return
-      }
-      pendingIdRef.current = String(member.id)
-      // The tap's context: the article opens only if the reader is still exactly there when the
-      // fetch answers.
-      const tappedPath = location.pathname
-      const tappedRevision = getDataSessionRevision()
-      const stillWhereTapped = () =>
-        mountedRef.current &&
-        pathRef.current === tappedPath &&
-        getDataSessionRevision() === tappedRevision
-      try {
-        const prepared = prepareEntry(await getEntry(member.id))
-        if (stillWhereTapped()) {
-          articleActivation.openInReactFlux(prepared)
-        }
-      } catch {
-        if (stillWhereTapped()) {
-          // The article's own address in the app: the reader shows its own error state there.
-          navigate(buildEntryDetailPath(basePath, member.id))
-        }
-      } finally {
-        pendingIdRef.current = null
-      }
-    },
-    [articleActivation, basePath, location.pathname, navigate],
+  const isEntryLoaded = useCallback(
+    (member) => Boolean(liveEntryById?.has(String(member.id))),
+    [liveEntryById],
   )
-
-  // The same activation as every other card, except that a tap on an article that is not loaded
-  // fetches it first. Modified clicks and "open source on tap" keep their normal behaviour.
-  const panoramaActivation = useMemo(
-    () => ({
-      ...articleActivation,
-      getPrimaryLinkProps: (member) => {
-        const props = articleActivation.getPrimaryLinkProps(member)
-        if (liveEntryById?.has(String(member.id))) {
-          return props
-        }
-        const opensSource = openSourceOnCardClick && getSafeExternalUrl(member.url) !== null
-        return {
-          ...props,
-          onClick: (event) => {
-            if (event.defaultPrevented) {
-              return
-            }
-            if (!opensSource && !isModifiedActivation(event)) {
-              event.preventDefault()
-              void openUnloaded(member)
-              return
-            }
-            props.onClick(event)
-          },
-        }
-      },
-    }),
-    [articleActivation, liveEntryById, openSourceOnCardClick, openUnloaded],
-  )
+  const panoramaActivation = useOpenUnloaded({ articleActivation, isLoaded: isEntryLoaded })
 
   if (!stories || stories.length === 0) {
     return null
