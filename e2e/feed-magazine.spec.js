@@ -671,15 +671,21 @@ for (const [name, path, settings, stories = LONG_LIST] of [
       })
       return Number(link.dataset.entryId)
     })
+    const link = page.locator(`.entry-list a.article-entry[data-entry-id="${id}"]`)
+    const copies = page
+      .locator(".article-entry-card-shell")
+      .filter({ has: page.locator(`a.article-entry[data-entry-id="${id}"]`) })
+      .locator(".story-copies-button")
+    if (name === "copy") {
+      // It is at the foot of the card: the list is where the reader leaves it once it is in sight.
+      await copies.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(900)
+    }
     const before = await readTops()
     const readBefore = await readIds()
-    const link = page.locator(`.entry-list a.article-entry[data-entry-id="${id}"]`)
     if (name === "copy") {
-      await page
-        .locator(".article-entry-card-shell")
-        .filter({ has: page.locator(`a.article-entry[data-entry-id="${id}"]`) })
-        .locator(".story-copies-button")
-        .tap()
+      await copies.tap()
+      expect(await shiftFrom(before)).toBeLessThanOrEqual(1.5)
       await page.locator(".story-copy").tap()
     } else {
       await link.tap({ position: { x: 40, y: 20 } })
