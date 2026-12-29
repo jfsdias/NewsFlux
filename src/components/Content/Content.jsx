@@ -253,6 +253,8 @@ const Content = ({
     }
   }, [activeSmartViewId, entryListRef])
 
+  // Home's own refresh, while it is on the screen (useHomeEdition).
+  const homeRefreshRef = useRef(null)
   const fetchArticleListWithRelatedData = useCallback(
     () => Promise.allSettled([fetchArticleList(), refreshFeedData()]),
     [fetchArticleList, refreshFeedData],
@@ -450,7 +452,11 @@ const Content = ({
   return (
     <ReaderCommandsContext.Provider value={readerCommands}>
       <>
-        <ContentHotkeyRegistration handleRefreshArticleList={fetchArticleListWithRelatedData} />
+        <ContentHotkeyRegistration
+          handleRefreshArticleList={() =>
+            (homeRefreshRef.current ?? fetchArticleListWithRelatedData)()
+          }
+        />
         <MuteSourceDialog />
         <StoryKindSheet />
         {!activeContent && !hasVisiblePageHeading && (
@@ -489,6 +495,7 @@ const Content = ({
               isBesideReader={isSplit && isDetailLayerActive}
               isCovered={isListCovered}
               refreshArticleList={fetchArticleListWithRelatedData}
+              refreshRef={homeRefreshRef}
               retryArticleList={fetchArticleList}
               onReaderProjectionChange={handleHomeProjectionChange}
             />

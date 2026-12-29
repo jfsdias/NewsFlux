@@ -179,15 +179,9 @@ export default [
     },
   },
   {
-    files: ["src/components/Home/HomeEditorial.jsx"],
-    rules: {
-      "max-lines": ["error", { max: 723 }],
-    },
-  },
-  {
     files: ["src/components/Content/FooterPanel.jsx"],
     rules: {
-      "max-lines": ["error", { max: 798 }],
+      "max-lines": ["error", { max: 658 }],
     },
   },
   {

@@ -294,7 +294,8 @@ test("NEW_SESSION_REBUILDS_FROM_CURRENT_UNREAD", () => {
   assert.deepEqual(projection(nextSession, currentUnread).highlightIds, [2, 3, 4])
 })
 
-test("MANUAL_REFRESH_PRESERVES_PROJECTION_AND_APPENDS_NEW_UNREAD_TO_RECENT", () => {
+// A reload that makes no new edition (see home-edition.js): nothing moves under the reader.
+test("RELOAD_PRESERVES_PROJECTION_AND_APPENDS_NEW_UNREAD_TO_RECENT", () => {
   const initial = start(loaded, { highlightIds: [1, 3, 2], recentIds: [5, 4] })
   const refreshedEntries = [...setStatus(loaded, [1], "read"), entry(6, 13)]
   const refreshedSession = appendHomeSessionEntries(initial, refreshedEntries)

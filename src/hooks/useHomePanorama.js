@@ -52,8 +52,8 @@ let viewContext = null
 
 /**
  * The Home panorama band's data (NF-0906): the headline rows of the last 24 h and the candidates
- * selected from them. `snapshotKey` changes with every loaded Home snapshot (requestKey plus the
- * session's snapshotRevision); nothing starts before a snapshot is loaded (null). With nothing on
+ * selected from them. `snapshotKey` changes with every edition of Home (requestKey plus the
+ * session's snapshotRevision); nothing starts before a list is loaded (null). With nothing on
  * screen yet, the cached rows are applied as soon as the account is known, without idle wait or
  * network. The network run starts once the browser is idle and never more often than every five
  * minutes per account — within that only the unread ids are asked again. With
@@ -96,7 +96,7 @@ const useHomePanorama = ({ enabled, snapshotKey, atTop }) => {
       return
     }
     if (snapshotKey == null) {
-      // No Home snapshot loaded yet: start nothing.
+      // No Home list loaded yet: start nothing.
       return
     }
 

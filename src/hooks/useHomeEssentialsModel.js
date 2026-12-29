@@ -40,8 +40,8 @@ const initialControls = (sessionKey) => ({
 })
 
 /**
- * Essentials for one Home snapshot. It ranks the entries, time and read state the snapshot
- * recorded (see createEssentialsSnapshot), so it only changes on a refresh or when the reader
+ * Essentials for one edition of Home. It ranks the entries, time and read state its snapshot
+ * recorded (see createEssentialsSnapshot), so it only changes with the edition or when the reader
  * uses Home tools; reading, load-more and the clock leave it as it is. Live entries are used to
  * drop what a mute hides, to show the current read state and to add entries loaded later to the
  * story groups (`groups`), which keep one story from repeating anywhere on Home. More and Less are

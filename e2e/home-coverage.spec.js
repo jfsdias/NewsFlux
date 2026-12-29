@@ -511,14 +511,14 @@ test("NF-0403-SPLIT-UNDO: split shows the article as its own story, Undo restore
   expect(undoBox.x + undoBox.width).toBeLessThanOrEqual(searchBox.x + 1)
   expect(undoBox.y).toBeGreaterThanOrEqual(searchBox.y - 1)
   expect(undoBox.y + undoBox.height).toBeLessThanOrEqual(searchBox.y + searchBox.height + 1)
-  const headerBoxesAfter = await header.locator("button").evaluateAll((els) =>
+  const headerBoxesAfter = await header.locator("button:not(.nf-undo-slot)").evaluateAll((els) =>
     els.map((el) => {
       const box = el.getBoundingClientRect()
       return { height: box.height, width: box.width, x: box.x, y: box.y }
     }),
   )
   // The header's own buttons are pixel-identical; the offer only adds itself before Search.
-  expect(headerBoxesAfter.slice(1)).toEqual(headerBoxesBefore)
+  expect(headerBoxesAfter).toEqual(headerBoxesBefore)
   const storyBoxes = await page.locator("[data-entry-id]").evaluateAll((els) =>
     els.map((el) => {
       const box = el.getBoundingClientRect()

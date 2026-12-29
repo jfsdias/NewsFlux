@@ -1,0 +1,131 @@
+/* Beside Home's name, on its line: 44px to touch, which the line's own height does not grow by. */
+.home-refresh {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  margin-block: -5px;
+  border: 0;
+  background: transparent;
+  padding: 0 6px;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: var(--nf-type-meta);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  white-space: nowrap;
+}
+
+.home-refresh:active:not([aria-disabled="true"]) {
+  opacity: 0.6;
+}
+
+.home-refresh:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
+.home-refresh-icon {
+  flex: 0 0 auto;
+  font-size: 15px;
+}
+
+.home-refresh-failed {
+  color: var(--nf-danger-text);
+}
+
+.home-refresh-busy {
+  cursor: default;
+}
+
+.home-refresh-busy .home-refresh-icon {
+  animation: home-refresh-turn 1s linear infinite;
+}
+
+@keyframes home-refresh-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-refresh-busy .home-refresh-icon {
+    animation: none;
+  }
+}
+
+.home-refresh-text-short,
+.home-refresh-text-brief {
+  display: none;
+}
+
+/* What the line has room for, measured with the longest texts: "Updated 44 min ago", "44 min ago",
+   "44 min" (the closed iPhone Duo), then the icon. */
+@container home-title (width < 240px) {
+  .home-refresh-text-long {
+    display: none;
+  }
+
+  .home-refresh-text-short {
+    display: inline;
+  }
+}
+
+/* "Atualizado: agora mesmo" and "Atualização falhou". */
+@container home-title (width < 262px) {
+  :lang(pt) .home-refresh-text-long,
+  :lang(pt) .home-refresh-failed .home-refresh-text {
+    display: none;
+  }
+
+  :lang(pt) .home-refresh-text-short,
+  :lang(pt) .home-refresh-failed .home-refresh-text-brief {
+    display: inline;
+  }
+}
+
+@container home-title (width < 198px) {
+  .home-refresh .home-refresh-text {
+    display: none;
+  }
+
+  .home-refresh .home-refresh-text-brief {
+    display: inline;
+  }
+}
+
+@container home-title (width < 160px) {
+  .home-refresh {
+    justify-content: center;
+    margin-inline-start: -8px;
+  }
+
+  .home-refresh .home-refresh-text-brief {
+    display: none;
+  }
+}
+
+/* The narrowest window, while it has an Undo to offer too: the icon stays, and the page's name,
+   which the bottom bar shows as well, is only read out. The line keeps its height. */
+@container home-title (width < 117px) {
+  .home-header-name:has(.home-refresh) h1 {
+    overflow: hidden;
+    width: 0;
+    white-space: nowrap;
+  }
+}
+
+/* Home's own first line holds controls: the page makes room for the pull's words above it. */
+.home-editorial .pull-to-refresh {
+  transition: height var(--nf-motion-fast) ease;
+}
+
+.home-editorial .pull-to-refresh:not(.pull-to-refresh-idle) {
+  height: calc(var(--pull-to-refresh-progress, 0) * 50px);
+  transition: none;
+}

@@ -14,13 +14,14 @@ import "./HomeHeader.css"
 
 /**
  * Home header for compact and medium widths: the date as a small label above the page's only h1
- * ("Home", the same name as the navigation tab; "Today" is a different list), then the search control
- * (passed in, it owns the search dialog) and an account button that opens Settings. The existing
+ * ("Home", the same name as the navigation tab; "Today" is a different list) with the time of its
+ * last update beside it (`refresh`, passed in), then the search control (passed in, it owns the
+ * search dialog) and an account button that opens Settings. The existing
  * Settings entry points (drawer profile menu, desktop sidebar) are unchanged. On phones, where the
  * tab bar shows the destinations picked in Settings (up to 4), Discover (when available) is the
  * compass beside search.
  */
-const HomeHeader = ({ polyglot, search }) => {
+const HomeHeader = ({ polyglot, refresh, search }) => {
   const { setSettingsModalVisible } = useModalToggle()
   const discoverAvailable = useDiscoverAvailable()
   const { isCompact } = useWindowClass()
@@ -31,7 +32,10 @@ const HomeHeader = ({ polyglot, search }) => {
     <header className="home-header">
       <div className="home-header-title">
         <span className="home-header-date">{formatHomeDate(new Date(today), language)}</span>
-        <h1 tabIndex={-1}>{polyglot.t("settings.post_login_page_option_home")}</h1>
+        <div className="home-header-name">
+          <h1 tabIndex={-1}>{polyglot.t("settings.post_login_page_option_home")}</h1>
+          {refresh}
+        </div>
       </div>
       {search}
       {isCompact && (

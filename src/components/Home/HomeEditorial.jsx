@@ -1,11 +1,12 @@
 import { useStore } from "@nanostores/react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react"
 
 import HomeCategorySections from "./HomeCategorySections"
 import HomeEssentials from "./HomeEssentials"
 import HomeHighlights from "./HomeHighlights"
 import HomePanorama from "./HomePanorama"
 import HomeRecent from "./HomeRecent"
+import HomeRefresh from "./HomeRefresh"
 import HomeStates from "./HomeStates"
 
 import { getHomeRecentReadEntries, getStarredEntries } from "@/apis"
@@ -16,15 +17,17 @@ import SearchAndSortBar from "@/components/Article/SearchAndSortBar"
 import MutedNotice from "@/components/Mutes/MutedNotice"
 import SkippedNotice from "@/components/SkippedNotice"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
+import PullToRefresh from "@/components/ui/PullToRefresh"
 import useArticleCardActivation from "@/hooks/useArticleCardActivation"
+import useHomeEdition from "@/hooks/useHomeEdition"
 import useHomeEssentialsModel from "@/hooks/useHomeEssentialsModel"
 import useHomePanoramaStories from "@/hooks/useHomePanoramaStories"
 import useHomeReaderProjectionPublisher from "@/hooks/useHomeReaderProjectionPublisher"
 import useHomeResumeRefresh from "@/hooks/useHomeResumeRefresh"
 import useHomeScrolled from "@/hooks/useHomeScrolled"
+import useHomeStoriesPublisher from "@/hooks/useHomeStoriesPublisher"
 import { polyglotState } from "@/hooks/useLanguage"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
-import { publishHomeStories } from "@/platform/home-stories"
 import {
   contentState,
   filteredEntriesState,
@@ -47,7 +50,6 @@ import prepareEntry from "@/utils/entry-presentation"
 import { subscribeEntryStatusMutationEvents } from "@/utils/entry-status-mutation-events"
 import {
   composeHomeSections,
-  createEssentialsSnapshot,
   withHiddenOthers,
   withRecentReadEntries,
 } from "@/utils/home-composition"
@@ -59,6 +61,7 @@ import {
   projectHomeSession,
   transitionHomeSession,
 } from "@/utils/home-editorial-session"
+import snapshotEssentials from "@/utils/home-essentials-snapshot"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import {
   HOME_PERSONALIZATION_FRESHNESS_WINDOW,
@@ -68,7 +71,6 @@ import {
   commitHomePersonalizationSnapshot,
   createHomePersonalizationGeneration,
   failHomePersonalizationProfile,
-  failHomePersonalizationSnapshot,
   invalidateHomePersonalizationGeneration,
   resolveHomePersonalizationProfile,
 } from "@/utils/home-personalization-generation"
@@ -80,16 +82,6 @@ import "./HomeEditorial.css"
 
 // Without what is muted and what is not news, so neither becomes a highlight.
 const getVisibleEntries = () => filteredEntriesState.get()
-
-// Essentials ranks news only, also when the reader keeps the rest in place with a label.
-const snapshotEssentials = ({ entries = getVisibleEntries(), now = Date.now(), readEntries }) => {
-  const standsOut = standsOutState.get()
-  return createEssentialsSnapshot({
-    entries: entries.filter((entry) => standsOut(entry)),
-    now,
-    readEntries: readEntries.filter((entry) => standsOut(entry)),
-  })
-}
 
 const currentHomeSessionKey = () => {
   const { pageSize, showHiddenFeeds } = settingsState.get()
@@ -110,6 +102,7 @@ const HomeEditorial = ({
   handleEntryClick,
   onReaderProjectionChange,
   refreshArticleList,
+  refreshRef,
   retryArticleList,
 }) => {
   const { articleListError, isArticleListReady, loadMoreVisible, total } = useStore(contentState, {
@@ -141,24 +134,23 @@ const HomeEditorial = ({
   const rootRef = useRef(null)
   // The header above Home shows a separator only while content scrolls under it.
   const scrolled = useHomeScrolled(rootRef, cardsRef)
+  const { mayBeDue, refresh, settle } = useHomeEdition({ cardsRef, refreshArticleList })
+  useImperativeHandle(refreshRef, () => refresh, [refresh])
 
   useEffect(() => {
     let disposed = false
-    // Entries read in the Essentials window, requested once per Home snapshot (the first load and
-    // each refresh) next to the list request. Essentials candidates only: Home renders as soon as
-    // the main list arrives and merges recent read entries into Essentials if they settle afterwards.
+    // The generation of the edition on the screen: a loaded list that makes no new one leaves it.
+    let shownGeneration = null
+    // The last loaded list looked at, and whether another is on its way.
+    let loadedRevision = null
+    let isLoading = false
+    // Entries read in the Essentials window, requested once per edition next to its list. Essentials
+    // candidates only: Home renders as soon as the main list arrives and merges recent read entries
+    // into Essentials if they settle afterwards.
     let recentRead = null
-    const getCanonicalRequestKey = () =>
-      createArticleListRequestKey({
-        content: contentState.get(),
-        settings: settingsState.get(),
-        info: { from: "home", id: "" },
-        sessionRevision: getDataSessionRevision(),
-      })
     const currentContext = (generation) => ({
       generationId: generation.generationId,
       requestKey: generation.requestKey,
-      canonicalRequestKey: generation.canonicalRequestKey,
       identityKey: generation.identityKey,
       sessionRevision: generation.sessionRevision,
     })
@@ -166,22 +158,15 @@ const HomeEditorial = ({
       !disposed &&
       generationRef.current?.generationId === generation.generationId &&
       generation.requestKey === currentHomeSessionKey() &&
-      generation.canonicalRequestKey === getCanonicalRequestKey() &&
       generation.identityKey === getHomeIdentityKey(homeIdentityState.get()) &&
       generation.sessionRevision === getDataSessionRevision()
 
-    const startGeneration = (content, canonicalRequestKey) => {
-      const identityKey = getHomeIdentityKey(homeIdentityState.get())
-      const sessionRevision = getDataSessionRevision()
+    const startGeneration = () => {
       const generation = createHomePersonalizationGeneration({
         generationId: ++generationIdRef.current,
         requestKey,
-        canonicalRequestKey,
-        identityKey,
-        sessionRevision,
-        targetSnapshotRevision: content.isArticleListReady
-          ? content.articleListSnapshotRevision
-          : content.articleListSnapshotRevision + 1,
+        identityKey: getHomeIdentityKey(homeIdentityState.get()),
+        sessionRevision: getDataSessionRevision(),
         previousProjection: committedProjectionRef.current,
       })
       generationRef.current = generation
@@ -216,22 +201,19 @@ const HomeEditorial = ({
           generationRef.current = failedGeneration
           return failedGeneration
         })
-
-      return generation
     }
 
-    const requestRecentRead = (snapshotRevision) => {
+    // The read entries that came for a list so far: none while they are on their way, so Home never
+    // waits for them.
+    const recentReadFor = (snapshotRevision) => {
       if (recentRead?.snapshotRevision === snapshotRevision) {
-        return
+        return recentRead.entries
       }
-      // Essentials off: nothing ranks read entries, so nothing is requested.
-      const request = {
-        snapshotRevision,
-        entries: homeEssentialsEnabledState.get() ? null : EMPTY_ENTRIES,
-      }
+      const request = { snapshotRevision, entries: EMPTY_ENTRIES }
       recentRead = request
-      if (request.entries !== null) {
-        return
+      // Essentials off: nothing ranks read entries, so nothing is requested.
+      if (!homeEssentialsEnabledState.get()) {
+        return request.entries
       }
       void getHomeRecentReadEntries()
         .then((response) =>
@@ -241,47 +223,43 @@ const HomeEditorial = ({
         )
         .catch(() => [])
         .then((entries) => {
-          if (disposed || recentRead !== request || request.entries !== null) {
+          if (disposed || recentRead !== request || entries.length === 0) {
             return null
           }
           request.entries = entries
-          if (entries.length > 0) {
-            setSession((previous) => {
-              if (
-                previous?.requestKey !== requestKey ||
-                previous.snapshotRevision !== request.snapshotRevision
-              ) {
-                return previous
-              }
-              return {
-                ...previous,
-                essentialsSnapshot: snapshotEssentials({
-                  entries: previous.essentialsSnapshot?.entries,
-                  now: previous.essentialsSnapshot?.now,
-                  readEntries: entries,
-                }),
-              }
-            })
-          }
-          refreshSession()
+          setSession((previous) => {
+            if (
+              previous?.requestKey !== requestKey ||
+              previous.snapshotRevision !== request.snapshotRevision
+            ) {
+              return previous
+            }
+            return {
+              ...previous,
+              essentialsSnapshot: snapshotEssentials({
+                entries: previous.essentialsSnapshot?.entries,
+                now: previous.essentialsSnapshot?.now,
+                readEntries: entries,
+              }),
+            }
+          })
           return null
         })
-    }
-    // The read entries resolved so far for a loaded snapshot, falling back to EMPTY_ENTRIES while
-    // still in flight so Home never blocks initial rendering on them.
-    const recentReadFor = (snapshotRevision) => {
-      if (recentRead?.snapshotRevision !== snapshotRevision) {
-        requestRecentRead(snapshotRevision)
-      }
-      return recentRead.entries ?? EMPTY_ENTRIES
+      return request.entries
     }
 
-    const commitSnapshot = (generation, content, readEntries) => {
-      if (
-        !isCurrentGeneration(generation) ||
-        content.articleListSnapshotRevision !== generation.targetSnapshotRevision
-      ) {
-        return
+    const commitEdition = ({ builtAt, snapshotRevision }) => {
+      if (generationRef.current?.status !== "pending") {
+        startGeneration()
+      }
+      const generation = generationRef.current
+      // A profile that is late is the one of the edition before, not none.
+      if (generation.profileStatus !== "ready" && shownGeneration?.profileStatus === "ready") {
+        generationRef.current = {
+          ...generation,
+          profileStatus: "ready",
+          profile: shownGeneration.profile,
+        }
       }
 
       const baselineSession = createHomeEditorialSession({
@@ -321,13 +299,12 @@ const HomeEditorial = ({
         personalizedProjection,
         disclosureVisible,
       })
-      if (!committed.committed) {
-        return
-      }
 
       generationRef.current = committed.generation
+      shownGeneration = committed.generation
       committedProjectionRef.current = committed.projection
       setSession({
+        builtAt,
         ...createHomeEditorialSession({
           requestKey,
           sessionRevision: generation.sessionRevision,
@@ -339,10 +316,9 @@ const HomeEditorial = ({
           disclosureVisible: committed.generation.disclosureVisible,
           scrollRoot: entryListRef.current?.contentWrapperEl ?? entryListRef.current?.el ?? null,
         }),
-        latestRevision: content.articleListSnapshotRevision,
-        snapshotRevision: content.articleListSnapshotRevision,
-        // Essentials ranks this snapshot until the next refresh (no clock, no re-rank on scroll).
-        essentialsSnapshot: snapshotEssentials({ readEntries }),
+        snapshotRevision,
+        // Essentials ranks this snapshot until the next edition (no clock, no re-rank on scroll).
+        essentialsSnapshot: snapshotEssentials({ readEntries: recentReadFor(snapshotRevision) }),
         // The starred-entries profile also feeds the Essentials score (only when it was ready).
         profile:
           committed.generation.profileStatus === "ready" ? committed.generation.profile : null,
@@ -357,78 +333,44 @@ const HomeEditorial = ({
       if (content.infoFrom !== "home") {
         return
       }
-      // A snapshot on its way (first load or refresh) gets its read entries requested alongside.
-      if (!content.isArticleListReady) {
-        requestRecentRead(content.articleListSnapshotRevision + 1)
-      }
-      const loadedSnapshot = content.isArticleListReady && !content.articleListError
-      const readEntries = loadedSnapshot ? recentReadFor(content.articleListSnapshotRevision) : null
-      setSession((previous) => {
-        if (previous?.requestKey !== requestKey) {
-          return previous
-        }
-        if (previous.snapshotRevision !== content.articleListSnapshotRevision) {
-          if (!loadedSnapshot) {
-            return previous
-          }
-          return {
-            ...appendHomeSessionEntries(previous, getVisibleEntries()),
-            snapshotRevision: content.articleListSnapshotRevision,
-            essentialsSnapshot: snapshotEssentials({ readEntries: readEntries ?? EMPTY_ENTRIES }),
+      const { articleListError, articleListSnapshotRevision, isArticleListReady } = content
+
+      if (!isArticleListReady) {
+        // Once per load: the list raises its revision a moment before it is ready.
+        if (!isLoading) {
+          isLoading = true
+          if (!shownGeneration || mayBeDue()) {
+            startGeneration()
+            recentRead = null
+            recentReadFor(articleListSnapshotRevision + 1)
           }
         }
-        return appendHomeSessionEntries(previous, getVisibleEntries())
-      })
-
-      const canonicalRequestKey = getCanonicalRequestKey()
-      let generation = generationRef.current
-      const requestChanged =
-        generation?.status === "pending" && generation.canonicalRequestKey !== canonicalRequestKey
-
-      if (requestChanged) {
-        generationRef.current = invalidateHomePersonalizationGeneration(generation)
-        generation = generationRef.current
-      }
-
-      const generationMatchesSession =
-        generation?.requestKey === requestKey &&
-        generation.canonicalRequestKey === canonicalRequestKey &&
-        generation.identityKey === getHomeIdentityKey(homeIdentityState.get()) &&
-        generation.sessionRevision === getDataSessionRevision()
-      const hasCommittedHomeSession =
-        generationMatchesSession &&
-        generation.status === "committed" &&
-        committedProjectionRef.current != null
-
-      if (
-        !content.isArticleListReady &&
-        (!generation ||
-          (generation.status !== "pending" && !hasCommittedHomeSession) ||
-          requestChanged)
-      ) {
-        generation = startGeneration(content, canonicalRequestKey)
-      } else if (
-        content.isArticleListReady &&
-        !content.articleListError &&
-        content.articleListSnapshotRevision > 0 &&
-        (!generation || (generation.status !== "pending" && !generationMatchesSession))
-      ) {
-        generation = startGeneration(content, canonicalRequestKey)
-      }
-
-      if (!generation || generation.status !== "pending") {
         return
       }
-      if (content.isArticleListReady && content.articleListError) {
-        generationRef.current = failHomePersonalizationSnapshot(
-          generation,
-          currentContext(generation),
-        )
-        return
+
+      // Whether a list makes a new edition is decided once, when it is there: until then the reader
+      // may go down the page, back to the top or into a story.
+      if (isLoading || loadedRevision === null) {
+        isLoading = false
+        const hasLoaded =
+          !articleListError &&
+          articleListSnapshotRevision > 0 &&
+          articleListSnapshotRevision !== loadedRevision
+        const { builtAt, isNew } = settle({ hasLoaded, isFirst: !shownGeneration })
+        if (hasLoaded) {
+          loadedRevision = articleListSnapshotRevision
+        }
+        if (isNew) {
+          commitEdition({ builtAt, snapshotRevision: articleListSnapshotRevision })
+          return
+        }
+        generationRef.current = shownGeneration ?? generationRef.current
       }
-      if (content.isArticleListReady) {
-        commitSnapshot(generation, content, readEntries ?? EMPTY_ENTRIES)
-      }
+      setSession((previous) =>
+        previous?.requestKey === requestKey
+          ? appendHomeSessionEntries(previous, getVisibleEntries())
+          : previous,
+      )
     }
     const unsubscribe = contentState.listen(refreshSession)
     queueMicrotask(refreshSession)
@@ -439,7 +381,7 @@ const HomeEditorial = ({
         generationRef.current = invalidateHomePersonalizationGeneration(generationRef.current)
       }
     }
-  }, [entryListRef, requestKey])
+  }, [entryListRef, mayBeDue, requestKey, settle])
 
   useHomeResumeRefresh(refreshArticleList)
 
@@ -502,8 +444,7 @@ const HomeEditorial = ({
     [essentialsEnabled, essentialItems],
   )
   // The panorama band (NF-0906): on with both "Home panorama" and "Group stories". Its key changes
-  // with every loaded Home snapshot (pull to refresh, resume), so each one loads again — and nothing
-  // starts before a snapshot is loaded. Focus on one source, preferences and affinity never touch it.
+  // with every edition of Home, so each one loads again — and nothing starts before a list is loaded. Focus on one source, preferences and affinity never touch it.
   // `atTop` is the reader's position: no jumping while a new load runs.
   const panoramaSnapshotKey = activeSession
     ? `${requestKey}#${activeSession.snapshotRevision}`
@@ -531,11 +472,13 @@ const HomeEditorial = ({
     () => new Set([...aside, ...hidden].map(({ entry }) => String(entry.id))),
     [aside, hidden],
   )
+  const editionEntryIds = activeSession?.editionEntryIds
   const composition = useMemo(
     () =>
       projection
         ? composeHomeSections({
             projection,
+            editionEntryIds,
             entries,
             groups,
             duplicateOption: removeDuplicates,
@@ -551,6 +494,7 @@ const HomeEditorial = ({
         : null,
     [
       projection,
+      editionEntryIds,
       entries,
       groups,
       removeDuplicates,
@@ -571,22 +515,13 @@ const HomeEditorial = ({
       ? essentialsModel
       : { ...essentialsModel, items: essentialsItemsView }
   const unreadTotal = useStore(unreadTotalState)
-  // The phone app's widgets, notifications and "Listen" show these same stories.
-  useEffect(() => {
-    if (!projection) {
-      return
-    }
-    const timer = setTimeout(
-      () =>
-        publishHomeStories({
-          essentials: essentialItems.map(({ entry }) => entry),
-          entries: entries.filter((entry) => standsOut(entry)),
-          unread: unreadTotal,
-        }),
-      1000,
-    )
-    return () => clearTimeout(timer)
-  }, [projection, essentialItems, entries, standsOut, unreadTotal])
+  useHomeStoriesPublisher({
+    entries,
+    essentialItems,
+    isReady: Boolean(projection),
+    standsOut,
+    unread: unreadTotal,
+  })
   // The band's representatives that are loaded entries go right after the Essentials in the
   // reader's order; entries that are not loaded are left out.
   const panoramaReaderIds = useMemo(
@@ -633,7 +568,13 @@ const HomeEditorial = ({
       aria-busy={isInitialLoading}
       className={`home-editorial${scrolled ? " home-editorial-scrolled" : ""}`}
     >
-      <SearchAndSortBar fullWidth homeMode />
+      <SearchAndSortBar
+        fullWidth
+        homeMode
+        homeRefresh={
+          activeSession && <HomeRefresh builtAt={activeSession.builtAt} onRefresh={refresh} />
+        }
+      />
       <MutedNotice />
       <AdaptiveScrollArea
         ref={entryListRef}
@@ -641,6 +582,7 @@ const HomeEditorial = ({
         scrollableNodeProps={{ ref: cardsRef, tabIndex: -1 }}
         style={{ height: "100%" }}
       >
+        <PullToRefresh enabled={Boolean(activeSession)} scrollRef={cardsRef} onRefresh={refresh} />
         <div className="home-editorial-content">
           {isInitialLoading && <HomeStates.Loading />}
           {isInitialError && <HomeStates initialError retryArticleList={retryArticleList} />}
@@ -684,7 +626,7 @@ const HomeEditorial = ({
                 articleActivation={articleActivation}
                 entries={entries}
                 highlightIds={composition.highlightIds}
-                latestScope={JSON.stringify([requestKey, activeSession?.latestRevision])}
+                latestScope={JSON.stringify([requestKey, activeSession?.snapshotRevision])}
                 observeRead={observeRead}
                 othersById={composition.othersById}
                 recentIds={composition.latestIds}
@@ -694,10 +636,7 @@ const HomeEditorial = ({
           )}
           {isZeroUnread && <HomeStates isZeroUnread />}
           {projection && (
-            <HomeStates
-              refreshError={Boolean(articleListError)}
-              retryArticleList={retryArticleList}
-            />
+            <HomeStates refreshError={Boolean(articleListError)} retryArticleList={refresh} />
           )}
           {projection && isZeroUnread && loadMoreVisible && (
             <LoadMoreSentinel getEntries={getEntries} scrollRootRef={cardsRef} />

@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 172
+export const E2E_SCENARIO_CONTRACT_VERSION = 173
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -924,6 +924,20 @@ export const EXPECTED_SCENARIOS = [
   { id: "HOME-LEAD-5", state: "PASSED" },
   { id: "HOME-LEAD-6", state: "PASSED" },
   { id: "HOME-LEAD-7", state: "PASSED" },
+  { id: "HOME-REFRESH-1", state: "PASSED" },
+  { id: "HOME-REFRESH-2-420", state: "PASSED" },
+  { id: "HOME-REFRESH-2-951", state: "PASSED" },
+  { id: "HOME-REFRESH-3", state: "PASSED" },
+  { id: "HOME-REFRESH-4", state: "PASSED" },
+  { id: "HOME-REFRESH-5", state: "PASSED" },
+  { id: "HOME-REFRESH-6", state: "PASSED" },
+  { id: "HOME-REFRESH-7", state: "PASSED" },
+  { id: "HOME-REFRESH-8", state: "PASSED" },
+  { id: "HOME-REFRESH-9", state: "PASSED" },
+  { id: "HOME-REFRESH-10", state: "PASSED" },
+  { id: "HOME-REFRESH-11", state: "PASSED" },
+  { id: "HOME-REFRESH-12", state: "PASSED" },
+  { id: "HOME-REFRESH-13", state: "PASSED" },
   { id: "SAME-SERVER-1", state: "PASSED" },
   { id: "SAME-SERVER-2", state: "PASSED" },
   { id: "SAME-SERVER-3", state: "PASSED" },

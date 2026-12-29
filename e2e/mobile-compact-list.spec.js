@@ -1,5 +1,6 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { dispatchPull } from "./support/touch.js"
 
 /*
  * MOBILE-LIST — compact article list and list header.
@@ -101,24 +102,6 @@ const swipeRowRight = async (page, row, fraction, options = {}) => {
     to: { x: from.x + box.width * fraction, y: from.y },
     ...options,
   })
-}
-
-const dispatchPull = async (page, { fromY, toY }) => {
-  const client = await page.context().newCDPSession(page)
-  const x = 200
-  await client.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ id: 1, x, y: fromY }],
-  })
-  const steps = 8
-  for (let step = 1; step <= steps; step += 1) {
-    await client.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ id: 1, x, y: fromY + ((toY - fromY) * step) / steps }],
-    })
-  }
-  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
-  await client.detach()
 }
 
 for (const scheme of ["light", "dark"]) {

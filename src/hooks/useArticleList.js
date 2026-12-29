@@ -102,6 +102,7 @@ const handleResponses = (
           pageSize: homePaginationSession?.pageSize,
         }),
       },
+      isOffline: Boolean(response.offline),
       loadMoreVisible,
       total: response.total,
     })

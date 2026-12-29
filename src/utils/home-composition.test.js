@@ -157,6 +157,18 @@ test("Highlights left short by Essentials are refilled from Recent, which then d
   assert.deepEqual(result.readerRecentIds, [6])
 })
 
+test("a story that came after the order was made refills no Highlight", () => {
+  const entries = [1, 2, 3, 4, 5, 6].map((id) => entry(id))
+  const input = { entries, groups: [], duplicateOption: "url", essentialsIds: [1, 2] }
+  const result = composeHomeSections({
+    ...input,
+    projection: projection([1, 2, 3], [6, 5, 4]),
+    editionEntryIds: [1, 2, 3, 5],
+  })
+  assert.deepEqual(result.highlightIds, [3, 5])
+  assert.deepEqual(result.latestIds, [6, 4])
+})
+
 test("refilled Highlights prefer a new source, then the newest", () => {
   const sameSource = (id) => entry(id, { feed_id: 3, feed: { id: 3, category: { id: 1 } } })
   const entries = [entry(1), entry(2), entry(3), sameSource(4), entry(5)]

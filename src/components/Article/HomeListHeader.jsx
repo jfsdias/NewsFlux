@@ -14,6 +14,7 @@ const HomeListHeader = ({
   filterString,
   handleConfirmSearch,
   handleModalInputChange,
+  homeRefresh,
   infoId,
   modalInputValue,
   openSearchModal,
@@ -28,6 +29,7 @@ const HomeListHeader = ({
     <div className="search-and-sort-bar search-and-sort-bar-home search-and-sort-bar-home-header">
       <HomeHeader
         polyglot={polyglot}
+        refresh={homeRefresh}
         search={
           <>
             <UndoSlot plain />
