@@ -111,14 +111,17 @@ test("Footer and Sidebar use one shared one-shot Undo slot", () => {
 test("shared Mark All guard rejects overlap and only releases its own lease", () => {
   const first = markAllReadOperationCoordinator.acquire(7)
   assert.ok(first)
+  assert.equal(markAllReadOperationCoordinator.isBusyState.get(), true)
   assert.equal(markAllReadOperationCoordinator.acquire(7), null)
 
   const nextSession = markAllReadOperationCoordinator.acquire(8)
   assert.ok(nextSession)
   assert.notEqual(nextSession, first)
   assert.equal(markAllReadOperationCoordinator.release(first), false)
+  assert.equal(markAllReadOperationCoordinator.isBusyState.get(), true)
   assert.equal(markAllReadOperationCoordinator.acquire(8), null)
   assert.equal(markAllReadOperationCoordinator.release(nextSession), true)
+  assert.equal(markAllReadOperationCoordinator.isBusyState.get(), false)
   const finalLease = markAllReadOperationCoordinator.acquire(8)
   assert.ok(finalLease)
   assert.equal(markAllReadOperationCoordinator.release(finalLease), true)

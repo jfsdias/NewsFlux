@@ -14,12 +14,14 @@ export const ActiveButton = ({
   icon,
   plain = false,
   tooltip,
+  unavailable = false,
   onClick,
 }) => (
   <CustomTooltip mini content={tooltip}>
     <Button
       ref={buttonRef}
       aria-controls={controls}
+      aria-disabled={unavailable || undefined}
       aria-expanded={expanded}
       aria-haspopup={hasPopup}
       aria-label={tooltip}
@@ -34,7 +36,7 @@ export const ActiveButton = ({
         },
         className,
       )}
-      onClick={onClick}
+      onClick={unavailable ? undefined : onClick}
     />
   </CustomTooltip>
 )
@@ -45,11 +47,13 @@ export const ActiveButton = ({
 export const COMPACT_TITLE_WRAP_CLASS = "list-header-name-long"
 
 /**
- * "Updated 2 minutes ago", kept up to date without touching the list itself. The phone header (`compact`) has little room beside the pills:
- * its time is short, and the word before it gives way first (SearchAndSortBar.css). Never cut.
+ * "Updated 2 minutes ago", kept up to date without touching the list itself. The phone header
+ * (`compact`) has little room between the pills and its buttons: its time is short, and gives up
+ * its words as the room goes (SearchAndSortBar.css). Never cut.
  */
 export const UpdatedLabel = ({ compact = false, polyglot, updatedAt }) => {
-  const { generateCompactTimeAgo, generateRelativeTime } = useTimeLabels()
+  const { generateCompactRelativeTime, generateCompactTimeAgo, generateRelativeTime } =
+    useTimeLabels()
 
   if (!updatedAt) {
     return null
@@ -65,6 +69,7 @@ export const UpdatedLabel = ({ compact = false, polyglot, updatedAt }) => {
         <>
           <span className="list-header-updated-full">{label}</span>
           <span className="list-header-updated-time">{time}</span>
+          <span className="list-header-updated-brief">{generateCompactRelativeTime(date)}</span>
         </>
       ) : (
         label

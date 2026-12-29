@@ -9,7 +9,13 @@ export const paintedContrast = async (page, selector) => {
     .evaluate((element) => {
       const range = document.createRange()
       range.selectNodeContents(element)
-      const { height, width, x, y } = range.getBoundingClientRect()
+      const text = range.getBoundingClientRect()
+      // Only what shows: a label kept for screen readers goes on past the box that clips it.
+      const own = element.getBoundingClientRect()
+      const x = Math.max(text.left, own.left)
+      const y = Math.max(text.top, own.top)
+      const width = Math.min(text.right, own.right) - x
+      const height = Math.min(text.bottom, own.bottom) - y
       const probe = document.createElement("canvas").getContext("2d")
       probe.fillStyle = getComputedStyle(element).color
       probe.fillRect(0, 0, 1, 1)

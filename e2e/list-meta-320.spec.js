@@ -93,8 +93,8 @@ for (const scheme of ["light", "dark"]) {
       const header = page.locator(".search-and-sort-bar-compact")
       const countMeta = header.locator(".list-header-meta:not(.list-header-updated)")
       await expect(countMeta).toHaveText(/^\d+ unread$/)
-      // Beside the Undo button there is no room for both lines here: "Updated" gives way.
-      await expect(header.locator(".list-header-updated")).toBeHidden()
+      // Beside the buttons there is no room for "Updated …" whole: its words give way.
+      await expect(header.locator(".list-header-updated-full")).toBeHidden()
 
       const metrics = await measureHeader(page)
 

@@ -30,7 +30,7 @@ const HomeListHeader = ({
         polyglot={polyglot}
         search={
           <>
-            <UndoSlot plain look="round" />
+            <UndoSlot plain />
             <ActiveButton
               plain
               active={!!filterString}

@@ -4,18 +4,23 @@ import { expect, test } from "./support/fixtures.js"
 /*
  * MOBILE-LIST — compact article list and list header.
  * Phones (COMPACT window class: width < 600 and height >= 480) get one compact row, a header with
- * Unread | All, search and a menu that also holds "Mark all as read", and pull-to-refresh. Nothing
- * floats over the stories but the bottom bar.
+ * Unread | All, search, a menu, "Mark all as read" (also in the menu) and Undo, and
+ * pull-to-refresh. Nothing floats over the stories but the bottom bar.
  */
 
 const PHONE = { width: 390, height: 844 }
 const FOLD_CLOSED = { width: 475, height: 751 }
+const AIR = { width: 420, height: 912 }
+// The closed iPhone Duo gives a strip at the right to the system.
+const DUO_CLOSED = { width: 466, height: 678, inset: 84 }
 const FOLD_OPEN = { width: 884, height: 1104 }
 
 const openPhone = (openApp, { viewport = PHONE, path = "/all", settings = {} } = {}) =>
   openApp({ path, ...viewport, touch: true, settings: { showStatus: "all", ...settings } })
 
 const optionsMenuButton = (page) => page.getByRole("button", { name: "More list options" })
+const markAllButton = (page) =>
+  page.locator(".search-and-sort-bar-compact").getByRole("button", { name: "Mark all as read" })
 const markAllItem = (page) => page.getByRole("menuitem", { name: "Mark all as read", exact: true })
 
 const openOptionsMenu = async (page) => {
@@ -238,6 +243,7 @@ test("MOBILE-LIST-2: the header shows title, unread count, Unread | All, search 
   await expect(filter.getByRole("radio", { name: "All" })).toBeChecked()
   await expect(header.locator(".list-header-meta").first()).toHaveText(/^\d+ stories$/)
 
+  await expect(markAllButton(page)).toBeVisible()
   // The old header and footer controls are gone on phones.
   await expect(page.getByRole("button", { name: "Select", exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Select date" })).toHaveCount(0)
@@ -334,6 +340,220 @@ test("MOBILE-LIST-4: the Mark all menu item marks on the first tap and offers Un
   await openOptionsMenu(page)
   await expect(pill).toBeVisible()
   await expect(pill).not.toHaveAttribute("aria-disabled", "true")
+})
+
+const boxOf = (locator) => locator.boundingBox()
+
+for (const [id, device, { inset = 0, ...viewport }] of [
+  ["MOBILE-LIST-23", "iPhone Air", AIR],
+  ["MOBILE-LIST-24", "closed iPhone Duo", DUO_CLOSED],
+  ["MOBILE-LIST-25", "closed Fold", FOLD_CLOSED],
+]) {
+  test(`${id}: Mark all as read and Undo sit side by side in the header and stay put (${device})`, async ({
+    openApp,
+    mock,
+  }) => {
+    const { page } = await openPhone(openApp, { viewport, path: "/feed/1" })
+    if (inset > 0) {
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { right: inset } })
+    }
+    await expect(cards(page).first()).toBeVisible()
+    const header = page.locator(".search-and-sort-bar-compact")
+    const markAll = markAllButton(page)
+    const undo = header.getByRole("button", { name: "Undo", exact: true })
+    await expect(markAll).toBeEnabled()
+    await expect(undo).toBeDisabled()
+
+    const before = { markAll: await boxOf(markAll), undo: await boxOf(undo) }
+    // One column with Search, the other with More.
+    const search = await boxOf(header.getByRole("button", { name: "Search", exact: true }))
+    const more = await boxOf(optionsMenuButton(page))
+    expect(Math.abs(before.markAll.x - search.x)).toBeLessThan(1)
+    expect(Math.abs(before.undo.x - more.x)).toBeLessThan(1)
+    for (const box of Object.values(before)) {
+      expect([box.width, box.height]).toEqual([44, 44])
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width - inset)
+    }
+
+    // Two quick taps on the same spot mark the list and leave the offer alone.
+    const spot = [before.markAll.x + 22, before.markAll.y + 22]
+    await page.touchscreen.tap(...spot)
+    await page.touchscreen.tap(...spot)
+    await expect(undo).toBeEnabled()
+    await expect.poll(() => readCount(mock)).toBe(18)
+    await page.waitForTimeout(300)
+    expect(await readCount(mock)).toBe(18)
+    expect(await boxOf(markAll)).toEqual(before.markAll)
+    expect(await boxOf(undo)).toEqual(before.undo)
+
+    await undo.tap()
+    await expect.poll(() => readCount(mock)).toBe(0)
+    await expect(undo).toBeDisabled()
+
+    // Nothing to mark: an empty list keeps the button, dim. History never has it.
+    await header.getByRole("radio", { name: "Unread" }).locator("xpath=ancestor::label[1]").click()
+    await expect(cards(page).first()).toBeVisible()
+    await markAll.tap()
+    await expect(page.getByText("No unread stories")).toBeVisible()
+    await expect(markAll).toBeDisabled()
+    expect(await boxOf(markAll)).toEqual(before.markAll)
+    await openOptionsMenu(page)
+    await page.getByRole("menuitem", { name: /^History/ }).click()
+    await expect(page).toHaveURL(/\/history$/)
+    await expect(header.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
+    await expect(markAll).toHaveCount(0)
+  })
+}
+
+// The server's own answer with something changed in it.
+const answerWith = (change) => async (route) => {
+  const response = await route.fetch()
+  await route.fulfill({ response, json: change(await response.json()) })
+}
+
+test("MOBILE-LIST-26: beside the two buttons the count and its time give up words, never digits", async ({
+  openApp,
+}) => {
+  test.setTimeout(120_000)
+  const states = []
+  const wholeLabel = {
+    "en-US": { unread: (count) => `${count} unread`, all: (count) => `${count} stories` },
+    "pt-BR": { unread: (count) => `Não lidos: ${count}`, all: (count) => `${count} histórias` },
+  }
+  for (const language of ["en-US", "pt-BR"]) {
+    for (const showStatus of ["unread", "all"]) {
+      const { context, page } = await openApp({
+        path: null,
+        ...AIR,
+        touch: true,
+        settings: { language, showStatus, articleListLayout: "column" },
+      })
+      let count = 0
+      await context.route(
+        /\/v1\/feeds\/counters/,
+        answerWith((body) => ({ ...body, unreads: { ...body.unreads, 1: count } })),
+      )
+      await context.route(
+        /\/v1\/feeds\/1\/entries\?/,
+        answerWith((body) => ({ ...body, total: count })),
+      )
+      // The clock is the page's own, so the longest usual time ("44 min ago") is on the screen.
+      await page.clock.install()
+      for (count of [18, 9999, 123_456]) {
+        await page.setViewportSize(AIR)
+        await page.goto("/feed/1")
+        await expect(cards(page).first()).toBeVisible()
+        await page.clock.fastForward("44:00")
+        await expect(page.locator(".list-header-updated")).toContainText("44")
+        await expect(page.locator(".list-header-count")).toHaveText(
+          wholeLabel[language][showStatus](count),
+        )
+        for (const width of [
+          320, 340, 356, 360, 371, 375, 382, 390, 402, 420, 422, 440, 475, 560,
+        ]) {
+          await page.setViewportSize({ width, height: 800 })
+          await expect
+            .poll(() =>
+              page.locator(".list-header-collapsible-inner").evaluate((node) => node.clientWidth),
+            )
+            .toBe(width)
+          const state = await page.evaluate(() => {
+            const row = document.querySelector(".list-header-row-secondary")
+            const number = row.querySelector(".list-header-count")
+            const time = row.querySelector(".list-header-updated")
+            const status = row.querySelector(".list-header-status").getBoundingClientRect()
+            const boxes = [...row.querySelectorAll("label, button")]
+              .map((element) => element.getBoundingClientRect())
+              .filter(({ width }) => width > 0)
+            const { content } = getComputedStyle(number, "::after")
+            return {
+              cut: [number, time]
+                .filter(
+                  (element) =>
+                    element.scrollWidth > element.clientWidth ||
+                    element.getBoundingClientRect().width > status.width + 0.5,
+                )
+                .map((element) => element.textContent),
+              number: content === "none" ? number.textContent : content,
+              times: [...time.children]
+                .filter((element) => element.checkVisibility())
+                .map((element) => element.textContent),
+              overflow: row.scrollWidth - row.clientWidth,
+              overlaps: boxes.filter(
+                ({ left, right }) => left < status.right && status.left < right,
+              ).length,
+              markAll: row.querySelector(".list-header-mark-all").checkVisibility(),
+            }
+          })
+          states.push({ language, showStatus, count, width, ...state })
+        }
+        // With the number alone on the screen, the label is still read out whole.
+        await page.setViewportSize({ width: 382, height: 800 })
+        expect(await page.locator(".list-header-status").ariaSnapshot()).toContain(
+          wholeLabel[language][showStatus](count),
+        )
+      }
+      await context.close()
+    }
+  }
+  for (const state of states) {
+    const where = JSON.stringify(state)
+    expect(state.cut, where).toEqual([])
+    expect(state.overflow, where).toBeLessThanOrEqual(0)
+    expect(state.overlaps, where).toBe(0)
+    expect(state.times.length, where).toBeLessThanOrEqual(1)
+    expect(state.number, where).toContain(
+      state.number.startsWith('"') && state.count > 9999 ? "123k" : String(state.count),
+    )
+    // Where the row has no room for the button, the menu still marks all.
+    const hasRoom = state.width >= (state.language === "pt-BR" ? 371 : 356)
+    expect(state.markAll, where).toBe(hasRoom)
+  }
+  // The wider the row, the more words: all three forms are met on the way.
+  const forms = new Set(
+    states.filter(({ language }) => language === "en-US").flatMap(({ times }) => times),
+  )
+  expect(forms).toEqual(new Set(["44 min", "44 min ago", "Updated 44 min ago"]))
+  // The closed Fold has room for the usual count in words.
+  const fold = states.find(({ count, width }) => count === 18 && width === FOLD_CLOSED.width)
+  expect(fold.number).toBe("18 unread")
+})
+
+test("MOBILE-LIST-27: Mark all waits while an Undo runs, and for a moment after the jump to the next source", async ({
+  openApp,
+  mock,
+}) => {
+  const { context, page } = await openPhone(openApp, {
+    viewport: AIR,
+    path: "/feed/1",
+    settings: { showStatus: "unread", markAllReadJumpToNext: true },
+  })
+  await expect(cards(page).first()).toBeVisible()
+  const markAll = markAllButton(page)
+  const { x, y } = await markAll.boundingBox()
+  await markAll.tap()
+  await expect(page).toHaveURL(/\/feed\/(?!1$)\d+$/)
+  await expect(cards(page).first()).toBeVisible()
+  // The second tap was meant for the list that is gone.
+  await page.touchscreen.tap(x + 22, y + 22)
+  await expect(markAll).toBeEnabled()
+  await page.waitForTimeout(300)
+  expect(await readCount(mock)).toBe(18)
+
+  let release
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  await context.route(/\/v1\/entries$/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.getByRole("button", { name: "Undo", exact: true }).tap()
+  await expect(markAll).toBeDisabled()
+  release()
+  await expect(markAll).toBeEnabled()
+  await expect.poll(() => readCount(mock)).toBe(0)
 })
 
 test("MOBILE-LIST-5: pull-to-refresh and the menu command both refresh the list", async ({

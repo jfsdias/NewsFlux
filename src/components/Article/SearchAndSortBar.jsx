@@ -302,7 +302,6 @@ const SearchAndSortBar = ({
         setCalendarVisible={setCalendarVisible}
         showDateFilter={showDateFilter}
         showFeedIcon={showFeedIcon}
-        showUndoPill={Boolean(undoNotice && !undoNotice.atRest)}
         sortLabel={sortLabel}
         title={title}
         toggleOrderDirection={toggleOrderDirection}
@@ -414,7 +413,7 @@ const SearchAndSortBar = ({
         />
         {!selectionMode && (
           <>
-            <UndoSlot look="round" permanent={!homeMode} />
+            <UndoSlot permanent={!homeMode} />
             <ActiveButton
               active={!!filterString}
               expanded={searchModalVisible}

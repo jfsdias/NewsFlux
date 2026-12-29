@@ -12,13 +12,13 @@ after(dom.close)
 afterEach(dom.cleanup)
 
 test("the slot says nothing until there is something to undo", async () => {
-  const { container } = await render(createElement(UndoSlot, { look: "pill" }))
+  const { container } = await render(createElement(UndoSlot))
   assert.equal(container.querySelector("[role=status]").textContent, "")
   assert.equal(container.querySelector("button"), null)
 })
 
 test("an offer is announced, and its button undoes once and leaves", async () => {
-  const { container } = await render(createElement(UndoSlot, { look: "pill" }))
+  const { container } = await render(createElement(UndoSlot))
   let undone = 0
   await act(async () =>
     showUndoNotice({

@@ -79,11 +79,18 @@ List and Editorial appearances only take the shared chrome; their rows are descr
     fresh offer falls back to the snackbar.
 - **Phones held upright (COMPACT).** The glass header overlay stays: title with picker and count,
   then round 44px glass Search and More buttons 8px apart; pills and "Updated" on the second row,
-  which folds away on scroll as before. Undo closes that row (round at rest, a pill while an offer is
-  fresh, which also unfolds the header). Beside it the time is short ("Updated 44 min ago"), loses
-  its word where that does not fit ("44 min ago"), and on the narrowest phones leaves the
-  number alone, which the selected pill names; nothing there is ever cut. Everything else stays in More, with "Mark all as read"
-  right after Refresh (not in History). Nothing floats over the stories but the bottom bar.
+  which folds away on scroll as before. Mark all as read and Undo close that row, 44px each, in the
+  columns of Search and More; both stay in place, dim when they have nothing to do, and an offer
+  only lights Undo up (it also unfolds the header). Mark all as read also waits, dim, while a bulk
+  mark or its Undo runs and for a moment after the jump to the next source, in the rail too
+  (`MOBILE-LIST-27`). History has no Mark all as read.
+  - **What gives way.** Between the pills and the two buttons, spacing goes first, then words:
+    "18 unread" becomes "18" (the selected pill names it; screen readers keep the label), "Updated
+    44 min ago" becomes "44 min ago", "44 min", then nothing. From ten thousand the number alone is
+    "12k". Digits are never cut (`MOBILE-LIST-26`). Under 356px (371px in Portuguese) Mark all as
+    read leaves the row and stays in More.
+  - Everything else stays in More, with "Mark all as read" right after Refresh too (not in History):
+    it is there while the second row is folded. Nothing floats over the stories but the bottom bar.
 - **Cover (one source or one folder, Editorial).** The photo of the first story shown opens the
   list: it reaches the top edge of the screen, behind the clock and the header, and dissolves into
   its own colour under its headline. On phones it takes about 64% of the screen's height; on wide
