@@ -551,9 +551,24 @@ test("MOBILE-LIST-27: Mark all waits while an Undo runs, and for a moment after 
   })
   await page.getByRole("button", { name: "Undo", exact: true }).tap()
   await expect(markAll).toBeDisabled()
-  release()
+
+  // A write left running by the session that ended holds nothing in the next one.
+  await page.getByTestId("compact-nav-sources").tap()
+  await page.getByRole("button", { name: "User menu" }).tap()
+  await page.getByRole("menuitem", { name: "Logout" }).tap()
+  await page.getByRole("dialog", { name: "Confirm logout" }).getByRole("button").last().tap()
+  await expect(page).toHaveURL(/\/login$/u)
+  await page.locator("input").nth(0).fill(mock.url)
+  await page.locator("input").nth(1).fill("another-session")
+  await page.getByRole("button", { name: "Login", exact: true }).first().tap()
+  await expect(page).not.toHaveURL(/\/login$/u)
+  await page.getByTestId("compact-nav-today").tap()
+  await expect(cards(page).first()).toBeVisible()
   await expect(markAll).toBeEnabled()
+
+  release()
   await expect.poll(() => readCount(mock)).toBe(0)
+  await expect(markAll).toBeEnabled()
 })
 
 test("MOBILE-LIST-5: pull-to-refresh and the menu command both refresh the list", async ({

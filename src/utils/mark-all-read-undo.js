@@ -90,11 +90,11 @@ export const createTimedOneShotActionStore = ({
 export const createMarkAllReadOperationCoordinator = () => {
   let activeOperation = null
   let nextLease = 0
-  const isBusyState = atom(false)
+  const busySessionState = atom(/** @type {number | null} */ (null))
 
   return {
-    /** A bulk mark, or the Undo of one, is running: another would be refused. */
-    isBusyState,
+    /** The session whose bulk mark, or the Undo of one, is running: another there is refused. */
+    busySessionState,
     acquire(sessionRevision) {
       if (activeOperation?.sessionRevision === sessionRevision) {
         return null
@@ -102,7 +102,7 @@ export const createMarkAllReadOperationCoordinator = () => {
 
       const lease = ++nextLease
       activeOperation = { lease, sessionRevision }
-      isBusyState.set(true)
+      busySessionState.set(sessionRevision)
       return lease
     },
     release(lease) {
@@ -111,7 +111,7 @@ export const createMarkAllReadOperationCoordinator = () => {
       }
 
       activeOperation = null
-      isBusyState.set(false)
+      busySessionState.set(null)
       return true
     },
   }

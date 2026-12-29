@@ -8,6 +8,7 @@ import { markEntriesAsReadInBatches, updateEntriesStatusInBatches } from "@/apis
 import ArticleStatusFilter from "@/components/Article/ArticleStatusFilter"
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import CustomTooltip from "@/components/ui/CustomTooltip"
+import useBulkMarkRunning from "@/hooks/useBulkMarkRunning"
 import { polyglotState } from "@/hooks/useLanguage"
 import useRefreshCounts from "@/hooks/useRefreshCounts"
 import useWindowClass from "@/hooks/useWindowClass"
@@ -131,8 +132,7 @@ const FooterPanel = ({
   // Mark all as read acts on a loaded list: not on a failed or still-loading first load.
   const listLoadPhase = useStore(articleListLoadPhaseState)
   const isListLoaded = listLoadPhase === "ready"
-  const isBulkOperationRunning = useStore(markAllReadOperationCoordinator.isBusyState)
-  const bulkOperationsDisabled = isSelectionBusy || isBulkOperationRunning
+  const bulkOperationsDisabled = useBulkMarkRunning() || isSelectionBusy
   const [markingAllRead, setMarkingAllRead] = useState(false)
   const markingAllReadRef = useRef(false)
   const [markingOlderRead, setMarkingOlderRead] = useState(false)
