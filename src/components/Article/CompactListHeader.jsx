@@ -1,4 +1,9 @@
-import { IconSearch, IconSortAscending, IconSortDescending } from "@arco-design/web-react/icon"
+import {
+  IconCheck,
+  IconSearch,
+  IconSortAscending,
+  IconSortDescending,
+} from "@arco-design/web-react/icon"
 
 import ActiveDateFilter from "./ActiveDateFilter.jsx"
 import ActiveSmartView from "./ActiveSmartView.jsx"
@@ -57,7 +62,6 @@ const CompactListHeader = ({
   sortLabel,
   title,
   toggleOrderDirection,
-  showUndoPill,
   onCancelSelection,
   onEnterSelectionMode,
   onMarkOlderRead,
@@ -180,21 +184,35 @@ const CompactListHeader = ({
             <div className="list-header-collapsible-inner">
               <div className="list-header-row list-header-row-secondary">
                 <ArticleStatusFilter source={infoFrom} variant="pills" />
-                {!showUndoPill && isArticleListReady && !articleListError && (
+                {isArticleListReady && !articleListError && (
                   <div className="list-header-status">
                     {count >= 0 && (
-                      <span className="list-header-meta list-header-count" data-count={count}>
+                      <span
+                        className="list-header-meta list-header-count"
+                        data-count={count > 9999 ? `${Math.floor(count / 1000)}k` : count}
+                      >
                         <span className="list-header-count-full">{getCountLabel()}</span>
                       </span>
                     )}
                     <UpdatedLabel compact polyglot={polyglot} updatedAt={articleListUpdatedAt} />
                   </div>
                 )}
-                <UndoSlot
-                  permanent
-                  className="list-header-undo"
-                  look={showUndoPill ? "pill" : "round"}
-                />
+                {/* Under Search and More, one below the other. Neither ever moves: a second tap
+                    on Mark all must not land on Undo. */}
+                <div className="list-header-actions">
+                  {infoFrom !== "history" && (
+                    <ActiveButton
+                      plain
+                      className="list-header-mark-all"
+                      hasPopup={null}
+                      icon={<IconCheck aria-hidden="true" />}
+                      tooltip={polyglot.t("article_list.mark_all_as_read_tooltip")}
+                      unavailable={!markAllAction}
+                      onClick={() => markAllAction?.run()}
+                    />
+                  )}
+                  <UndoSlot permanent />
+                </div>
               </div>
               <ActiveDateFilter />
             </div>

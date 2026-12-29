@@ -44,7 +44,7 @@ const mount = (props) =>
     createElement(
       "div",
       null,
-      createElement(UndoSlot, { look: "pill" }),
+      createElement(UndoSlot),
       createElement(HomeCoverage, {
         articleActivation,
         polyglot: polyglot(),

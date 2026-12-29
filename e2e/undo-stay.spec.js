@@ -169,7 +169,7 @@ test("UNDO-STAY-1: the rail's Undo is always there and keeps the last Mark all f
   await expectDim(page)
 })
 
-test("UNDO-STAY-2: on phones the Undo closes the pill row and nothing else moves", async ({
+test("UNDO-STAY-2: on phones the Undo closes the pill row and nothing in it moves", async ({
   openApp,
   mock,
 }) => {
@@ -192,7 +192,8 @@ test("UNDO-STAY-2: on phones the Undo closes the pill row and nothing else moves
   for (const { language = "en-US", showStatus = "all", ...viewport } of devices) {
     const page = await openFeed(openApp, { ...viewport, language, settings: { showStatus } })
     const row = ".list-header-row-secondary"
-    const pills = `${row} button:not(.nf-undo-slot)`
+    // The status pills and Mark all as read, where it has room.
+    const pills = `${row} label, ${row} button:not(.nf-undo-slot):visible`
     const where = JSON.stringify({ ...viewport, language, showStatus })
     await expectDim(page, language)
 
@@ -201,10 +202,12 @@ test("UNDO-STAY-2: on phones the Undo closes the pill row and nothing else moves
     await expect(page.locator(".list-header-updated")).toContainText("44")
     const rowBefore = await settledBoxes(page, row)
     const pillsBefore = await settledBoxes(page, pills)
+    const [undoBefore] = await settledBoxes(page, `${row} .nf-undo-slot`)
     const expectOneLine = async () => {
       expect(await boxesOf(page, row), where).toEqual(rowBefore)
       expect(await boxesOf(page, pills), where).toEqual(pillsBefore)
       const [undoBox] = await boxesOf(page, `${row} .nf-undo-slot`)
+      expect(undoBox, where).toEqual(undoBefore)
       expect(undoBox.height, where).toBeGreaterThanOrEqual(44)
       expect(undoBox.x + undoBox.width, where).toBeLessThanOrEqual(viewport.width)
       for (const box of pillsBefore) {
@@ -214,9 +217,10 @@ test("UNDO-STAY-2: on phones the Undo closes the pill row and nothing else moves
           where,
         ).toBeLessThan(2)
       }
-      const [updated] = await boxesOf(page, `${row} .list-header-updated`)
-      if (updated) {
-        expect(updated.x + updated.width, where).toBeLessThanOrEqual(undoBox.x)
+      for (const text of await boxesOf(page, `${row} .list-header-meta:visible`)) {
+        for (const box of [...pillsBefore, undoBox]) {
+          expect(intersects(text, box), where).toBe(false)
+        }
       }
     }
     await expectOneLine()
@@ -247,13 +251,11 @@ test("UNDO-STAY-2: on phones the Undo closes the pill row and nothing else moves
     await page.getByRole("button", { name: COPY[language].more }).click()
     await page.getByRole("menuitem", { name: COPY[language].markAll }).click()
     await expectUsable(page, language)
-    await expect(page.locator(`${row} .nf-undo-slot-pill`)).toBeVisible()
     await expect.poll(() => mock.readIds()).not.toEqual([])
     await expectOneLine()
 
     await page.clock.fastForward(8500)
     await expectUsable(page, language)
-    await expect(page.locator(`${row} .nf-undo-slot-round`)).toBeVisible()
     await expectOneLine()
     if (showStatus === "unread") {
       await expectRestored(page, mock, language)

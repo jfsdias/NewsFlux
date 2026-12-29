@@ -312,13 +312,14 @@ kinds of offer:
   its own few seconds, covers the lasting one meanwhile, and never costs it.
 
 The Undo has a fixed place in the chrome and never lies over a story. Lists keep the button at all
-times, dim when there is nothing to undo: on phones it closes the header's second row (a pill with
-the word while an offer is fresh, in place of the count / "Updated" block; a round button at rest),
-in rail windows it is the last button under Mark all as read (windows lower than 400px have no room
-for it). Home shows it only while an offer is fresh, immediately before Search. Only where no such
-place exists (the Sources page) does a fresh offer fall back to the snackbar for the time that
-remains. A partial failure keeps its own 8-second warning in the snackbar, and warnings and errors
-with a text to read stay there. The ↶ icon means only "undo". Detailed tiers:
+times, dim when there is nothing to undo, right after Mark all as read: the two close the phone
+header's second row, under Search and More [owner, 2026-12-29], and end the rail in wide windows
+(windows lower than 400px have no room for Undo). Neither moves or changes size when an offer comes
+or goes, so a second tap on Mark all as read never lands on Undo (`MOBILE-LIST-23` to `-25`). Home
+shows it only while an offer is fresh, immediately before Search. Only where no such place exists
+(the Sources page) does a fresh offer fall back to the snackbar for the time that remains. A partial
+failure keeps its own 8-second warning in the snackbar, and warnings and errors with a text to read
+stay there. The ↶ icon means only "undo". Detailed tiers:
 `docs/design/LIST_ACTION_HIERARCHY.md`.
 
 ### 5.4 What is not news

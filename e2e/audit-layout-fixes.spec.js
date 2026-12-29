@@ -2,8 +2,8 @@ import { expect, test } from "./support/fixtures.js"
 
 /*
  * AUDIT-FIX — three layout defects found by design audits, asserted as geometry:
- *  1. On a phone the floating "Mark all as read" control must not sit over row content: it is a
- *     compact circular icon button and the list ends clear of it and of the bottom navigation.
+ *  1. On a phone "Mark all as read" never sits over row content: it is in the list's header, and the
+ *     list ends clear of the bottom navigation.
  *  2. The phone card layout caps its image so at least two cards fit between header and navigation.
  *  3. On a wide window the editorial header and pill row share the list column's left edge, with
  *     the same gutter from the navigation rail.
@@ -60,12 +60,14 @@ const scrollToEnd = async (page) => {
 }
 
 for (const layout of ["column", "card"]) {
-  test(`AUDIT-FIX-1-${layout}: the phone list ends clear of a compact Mark all button and the navigation`, async ({
+  test(`AUDIT-FIX-1-${layout}: on a phone Mark all is in the header, over no story, and the list ends clear of the navigation`, async ({
     openApp,
   }) => {
     const { page } = await openList(openApp, { viewport: PHONE, layout })
+    await expect(page.locator(".article-entry-card-shell").first()).toBeVisible()
     const button = page.getByRole("button", { name: "Mark all as read", exact: true })
-    await expect(button).toHaveCount(0)
+    await expect(button).toHaveCount(1)
+    await expect(page.locator(".search-and-sort-bar-compact").filter({ has: button })).toBeVisible()
     await scrollToEnd(page)
     const navBox = await page.locator(".compact-nav-bar .compact-nav-items").boundingBox()
     const lastRow = await page.evaluate(() => {

@@ -622,7 +622,7 @@
   flex-wrap: nowrap;
   gap: 6px;
   min-height: 52px;
-  padding: 0 16px 8px;
+  padding: 0 12px 8px 16px;
 }
 
 /* The secondary row (Unread | All, "Updated …") folds away while the list scrolls down, like the
@@ -640,6 +640,7 @@
   min-width: 0;
   min-height: 0;
   overflow: clip;
+  container: list-header / inline-size;
 }
 
 .list-header-collapsed .list-header-collapsible:not(:focus-within) {
@@ -739,6 +740,8 @@
   align-items: flex-end;
   gap: 2px;
   min-width: 0;
+  /* The text keeps off the ring of the button beside it. */
+  margin-inline-end: 2px;
   container-type: inline-size;
 }
 
@@ -753,8 +756,56 @@
   color: var(--nf-text-secondary);
 }
 
-/* "Updated 44 min ago" where it fits whole, "44 min ago" where it does not. */
-.list-header-updated-time {
+/* The row is the status pills, the count over its time, Mark all as read and Undo. The two buttons
+   and the pills keep their size; what gives way is spacing, then words, never a cut number. The
+   widths below are measured with the widest pill of each language ("Unread", "Não lidos"). */
+@container list-header (width < 440px) {
+  .list-header-row-secondary .list-status-pills.arco-radio-group {
+    gap: 6px;
+  }
+
+  body .list-header-row-secondary .list-status-pills .arco-radio-button.arco-radio-checked,
+  body[arco-theme="dark"]
+    .list-header-row-secondary
+    .list-status-pills
+    .arco-radio-button.arco-radio-checked:not(.arco-radio-disabled) {
+    padding: 0 13px 0 10px;
+  }
+}
+
+/* The closed iPhone Duo and narrower. */
+@container list-header (width < 392px) {
+  .list-header-row-secondary {
+    gap: 4px;
+  }
+
+  .list-header-row-secondary .list-status-pills.arco-radio-group {
+    gap: 4px;
+  }
+}
+
+@container list-header (width < 380px) {
+  .list-header-row-secondary {
+    padding-inline: 8px;
+  }
+}
+
+/* No room for both buttons and the count: Mark all as read is in More, as on every phone. */
+@container list-header (width < 356px) {
+  .arco-btn.list-header-mark-all {
+    display: none;
+  }
+}
+
+@container list-header (width < 371px) {
+  .arco-btn.list-header-mark-all:lang(pt) {
+    display: none;
+  }
+}
+
+/* "Updated 44 min ago", "44 min ago", "44 min", then no time at all. */
+.list-header-updated-time,
+.list-header-updated-brief {
   display: none;
 }
 
@@ -768,26 +819,9 @@
   }
 }
 
-/* Narrower than any phone of the owner's: closer spacing keeps the count whole, and the fresh Undo
-   without its word stays inside the window. */
-@media (width < 360px) {
-  .list-header-row-secondary {
-    gap: 4px;
-    padding-inline: 8px;
-  }
-
-  .list-header-row-secondary .list-status-pills.arco-radio-group {
-    gap: 4px;
-  }
-
-  .list-header-undo .nf-undo-slot-label {
-    display: none;
-  }
-}
-
-/* Beside the Undo button the narrowest phones have room for the number alone: the selected pill
-   next to it says what it counts. Screen readers keep the whole label. */
-@container (width < 80px) {
+/* "18 unread" becomes the number alone: the selected pill beside it says what it counts. Screen
+   readers keep the whole label. The room asked for is the one of seven digits. */
+@container (width < 104px) {
   .list-header-status .list-header-count-full {
     position: absolute;
     width: 1px;
@@ -799,7 +833,33 @@
   .list-header-status .list-header-count::after {
     content: attr(data-count) / "";
   }
+}
 
+@container (width < 122px) {
+  .list-header-status .list-header-count-full:lang(pt) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .list-header-status .list-header-count:lang(pt)::after {
+    content: attr(data-count) / "";
+  }
+}
+
+@container (width < 70px) {
+  .list-header-updated-time {
+    display: none;
+  }
+
+  .list-header-updated-brief {
+    display: inline;
+  }
+}
+
+@container (width < 43px) {
   .list-header-status .list-header-updated {
     display: none;
   }
@@ -839,6 +899,11 @@
 .arco-btn.list-header-button:hover:not(.arco-btn-disabled) {
   background-color: var(--nf-state-hover, var(--color-fill-1));
   color: var(--nf-text-primary, var(--color-text-1));
+}
+
+.arco-btn.list-header-button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .arco-btn.list-header-button.list-header-button-active {
@@ -1000,10 +1065,10 @@ body[arco-theme="dark"]
   opacity: 0.4;
 }
 
-/* Undo closes the secondary row. Its pill takes the count / "Updated" block's place: the row keeps
-   its height (min-height 52px) and the filter pills keep their position, so nothing moves. */
-.list-header-undo {
+/* Mark all as read and Undo close the secondary row, right under Search and More. */
+.list-header-actions {
+  display: flex;
   flex: none;
-  height: 44px;
+  gap: 8px;
   margin-inline-start: auto;
 }

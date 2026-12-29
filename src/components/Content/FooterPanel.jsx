@@ -8,6 +8,7 @@ import { markEntriesAsReadInBatches, updateEntriesStatusInBatches } from "@/apis
 import ArticleStatusFilter from "@/components/Article/ArticleStatusFilter"
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import CustomTooltip from "@/components/ui/CustomTooltip"
+import useBulkMarkRunning from "@/hooks/useBulkMarkRunning"
 import { polyglotState } from "@/hooks/useLanguage"
 import useRefreshCounts from "@/hooks/useRefreshCounts"
 import useWindowClass from "@/hooks/useWindowClass"
@@ -54,6 +55,10 @@ const updateEntriesAsRead = (entryIds) => {
   }
   setEntries((prev) => reconcileEntriesAfterMarkRead(prev, markedEntryIds, showStatus))
 }
+
+// After the jump to the next source the same button marks that one: a second quick tap, still meant
+// for the list that is gone, must not.
+const JUMP_SETTLE_MS = 700
 
 const MarkAllReadButton = ({ disabled, from, hidden = false, loading, onConfirm }) => {
   const { polyglot } = useStore(polyglotState)
@@ -114,7 +119,7 @@ const FooterPanel = ({
   getEntries,
   info,
   refreshArticleList,
-  bulkOperationsDisabled = false,
+  bulkOperationsDisabled: isSelectionBusy = false,
   // Rail windows: Content renders the panel inside the list's control rail, as round buttons.
   rail = false,
   onAgePresetDaysChange: setAgePresetDays,
@@ -127,6 +132,7 @@ const FooterPanel = ({
   // Mark all as read acts on a loaded list: not on a failed or still-loading first load.
   const listLoadPhase = useStore(articleListLoadPhaseState)
   const isListLoaded = listLoadPhase === "ready"
+  const bulkOperationsDisabled = useBulkMarkRunning() || isSelectionBusy
   const [markingAllRead, setMarkingAllRead] = useState(false)
   const markingAllReadRef = useRef(false)
   const [markingOlderRead, setMarkingOlderRead] = useState(false)
@@ -343,8 +349,15 @@ const FooterPanel = ({
         onMarkAllReadJumpPendingChange?.(null)
       }
       markAllReadOperationCoordinator.release(operationLease)
-      markingAllReadRef.current = false
-      setMarkingAllRead(false)
+      const finish = () => {
+        markingAllReadRef.current = false
+        setMarkingAllRead(false)
+      }
+      if (jumpedToNext) {
+        setTimeout(finish, JUMP_SETTLE_MS)
+      } else {
+        finish()
+      }
     }
   }
 
@@ -510,7 +523,7 @@ const FooterPanel = ({
     }
   }, [source, showStatus])
 
-  // Phones: the list's More menu runs Mark all as read, with the question the sidebar asks.
+  // Phones: the header's button and More run Mark all as read, with the question the sidebar asks.
   const { skipMarkAllReadConfirmation } = useStore(settingsState, {
     keys: ["skipMarkAllReadConfirmation"],
   })

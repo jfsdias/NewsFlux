@@ -355,7 +355,7 @@ test("FEED-MAG-select: the checkbox stands clear of the text and a tap on the ph
 }) => {
   const { page } = await openMagazine({ mock, openApp })
   await scrollTo(page, 420)
-  await page.locator(".list-header-row .list-header-button").last().tap()
+  await page.getByRole("button", { name: "More list options" }).tap()
   await page.getByRole("menuitem", { name: /^Select/ }).tap()
   await expect(page.locator(".list-header-selection")).toBeVisible()
   const tile = page.locator(".feedmag-cell-tile").first()

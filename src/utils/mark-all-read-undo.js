@@ -1,3 +1,5 @@
+import { atom } from "nanostores"
+
 export const MARK_ALL_READ_UNDO_DURATION_MS = 8000
 // Undo feedback renders as a compact one-line snackbar (index.css); the button keeps a 44pt target.
 export const UNDO_SNACKBAR_CLASS_NAME = "nf-snackbar"
@@ -88,8 +90,11 @@ export const createTimedOneShotActionStore = ({
 export const createMarkAllReadOperationCoordinator = () => {
   let activeOperation = null
   let nextLease = 0
+  const busySessionState = atom(/** @type {number | null} */ (null))
 
   return {
+    /** The session whose bulk mark, or the Undo of one, is running: another there is refused. */
+    busySessionState,
     acquire(sessionRevision) {
       if (activeOperation?.sessionRevision === sessionRevision) {
         return null
@@ -97,6 +102,7 @@ export const createMarkAllReadOperationCoordinator = () => {
 
       const lease = ++nextLease
       activeOperation = { lease, sessionRevision }
+      busySessionState.set(sessionRevision)
       return lease
     },
     release(lease) {
@@ -105,6 +111,7 @@ export const createMarkAllReadOperationCoordinator = () => {
       }
 
       activeOperation = null
+      busySessionState.set(null)
       return true
     },
   }

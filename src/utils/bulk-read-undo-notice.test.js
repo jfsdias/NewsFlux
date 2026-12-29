@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { registerHooks } from "node:module"
 import { beforeEach, test } from "node:test"
 
+import { atom } from "nanostores"
+
 const said = []
 let counted
 let notice
@@ -15,6 +17,7 @@ globalThis.__bulkReadUndo = {
       notice = { onUndo: warning.btn.props.onClick }
     },
   },
+  atom,
   contentState: { get: () => ({ activeContent: null }) },
   countCopiesRead: () => counted.promise,
   dataState: {},
@@ -35,7 +38,7 @@ const mocks = {
   "@/store/contentState": ["contentState", "invalidateArticleList", "setActiveContent"],
   "@/store/dataState": ["dataState", "getDataSessionRevision"],
   "@arco-design/web-react": ["Button", "Notification"],
-  nanostores: ["listenKeys"],
+  nanostores: ["atom", "listenKeys"],
 }
 registerHooks({
   resolve: (specifier, context, nextResolve) =>

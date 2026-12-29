@@ -439,7 +439,7 @@ test("LIST-COVER-in-use: search and selection bring the glass back, a swipe keep
   await page.locator(".list-search-cancel").tap()
   await expect.poll(() => headerGlass(page)).toBe(false)
 
-  await page.locator(".list-header-row .list-header-button").last().tap()
+  await page.getByRole("button", { name: "More list options" }).tap()
   await page.getByRole("menuitem", { name: /^Select/ }).tap()
   await expect(page.locator(".list-header-selection")).toBeVisible()
   await expect.poll(() => headerGlass(page)).toBe(true)
