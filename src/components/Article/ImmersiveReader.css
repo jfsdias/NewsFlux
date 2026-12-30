@@ -200,9 +200,52 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   pointer-events: none;
 }
 
-/* No image (or one that failed): a glow in the feed's colour, never a flat block. */
-.imm-hero[data-image="none"] {
+/* No image (or one that failed): a glow in the feed's colour, never a flat block. A photo that failed
+   late keeps its room (data-reserved), so none of these rules apply to it. */
+.imm-hero[data-image="none"]:not([data-reserved]) {
   --imm-hero-h: clamp(200px, 36vh, 320px);
+}
+
+/* On a phone's width, and in the reader beside a list, such a story opens right under Back: the
+   glow lies behind the headline and fades out before its end. The two blocks say the same; a
+   container query and a selector cannot be joined into one. */
+@container reader (max-width: 599.98px) {
+  .imm-hero[data-image="none"]:not([data-reserved]) .imm-hero__media {
+    position: absolute;
+    inset: 0;
+    height: auto;
+    mask-image: linear-gradient(#000, transparent 65%);
+  }
+
+  .article-content--immersive .imm-hero[data-image="none"]:not([data-reserved]) .imm-hero__copy {
+    margin-top: 0;
+    padding-block-start: calc(env(safe-area-inset-top, 0px) + 72px);
+  }
+
+  .article-content--immersive .imm-hero[data-image="none"]:not([data-reserved])::before {
+    height: 100%;
+  }
+}
+
+.article-container-docked .imm-hero[data-image="none"]:not([data-reserved]) .imm-hero__media {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  mask-image: linear-gradient(#000, transparent 65%);
+}
+
+.article-container-docked
+  .article-content--immersive
+  .imm-hero[data-image="none"]:not([data-reserved])
+  .imm-hero__copy {
+  margin-top: 0;
+  padding-block-start: calc(env(safe-area-inset-top, 0px) + 72px);
+}
+
+.article-container-docked
+  .article-content--immersive
+  .imm-hero[data-image="none"]:not([data-reserved])::before {
+  height: 100%;
 }
 
 /* Short phone windows (a phone in Split View, the iPhone Duo's half screen): a lower hero, so the
@@ -212,7 +255,7 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
     --imm-hero-h: clamp(160px, 34vh, 240px);
   }
 
-  .app[data-window-class="COMPACT"] .imm-hero[data-image="none"] {
+  .app[data-window-class="COMPACT"] .imm-hero[data-image="none"]:not([data-reserved]) {
     --imm-hero-h: clamp(128px, 22vh, 180px);
   }
 }
@@ -250,7 +293,7 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   padding-inline: var(--imm-pad-start) calc(var(--imm-pad-end) + var(--imm-safe-end));
 }
 
-.imm-hero[data-image="none"] .imm-hero__copy {
+.imm-hero[data-image="none"]:not([data-reserved]) .imm-hero__copy {
   margin-top: calc(var(--imm-hero-h) * -0.42);
 }
 

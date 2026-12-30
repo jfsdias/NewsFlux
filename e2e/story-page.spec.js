@@ -170,6 +170,110 @@ test("STORY-PAGE-B-wide-classic: a bar that stays keeps the only Save", async ({
   await expect(page.locator(".article-end__save")).toHaveCount(0)
 })
 
+for (const device of DEVICES) {
+  test(`STORY-PAGE-C-${device.name}: text stories open directly under Back`, async ({
+    mock,
+    openApp,
+  }) => {
+    await mock.dataset("immersive")
+    const page = await openDevice(openApp, device)
+    const hero = page.getByTestId("immersive-hero")
+    const headline = hero.getByRole("heading", { level: 1 })
+    const back = page.locator(".imm-chrome__back")
+    const gap = async () => {
+      const [titleRect, backRect] = await Promise.all([box(headline), box(back)])
+      return titleRect.top - backRect.bottom
+    }
+
+    await page.goto("/all/entry/601")
+    await expect(hero).toHaveAttribute("data-image", "loaded")
+    const photoGap = await gap()
+    await shoot(page, device, "article-with-photo")
+    await page.goto("/all/entry/603")
+    await expect(hero).toHaveAttribute("data-image", "none")
+    await expect(headline).toBeVisible()
+    await shoot(page, device, "23-no-photo")
+    const textGap = await gap()
+    console.log(`${device.name}: photo gap ${photoGap}px, text gap ${textGap}px`)
+    expect(photoGap).toBeGreaterThan(24)
+    expect(textGap).toBeGreaterThanOrEqual(0)
+    expect(textGap).toBeLessThanOrEqual(24)
+  })
+}
+
+test("STORY-PAGE-C-image-missing: a photo that fails at once opens like a story without one", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("immersive")
+  const page = await openDevice(openApp, DEVICES[0])
+  await page.route("**/img/601.png?**", (route) => route.fulfill({ status: 404 }))
+  await page.goto("/all/entry/601")
+  const hero = page.getByTestId("immersive-hero")
+  await expect(hero).toHaveAttribute("data-image", "none")
+  const [title, back] = await Promise.all([
+    box(hero.getByRole("heading", { level: 1 })),
+    box(page.locator(".imm-chrome__back")),
+  ])
+  console.log(`Missing photo: gap ${title.top - back.bottom}px`)
+  expect(title.top - back.bottom).toBeGreaterThanOrEqual(0)
+  expect(title.top - back.bottom).toBeLessThanOrEqual(24)
+})
+
+test("STORY-PAGE-C-beside-a-wide-list: the reader beside a list opens right under Back", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("immersive")
+  const { page } = await openApp({
+    path: "/all/entry/603",
+    width: 1600,
+    height: 900,
+    settings: { markReadBy: "manually", themeMode: "dark" },
+  })
+  const reader = page.locator(".article-container-docked")
+  const headline = reader.getByRole("heading", { level: 1 })
+  await expect(headline).toBeVisible()
+  const [pane, title, back] = await Promise.all([
+    box(reader),
+    box(headline),
+    box(reader.locator(".imm-chrome__back")),
+  ])
+  console.log(`Beside a list: pane ${pane.width}px, gap ${title.top - back.bottom}px`)
+  expect(pane.width).toBeGreaterThan(600)
+  expect(title.top - back.bottom).toBeGreaterThanOrEqual(0)
+  expect(title.top - back.bottom).toBeLessThanOrEqual(24)
+})
+
+test("STORY-PAGE-C-image-error: a late image failure keeps the headline in place", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("immersive")
+  const page = await openDevice(openApp, DEVICES[0])
+  const { promise: hold, resolve: fail } = Promise.withResolvers()
+  await page.route("**/img/601.png?**", async (route) => {
+    await hold
+    await route.fulfill({ status: 404 })
+  })
+  await page.goto("/all/entry/601", { waitUntil: "domcontentloaded" })
+  const hero = page.getByTestId("immersive-hero")
+  const headline = hero.getByRole("heading", { level: 1 })
+  try {
+    await expect(hero).toHaveAttribute("data-image", "loading")
+    // The opening is over by the time a late network failure arrives.
+    await page.waitForTimeout(350)
+    const before = await box(headline)
+    fail()
+    await expect(hero).toHaveAttribute("data-image", "none")
+    const after = await box(headline)
+    console.log(`Late hero error: ${before.top}px → ${after.top}px`)
+    expect(after.top).toBeCloseTo(before.top, 0)
+  } finally {
+    fail()
+  }
+})
+
 const SUMMARY_TEXT = "Two early boats carry the shift workers across the canal."
 
 const catalog = {
