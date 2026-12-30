@@ -1,6 +1,7 @@
 import { cloneElement } from "react"
 
 import AccessibleModal from "@/components/ui/AccessibleModal"
+import SheetScrollFade from "@/components/ui/SheetScrollFade"
 import { useReaderThemeAttribute } from "@/hooks/useReaderSurface"
 import "./ReaderTextSheet.css"
 import "./ReaderActionSheet.css"
@@ -39,7 +40,7 @@ const ReaderActionSheet = ({
     <AccessibleModal
       maskClosable
       unmountOnExit
-      className="reader-sheet reader-action-sheet"
+      className="reader-sheet reader-scroll-sheet reader-action-sheet"
       closeLabel={closeLabel}
       dialogLabel={label}
       fallbackFocusSelector={fallbackFocusSelector}
@@ -57,35 +58,38 @@ const ReaderActionSheet = ({
       }
       onCancel={onClose}
     >
-      {children ??
-        (groups ?? [])
-          .filter(({ items }) => items.length > 0)
-          .map(({ items, key, label: groupLabel }) => (
-            <section key={key} aria-label={groupLabel} className="reader-action-sheet__group">
-              <h3 className="reader-action-sheet__heading">{groupLabel}</h3>
-              {items.map(
-                ({ busy, disabled, Icon, key: itemKey, keepOpen, label: itemLabel, onClick }) => (
-                  <button
-                    key={itemKey}
-                    aria-busy={busy || undefined}
-                    className="reader-action-sheet__item"
-                    data-action={itemKey}
-                    disabled={disabled}
-                    type="button"
-                    onClick={() => {
-                      if (!keepOpen) {
-                        onClose()
-                      }
-                      onClick()
-                    }}
-                  >
-                    <Icon aria-hidden="true" />
-                    <span>{itemLabel}</span>
-                  </button>
-                ),
-              )}
-            </section>
-          ))}
+      <div className="reader-sheet-scroll-content">
+        {children ??
+          (groups ?? [])
+            .filter(({ items }) => items.length > 0)
+            .map(({ items, key, label: groupLabel }) => (
+              <section key={key} aria-label={groupLabel} className="reader-action-sheet__group">
+                <h3 className="reader-action-sheet__heading">{groupLabel}</h3>
+                {items.map(
+                  ({ busy, disabled, Icon, key: itemKey, keepOpen, label: itemLabel, onClick }) => (
+                    <button
+                      key={itemKey}
+                      aria-busy={busy || undefined}
+                      className="reader-action-sheet__item"
+                      data-action={itemKey}
+                      disabled={disabled}
+                      type="button"
+                      onClick={() => {
+                        if (!keepOpen) {
+                          onClose()
+                        }
+                        onClick()
+                      }}
+                    >
+                      <Icon aria-hidden="true" />
+                      <span>{itemLabel}</span>
+                    </button>
+                  ),
+                )}
+              </section>
+            ))}
+      </div>
+      <SheetScrollFade scrollerSelector=".arco-modal" />
     </AccessibleModal>
   )
 }

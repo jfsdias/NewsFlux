@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react"
 import { cloneElement, useState } from "react"
 
 import AccessibleModal from "@/components/ui/AccessibleModal"
+import SheetScrollFade from "@/components/ui/SheetScrollFade"
 import { polyglotState } from "@/hooks/useLanguage"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import {
@@ -334,7 +335,7 @@ const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
     <AccessibleModal
       maskClosable
       unmountOnExit
-      className="reader-sheet"
+      className="reader-sheet reader-scroll-sheet"
       closeLabel={polyglot.t("reader_chrome.close")}
       dialogLabel={polyglot.t("reader_chrome.text_options")}
       fallbackFocusSelector="[data-reader-text-trigger]"
@@ -350,7 +351,10 @@ const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
       }
       onCancel={onClose}
     >
-      <TextChoices optimizedReading={optimizedReading} />
+      <div className="reader-sheet-scroll-content">
+        <TextChoices optimizedReading={optimizedReading} />
+      </div>
+      <SheetScrollFade scrollerSelector=".arco-modal" />
     </AccessibleModal>
   )
 }

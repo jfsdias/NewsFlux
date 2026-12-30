@@ -37,6 +37,14 @@
   padding: 0 16px calc(env(safe-area-inset-bottom, 0px) + 12px);
 }
 
+.reader-sheet-wrap .reader-scroll-sheet .arco-modal-content {
+  padding: 0;
+}
+
+.reader-sheet-scroll-content {
+  padding: 0 16px calc(env(safe-area-inset-bottom, 0px) + 12px);
+}
+
 @keyframes reader-sheet-up {
   from {
     transform: translateY(24px);

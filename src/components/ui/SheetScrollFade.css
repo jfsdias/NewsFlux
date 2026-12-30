@@ -1,0 +1,19 @@
+.sheet-scroll-end {
+  display: block;
+  height: 1px;
+  margin-top: -1px;
+  pointer-events: none;
+}
+
+.sheet-scroll-fade {
+  position: sticky;
+  bottom: 0;
+  display: block;
+  height: 28px;
+  margin-top: -28px;
+  pointer-events: none;
+}
+
+.sheet-scroll-fade[data-more] {
+  background-image: linear-gradient(transparent, var(--nf-surface-elevated));
+}
