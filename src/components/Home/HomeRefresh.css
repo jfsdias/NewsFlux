@@ -100,16 +100,6 @@
   white-space: normal;
 }
 
-/* The narrowest window, while it has an Undo to offer too: the icon stays, and the page's name,
-   which the bottom bar shows as well, is only read out. The line keeps its height. */
-@container home-title (width < 117px) {
-  .home-header-name:has(.home-refresh) h1 {
-    overflow: hidden;
-    width: 0;
-    white-space: nowrap;
-  }
-}
-
 /* Home's own first line holds controls: the page makes room for the pull's words above it. */
 .home-editorial .pull-to-refresh {
   transition: height var(--nf-motion-fast) ease;

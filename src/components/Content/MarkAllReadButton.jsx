@@ -17,6 +17,12 @@ const MarkAllReadButton = ({ hidden, loading, unavailable, onConfirm }) => {
     keys: ["skipMarkAllReadConfirmation"],
   })
   const [confirmVisible, setConfirmVisible] = useState(false)
+  const canAsk = !hidden && !unavailable
+  const isAsking = confirmVisible && canAsk
+  if (confirmVisible && !canAsk) {
+    // Forgotten, not only covered: the question must not come back by itself with the list.
+    setConfirmVisible(false)
+  }
   if (hidden) {
     return null
   }
@@ -28,7 +34,7 @@ const MarkAllReadButton = ({ hidden, loading, unavailable, onConfirm }) => {
         <Button
           aria-busy={loading}
           aria-disabled={unavailable || undefined}
-          aria-expanded={skipMarkAllReadConfirmation ? undefined : confirmVisible}
+          aria-expanded={skipMarkAllReadConfirmation ? undefined : isAsking}
           aria-label={label}
           className="mark-all-read-action nf-glass-control list-rail-button"
           icon={<IconCheck aria-hidden="true" />}
@@ -51,7 +57,7 @@ const MarkAllReadButton = ({ hidden, loading, unavailable, onConfirm }) => {
       className="mark-all-read-popconfirm"
       disabled={unavailable}
       okText={polyglot.t("sidebar.context_menu.mark_all_as_read")}
-      popupVisible={confirmVisible}
+      popupVisible={isAsking}
       title={polyglot.t("article_list.mark_all_as_read_confirm")}
       triggerProps={{
         boundaryDistance: { bottom: 8, left: 8, right: 8, top: 8 },

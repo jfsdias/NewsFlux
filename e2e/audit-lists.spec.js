@@ -21,6 +21,7 @@ const DUO_OPEN = {
 }
 const FOLD_CLOSED = { width: 475, height: 751, insets: {} }
 const FOLD_OPEN = { width: 933, height: 704, insets: {} }
+const NARROW = { width: 320, height: 700, insets: {} }
 const PHONES = { air: AIR, "duo-closed": DUO_CLOSED, "fold-closed": FOLD_CLOSED }
 const OPEN = { "duo-open": DUO_OPEN, "fold-open": FOLD_OPEN }
 
@@ -89,7 +90,7 @@ const headerFaults = (page, selector, room) =>
         continue
       }
       // A word that has given way whole leaves a box without width.
-      if (overflow.includes("clip") && owner.clientWidth === 0) {
+      if (overflow !== "visible" && owner.clientWidth === 0) {
         continue
       }
       const range = document.createRange()
@@ -133,6 +134,19 @@ const headerFaults = (page, selector, room) =>
     return faults
   }, room)
 
+/** The count of a list's header as it is drawn: whole ("22 unread"), or its number by `::after`. */
+const shownCount = (page) =>
+  page.locator(".list-header-count").evaluate((node) => {
+    const label = node.querySelector(".list-header-count-full")
+    const { content, fontSize } = getComputedStyle(node, "::after")
+    const isWhole = getComputedStyle(label).position !== "absolute"
+    return {
+      fontSize: Number.parseFloat(isWhole ? getComputedStyle(label).fontSize : fontSize),
+      text: isWhole ? label.textContent : content.split("/", 1)[0].replaceAll('"', "").trim(),
+      width: node.getBoundingClientRect().width,
+    }
+  })
+
 const roomOf = ({ insets, width }) => width - (insets.right ?? 0)
 
 /* ---------- B1: text at 200% ---------- */
@@ -165,7 +179,11 @@ for (const [name, device] of Object.entries(PHONES)) {
       expect(await horizontalOverflow(page)).toBe(false)
       expect(errors).toEqual([])
     })
+  }
+}
 
+for (const [name, device] of Object.entries({ ...PHONES, narrow: NARROW })) {
+  for (const language of ["en-US", "pt-BR"]) {
     test(`AUDIT-LISTS-2-${name}-${language}: at 200% the second row of a list gives up words whole, never digits`, async ({
       mock,
       openApp,
@@ -204,11 +222,62 @@ for (const [name, device] of Object.entries(PHONES)) {
               `${path} ${count}`,
             )
             .toEqual([])
+          const shown = await shownCount(page)
+          expect(shown.text, `${path} ${count}`).toMatch(new RegExp(String.raw`\b${count}\b`, "u"))
+          // No smaller than on a phone with its usual text, and with the room its digits take.
+          expect(shown.fontSize).toBeGreaterThanOrEqual(13)
+          expect(shown.width).toBeGreaterThanOrEqual(shown.fontSize * 0.5 * String(count).length)
           await expect(page.locator(".list-header-row-secondary .list-status-pills")).toBeVisible()
         }
       }
     })
   }
+}
+
+/* ---------- the header with an Undo on offer ---------- */
+
+for (const [name, device] of Object.entries({ "duo-closed": DUO_CLOSED, narrow: NARROW })) {
+  test(`AUDIT-LISTS-10-${name}: at 200%, with Discover and an Undo in the header, name, time and controls keep apart`, async ({
+    mock,
+    openApp,
+  }) => {
+    for (const language of ["en-US", "pt-BR"]) {
+      await mock.reset()
+      const { page } = await openHome({ mock, openApp }, device, { language })
+      const row = page.locator(".entry-swipe-enabled").first()
+      await row.scrollIntoViewIfNeeded()
+      const { bottom, top } = await box(row)
+      const y = (top + bottom) / 2
+      await dispatchDrag(page, { from: { x: 60, y }, stepMs: 16, to: { x: 270, y } })
+      const header = page.locator(".home-header")
+      const undo = header.getByRole("button", { name: /^(?:Undo|Desfazer)/ })
+      await expect(undo).toBeVisible()
+      await expect(header.getByTestId("home-header-discover")).toBeVisible()
+      const title = page.getByRole("heading", { level: 1 })
+
+      await enlarge(page)
+      // While the offer lasts: once it is gone, so is what lay under it.
+      await expect
+        .poll(() => headerFaults(page, ".home-header", roomOf(device)), {
+          message: language,
+          timeout: 2500,
+        })
+        .toEqual([])
+      await expect(undo).toBeVisible()
+      // The page's name gives its room to the Undo, and is still read out; the time stays.
+      expect(await title.evaluate((node) => node.clientWidth)).toBe(0)
+      await expect(title).toHaveAccessibleName(language === "pt-BR" ? "Início" : "Home")
+      await expect(refresh(page)).toBeVisible()
+
+      await mock.fault("entries", "500")
+      await refresh(page).tap()
+      await expect.poll(() => shownText(page)).toMatch(/failed|falhou/iu)
+      await expect
+        .poll(() => headerFaults(page, ".home-header", roomOf(device)), `${language}, failed`)
+        .toEqual([])
+      expect(await horizontalOverflow(page)).toBe(false)
+    }
+  })
 }
 
 /* ---------- B2: the list says what was searched ---------- */
@@ -262,6 +331,17 @@ for (const [name, device] of Object.entries({ ...PHONES, ...OPEN })) {
     await expect(searchField(page)).toHaveValue("city")
     await page.getByRole("button", { name: "Cancel", exact: true }).tap()
     await expect(words(page)).toHaveText("city")
+
+    // One letter is a whole target too, and the two never lie over each other.
+    await words(page).tap()
+    await searchField(page).fill("i")
+    await searchField(page).press("Enter")
+    await expect(words(page)).toHaveText("i")
+    const letter = await box(words(page))
+    const cross = await box(clear(page))
+    expect(letter.width).toBeGreaterThanOrEqual(44)
+    expect(cross.width).toBeGreaterThanOrEqual(44)
+    expect(letter.right).toBeLessThanOrEqual(cross.left)
 
     await clear(page).tap()
     await expect(page.locator(".active-search-filter")).toHaveCount(0)
@@ -467,6 +547,35 @@ for (const [name, device] of Object.entries(OPEN)) {
   })
 }
 
+test("AUDIT-LISTS-11: the question of Mark all as read closes with the list it was asked for, and does not come back", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("morning")
+  const { page } = await open(openApp, DUO_OPEN, {
+    settings: { showStatus: "unread", skipMarkAllReadConfirmation: false },
+  })
+  const markAll = page.locator(".list-control-rail .mark-all-read-action")
+  const question = page.locator(".mark-all-read-popconfirm")
+  await expect(cards(page).first()).toBeVisible()
+  await markAll.tap()
+  await expect(question).toBeVisible()
+  await expect(markAll).toHaveAttribute("aria-expanded", "true")
+
+  // The list is asked for again under the open question, as a reload by itself does.
+  await page
+    .locator(".list-control-rail")
+    .getByRole("button", { name: /^Refresh/ })
+    .evaluate((node) => node.click())
+  await expect(question).toBeHidden()
+  await expect(markAll).toBeEnabled()
+  await expect(cards(page).first()).toBeVisible()
+  await page.waitForTimeout(300)
+  await expect(question).toBeHidden()
+  await expect(markAll).toHaveAttribute("aria-expanded", "false")
+  expect(await mock.mutations()).toEqual([])
+})
+
 /* ---------- B6: a refresh that fails keeps the age ---------- */
 
 const FAILED = {
@@ -491,6 +600,12 @@ const FAILED = {
 const expectOnLeftPage = async (page) => {
   const { right } = await box(refresh(page))
   expect(right).toBeLessThanOrEqual(CREASE[0])
+  const day = await page.locator(".home-header-date").evaluate((node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    return range.getBoundingClientRect().right
+  })
+  expect(day).toBeLessThanOrEqual(CREASE[0])
 }
 
 for (const [name, device] of Object.entries({ ...PHONES, ...OPEN })) {

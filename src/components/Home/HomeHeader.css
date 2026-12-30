@@ -24,7 +24,6 @@
 }
 
 .home-header-title {
-  container: home-title / inline-size;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -72,9 +71,11 @@
   justify-self: start;
 }
 
-/* The title gives up its box here, so the name's line is measured itself (HomeRefresh.css). */
-.home-header[data-date-row]:not([data-refresh-row]) .home-header-name {
-  container: home-title / inline-size;
+/* No room for the page's name beside the controls (an Undo among them): it is only read out. */
+.home-header[data-name-hidden] h1 {
+  overflow: hidden;
+  width: 0;
+  white-space: nowrap;
 }
 
 .home-header:is([data-date-row], [data-refresh-row]) .home-header-actions {

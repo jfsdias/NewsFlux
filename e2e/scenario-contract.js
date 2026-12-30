@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 175
+export const E2E_SCENARIO_CONTRACT_VERSION = 176
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -971,6 +971,8 @@ export const EXPECTED_SCENARIOS = [
   { id: "AUDIT-LISTS-2-duo-closed-pt-BR", state: "PASSED" },
   { id: "AUDIT-LISTS-2-fold-closed-en-US", state: "PASSED" },
   { id: "AUDIT-LISTS-2-fold-closed-pt-BR", state: "PASSED" },
+  { id: "AUDIT-LISTS-2-narrow-en-US", state: "PASSED" },
+  { id: "AUDIT-LISTS-2-narrow-pt-BR", state: "PASSED" },
   { id: "AUDIT-LISTS-3-air", state: "PASSED" },
   { id: "AUDIT-LISTS-3-duo-closed", state: "PASSED" },
   { id: "AUDIT-LISTS-3-fold-closed", state: "PASSED" },
@@ -992,4 +994,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "AUDIT-LISTS-9-fold-closed", state: "PASSED" },
   { id: "AUDIT-LISTS-9-duo-open", state: "PASSED" },
   { id: "AUDIT-LISTS-9-fold-open", state: "PASSED" },
+  { id: "AUDIT-LISTS-10-duo-closed", state: "PASSED" },
+  { id: "AUDIT-LISTS-10-narrow", state: "PASSED" },
+  { id: "AUDIT-LISTS-11", state: "PASSED" },
 ]

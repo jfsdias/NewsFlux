@@ -504,7 +504,8 @@ body[arco-theme="dark"]
 .active-search-filter > .active-search-filter__words {
   flex: 0 1 auto;
   gap: 7px;
-  min-width: 0;
+  /* The two targets meet, neither over the other. */
+  margin-inline-end: 0;
   padding-inline-start: 14px;
 }
 
@@ -519,6 +520,7 @@ body[arco-theme="dark"]
 
 .active-search-filter > .active-search-filter__clear {
   flex: none;
+  margin-inline-start: 0;
 }
 
 .active-search-filter > button:focus-visible {

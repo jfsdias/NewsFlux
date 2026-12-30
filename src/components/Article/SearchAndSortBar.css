@@ -823,31 +823,36 @@ body:has(.app[data-book-fold]) .search-modal {
    room is what the row has left for the word after its other controls (px), the word itself and the
    digits (rem): all of it or, below zero, none. At the usual size of the text there is always some. */
 .list-header-row-secondary .list-status-pills {
-  --pill-controls: 206px;
+  --pill-controls: 154px;
+  --pill-mark-all: 52px;
   --pill-word: 4.1875rem;
   --pill-room: calc(
-    (100cqi - var(--pill-controls) - var(--pill-word) - var(--count-length) * 0.52rem) * 999
+    (
+        100cqi - var(--pill-controls) - var(--pill-mark-all) - var(--pill-word) -
+          var(--count-length) * 0.52rem
+      ) *
+      999
   );
 }
 
 .list-header-row-secondary .list-status-pills:has(label:nth-of-type(3)) {
-  --pill-controls: 256px;
+  --pill-controls: 204px;
 }
 
 .list-header-row-secondary .list-status-pills:lang(pt) {
   --pill-word: 5.125rem;
 }
 
-/* Mark all as read is not in the row there. */
+/* Mark all as read is not in the row there, and leaves it its room. */
 @container list-header (width < 356px) {
   .list-header-row-secondary .list-status-pills {
-    --pill-room: 100cqi;
+    --pill-mark-all: 0px;
   }
 }
 
 @container list-header (width < 371px) {
   .list-header-row-secondary .list-status-pills:lang(pt) {
-    --pill-room: 100cqi;
+    --pill-mark-all: 0px;
   }
 }
 

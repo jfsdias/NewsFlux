@@ -269,14 +269,15 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
 - **Home's order is an edition, and Home says how old it is** [owner, 2026-12-29]. The time stands beside the name of
   the place and is the button that refreshes; a pull from the top does the same. It is the time of the order on the
   screen, not of the last request, and it is never cut: "Updated 5 min ago", then "5 min ago", "5 min" and the icon
-  alone as the line gets shorter. A refresh that fails keeps the age and adds the failure in words: "Updated 5 min
-  ago · Refresh failed", then "5 min ago · Failed", then "Failed · 5 min", never by colour alone. When the text is so
+  alone as the line gets shorter. A refresh that fails keeps the age and adds the failure in words: "Updated 5 min ago
+  · Refresh failed", then "5 min ago · Failed", then "Failed · 5 min", never by colour alone. When the text is so
   large, or the failure so long, that not even the shortest form fits beside the name, the line goes under it, across
   the whole width; a date that would fold beside the buttons goes across it too. Neither ever lies under a button or
-  over the crease of an open book (`AUDIT-LISTS-1`, `-9`). A new edition has the newest stories on top. One is made when
-  the reader asks, or on coming back to the top of an edition at least 15 minutes old; otherwise a reload only adds the
-  new stories at the end of Latest, so nothing moves under a reader. Essentials, the panorama band and Highlights belong to the edition like
-  the rest. Which of the two a reload does is decided when its answer is there, not when it starts (`HOME-REFRESH-*`).
+  over the crease of an open book (`AUDIT-LISTS-1`, `-9`). While an Undo needs its room, the page's name is only read
+  out (`AUDIT-LISTS-10`). A new edition has the newest stories on top. One is made when the reader asks, or on coming
+  back to the top of an edition at least 15 minutes old; otherwise a reload only adds the new stories at the end of
+  Latest, so nothing moves under a reader. Essentials, the panorama band and Highlights belong to the edition like the
+  rest. Which of the two a reload does is decided when its answer is there, not when it starts (`HOME-REFRESH-*`).
 - **A story that ran in more than one source says so inside its own card** [owner, 2026-12-27: the grey "Hide 1
   duplicate" strip under the card was very bad design]. On the line of the reading time, a quiet pill with up to three
   source icons: "Also in {name}" for one source with a short name, else "Also in N sources". It never makes a card taller;
