@@ -52,7 +52,7 @@ test("one tap on Summarize sends and the sheet shows grounded output, the articl
   await expect(sheet(page).getByRole("button", { name: "Summarize with AI" })).toHaveCount(0)
   await expect(page.getByText("Synthetic grounded key point.")).toBeVisible()
   await expect(page.getByText("Synthetic open question.")).toBeVisible()
-  await expect(page.getByText("Written by S5 on your server", { exact: true })).toBeVisible()
+  await expect(page.getByText("Written by S5, through your server", { exact: true })).toBeVisible()
   await expect(sheet(page)).not.toContainText(/synthetic-s5-free|Miniflux text ·/u)
   await expect(page.getByText("Only the available Miniflux text was summarized.")).toBeVisible()
   await expect(page.getByText("This summary may cover only part of the article.")).toBeVisible()

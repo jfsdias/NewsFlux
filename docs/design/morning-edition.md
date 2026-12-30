@@ -224,8 +224,8 @@ Buttons are the contract; gestures and keys are accelerators. Every action annou
   SummarySheet (bottom sheet, `role="dialog"`, close button, "Read the article"/"Save"). Release early →
   cancel silently. Must not break text selection, link taps, scroll, or the existing reader gestures.
   Keyboard/a11y path: the existing Summarize command remains.
-- Provenance: one quiet line at the end of the summary, naming who wrote it: the server's model, the
-  phone's model or the reader's Shortcut. A server summary never says "Apple Intelligence"/"on-device".
+- Provenance: one quiet line at the end of the summary, naming who wrote it: the model that answered
+  "through your server" (it may run elsewhere), the phone's model or the reader's Shortcut. A server summary never says "Apple Intelligence"/"on-device".
 
 ## Copy (en-US locale keys under `morning_edition.*`)
 

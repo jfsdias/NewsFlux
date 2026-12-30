@@ -445,7 +445,7 @@ const SUMMARY_COPY = {
     summarize: "Summarize",
     busy: "Asking your server…",
     points: "Key points",
-    provenance: "Written by S5 on your server",
+    provenance: "Written by S5, through your server",
     shortcut: "Made by your Shortcut “NewsFlux Summary” on this iPhone.",
   },
   "pt-BR": {
@@ -453,7 +453,7 @@ const SUMMARY_COPY = {
     summarize: "Resumir",
     busy: "Consultando seu servidor…",
     points: "Pontos principais",
-    provenance: "Escrito por S5 no seu servidor",
+    provenance: "Escrito por S5, por meio do seu servidor",
     shortcut: "Feito pelo seu Atalho “NewsFlux Summary” neste iPhone.",
   },
 }
@@ -623,13 +623,17 @@ const targetOf = async (control) => {
   if (!isShort(first)) {
     return first
   }
-  // Under the fold of the screen or behind a bar: bring it to the middle and measure again.
-  await control.evaluate((node) => node.scrollIntoView({ block: "center", inline: "nearest" }))
-  // A long list takes no taps while it is still scrolling.
-  await expect
-    .poll(() => control.evaluate((node) => getComputedStyle(node).pointerEvents))
-    .not.toBe("none")
-  return measure()
+  // Under the fold of the screen or behind a bar: bring it to the middle and measure again. A long
+  // list settles its rows after a scroll and takes no taps meanwhile, so one look is not enough.
+  let last = first
+  await expect(async () => {
+    await control.evaluate((node) => node.scrollIntoView({ block: "center", inline: "nearest" }))
+    last = await measure()
+    expect(isShort(last)).toBe(false)
+  })
+    .toPass({ intervals: [100, 250, 500], timeout: 4000 })
+    .catch(() => null)
+  return last
 }
 
 /** The real target of every control under `root`. */

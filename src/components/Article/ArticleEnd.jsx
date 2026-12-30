@@ -102,8 +102,9 @@ const EndSave = ({ entry, polyglot }) => {
 }
 
 /**
- * End of the article: link to the original, then large Next / Previous blocks. Next comes first in the
- * DOM (stacked on phones); from 600px the blocks sit side by side with Previous on the start side.
+ * End of the article: the link to the original, Save (with Done in the immersive reader), then large
+ * Next and Previous blocks. Next comes first in the DOM (stacked on phones); from 600px the blocks sit
+ * side by side with Previous on the start side.
  */
 const ArticleEnd = ({
   entry = null,

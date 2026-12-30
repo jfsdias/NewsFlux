@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 
 /**
  * The immersive reader's hero: the story's lead image edge to edge at the top of the reader (under
@@ -8,41 +8,45 @@ import { useEffect, useRef, useState } from "react"
  * A story without a photo opens short, right under Back. So does one whose photo fails at once; a
  * photo that fails once the reader may be reading keeps its room, so that the text stays still.
  *
- * @param {{ alt?: string, children: import("react").ReactNode, src?: string | null }} props
+ * @param {{ alt?: string, children: import("react").ReactNode, src?: string | null,
+ *   storyId?: number | string }} props `storyId`: two stories can share a photo, and each has its own
+ *   first moment.
  */
 // How long after the story appears its layout may still settle.
 const SETTLE_MS = 300
 
-const ImmersiveHero = ({ alt = "", children, src }) => {
-  const [state, setState] = useState({ src: null, status: "loading" })
+const ImmersiveHero = ({ alt = "", children, src, storyId }) => {
+  const photo = `${storyId}|${src}`
+  const [state, setState] = useState({ photo: null, status: "loading" })
   const shownAtRef = useRef(null)
-  useEffect(() => {
+  // Before the paint: a photo already known to be broken can fail right after it.
+  useLayoutEffect(() => {
     shownAtRef.current = performance.now()
-  }, [src])
-  const status = state.src === src ? state.status : "loading"
+  }, [photo])
+  const status = state.photo === photo ? state.status : "loading"
   const hasImage = Boolean(src) && status !== "error"
 
   return (
     <header
       className="imm-hero"
       data-image={hasImage ? status : "none"}
-      data-reserved={state.src === src && state.reserved ? "" : undefined}
+      data-reserved={state.photo === photo && state.reserved ? "" : undefined}
       data-testid="immersive-hero"
     >
       <div aria-hidden={hasImage ? undefined : true} className="imm-hero__media">
         {hasImage ? (
           <img
-            key={src}
+            key={photo}
             alt={alt}
             className="imm-hero__image"
             decoding="async"
             fetchPriority="high"
             src={src}
-            onLoad={() => setState({ src, status: "loaded" })}
+            onLoad={() => setState({ photo, status: "loaded" })}
             onError={() => {
               const shownAt = shownAtRef.current
               const reserved = shownAt !== null && performance.now() - shownAt > SETTLE_MS
-              setState({ src, status: "error", reserved })
+              setState({ photo, status: "error", reserved })
             }}
           />
         ) : (

@@ -16,7 +16,9 @@ const DeviceSummary = ({ name, polyglot, text, writing }) => (
     )}
     {!writing && (
       <p className="article-intelligence-summary__meta">
-        {polyglot.t("article_intelligence.device_provenance", { name })}
+        {name
+          ? polyglot.t("article_intelligence.device_provenance", { name })
+          : polyglot.t("article_intelligence.device_provenance_unnamed")}
       </p>
     )}
   </div>

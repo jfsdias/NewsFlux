@@ -60,6 +60,9 @@ const ArticleSummaryResult = ({ accountFailure, summary, modelLabel, modelLabels
     ? summary.profile.sections.filter((section) => section !== "summary")
     : ["key_points", ...(summary.action_points.length > 0 ? ["actions"] : [])]
   const { provenance } = summary
+  const writer = isV3
+    ? (modelLabels?.[provenance.effective_model_id] ?? provenance.effective_model_id ?? modelLabel)
+    : (modelLabel ?? provenance.model_id ?? provenance.deployment_id)
 
   return (
     <div className="article-intelligence-summary__result">
@@ -89,14 +92,9 @@ const ArticleSummaryResult = ({ accountFailure, summary, modelLabel, modelLabels
         </>
       )}
       <p className="article-intelligence-summary__meta">
-        {polyglot.t("article_intelligence.provenance_line", {
-          model: isV3
-            ? (modelLabels?.[provenance.effective_model_id] ??
-              provenance.effective_model_id ??
-              modelLabel ??
-              "—")
-            : (modelLabel ?? provenance.model_id ?? provenance.deployment_id ?? "—"),
-        })}
+        {writer
+          ? polyglot.t("article_intelligence.provenance_line", { model: writer })
+          : polyglot.t("article_intelligence.provenance_line_unnamed")}
       </p>
       {isV3 && (
         <FallbackNotice

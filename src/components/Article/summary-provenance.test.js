@@ -50,7 +50,7 @@ const CREDITS = [
     "en-US",
     english,
     {
-      server: "Written by Model A on your server",
+      server: "Written by Model A, through your server",
       device:
         "Written on this phone by Phone Model. The article was not sent anywhere. It may contain errors.",
       shortcut: "Made by your Shortcut “Brief” on this iPhone.",
@@ -60,7 +60,7 @@ const CREDITS = [
     "pt-BR",
     portuguese,
     {
-      server: "Escrito por Model A no seu servidor",
+      server: "Escrito por Model A, por meio do seu servidor",
       device:
         "Escrito neste telefone por Phone Model. A matéria não foi enviada a lugar nenhum. Pode conter erros.",
       shortcut: "Feito pelo seu Atalho “Brief” neste iPhone.",
@@ -90,6 +90,15 @@ for (const [language, phrases, credits] of CREDITS) {
     })
   }
 }
+
+test("a writer without a name is not credited with a blank", async () => {
+  const unnamed = await show({ ...server, modelLabel: undefined })
+  assert.match(unnamed.textContent, /Written through your server$/u)
+  await dom.cleanup()
+
+  const phone = await show({ ...ENGINES.device, deviceName: "" })
+  assert.match(phone.textContent, /Written on this phone\. The article was not sent anywhere\./u)
+})
 
 test("an empty section is left out with its heading; a filled one keeps it", async () => {
   const empty = await show(server)
