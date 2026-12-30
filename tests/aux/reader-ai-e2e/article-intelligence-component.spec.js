@@ -105,8 +105,8 @@ test("ARTICLE_INTELLIGENCE_COMPONENT: explicit keyboard action summarizes withou
   await expect(page.locator(".article-body")).toContainText("const x = 1")
   expect(summaryRequestCount).toBe(1)
   expect(catalogRequestCount).toBe(1)
-  // Requested section without evidence is explicitly marked instead of invented.
-  await expect(page.getByText("Not available in the article text.")).toBeVisible()
+  // A requested section without evidence is left out, heading and all: nothing is invented.
+  await expect(page.getByText("Not available in the article text.")).toHaveCount(0)
   expect(await mock.state()).toMatchObject({ read: before.read, starred: before.starred })
   expect(await mock.mutations()).toEqual([])
 })

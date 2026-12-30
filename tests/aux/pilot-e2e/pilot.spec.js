@@ -45,7 +45,7 @@ test("explicit Reader action reaches the real Summary API and synthetic gateway 
   await expect(page.getByText("Synthetic pilot summary.")).toBeVisible()
   await expect(page.getByText("Synthetic pilot key point.")).toBeVisible()
   await expect(page.getByText("Synthetic pilot open question.")).toBeVisible()
-  await expect(page.getByText(/Model: Mistral Small/)).toBeVisible()
+  await expect(page.getByText(/Written by Mistral Small.* on your server/)).toBeVisible()
   await expect(page.getByText(/Miniflux does not establish/)).toBeVisible()
   const metrics = await (await request.get("/__pilot/metrics")).json()
   expect(summaryRequests).toEqual(["POST"])

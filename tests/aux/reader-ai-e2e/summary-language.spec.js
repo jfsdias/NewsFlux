@@ -38,7 +38,7 @@ for (const language of ["en", "es"]) {
     // The server path is never presented as the on-device one.
     const card = sheet(page)
     await expect(card).not.toContainText(/Apple Intelligence|on-device/iu)
-    await expect(card).toContainText("Model: S5")
+    await expect(card).toContainText("Written by S5 on your server")
   })
 }
 

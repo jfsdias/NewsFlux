@@ -1,0 +1,343 @@
+import { mkdir, writeFile } from "node:fs/promises"
+import process from "node:process"
+
+import { box, IPHONE_UA } from "./support/duo.js"
+import { expect, test } from "./support/fixtures.js"
+
+const DEVICES = [
+  { name: "iphone-air", width: 420, height: 912, insets: { bottom: 34 } },
+  { name: "iphone-duo-closed", width: 466, height: 678, insets: { right: 84 } },
+  {
+    name: "iphone-duo-open",
+    width: 951,
+    height: 669,
+    insets: { right: 84, bottom: 34 },
+    fold: 475,
+  },
+  { name: "zfold8-closed", width: 475, height: 751, insets: {} },
+  { name: "zfold8-open", width: 933, height: 704, insets: {}, fold: 466 },
+]
+
+const cameras = new WeakMap()
+
+const openDevice = async (openApp, device, options = {}) => {
+  const { context, page } = await openApp({
+    path: null,
+    width: device.width,
+    height: device.height,
+    touch: true,
+    ...(device.name.startsWith("iphone") ? { userAgent: IPHONE_UA } : {}),
+    ...options,
+    settings: { markReadBy: "manually", themeMode: "dark", ...options.settings },
+  })
+  const cdp = await context.newCDPSession(page)
+  cameras.set(page, cdp)
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: device.insets })
+  if (device.fold) {
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: device.width,
+      height: device.height,
+      deviceScaleFactor: 2,
+      mobile: true,
+      displayFeature: { orientation: "vertical", offset: device.fold - 8, maskLength: 16 },
+    })
+  }
+  return page
+}
+
+// Not page.screenshot: it sets the screen's size again and drops the emulated fold of the open
+// devices, for the picture and for everything measured after it.
+const shoot = async (page, device, name) => {
+  const root = process.env.STORY_PAGE_SCREENSHOTS
+  if (root) {
+    await mkdir(`${root}/${device.name}`, { recursive: true })
+    // A picture of a page that has stopped moving: two frames a moment apart are the same.
+    let frame = ""
+    await expect(async () => {
+      const { data } = await cameras.get(page).send("Page.captureScreenshot", { format: "png" })
+      const still = data === frame
+      frame = data
+      expect(still).toBe(true)
+    }).toPass({ intervals: [250], timeout: 8000 })
+    await writeFile(`${root}/${device.name}/${name}.png`, Buffer.from(frame, "base64"))
+  }
+}
+
+const SUMMARY_TEXT = "Two early boats carry the shift workers across the canal."
+
+const catalog = {
+  schema_version: "1",
+  default_model_id: "s5-free",
+  profile_version: "summary-profile-v1",
+  default_profile: {},
+  models: [
+    {
+      id: "s5-free",
+      label: "S5",
+      provider: "LiteLLM",
+      available: true,
+      unavailable_reason: null,
+      requires_paid_authorization: false,
+      pricing: {
+        status: "operator_declared_zero",
+        input_usd_per_million: "0",
+        output_usd_per_million: "0",
+      },
+      limits: {
+        max_input_tokens: 4096,
+        max_output_tokens: 2048,
+        requests_per_minute: 5,
+        timeout_seconds: 25,
+      },
+      notices: ["ARTICLE_SENT_TO_MODEL_PROVIDER"],
+    },
+  ],
+}
+
+const point = (text) => [{ text, paragraph_ids: ["p1"] }]
+
+// A grounded summary in the shape the Summary API answers (schema 1 or 2, as asked).
+const summaryAnswer = (path, request) => {
+  const common = {
+    request_id: request.request_id,
+    entry_id: Number(path.match(/entries\/(\d+)/u)?.[1]),
+    status: "complete",
+    content_scope: "full",
+    summary: SUMMARY_TEXT,
+    summary_paragraph_ids: ["p1"],
+    key_points: point("The first boat leaves before dawn."),
+    limitations: [],
+  }
+  if (request.schema_version === "2") {
+    return {
+      ...common,
+      schema_version: "2",
+      facts: [],
+      implications: [],
+      action_points: [],
+      open_questions: [],
+      profile: request.profile,
+      provenance: {
+        content_origin: "ORIGINAL_MINIFLUX",
+        content_fingerprint: "a".repeat(64),
+        provider_id: "litellm",
+        model_id: request.model_id,
+        effective_model_id: "synthetic-s5-free",
+        prompt_version: "editorial-summary-v2-profile-litellm",
+        profile_version: "summary-profile-v1",
+        fallback_used: false,
+      },
+    }
+  }
+  return {
+    ...common,
+    schema_version: "1",
+    action_points: [],
+    provenance: {
+      content_origin: "miniflux",
+      content_fingerprint: "a".repeat(64),
+      provider_id: "litellm",
+      deployment_id: "s5-free",
+      effective_model_id: "synthetic-s5-free",
+      prompt_version: "summary-v1",
+    },
+  }
+}
+
+const AI_BUILD = process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED === "1"
+const SUMMARY_COPY = {
+  "en-US": {
+    dialog: "Summary",
+    summarize: "Summarize",
+    busy: "Asking your server…",
+    points: "Key points",
+    provenance: "Written by S5 on your server",
+    shortcut: "Made by your Shortcut “NewsFlux Summary” on this iPhone.",
+  },
+  "pt-BR": {
+    dialog: "Resumo",
+    summarize: "Resumir",
+    busy: "Consultando seu servidor…",
+    points: "Pontos principais",
+    provenance: "Escrito por S5 no seu servidor",
+    shortcut: "Feito pelo seu Atalho “NewsFlux Summary” neste iPhone.",
+  },
+}
+
+const mockServerSummary = async (page, hold, answer = {}) => {
+  await page.route("**/api/ai/**", async (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname.endsWith("/models")) {
+      await route.fulfill({ json: catalog })
+      return
+    }
+    await hold
+    const json = { ...summaryAnswer(pathname, route.request().postDataJSON()), ...answer }
+    await route.fulfill({ json })
+  })
+}
+
+test("STORY-PAGE-A-empty-sections: an empty section is left out and a full list is kept", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("morning")
+  const page = await openDevice(openApp, DEVICES[0], {
+    provisionedApiKey: true,
+    settings: { aiSummaryFocus: ["key_points", "facts_figures"] },
+  })
+  await mockServerSummary(page, undefined, {
+    status: "partial",
+    content_scope: "unknown",
+    key_points: [],
+    limitations: ["The source gives no figures."],
+  })
+  await page.goto("/catch-up")
+  await page
+    .getByTestId("magazine-page")
+    .first()
+    .getByRole("button", { name: "Summarize" })
+    .first()
+    .click()
+  const dialog = page.getByRole("dialog", { name: "Summary" })
+  if (!AI_BUILD) {
+    await expect(dialog.locator(".summary-sheet__notice")).toBeVisible()
+    return
+  }
+  const result = dialog.locator(".article-intelligence-summary__result")
+  await expect(result.getByText(SUMMARY_TEXT, { exact: true })).toBeVisible()
+  await shoot(page, DEVICES[0], "26-summary-empty-sections")
+  await expect(result.locator("h3")).toHaveText(["Limitations"])
+  await expect(result.getByText("The source gives no figures.")).toBeVisible()
+  await expect(result.getByText("This summary may cover only part of the article.")).toBeVisible()
+  await expect(dialog).not.toContainText("Not available in the article text.")
+  await expect(dialog.getByRole("heading", { name: "Summary" })).toHaveCount(0)
+})
+
+for (const [language, copy] of Object.entries(SUMMARY_COPY)) {
+  for (const inReader of [true, false]) {
+    const origin = inReader ? "reader" : "catch-up"
+    test(`STORY-PAGE-A-server-${origin}-${language}: the summary opens with the story text`, async ({
+      mock,
+      openApp,
+    }) => {
+      await mock.dataset("morning")
+      const device = DEVICES[0]
+      const page = await openDevice(openApp, device, {
+        provisionedApiKey: true,
+        settings: { language, aiSummaryFocus: ["key_points", "facts_figures"] },
+      })
+      const { promise: hold, resolve: answer } = Promise.withResolvers()
+      await mockServerSummary(page, hold)
+      await page.goto(inReader ? "/catch-up/entry/501" : "/catch-up")
+      const summaryButton = (
+        inReader ? page.getByTestId("reader-rail") : page.getByTestId("magazine-page").first()
+      )
+        .getByRole("button", { name: copy.summarize, exact: true })
+        .first()
+      if (inReader && !AI_BUILD) {
+        await expect(summaryButton).toHaveCount(0)
+        return
+      }
+      await summaryButton.click()
+      const dialog = page.getByRole("dialog", { name: copy.dialog })
+      const group = dialog.getByRole("group", { name: "Canal boats carry the early shift" })
+      await expect(group).toBeVisible()
+      if (!AI_BUILD) {
+        await expect(dialog.locator(".summary-sheet__notice")).toBeVisible()
+        return
+      }
+      try {
+        await expect
+          .soft(dialog.getByText(copy.busy, { exact: true }))
+          .toBeVisible({ timeout: 2500 })
+      } finally {
+        answer()
+      }
+      const result = dialog.locator(".article-intelligence-summary__result")
+      const text = result.getByText(SUMMARY_TEXT, { exact: true })
+      await expect(text).toBeVisible()
+      await shoot(page, device, `26-summary-${origin}-${language}`)
+      const fontSize = await text.evaluate((node) =>
+        Number.parseFloat(getComputedStyle(node).fontSize),
+      )
+      const order = await result.evaluate((node) =>
+        [...node.children].map((child) => child.tagName),
+      )
+      console.log(`${origin}/${language}: body ${fontSize}px, order ${order.join(" ")}`)
+      await expect(result.locator(":scope > :first-child")).toHaveText(SUMMARY_TEXT)
+      expect(fontSize).toBeGreaterThanOrEqual(17)
+      expect(fontSize).toBeLessThanOrEqual(18)
+      const lineHeight = await text.evaluate((node) =>
+        Number.parseFloat(getComputedStyle(node).lineHeight),
+      )
+      expect(lineHeight / fontSize).toBeCloseTo(1.5, 1)
+      const list = result.locator("ul").first()
+      expect(
+        await list.evaluate((node) => Number.parseFloat(getComputedStyle(node).paddingLeft)),
+      ).toBeLessThanOrEqual(20)
+      // With the system's text at 200%, the summary grows with it.
+      await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+      await expect(text).toHaveCSS("font-size", `${fontSize * 2}px`)
+      await shoot(page, device, `53-summary-200-${origin}-${language}`)
+      await page.evaluate(() => (document.documentElement.style.fontSize = ""))
+      await expect(result.getByRole("heading", { name: copy.points })).toBeVisible()
+      await expect(result.locator("h3")).toHaveCount(1)
+      await expect(result.getByText(copy.provenance, { exact: true })).toHaveCount(1)
+      const headline = group.locator(".summary-sheet__headline")
+      const headlineRect = await box(headline)
+      if (inReader) {
+        expect(headlineRect.height).toBeLessThanOrEqual(1)
+        await expect(group.locator(".summary-sheet__source")).toHaveCount(0)
+      } else {
+        expect(headlineRect.height).toBeGreaterThan(1)
+        await expect(group.locator(".summary-sheet__source")).toBeVisible()
+        const textRect = await box(text)
+        expect(headlineRect.bottom).toBeLessThan(textRect.top)
+      }
+    })
+  }
+}
+
+for (const [language, copy] of Object.entries(SUMMARY_COPY)) {
+  test(`STORY-PAGE-A-shortcut-${language}: the Shortcut is credited once after the answer`, async ({
+    mock,
+    openApp,
+  }) => {
+    await mock.dataset("morning")
+    const page = await openDevice(openApp, DEVICES[0], {
+      provisionedApiKey: true,
+      userAgent: IPHONE_UA,
+      settings: { language, aiSummaryEngine: "shortcut" },
+    })
+    const context = page.context()
+    await context.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, "platform", { get: () => "iPhone" })
+      globalThis.addEventListener("newsflux:shortcut-launch", (event) => {
+        const payload = JSON.parse(new URL(event.detail.url).searchParams.get("text"))
+        globalThis.shortcutAnswer = `NFS1 ${payload.nonce}\nA short answer made by the Shortcut.`
+        event.preventDefault()
+      })
+    })
+    await context.grantPermissions(["clipboard-read", "clipboard-write"])
+    await page.goto("/catch-up/entry/501")
+    const button = page.getByTestId("reader-rail").getByRole("button", { name: copy.summarize })
+    if (!AI_BUILD) {
+      await expect(button).toHaveCount(0)
+      return
+    }
+    await button.click()
+    const dialog = page.getByRole("dialog", { name: copy.dialog })
+    const waiting = dialog.getByTestId("shortcut-summary-waiting")
+    await expect(waiting).toBeVisible()
+    await page.evaluate(() => navigator.clipboard.writeText(globalThis.shortcutAnswer))
+    await waiting.getByRole("button").first().click()
+    const result = dialog.getByTestId("shortcut-summary-result")
+    await expect(result.getByText("A short answer made by the Shortcut.")).toBeVisible()
+    await expect(result.locator(":scope > :first-child")).toHaveText(
+      "A short answer made by the Shortcut.",
+    )
+    await expect(dialog.getByText(copy.shortcut, { exact: true })).toHaveCount(1)
+    await expect(dialog.locator(".article-intelligence-summary__meta")).toHaveCount(1)
+  })
+}

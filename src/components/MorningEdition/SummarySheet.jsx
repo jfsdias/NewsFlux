@@ -44,28 +44,21 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
       {/* Only the text scrolls: the sheet's buttons stay whole at its foot. It takes the focus, so
           that the keys can scroll it. */}
       <div aria-labelledby={headlineId} className="summary-sheet__body" role="group" tabIndex={0}>
-        {!needsSetup && (
-          <p className="summary-sheet__provenance" data-engine={articleSummary.provenance}>
-            {articleSummary.provenance === "shortcut"
-              ? polyglot.t(
-                  `morning_edition.summary_provenance_shortcut_${articleSummary.shortcutDevice}`,
-                )
-              : polyglot.t(
-                  articleSummary.provenance === "device"
-                    ? "morning_edition.summary_provenance_device"
-                    : "morning_edition.summary_provenance",
-                  { name: articleSummary.deviceName },
-                )}
-          </p>
-        )}
-        <h3 className="summary-sheet__headline" id={headlineId}>
+        {/* Over its own story the headline is not shown again; it still names the group. */}
+        <h3
+          id={headlineId}
+          className={
+            inReader ? "summary-sheet__headline visually-hidden" : "summary-sheet__headline"
+          }
+        >
           {getEntryDisplayTitle(entry.title, polyglot.t("article_card.untitled_article"))}
         </h3>
-        {source && <p className="summary-sheet__source">{source}</p>}
+        {!inReader && source && <p className="summary-sheet__source">{source}</p>}
         <section
           aria-busy={isLoading || undefined}
           aria-label={polyglot.t("article_intelligence.title")}
           className="summary-sheet__summary"
+          data-engine={articleSummary.provenance}
         >
           {canSummarize ? (
             <>

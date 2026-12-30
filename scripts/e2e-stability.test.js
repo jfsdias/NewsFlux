@@ -296,7 +296,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("UNDO-STAY-") &&
         !id.startsWith("AUDIT-LISTS-") &&
         !id.startsWith("OPEN-AT-ONCE-") &&
-        !id.startsWith("SOURCES-FIRST-"),
+        !id.startsWith("SOURCES-FIRST-") &&
+        !id.startsWith("STORY-PAGE-"),
     ).length,
     69,
   )
@@ -310,8 +311,9 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 181)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 182)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("STORY-PAGE-")).length, 7)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
       ({ id }) =>

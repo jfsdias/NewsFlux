@@ -322,7 +322,9 @@ test("ON-DEVICE-2: Summarize opens the Shortcut with the article and language, a
   expect(await launches(page)).toEqual([])
   // The tap on Summarize opens the Shortcut itself: no second tap in the sheet.
   await openSheet(page)
-  await expect(sheet(page)).toContainText("Summary · on this iPhone (Shortcut)")
+  await expect(sheet(page).getByTestId("shortcut-summary-waiting")).toContainText(
+    "Your Shortcut “NewsFlux Summary” is running.",
+  )
   await expect.poll(() => launches(page)).toHaveLength(1)
   await expect(sheet(page).getByRole("button", { name: "Summarize with AI" })).toHaveCount(0)
   const [url] = await launches(page)
@@ -366,14 +368,19 @@ test("ON-DEVICE-2: Summarize opens the Shortcut with the article and language, a
   await waiting.getByRole("button", { name: "Paste summary" }).click()
   const result = sheet(page).getByTestId("shortcut-summary-result")
   await expect(result).toBeVisible()
-  await expect(sheet(page).locator(".summary-sheet__provenance")).toHaveText(
-    "Summary · on this iPhone (Shortcut)",
+  await expect(sheet(page).locator(".article-intelligence-summary__meta")).toHaveText(
+    "Made by your Shortcut “NewsFlux Summary” on this iPhone.",
   )
+  await expect(
+    sheet(page).getByText("Summary · on this iPhone (Shortcut)", { exact: true }),
+  ).toHaveCount(0)
   await expect(result).toContainText("The early canal boats run on time.")
   // Plain text: the markup is shown as written, never rendered.
   await expect(result).toContainText("<b>Two</b> boats run before dawn.")
   await expect(result.locator("b")).toHaveCount(0)
-  await expect(result).toContainText("NewsFlux can't see which model the Shortcut used.")
+  await expect(
+    result.getByText("Made by your Shortcut “NewsFlux Summary” on this iPhone.", { exact: true }),
+  ).toHaveCount(1)
   await expect(result).not.toContainText(/Apple Intelligence|private/iu)
   await shoot(page, "shortcut-summary-951-dark")
   expect(requests).toEqual([])
@@ -418,7 +425,7 @@ test("ON-DEVICE-3: an x-callback answer lands on its own article; one with a wro
   const answer = sheet(page).getByTestId("shortcut-summary-result")
   await expect(sheet(page)).toBeVisible()
   await expect(answer).toContainText("Boats leave the harbour before dawn.")
-  await expect(answer).toContainText("Made by your Shortcut “NewsFlux Summary” on this device.")
+  await expect(answer).toContainText("Made by your Shortcut “NewsFlux Summary” on this iPhone.")
   // The return only shows the answer: nothing is launched or sent again.
   expect(await launches(page)).toEqual([])
   await answer.scrollIntoViewIfNeeded()
@@ -438,11 +445,17 @@ test("ON-DEVICE-3: an x-callback answer lands on its own article; one with a wro
     .getByTestId("reader-action-bar")
     .getByRole("button", { name: "Summarize", exact: true })
     .click()
-  await expect(sheet(page)).toContainText("Summary · on this iPhone (Shortcut)")
+  await expect(sheet(page).getByTestId("shortcut-summary-waiting")).toContainText(
+    "Your Shortcut “NewsFlux Summary” is running.",
+  )
   await expect.poll(() => launches(page)).toHaveLength(1)
   await sheet(page).getByRole("button", { name: "Use NewsFlux instead" }).click()
   await expect.poll(() => requests.filter(({ path }) => path.endsWith("/summary")).length).toBe(1)
-  await expect(sheet(page).locator(".summary-sheet__provenance")).toHaveText("Summary · NewsFlux")
+  await expect(sheet(page).locator(".summary-sheet__summary")).toHaveAttribute(
+    "data-engine",
+    "server",
+  )
+  await expect(sheet(page).getByText("Summary · NewsFlux", { exact: true })).toHaveCount(0)
   await expect(sheet(page).getByTestId("shortcut-summary-waiting")).toHaveCount(0)
   expect(errors).toEqual([])
 })
@@ -457,7 +470,11 @@ test("ON-DEVICE-4: off iPhone the server answers, says why, and gets the summary
     return
   }
   await openSheet(page)
-  await expect(sheet(page)).toContainText("Summary · NewsFlux")
+  await expect(sheet(page).locator(".summary-sheet__summary")).toHaveAttribute(
+    "data-engine",
+    "server",
+  )
+  await expect(sheet(page).getByText("Summary · NewsFlux", { exact: true })).toHaveCount(0)
   await expect(sheet(page)).not.toContainText(/on this iPhone/u)
   await expect(sheet(page)).toContainText(
     "Summaries with a Shortcut work only on iPhone and iPad, so this one comes from NewsFlux.",
@@ -483,7 +500,11 @@ test("ON-DEVICE-5: with the server engine, Summarize never opens Shortcuts and s
     return
   }
   await openSheet(page)
-  await expect(sheet(page)).toContainText("Summary · NewsFlux")
+  await expect(sheet(page).locator(".summary-sheet__summary")).toHaveAttribute(
+    "data-engine",
+    "server",
+  )
+  await expect(sheet(page).getByText("Summary · NewsFlux", { exact: true })).toHaveCount(0)
   await expect.poll(() => requests.filter(({ path }) => path.endsWith("/summary")).length).toBe(1)
   const summary = requests.find(({ path }) => path.endsWith("/summary"))
   expect(JSON.parse(summary.body).profile.language).toBe("pt-BR")
@@ -550,9 +571,12 @@ test("ON-DEVICE-6: the x-callback answer opens the sheet by itself, but only aft
   const answer = sheet(page).getByTestId("shortcut-summary-result")
   await expect(sheet(page)).toBeVisible()
   await expect(answer).toContainText("The bakery queue answer came back by itself.")
-  await expect(sheet(page).locator(".summary-sheet__provenance")).toHaveText(
-    "Summary · on this iPhone (Shortcut)",
+  await expect(sheet(page).locator(".article-intelligence-summary__meta")).toHaveText(
+    "Made by your Shortcut “NewsFlux Summary” on this iPhone.",
   )
+  await expect(
+    sheet(page).getByText("Summary · on this iPhone (Shortcut)", { exact: true }),
+  ).toHaveCount(0)
   expect(await launches(page)).toEqual([])
   expect(requests).toEqual([])
 

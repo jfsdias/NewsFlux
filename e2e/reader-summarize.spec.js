@@ -218,9 +218,18 @@ const shoot = async (page, name) => {
 // recoverable error here.)
 const expectSentToSheet = async (page, summaryRequests, sentBefore) => {
   await expect(sheet(page)).toBeVisible()
-  await expect(sheet(page)).toContainText("Summary · NewsFlux")
+  await expect(sheet(page).locator(".summary-sheet__summary")).toHaveAttribute(
+    "data-engine",
+    "server",
+  )
+  await expect(sheet(page).getByText("Summary · NewsFlux", { exact: true })).toHaveCount(0)
   await expect(sheet(page)).not.toContainText(/Apple Intelligence|on-device/i)
-  await expect(sheet(page)).toContainText("Canal boats carry the early shift")
+  await expect(
+    sheet(page).getByRole("group", { name: "Canal boats carry the early shift" }),
+  ).toBeVisible()
+  const headline = sheet(page).locator(".summary-sheet__headline")
+  await expect(headline).toContainText("Canal boats carry the early shift")
+  await expect(headline).toHaveClass(/visually-hidden/)
   await expect.poll(() => summaryRequests.length).toBeGreaterThan(sentBefore)
   await expect(sheet(page).getByRole("button", { name: "Summarize with AI" })).toHaveCount(0)
   await expect(sheet(page)).not.toContainText("Tapping sends")

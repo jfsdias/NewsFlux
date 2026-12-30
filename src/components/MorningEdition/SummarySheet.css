@@ -65,16 +65,6 @@
   outline-offset: -2px;
 }
 
-.summary-sheet__provenance {
-  display: inline-block;
-  margin: 0 0 8px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  color: var(--nf-text-secondary);
-  background: var(--nf-surface-raised);
-  font: var(--nf-type-group);
-}
-
 .summary-sheet__headline {
   margin: 0;
   color: var(--nf-text-primary);
@@ -87,7 +77,8 @@
   font: var(--nf-type-meta);
 }
 
-.summary-sheet__summary {
+.summary-sheet__source + .summary-sheet__summary,
+.summary-sheet__headline:not(.visually-hidden) + .summary-sheet__summary {
   margin-top: 16px;
 }
 

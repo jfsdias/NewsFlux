@@ -46,9 +46,8 @@ test("one tap on Summarize sends and the sheet shows grounded output, the articl
   await expect(sheet(page).getByRole("button", { name: "Summarize with AI" })).toHaveCount(0)
   await expect(page.getByText("Synthetic grounded key point.")).toBeVisible()
   await expect(page.getByText("Synthetic open question.")).toBeVisible()
-  await expect(
-    page.getByText("Model: S5 (synthetic-s5-free) · Source: original Miniflux text"),
-  ).toBeVisible()
+  await expect(page.getByText("Written by S5 on your server", { exact: true })).toBeVisible()
+  await expect(sheet(page)).not.toContainText(/synthetic-s5-free|Miniflux text ·/u)
   await expect(page.getByText("Only the available Miniflux text was summarized.")).toBeVisible()
   await expect(page.getByText("This summary may cover only part of the article.")).toBeVisible()
   await expect(page.getByText("Original Miniflux body stays visible on failure.")).toBeVisible()
@@ -86,7 +85,7 @@ test("loading is announced; a safe error remains recoverable with the original b
   await openReader(page, "loading", { width: 884, height: 1104 })
   await summaryButton(page).click()
   await expect(
-    sheet(page).getByRole("status").filter({ hasText: "Generating summary" }),
+    sheet(page).getByRole("status").filter({ hasText: "Asking your server" }),
   ).toBeVisible()
   await expect
     .poll(() =>

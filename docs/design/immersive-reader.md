@@ -167,7 +167,7 @@ bar; reduced transparency turns glass into solid fills and Blurred into Fill.
 ## Kept as they were
 
 The classic reader and its `resolveReaderBarOrder` compact-slot logic, the reader Summarize button
-and summary sheet ("Summary · NewsFlux"), mark-read-on-open timing, the split view (≥ 1100px content
+and its consent and summary routing, mark-read-on-open timing, the split view (≥ 1100px content
 width, list beside the reader), desk mode, reader themes and text settings, hold-on-text (text
 selection wins).
 

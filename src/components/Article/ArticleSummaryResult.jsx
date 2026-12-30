@@ -16,8 +16,6 @@ const SECTION_TITLES = {
   limitations: "article_intelligence.section_limitations",
 }
 
-// Renders the validated summary. Requested sections without evidence are shown as
-// explicitly unavailable instead of being filled with invented content.
 const FALLBACK_NOT_USED_OUTCOMES = new Set([
   "NOT_AVAILABLE",
   "PAID_NOT_CONSENTED",
@@ -65,22 +63,15 @@ const ArticleSummaryResult = ({ accountFailure, summary, modelLabel, modelLabels
 
   return (
     <div className="article-intelligence-summary__result">
-      <h2>{polyglot.t("article_intelligence.summary")}</h2>
       <p>{summary.summary}</p>
       {sections.map((section) => {
         const points = summary[SECTION_RESPONSE_FIELDS[section]] ?? []
-        return (
+        return points.length > 0 ? (
           <div key={section}>
             <h3>{polyglot.t(SECTION_TITLES[section])}</h3>
-            {points.length > 0 ? (
-              <PointList points={points} />
-            ) : (
-              <p className="article-intelligence-summary__empty">
-                {polyglot.t("article_intelligence.section_not_supported")}
-              </p>
-            )}
+            <PointList points={points} />
           </div>
-        )
+        ) : null
       })}
       {(summary.status === "partial" || summary.content_scope !== "full") && (
         <p className="article-intelligence-summary__status" role="status">
@@ -104,10 +95,7 @@ const ArticleSummaryResult = ({ accountFailure, summary, modelLabel, modelLabels
               provenance.effective_model_id ??
               modelLabel ??
               "—")
-            : (modelLabel ?? provenance.model_id ?? "—"),
-          effective:
-            (isV3 ? provenance.effective_model_alias : provenance.effective_model_id) ?? "—",
-          origin: polyglot.t("article_intelligence.origin_original_miniflux"),
+            : (modelLabel ?? provenance.model_id ?? provenance.deployment_id ?? "—"),
         })}
       </p>
       {isV3 && (
