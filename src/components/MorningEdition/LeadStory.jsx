@@ -15,18 +15,28 @@ import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 
 const tintStyle = (tint) => ({
-  "--card-tint": tint.tint,
-  "--card-on-tint": tint.onTint,
-  "--card-accent": tint.accent,
+  "--card-tint": tint?.tint,
+  "--card-on-tint": tint?.onTint,
+  "--card-accent": tint?.accent,
 })
 
 /**
  * A page's lead: the hero image beside the text (above it in portrait), the card tinted from the
  * image (useCardTint), the source and age, the serif headline, a short excerpt, the read time and
- * the Later star. Tap opens the story; a hold opens its summary.
+ * the Later star. Tap opens the story; a hold opens its summary. With `isSizing` it is only there
+ * to be measured (MagazineMeasure): the same boxes, no picture and no tint.
  */
-const LeadStory = ({ entry, isOpen, isRead, onOpen, onSummarize, onToggleStar, polyglot }) => {
-  const tint = useCardTint(entry)
+const LeadStory = ({
+  entry,
+  isOpen,
+  isRead,
+  isSizing = false,
+  onOpen,
+  onSummarize,
+  onToggleStar,
+  polyglot,
+}) => {
+  const tint = useCardTint(isSizing ? null : entry)
   const { generateReadingTime } = useDateLabels()
   const [imageFailed, setImageFailed] = useState(false)
   // The card's hold follows the reader's rule: it exists while the server can write, and always in
@@ -45,7 +55,7 @@ const LeadStory = ({ entry, isOpen, isRead, onOpen, onSummarize, onToggleStar, p
       data-entry-id={entry.id}
       data-read={isRead || undefined}
       data-testid="magazine-lead"
-      data-tint-source={tint.source}
+      data-tint-source={tint?.source}
       style={tintStyle(tint)}
       className={classNames("mag-story mag-lead", {
         "mag-lead--text-only": !hasImage,
@@ -56,19 +66,21 @@ const LeadStory = ({ entry, isOpen, isRead, onOpen, onSummarize, onToggleStar, p
     >
       {hasImage && (
         <div className="mag-lead-media">
-          <ResponsiveCover key={entry.coverSource} picture={entry.coverPicture}>
-            <img
-              alt=""
-              decoding="async"
-              draggable={false}
-              height={entry.coverHeight || undefined}
-              sizes={entry.coverPicture?.sizes}
-              src={entry.coverSource}
-              srcSet={entry.coverPicture?.srcSet}
-              width={entry.coverWidth || undefined}
-              onError={() => setImageFailed(true)}
-            />
-          </ResponsiveCover>
+          {!isSizing && (
+            <ResponsiveCover key={entry.coverSource} picture={entry.coverPicture}>
+              <img
+                alt=""
+                decoding="async"
+                draggable={false}
+                height={entry.coverHeight || undefined}
+                sizes={entry.coverPicture?.sizes}
+                src={entry.coverSource}
+                srcSet={entry.coverPicture?.srcSet}
+                width={entry.coverWidth || undefined}
+                onError={() => setImageFailed(true)}
+              />
+            </ResponsiveCover>
+          )}
         </div>
       )}
       <div className="mag-lead-body">

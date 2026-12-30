@@ -22,15 +22,19 @@ Dark theme is the primary target. All copy is time-neutral.
 - The section chips (`All` + one per section with its unread count) are a table of contents: a chip
   jumps to the section's first page; `All` jumps to page 1. Jumping never marks anything. The outer
   screen shows the same list as a pill (`<select>`).
-- Pages can scroll vertically to fit full headlines. A pure layout function (`src/utils/magazine-layout.js`,
-  `computePageLayout`) turns the measured page area and posture into a composition and a slot count;
-  `src/utils/magazine-pages.js` cuts the sections into pages of that many stories.
+- A page holds only whole cards: nothing is cut above the pager and no headline is cut. A pure layout
+  function (`src/utils/magazine-layout.js`, `computePageLayout`) turns the measured page area and
+  posture into a composition and a slot count, the most a page holds. The cards are then measured,
+  unseen, at the page's own width (`MagazineMeasure`, `useWholeCardPages`), and
+  `src/utils/magazine-pages.js` cuts the sections into pages of those that fit; the rest go to the
+  next page and the page count follows. On the open book the narrower page decides. Only a card taller
+  than the page on its own (very large text) scrolls.
 - Lead = the first story on the page with an image, else the first story (a text lead with the feed
   mark). Order is stable for the session: stories read in it keep their place, dimmed, with a "Read"
   tag; a refresh only appends.
 - Headlines wrap in full. The wide lead uses `line-height: 1.2` because `1.14` caused 2px of vertical overflow in the 1280×800 Chromium regression test.
 
-| Posture (window)                     | Composition                                             | Stories per page |
+| Posture (window)                     | Composition                                             | Stories, at most |
 | ------------------------------------ | ------------------------------------------------------- | ---------------- |
 | Inner landscape 951×669              | `wide`: lead with image beside, tinted card, 4 cards    | 5                |
 | Outer landscape 678×466              | `short`: smaller lead, 3 cards                          | 4                |

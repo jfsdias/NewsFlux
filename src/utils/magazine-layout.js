@@ -30,6 +30,9 @@ export const PAGE_LAYOUTS = Object.freeze({
   band: Object.freeze({ leadShare: 0.4, leadMinWidth: 280, cardMinWidth: 150, min: 1, max: 3 }),
 })
 
+// Compositions whose secondary stories have room for a thumbnail.
+export const hasThumbnails = (kind) => kind === "wide" || kind === "portrait"
+
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 
 const fitColumns = (width, cardMinWidth) =>
@@ -50,6 +53,30 @@ const pickKind = ({ desk, height, portrait, width }) => {
     return "short"
   }
   return "band"
+}
+
+/**
+ * The height a page takes, from the heights its cards have at this width: the lead above a row of
+ * cards (wide, short), above a column of them (portrait) or beside them (band).
+ *
+ * @param {string} kind the composition, as computePageLayout names it
+ * @param {number} leadHeight
+ * @param {number[]} secondaryHeights
+ */
+export const pageHeightOf = (kind, leadHeight, secondaryHeights) => {
+  if (secondaryHeights.length === 0) {
+    return leadHeight
+  }
+  const tallest = Math.max(...secondaryHeights)
+  if (kind === "band") {
+    return Math.max(leadHeight, tallest)
+  }
+  if (kind !== "portrait") {
+    return leadHeight + PAGE_GAP + tallest
+  }
+  const column = secondaryHeights.reduce((sum, height) => sum + height, 0)
+  const gaps = (secondaryHeights.length - 1) * PAGE_LAYOUTS.portrait.rowGap
+  return leadHeight + PAGE_GAP + column + gaps
 }
 
 /**

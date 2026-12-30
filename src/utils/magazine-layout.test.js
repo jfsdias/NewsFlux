@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-const { computePageLayout, PAGE_GAP, PAGE_LAYOUTS } = await import(
+const { computePageLayout, PAGE_GAP, PAGE_LAYOUTS, pageHeightOf } = await import(
   new URL("magazine-layout.js", import.meta.url)
 )
 
@@ -119,4 +119,13 @@ test("MAG-LAYOUT-6: one pixel less than a composition needs falls back to a smal
   // Before the first measurement (0×0) the layout is still a valid one-lead page.
   const unmeasured = computePageLayout({ width: 0, height: 0 })
   assert.ok(unmeasured.slots >= 1)
+})
+
+test("MAG-LAYOUT-FIT: the height a page takes follows its composition", () => {
+  const { rowGap } = PAGE_LAYOUTS.portrait
+  assert.equal(pageHeightOf("portrait", 200, [70, 90]), 200 + PAGE_GAP + 70 + rowGap + 90)
+  assert.equal(pageHeightOf("wide", 200, [70, 90]), 200 + PAGE_GAP + 90)
+  assert.equal(pageHeightOf("short", 160, [120]), 160 + PAGE_GAP + 120)
+  assert.equal(pageHeightOf("band", 160, [120, 180]), 180)
+  assert.equal(pageHeightOf("portrait", 200, []), 200)
 })

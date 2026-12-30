@@ -61,27 +61,62 @@ const pickLead = (stories) => {
   return (candidates.find((story) => story.hasImage) ?? candidates[0]).id
 }
 
+// The stories of the page that starts at `from`: as many as fit, up to `slots`, and one at least
+// (a story taller than the page has a page of its own, which scrolls).
+const cutPage = (stories, from, slots, fits) => {
+  let page = stories.slice(from, from + 1)
+  const end = Math.min(stories.length, from + slots)
+  for (let next = from + 2; next <= end; next += 1) {
+    const longer = stories.slice(from, next)
+    if (
+      !fits(
+        longer.map(({ id }) => id),
+        pickLead(longer),
+      )
+    ) {
+      break
+    }
+    page = longer
+  }
+  return page
+}
+
+const cutSection = (stories, slots, fits) => {
+  const cuts = []
+  let from = 0
+  while (from < stories.length) {
+    const page = cutPage(stories, from, slots, fits)
+    cuts.push(page)
+    from += page.length
+  }
+  return cuts
+}
+
 /**
- * Cuts each section into pages of `slotsPerPage` stories (one lead and the rest secondaries).
+ * Cuts each section into pages of up to `slotsPerPage` stories (one lead and the rest secondaries):
+ * a page holds only the stories that `fits` says are whole on it.
  *
  * @param {{ id: number, sectionId: string, hasImage: boolean, isNews?: boolean }[]} stories queue order
- * @param {{ sectionOrder?: string[], slotsPerPage: number }} options
+ * @param {{ sectionOrder?: string[], slotsPerPage: number,
+ *   fits?: (ids: number[], leadId: number) => boolean }} options
  * @returns {{ index: number, sectionId: string, sectionPage: number, sectionPages: number,
  *   ids: number[], leadId: number, secondaryIds: number[] }[]}
  */
-export const buildMagazinePages = (stories, { sectionOrder = [], slotsPerPage }) => {
+export const buildMagazinePages = (
+  stories,
+  { fits = () => true, sectionOrder = [], slotsPerPage },
+) => {
   const slots = Math.max(1, Math.floor(slotsPerPage))
   const pages = []
   for (const section of buildSections(stories, sectionOrder)) {
-    const sectionPages = Math.ceil(section.stories.length / slots)
-    for (let page = 0; page < sectionPages; page += 1) {
-      const pageStories = section.stories.slice(page * slots, (page + 1) * slots)
+    const cuts = cutSection(section.stories, slots, fits)
+    for (const [page, pageStories] of cuts.entries()) {
       const leadId = pickLead(pageStories)
       pages.push({
         index: pages.length,
         sectionId: section.id,
         sectionPage: page + 1,
-        sectionPages,
+        sectionPages: cuts.length,
         ids: pageStories.map(({ id }) => id),
         leadId,
         secondaryIds: pageStories.map(({ id }) => id).filter((id) => id !== leadId),

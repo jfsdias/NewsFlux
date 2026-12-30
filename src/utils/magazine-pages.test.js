@@ -152,3 +152,39 @@ test("what is not news leads a page only when the page has nothing else", () => 
   assert.equal(leadOf(kindStory(1, true, false), kindStory(2, false, true)), 2)
   assert.equal(leadOf(kindStory(1, false, false), kindStory(2, true, false)), 2)
 })
+
+test("MAG-PAGES-FIT-1: a page takes only the stories that fit; the rest goes to the next one", () => {
+  // Each story's height; a page is 100 high.
+  const heights = { 1: 40, 3: 40, 5: 40, 7: 120, 9: 30 }
+  const fits = (ids) => ids.reduce((sum, id) => sum + (heights[id] ?? 10), 0) <= 100
+  const pages = buildMagazinePages(
+    QUEUE.filter((entry) => entry.sectionId === "11"),
+    { fits, sectionOrder: ["11"], slotsPerPage: 3 },
+  )
+  // A story taller than the page on its own still gets one.
+  assert.deepEqual(
+    pages.map(({ ids }) => ids),
+    [[1, 3], [5], [7], [9]],
+  )
+  assert.deepEqual(
+    pages.map(({ sectionPage, sectionPages }) => [sectionPage, sectionPages]),
+    [
+      [1, 4],
+      [2, 4],
+      [3, 4],
+      [4, 4],
+    ],
+  )
+})
+
+test("MAG-PAGES-FIT-2: the slot count stays the most a page holds, and the fit sees its lead", () => {
+  const seen = []
+  const fits = (ids, leadId) => {
+    seen.push([ids.join(","), leadId])
+    return true
+  }
+  const pages = buildMagazinePages(QUEUE, { fits, sectionOrder: ["11"], slotsPerPage: 3 })
+  assert.ok(pages.every(({ ids }) => ids.length <= 3))
+  // The lead of a longer page is the first story with an image, as the page will have it.
+  assert.ok(seen.some(([ids, leadId]) => ids === "1,3" && leadId === 3))
+})

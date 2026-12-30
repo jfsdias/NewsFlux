@@ -280,3 +280,107 @@ for (const device of Object.keys(DEVICES)) {
     }
   })
 }
+
+// ---------------------------------------------------------------------------------------------
+// 12. Catch up pages
+
+const STORIES = 22
+
+// What the page on show holds, and whether each card is whole.
+const pageReport = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll(".mag-page")].map((node) => {
+      const box = node.getBoundingClientRect()
+      const stage = node.closest(".mag-stage").getBoundingClientRect()
+      const bottom = Math.min(box.bottom, stage.bottom)
+      const stories = [...node.querySelectorAll(".mag-story")]
+      return {
+        ids: stories.map((story) => Number(story.dataset.entryId)),
+        cut: stories
+          .filter((story) => {
+            const rect = story.getBoundingClientRect()
+            return (
+              rect.bottom > bottom + 1 ||
+              rect.top < box.top - 1 ||
+              story.scrollHeight > story.clientHeight + 1
+            )
+          })
+          .map((story) => Number(story.dataset.entryId)),
+        scrolls: node.scrollHeight > node.clientHeight + 1,
+      }
+    }),
+  )
+
+// Leafs through the whole session, a page at a time (two on the open book). A read story keeps its
+// place, so the pages stay as they are.
+const walkPages = async (page) => {
+  // No page-turn animation: a page is measured where it rests.
+  await page.addStyleTag({ content: ".mag-turn { animation: none !important }" })
+  await settle(page)
+  const seen = []
+  const indicator = page.getByTestId("magazine-indicator").first()
+  const label = await indicator.textContent()
+  const total = Number(label.match(/\/ (\d+)/u)[1])
+  while (seen.length < total) {
+    await expect(page.locator(".mag-page").first()).toHaveAttribute(
+      "data-page-index",
+      String(seen.length),
+    )
+    seen.push(...(await pageReport(page)))
+    await page.keyboard.press("ArrowRight")
+  }
+  await expect(page.locator(".morning-caught-up")).toBeVisible()
+  return { seen, total }
+}
+
+const expectWholePages = (seen, label) => {
+  const ids = seen.flatMap((report) => report.ids)
+  expect(new Set(ids).size, `${label}: every story has one page`).toBe(STORIES)
+  expect(ids, `${label}: no story twice`).toHaveLength(STORIES)
+  for (const [index, report] of seen.entries()) {
+    const where = `${label}, page ${index + 1} of ${seen.length} (${report.ids.join(" ")})`
+    // Only a card taller than the page on its own makes a page scroll.
+    if (report.ids.length > 1) {
+      expect(report.cut, where).toEqual([])
+      expect(report.scrolls, where).toBe(false)
+    }
+  }
+}
+
+for (const device of Object.keys(DEVICES)) {
+  test(`AUDIT-READER-12-${device}: a Catch up page holds only whole cards`, async ({
+    mock,
+    openApp,
+  }) => {
+    const variants = [
+      { id: "short", long: false, language: "en-US" },
+      { id: "long-en", long: true, language: "en-US" },
+      { id: "long-pt", long: true, language: "pt-BR" },
+      { id: "long-200", long: true, language: "en-US", large: true },
+    ]
+    for (const { id, language, large, long } of variants) {
+      const { page, errors } = await openCatchUp(openApp, mock, device, {
+        long,
+        settings: { language },
+      })
+      if (large) {
+        await page.addInitScript(() => {
+          document.addEventListener("DOMContentLoaded", () => {
+            const style = document.createElement("style")
+            style.textContent =
+              "html { font-size: 200% !important } .mag-headline, .mag-headline * { font-size: 34px !important; line-height: 42px !important } .mag-eyebrow, .mag-eyebrow *, .mag-lead-excerpt, .mag-lead-meta * { font-size: 26px !important; line-height: 34px !important }"
+            document.head.append(style)
+          })
+        })
+      }
+      await page.goto("/catch-up")
+      await expect(page.getByTestId("magazine-lead").first()).toBeVisible()
+      await settle(page)
+      await shot(page, `B7-${device}-${id}`)
+      const { seen, total } = await walkPages(page)
+      expect(seen).toHaveLength(total)
+      expectWholePages(seen, id)
+      expect(errors).toEqual([])
+    }
+  })
+}

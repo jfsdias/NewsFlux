@@ -9,6 +9,7 @@ import { useNavigate } from "react-router"
 import CaughtUpPage from "./CaughtUpPage"
 import { FolderChips, FolderPill } from "./FolderChipRow"
 import IconLaptop from "./IconLaptop"
+import MagazineMeasure from "./MagazineMeasure"
 import MagazinePage from "./MagazinePage"
 import MorningDeck from "./MorningDeck"
 import SummarySheet from "./SummarySheet"
@@ -23,6 +24,7 @@ import useMeasuredSize from "@/hooks/useMeasuredSize"
 import usePageSwipe from "@/hooks/usePageSwipe"
 import { prefersReducedMotionState } from "@/hooks/useScreenWidth"
 import useSidewaysTouchClaim from "@/hooks/useSidewaysTouchClaim"
+import useWholeCardPages from "@/hooks/useWholeCardPages"
 import useWindowClass from "@/hooks/useWindowClass"
 import {
   contentState,
@@ -40,7 +42,6 @@ import listErrorMessage from "@/utils/list-error-message"
 import { normalizeEventKey, resolveTurnKeyAction } from "@/utils/magazine-keys"
 import { computePageLayout } from "@/utils/magazine-layout"
 import {
-  buildMagazinePages,
   findPageOf,
   findSectionStart,
   isStoryOnPage,
@@ -213,24 +214,16 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
     () => new Map(categories.map((category) => [String(category.id), category])),
     [categories],
   )
-  const pages = useMemo(() => {
-    if (!shownIds) {
-      return []
-    }
-    const stories = shownIds
-      .map((id) => entryOf(id))
-      .filter(Boolean)
-      .map((entry) => ({
-        id: entry.id,
-        sectionId: String(entry.feed?.category?.id ?? 0),
-        hasImage: Boolean(entry.coverSource),
-        isNews: standsOut(entry),
-      }))
-    return buildMagazinePages(stories, {
-      sectionOrder: categories.map((category) => String(category.id)),
-      slotsPerPage: layout.slots,
-    })
-  }, [categories, entryOf, layout.slots, shownIds, standsOut])
+  const { measureProps, pages, rightPageRef } = useWholeCardPages({
+    categories,
+    entryOf,
+    layout,
+    polyglot,
+    shownIds,
+    spread,
+    stageSize,
+    standsOut,
+  })
 
   const sectionName = useCallback(
     (sectionId) => {
@@ -450,7 +443,10 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
 
   // A tap right after a flick that turns the page is a tap (see `claimSidewaysTouches`).
   const stageClaimRef = useSidewaysTouchClaim({ canClaim: canClaimStageTouch, ref: stageRef })
-  const rightStageClaimRef = useSidewaysTouchClaim({ canClaim: canClaimStageTouch })
+  const rightStageClaimRef = useSidewaysTouchClaim({
+    canClaim: canClaimStageTouch,
+    ref: rightPageRef,
+  })
   const swipeHandlers = usePageSwipe({ contentBrowsingDirection, next, previous })
 
   const dismissToast = useCallback(() => setToast(null), [])
@@ -575,6 +571,7 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
       <div key={turnKey} className="mag-turn" data-turn={turnDirection}>
         {stageContent}
       </div>
+      <MagazineMeasure {...measureProps} />
     </div>
   )
 
