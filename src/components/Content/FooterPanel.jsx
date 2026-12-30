@@ -1,8 +1,10 @@
-import { Button, Dropdown, Menu, Modal, Notification, Popconfirm } from "@arco-design/web-react"
-import { IconCheck, IconClockCircle, IconRefresh } from "@arco-design/web-react/icon"
+import { Button, Dropdown, Menu, Modal, Notification } from "@arco-design/web-react"
+import { IconClockCircle, IconRefresh } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
+
+import MarkAllReadButton from "./MarkAllReadButton"
 
 import { markEntriesAsReadInBatches, updateEntriesStatusInBatches } from "@/apis"
 import ArticleStatusFilter from "@/components/Article/ArticleStatusFilter"
@@ -59,60 +61,6 @@ const updateEntriesAsRead = (entryIds) => {
 // After the jump to the next source the same button marks that one: a second quick tap, still meant
 // for the list that is gone, must not.
 const JUMP_SETTLE_MS = 700
-
-const MarkAllReadButton = ({ disabled, from, hidden = false, loading, onConfirm }) => {
-  const { polyglot } = useStore(polyglotState)
-  const { skipMarkAllReadConfirmation } = useStore(settingsState, {
-    keys: ["skipMarkAllReadConfirmation"],
-  })
-
-  const isHidden = hidden || from === "history"
-  const markAllReadLabel = polyglot.t("article_list.mark_all_as_read_tooltip")
-  const [confirmVisible, setConfirmVisible] = useState(false)
-  if (isHidden) {
-    return null
-  }
-  const button = (
-    <CustomTooltip mini content={markAllReadLabel}>
-      <span className="footer-button-slot">
-        <Button
-          aria-busy={loading}
-          aria-expanded={skipMarkAllReadConfirmation ? undefined : confirmVisible}
-          aria-label={markAllReadLabel}
-          className="mark-all-read-action nf-glass-control list-rail-button"
-          disabled={disabled || loading}
-          icon={<IconCheck aria-hidden="true" />}
-          loading={loading}
-          shape="circle"
-          onClick={skipMarkAllReadConfirmation ? onConfirm : undefined}
-        />
-      </span>
-    </CustomTooltip>
-  )
-
-  const confirmationWrappedButton = skipMarkAllReadConfirmation ? (
-    button
-  ) : (
-    <Popconfirm
-      autoFocus
-      focusLock
-      cancelText={polyglot.t("search.cancel")}
-      className="mark-all-read-popconfirm"
-      disabled={disabled || loading}
-      okText={polyglot.t("sidebar.context_menu.mark_all_as_read")}
-      popupVisible={confirmVisible}
-      title={polyglot.t("article_list.mark_all_as_read_confirm")}
-      triggerProps={{
-        boundaryDistance: { bottom: 8, left: 8, right: 8, top: 8 },
-      }}
-      onOk={onConfirm}
-      onVisibleChange={setConfirmVisible}
-    >
-      {button}
-    </Popconfirm>
-  )
-  return confirmationWrappedButton
-}
 
 const FooterPanel = ({
   agePresetDays,
@@ -523,7 +471,8 @@ const FooterPanel = ({
     }
   }, [source, showStatus])
 
-  // Phones: the header's button and More run Mark all as read, with the question the sidebar asks.
+  // The rail's button, the phone header's and More all wait on this one rule. The last two run Mark
+  // all as read with the question the sidebar asks.
   const { skipMarkAllReadConfirmation } = useStore(settingsState, {
     keys: ["skipMarkAllReadConfirmation"],
   })
@@ -614,10 +563,9 @@ const FooterPanel = ({
         </CustomTooltip>
       )}
       <MarkAllReadButton
-        disabled={!isArticleListReady || !isListLoaded || bulkOperationsDisabled}
-        from={source}
-        hidden={!showRailMarkAll}
+        hidden={!showRailMarkAll || source === "history"}
         loading={markingAllRead}
+        unavailable={markAllUnavailable}
         onConfirm={handleMarkAllAsRead}
       />
     </>
