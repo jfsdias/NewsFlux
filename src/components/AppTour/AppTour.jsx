@@ -1,5 +1,5 @@
 import {
-  IconMinusCircle,
+  IconCheckCircle,
   IconMore,
   IconSettings,
   IconStarFill,
@@ -35,10 +35,10 @@ const SwipeArt = ({ swapped }) => (
     {/* As on a real row: a drag right uncovers the left edge (the right-swipe action), a drag
         left uncovers the right edge (the left-swipe action). */}
     <span className="app-tour__swipe-side app-tour__swipe-side--left">
-      {swapped ? <IconMinusCircle /> : <IconStarFill />}
+      {swapped ? <IconCheckCircle /> : <IconStarFill />}
     </span>
     <span className="app-tour__swipe-side app-tour__swipe-side--right">
-      {swapped ? <IconStarFill /> : <IconMinusCircle />}
+      {swapped ? <IconStarFill /> : <IconCheckCircle />}
     </span>
     <span className="app-tour__swipe-row">
       <span className="app-tour__swipe-line" />

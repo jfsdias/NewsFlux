@@ -3,10 +3,10 @@ import {
   IconArrowDown,
   IconArrowUp,
   IconBook,
+  IconCheckCircle,
   IconExclamationCircle,
   IconEyeInvisible,
   IconLaunch,
-  IconMinusCircle,
   IconMore,
   IconRecord,
   IconSave,
@@ -282,7 +282,7 @@ const ArticleEntry = ({
             <IconStarFill />
           )
         ) : isUnread ? (
-          <IconMinusCircle />
+          <IconCheckCircle />
         ) : (
           <IconRecord />
         )}
@@ -438,7 +438,7 @@ const ArticleEntry = ({
                     : polyglot.t("article_card.mark_as_unread_tooltip")}
                 </span>
                 {isUnread ? (
-                  <IconMinusCircle aria-hidden="true" />
+                  <IconCheckCircle aria-hidden="true" />
                 ) : (
                   <IconRecord aria-hidden="true" />
                 )}

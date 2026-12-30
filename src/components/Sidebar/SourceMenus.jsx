@@ -1,10 +1,10 @@
 /* eslint-disable react-refresh/only-export-components -- these are menu builders, not components */
 import { Divider, Menu } from "@arco-design/web-react"
 import {
+  IconCheck,
   IconDelete,
   IconEdit,
   IconHome,
-  IconMinusCircle,
   IconMobile,
   IconPalette,
   IconPushpin,
@@ -102,9 +102,7 @@ export const buildFeedActionsMenu = ({
     </MenuItem>
 
     <MenuItem key="mark-all-as-read" onClick={() => onMarkAllAsRead(feed)}>
-      <MenuRow icon={<IconMinusCircle />}>
-        {polyglot.t("sidebar.context_menu.mark_all_as_read")}
-      </MenuRow>
+      <MenuRow icon={<IconCheck />}>{polyglot.t("sidebar.context_menu.mark_all_as_read")}</MenuRow>
     </MenuItem>
 
     <Divider style={{ margin: "4px 0" }} />
@@ -156,9 +154,7 @@ export const buildCategoryActionsMenu = ({
     </MenuItem>
 
     <MenuItem key="mark-all-as-read" onClick={() => onMarkAllAsRead(category)}>
-      <MenuRow icon={<IconMinusCircle />}>
-        {polyglot.t("sidebar.context_menu.mark_all_as_read")}
-      </MenuRow>
+      <MenuRow icon={<IconCheck />}>{polyglot.t("sidebar.context_menu.mark_all_as_read")}</MenuRow>
     </MenuItem>
 
     {canDelete && (

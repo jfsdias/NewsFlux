@@ -531,3 +531,193 @@ test("AUDIT-READER-13-wide: a wide pane keeps the table, a narrow one in the sam
   await expect(table).not.toHaveCSS("display", "table")
   expect(errors).toEqual([])
 })
+
+// ---------------------------------------------------------------------------------------------
+// 14. One icon language for read and unread
+
+const icon = (name) => new RegExp(String.raw`\barco-icon-${name}\b`, "u")
+const READ_ICON = icon("check-circle")
+const UNREAD_ICON = icon("record")
+
+const expectIcon = async (locator, pattern) => {
+  await expect(locator.locator("svg.arco-icon").last()).toHaveClass(pattern)
+}
+
+const openImmersive = async (openApp, mock, size) => {
+  await mock.dataset("immersive")
+  return openApp({
+    path: "/all/entry/601",
+    ...size,
+    touch: true,
+    settings: { markReadBy: "manually", showStatus: "all", themeMode: "dark" },
+  })
+}
+
+test.describe("first-run reader", () => {
+  test.use({ readerCoach: true })
+
+  test("AUDIT-READER-14-rail: the reader's rail, More sheet and coach mark name read with its icon, no red cross", async ({
+    mock,
+    openApp,
+  }) => {
+    const { page, errors } = await openImmersive(openApp, mock, { width: 951, height: 669 })
+    const coach = page.getByTestId("reader-coach")
+    await expect(coach).toBeVisible()
+    const coached = coach.locator('[data-action="status"]')
+    await expectIcon(coached, READ_ICON)
+    await expect(coach.locator('[data-tone="dismiss"]')).toHaveCount(0)
+    await page.getByTestId("reader-coach-skip").click()
+
+    const status = page.getByTestId("reader-rail").locator('[data-action="status"]')
+    await expect(status).toHaveAccessibleName("Mark as read")
+    await expectIcon(status, READ_ICON)
+    await expect(status).not.toHaveAttribute("data-tone", /.*/u)
+    await shot(page, "B9-rail-unread")
+    await status.click()
+    await expect(status).toHaveAccessibleName("Mark as unread")
+    await expectIcon(status, UNREAD_ICON)
+    expect(errors).toEqual([])
+  })
+})
+
+test("AUDIT-READER-14-reader-menus: the reader's More sheet and menu use the same two icons", async ({
+  mock,
+  openApp,
+}) => {
+  // The phone's More sheet.
+  const phone = await openImmersive(openApp, mock, { width: 420, height: 912 })
+  await phone.page.getByRole("button", { name: "More actions", exact: true }).click()
+  const dialog = phone.page.getByRole("dialog")
+  const inSheet = (name) => dialog.getByRole("button", { name, exact: true })
+  await expectIcon(inSheet("Mark as read"), READ_ICON)
+  await shot(phone.page, "B9-more-sheet")
+  await inSheet("Mark as read").click()
+  await phone.page.getByRole("button", { name: "More actions", exact: true }).click()
+  await expectIcon(inSheet("Mark as unread"), UNREAD_ICON)
+  expect(phone.errors).toEqual([])
+
+  // The classic reader's "…" menu on a wide screen.
+  await mock.reset()
+  const wide = await openApp({
+    path: "/all/entry/3",
+    width: 1440,
+    height: 900,
+    settings: { markReadBy: "manually", showStatus: "all", immersiveReader: false },
+  })
+  const more = wide.page
+    .locator(".article-container")
+    .getByRole("button", { name: "More actions", exact: true })
+  await more.click()
+  const item = wide.page.getByRole("menuitem", { name: "Mark as read" })
+  await expectIcon(item, READ_ICON)
+  await shot(wide.page, "B9-reader-menu")
+  await item.click()
+  await more.click()
+  await expectIcon(wide.page.getByRole("menuitem", { name: "Mark as unread" }), UNREAD_ICON)
+  expect(wide.errors).toEqual([])
+})
+
+test.describe("first-run tour", () => {
+  test.use({ appTour: true })
+
+  test("AUDIT-READER-14-rows: the row menu, the swipe and the tour use the same two icons", async ({
+    openApp,
+  }) => {
+    const { page, errors } = await openApp({
+      path: "/all",
+      width: 466,
+      height: 932,
+      touch: true,
+      settings: { showStatus: "all", themeMode: "dark" },
+    })
+    const tour = page.getByTestId("app-tour")
+    await expect(tour).toBeVisible()
+    await expect(tour.locator(".arco-icon-check-circle")).toHaveCount(1)
+    await expect(tour.locator(".arco-icon-minus-circle")).toHaveCount(0)
+    await shot(page, "B9-tour")
+    await page.keyboard.press("Escape")
+    await expect(tour).toHaveCount(0)
+
+    const shell = page
+      .locator(".article-entry-card-shell.entry-swipe-enabled")
+      .filter({ has: page.locator("a.article-entry.unread") })
+      .first()
+    const id = await shell.locator("a.article-entry").getAttribute("data-entry-id")
+    const row = page.locator(
+      `.article-entry-card-shell:has(a.article-entry[data-entry-id="${id}"])`,
+    )
+    const swipeAndCheck = async (pattern, name) => {
+      const box = await row.boundingBox()
+      const from = { x: box.x + box.width - 48, y: box.y + box.height / 2 }
+      const client = await page.context().newCDPSession(page)
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ id: 1, ...from }],
+      })
+      for (let step = 1; step <= 8; step += 1) {
+        await client.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ id: 1, x: from.x - step * 22, y: from.y }],
+        })
+        await page.waitForTimeout(20)
+      }
+      await expectIcon(row.locator(".entry-swipe-indicator"), pattern)
+      await shot(page, name)
+      await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      await client.detach()
+      await expect(row.locator(".entry-swipe-indicator")).toHaveCount(0)
+    }
+    await swipeAndCheck(READ_ICON, "B9-swipe-read")
+    await expect(row.locator("a.article-entry")).not.toHaveClass(/\bunread\b/u)
+    await swipeAndCheck(UNREAD_ICON, "B9-swipe-unread")
+    await expect(row.locator("a.article-entry")).toHaveClass(/\bunread\b/u)
+
+    // Another row's menu: the one swiped still holds its own Undo.
+    const other = page
+      .locator(".article-entry-card-shell")
+      .filter({ has: page.locator("a.article-entry.unread") })
+      .nth(1)
+    const otherId = await other.locator("a.article-entry").getAttribute("data-entry-id")
+    const menuRow = page.locator(
+      `.article-entry-card-shell:has(a.article-entry[data-entry-id="${otherId}"])`,
+    )
+    await menuRow.locator(".card-quick-actions").tap()
+    const item = page.getByRole("menuitem", { name: "Mark as read" })
+    await expectIcon(item, READ_ICON)
+    await shot(page, "B9-row-menu")
+    await item.tap()
+    await expect(menuRow.locator("a.article-entry")).not.toHaveClass(/\bunread\b/u)
+    await menuRow.locator(".card-quick-actions").tap()
+    await expectIcon(page.getByRole("menuitem", { name: "Mark as unread" }), UNREAD_ICON)
+    expect(errors).toEqual([])
+  })
+})
+
+test("AUDIT-READER-14-mark-all: a source's and a folder's Mark all as read use the list's check", async ({
+  openApp,
+}) => {
+  const { page, errors } = await openApp({
+    path: "/category/1",
+    width: 1440,
+    height: 900,
+    settings: { showStatus: "all" },
+  })
+  const markAll = page.getByRole("menuitem", { name: "Mark all as read" })
+  await page.locator("#category-link-1").click({ button: "right" })
+  await expectIcon(markAll, icon("check"))
+  await shot(page, "B9-folder-menu")
+  await page.mouse.click(900, 20)
+  await expect(markAll).toHaveCount(0)
+
+  await page
+    .locator(".arco-collapse-item-header", { has: page.locator("#category-link-1") })
+    .locator("button")
+    .first()
+    .click()
+  await page
+    .locator('[aria-labelledby="category-link-1"] .feed-menu-item')
+    .first()
+    .click({ button: "right" })
+  await expectIcon(markAll, icon("check"))
+  expect(errors).toEqual([])
+})

@@ -81,8 +81,8 @@ Consequences builders must handle:
   (the Arco `--primary-*` mapping already exists in `applyColor`). In the reader, focus follows the family in the
   polarity of the reader theme; Sepia and Warm night use their own accent (`NF-RTHEME-3`).
 - **The star is always gold.** Saved uses `--nf-favorite` in the lists and on the reader's buttons, with every accent;
-  the reader's first-use guide, always dark, uses its dark value, and Catch up the brass of its own palette. Read (red) and Summarize (violet) keep their fixed
-  tones on the reader's buttons (D1).
+  the reader's first-use guide, always dark, uses its dark value, and Catch up the brass of its own palette. Summarize (violet) keeps its fixed
+  tone on the reader's buttons (D1); read and unread have no tone of their own (section 5.3).
 - **Contrast per family and theme.** Every accent-on-surface and on-accent pair is ≥ 4.5:1 for text
   and ≥ 3:1 for non-text, in light, dark and Black. Dark themes use the dark values from
   `colors.js`, never the light ones. Selected sidebar row in dark uses `--nf-accent-text` (D2).
@@ -333,6 +333,19 @@ shows it only while an offer is fresh, immediately before Search. Only where no 
 failure keeps its own 8-second warning in the snackbar, and warnings and errors with a text to read
 stay there. The ↶ icon means only "undo". Detailed tiers:
 `docs/design/LIST_ACTION_HIERARCHY.md`.
+
+One icon means one thing everywhere [lead, 2026-12-29]: the reader's bar and rail, the "⋯" menus, the
+row's menu, the swipe, the tour and the first-use guide.
+
+| Meaning                                       | Icon         |
+| --------------------------------------------- | ------------ |
+| Mark as read (one story)                      | check circle |
+| Mark as unread                                | record dot   |
+| Mark all as read (a list, a source, a folder) | check        |
+| Undo                                          | ↶            |
+
+No red cross and no red tone for reading a story: it is not a destructive action. The check of the
+"You're caught up" card stays.
 
 ### 5.4 What is not news
 

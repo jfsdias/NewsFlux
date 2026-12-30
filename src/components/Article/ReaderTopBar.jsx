@@ -2,6 +2,7 @@ import { Button, Divider, Dropdown, Menu } from "@arco-design/web-react"
 import {
   IconArrowLeft,
   IconArrowRight,
+  IconCheckCircle,
   IconCloudDownload,
   IconCopy,
   IconExport,
@@ -12,7 +13,6 @@ import {
   IconLaunch,
   IconLeft,
   IconMessage,
-  IconMinusCircle,
   IconMoreVertical,
   IconRecord,
   IconSave,
@@ -343,7 +343,7 @@ const ReaderTopBar = ({
               )}
 
               <Menu.Item key="toggle-status" onClick={() => handleToggleStatus(activeContent)}>
-                {menuItem(actionLabels.status, isUnread ? IconRecord : IconMinusCircle)}
+                {menuItem(actionLabels.status, isUnread ? IconCheckCircle : IconRecord)}
               </Menu.Item>
 
               {activeContent.feed?.id && (

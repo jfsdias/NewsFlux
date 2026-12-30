@@ -336,7 +336,7 @@ test("AUDIT-R2-6: the wide list layout keeps one headline column x on every row"
 
 const RAIL_THEMES = ["light", "sepia", "dark", "black", "warm-night"]
 for (const appTheme of ["light", "dark"]) {
-  test(`AUDIT-R2-7-${appTheme}-app: the rail star and close glyphs keep 3:1 in every reader theme`, async ({
+  test(`AUDIT-R2-7-${appTheme}-app: the rail star and read glyphs keep 3:1 in every reader theme`, async ({
     openApp,
   }) => {
     const { page, errors } = await open(openApp, {
@@ -355,12 +355,12 @@ for (const appTheme of ["light", "dark"]) {
       const tones = await page.evaluate(() => {
         const page_ = getComputedStyle(document.querySelector(".article-content--immersive"))
         const result = {}
-        for (const tone of ["later", "dismiss"]) {
+        for (const action of ["star", "status"]) {
           const button = document.querySelector(
-            `.reader-rail__button[data-tone="${CSS.escape(tone)}"]`,
+            `.reader-rail__button[data-action="${CSS.escape(action)}"]`,
           )
           const icon = button.querySelector(".reader-rail__icon")
-          result[tone] = {
+          result[action] = {
             bar: getComputedStyle(button.closest(".reader-rail")).backgroundColor,
             glass: getComputedStyle(button).backgroundColor,
             tint: getComputedStyle(icon).backgroundColor,
@@ -369,15 +369,15 @@ for (const appTheme of ["light", "dark"]) {
         }
         return { ...result, page: page_.backgroundColor }
       })
-      // Backdrop: the page tint, the bar (phones), the button's glass (the rail), then the tinted circle behind the glyph.
+      // Backdrop: the page tint, the bar (phones), the button's glass (the rail), then the circle behind the glyph.
       const pageColour = channels(tones.page)
-      for (const tone of ["later", "dismiss"]) {
-        const { bar, glass, glyph, tint } = tones[tone]
+      for (const action of ["star", "status"]) {
+        const { bar, glass, glyph, tint } = tones[action]
         const backdrop = over(tint, over(glass, over(bar, pageColour.slice(0, 3))))
         const ratio = contrast(channels(glyph).slice(0, 3), backdrop)
         expect(
           ratio,
-          `${appTheme} app, ${readerTheme} reader, ${tone}: ${ratio.toFixed(2)} ${JSON.stringify(tones[tone])}`,
+          `${appTheme} app, ${readerTheme} reader, ${action}: ${ratio.toFixed(2)} ${JSON.stringify(tones[action])}`,
         ).toBeGreaterThanOrEqual(3)
       }
     }

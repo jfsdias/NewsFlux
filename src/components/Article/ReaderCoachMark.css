@@ -142,11 +142,6 @@
   color: #ffc857;
 }
 
-.reader-coach__button-circle[data-tone="dismiss"] .reader-coach__button-icon {
-  background: rgb(255 92 92 / 28%);
-  color: #ffbdb8;
-}
-
 .reader-coach__button-circle[data-tone="summarize"] .reader-coach__button-icon {
   background: rgb(164 120 255 / 30%);
   color: #dccdff;
