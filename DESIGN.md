@@ -157,7 +157,7 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
 │ 60–70 characters        │
 │ …                       │
 │                         │  footer: the same page
-│ [Done]        [Next ›]  │  thumb-reach end actions
+│ [Save]          [Done]  │  thumb-reach end actions
 └─────────────────────────┘
 ```
 
@@ -199,9 +199,9 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
 - **Fade behind the bar** [owner, 2026-12-25]. With the bottom bar, the text fades into the reading
   theme's surface over the last 96 px of the story's pane (plus the safe area). It comes and goes
   with the bar, never takes a tap, and is off in forced colours and print.
-- **End of story:** "Done" (goes back) and "Next" (the next item as displayed in the list it came
+- **End of story:** Save and Done share a row of equal 48px targets from 280px of room and stack below that. The classic footer offers Save beside Open original where the reader's bar is at the bottom (phones), since that bar is away at the end of the text; elsewhere the top bar already holds it. "Next" (the next item as displayed in the list it came
   from, with its headline when that entry is already loaded; without it, a plain "Next" with no
-  headline, since nothing is prefetched; hidden only when there is no next item) sit in the footer
+  headline, since nothing is prefetched; hidden only when there is no next item) sits in the footer
   band, within thumb reach [lead, 2026-12-21].
   Read state follows the existing setting (opening a story is an explicit tap and marks it read by
   default; mark-on-scroll stays a user opt-in); nothing new marks read.

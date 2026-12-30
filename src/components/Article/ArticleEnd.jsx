@@ -1,10 +1,19 @@
-import { IconArrowUp, IconLaunch, IconRight } from "@arco-design/web-react/icon"
+import {
+  IconArrowUp,
+  IconLaunch,
+  IconRight,
+  IconStar,
+  IconStarFill,
+} from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 
 import { useTimeLabels } from "@/hooks/useDateLabels"
+import useEntryActions from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
 import useReaderCommands from "@/hooks/useReaderCommands"
+import useWindowClass from "@/hooks/useWindowClass"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
+import { shouldShowReaderActionBar } from "@/utils/reader-action-bar"
 
 const NeighborBlock = ({ entry, kind, label, onNavigate, disabled, untitled, ariaLabel }) => {
   const { generateRelativeTime } = useTimeLabels()
@@ -75,11 +84,35 @@ const NextCard = ({ ariaLabel, disabled, entry, hint, label, onNavigate, pull, u
   </button>
 )
 
+/** Save where the text ends: the command, the state and the failure message of the reader's bar. */
+const EndSave = ({ entry, polyglot }) => {
+  const { handleToggleStarred } = useEntryActions()
+  const saved = Boolean(entry.starred)
+  return (
+    <button
+      aria-pressed={saved}
+      className="article-end__save"
+      type="button"
+      onClick={() => handleToggleStarred(entry)}
+    >
+      {saved ? <IconStarFill aria-hidden="true" /> : <IconStar aria-hidden="true" />}
+      {polyglot.t(saved ? "reader_chrome.later_saved" : "reader_chrome.later")}
+    </button>
+  )
+}
+
 /**
  * End of the article: link to the original, then large Next / Previous blocks. Next comes first in the
  * DOM (stacked on phones); from 600px the blocks sit side by side with Previous on the start side.
  */
-const ArticleEnd = ({ pull = null, sourceName, sourceUrl, style, variant = "classic" }) => {
+const ArticleEnd = ({
+  entry = null,
+  pull = null,
+  sourceName,
+  sourceUrl,
+  style,
+  variant = "classic",
+}) => {
   const { polyglot } = useStore(polyglotState)
   const {
     exitDetailView,
@@ -101,12 +134,17 @@ const ArticleEnd = ({ pull = null, sourceName, sourceUrl, style, variant = "clas
     return { label, ariaLabel: title ? `${label}: ${title}` : undefined }
   }
 
+  const { windowClass } = useWindowClass()
+  const save = entry && <EndSave entry={entry} polyglot={polyglot} />
+  // The classic reader needs it only where its bar is at the bottom and has left by the end of the
+  // text; a wide window keeps Save in the bar at the top.
+  const saveBesideOriginal = variant === "classic" && shouldShowReaderActionBar(windowClass) && save
   return (
     <footer
       className={variant === "immersive" ? "article-end imm-footer" : "article-end"}
       style={style}
     >
-      {(sourceUrl || sourceName) && (
+      {(sourceUrl || sourceName || saveBesideOriginal) && (
         <div className="article-end__foot">
           {sourceName ? (
             <span className="article-end__from">
@@ -115,17 +153,20 @@ const ArticleEnd = ({ pull = null, sourceName, sourceUrl, style, variant = "clas
           ) : (
             <span />
           )}
-          {sourceUrl && (
-            <a
-              className="article-end__original"
-              href={sourceUrl}
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              <span>{polyglot.t("reader_chrome.open_original")}</span>
-              <IconLaunch aria-hidden="true" />
-            </a>
-          )}
+          <div className="article-end__source-actions">
+            {saveBesideOriginal}
+            {sourceUrl && (
+              <a
+                className="article-end__original"
+                href={sourceUrl}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                <span>{polyglot.t("reader_chrome.open_original")}</span>
+                <IconLaunch aria-hidden="true" />
+              </a>
+            )}
+          </div>
         </div>
       )}
       {variant === "immersive" && (
@@ -133,9 +174,12 @@ const ArticleEnd = ({ pull = null, sourceName, sourceUrl, style, variant = "clas
           aria-label={polyglot.t("reader_chrome.more_stories")}
           className="article-end__nav article-end__nav--immersive"
         >
-          <button className="article-end__done" type="button" onClick={() => exitDetailView()}>
-            {polyglot.t("reader.footer.done")}
-          </button>
+          <div className="article-end__primary">
+            {save}
+            <button className="article-end__done" type="button" onClick={() => exitDetailView()}>
+              {polyglot.t("reader.footer.done")}
+            </button>
+          </div>
           {canNavigateNext && (
             <NextCard
               {...describe("next", nextEntry)}

@@ -63,6 +63,113 @@ const shoot = async (page, device, name) => {
   }
 }
 
+// Read to the end as a reader does, so that what hides on the way down has hidden.
+const readToTheEnd = async (page) => {
+  const scroller = page
+    .locator(".article-container .simplebar-content-wrapper, .article-container .scroll-container")
+    .first()
+  const rect = await box(scroller)
+  await page.mouse.move(rect.left + rect.width / 2, rect.top + rect.height / 2)
+  await expect(async () => {
+    await page.mouse.wheel(0, 600)
+    const left = await scroller.evaluate(
+      (node) => node.scrollHeight - node.clientHeight - node.scrollTop,
+    )
+    expect(left).toBeLessThanOrEqual(1)
+  }).toPass()
+}
+
+/** Whether a pointer at the middle of the element reaches it, without scrolling to it. */
+const inReach = (locator) =>
+  locator.evaluate((node) => {
+    const rect = node.getBoundingClientRect()
+    const at = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    return Boolean(at) && node.contains(at)
+  })
+
+for (const immersiveReader of [true, false]) {
+  const variant = immersiveReader ? "immersive" : "classic"
+  test(`STORY-PAGE-B-${variant}: Save is where the text ends and follows the bar`, async ({
+    openApp,
+    mock,
+  }) => {
+    await mock.dataset("immersive")
+    const device = DEVICES[0]
+    const page = await openDevice(openApp, device, { settings: { immersiveReader } })
+    await page.goto("/all/entry/601")
+    const footer = page.locator(".article-end")
+    const save = footer.getByRole("button", { name: "Save", exact: true })
+    const saved = footer.getByRole("button", { name: "Saved", exact: true })
+    const bar = page.locator(
+      ".reader-rail [data-action=star], .reader-action-bar [data-action=star]",
+    )
+    await expect(footer).toBeVisible()
+    await expect(bar).toHaveAttribute("aria-pressed", "false")
+    await readToTheEnd(page)
+    await shoot(page, device, `75-end-${variant}`)
+    await expect(save).toHaveAttribute("aria-pressed", "false", { timeout: 3000 })
+    expect(await inReach(save)).toBe(true)
+    const size = await box(save)
+    console.log(`Save at the end (${variant}): ${size.width}×${size.height}`)
+    expect(size.height).toBe(48)
+    if (immersiveReader) {
+      const done = await box(footer.getByRole("button", { name: "Done", exact: true }))
+      expect(size.width).toBeCloseTo(done.width, 0)
+      expect(size.top).toBe(done.top)
+    }
+    await save.click()
+    await expect(saved).toHaveAttribute("aria-pressed", "true")
+    await expect(bar).toHaveAttribute("aria-pressed", "true")
+    await shoot(page, device, `75-end-${variant}-saved`)
+    await saved.click()
+    await expect(save).toHaveAttribute("aria-pressed", "false")
+    await expect(bar).toHaveAttribute("aria-pressed", "false")
+    // And the other way round: the bar's Save moves the one at the end.
+    await bar.dispatchEvent("click")
+    await expect(saved).toHaveAttribute("aria-pressed", "true")
+  })
+}
+
+test("STORY-PAGE-B-narrow: the two buttons stack when a row has no room for both", async ({
+  openApp,
+  mock,
+}) => {
+  await mock.dataset("immersive")
+  const page = await openDevice(openApp, { ...DEVICES[0], width: 300, height: 700, insets: {} })
+  await page.goto("/all/entry/601")
+  const footer = page.locator(".article-end")
+  const save = footer.getByRole("button", { name: "Save", exact: true })
+  await expect(save).toBeVisible({ timeout: 3000 })
+  const room = await box(footer.locator(".article-end__primary"))
+  const [above, below] = await Promise.all([
+    box(save),
+    box(footer.getByRole("button", { name: "Done", exact: true })),
+  ])
+  console.log(`Narrow end: ${room.width}px of room, Save ${above.width}×${above.height}`)
+  expect(room.width).toBeLessThan(280)
+  expect(above.bottom).toBeLessThan(below.top)
+  expect(above.width).toBeCloseTo(below.width, 0)
+  expect(below.height).toBe(48)
+})
+
+test("STORY-PAGE-B-wide-classic: a bar that stays keeps the only Save", async ({
+  openApp,
+  mock,
+}) => {
+  await mock.dataset("immersive")
+  const device = DEVICES[2]
+  const page = await openDevice(openApp, device, { settings: { immersiveReader: false } })
+  await page.goto("/all/entry/601")
+  await expect(page.locator(".article-end")).toBeVisible()
+  await readToTheEnd(page)
+  await shoot(page, device, "75-end-classic")
+  const top = page.locator(".article-container .reader-bar__end").getByRole("button", {
+    name: "Save",
+  })
+  expect(await inReach(top)).toBe(true)
+  await expect(page.locator(".article-end__save")).toHaveCount(0)
+})
+
 const SUMMARY_TEXT = "Two early boats carry the shift workers across the canal."
 
 const catalog = {

@@ -49,7 +49,9 @@ for (const { width, height, phone } of VIEWPORTS) {
       await page.emulateMedia({ colorScheme: theme })
       const bar = page.locator(".action-buttons")
       const close = page.getByRole("button", { name: "Back to list" }).first()
-      const star = page.getByRole("button", { name: /^(Save|Remove from Saved)$/ })
+      // On a phone the text ends with a Save of its own: the one measured here is the bar's.
+      const saves = page.getByRole("button", { name: /^(Save|Saved|Remove from Saved)$/ })
+      const star = phone ? page.getByTestId("reader-action-bar").locator(saves) : saves
       const aa = page.getByRole("button", {
         name: phone ? "Text" : "Text and reading options",
         exact: true,
@@ -58,6 +60,7 @@ for (const { width, height, phone } of VIEWPORTS) {
       await expect(close).toBeVisible()
 
       await test.step("top bar: back, star, Aa and more are present with 44px targets", async () => {
+        await expect(saves).toHaveCount(phone ? 2 : 1)
         const controls = [close, star, aa, more]
         for (const control of controls) {
           const bounds = await box(control)

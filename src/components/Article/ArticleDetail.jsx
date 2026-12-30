@@ -532,6 +532,7 @@ const ArticleDetail = forwardRef((_, ref) => {
           </div>
           {!isArticleBodyPending && (
             <ArticleEnd
+              entry={activeContent}
               pull={immersive ? pull : null}
               sourceName={readerSourceIdentity.displayName}
               sourceUrl={sourceUrl}
