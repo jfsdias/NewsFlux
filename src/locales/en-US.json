@@ -1007,6 +1007,7 @@
     "article_input_label": "Search article titles and content",
     "article_placeholder": "Search titles and content...",
     "active_query": "Search: %{query}",
+    "clear_query": "Clear search: %{query}",
     "clear_date": "Clear",
     "select_date": "Select date",
     "select_range": "Period",

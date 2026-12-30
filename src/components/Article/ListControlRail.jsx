@@ -12,6 +12,7 @@ import { useRef } from "react"
 import { createPortal } from "react-dom"
 
 import ActiveDateFilter from "./ActiveDateFilter.jsx"
+import ActiveSearchFilter from "./ActiveSearchFilter.jsx"
 import ActiveSmartView from "./ActiveSmartView.jsx"
 import ArticleSelectionControls from "./ArticleSelectionControls.jsx"
 import ArticleStatusFilter from "./ArticleStatusFilter.jsx"
@@ -277,8 +278,14 @@ const ListControlRail = ({
           />
         ) : (
           <>
-            {infoFrom !== "history" && <ArticleStatusFilter source={infoFrom} variant="pills" />}
-            <ActiveDateFilter />
+            <div className="list-pill-filters">
+              {infoFrom !== "history" && <ArticleStatusFilter source={infoFrom} variant="pills" />}
+              <ActiveSearchFilter
+                onClear={() => handleConfirmSearch("")}
+                onOpen={openSearchModal}
+              />
+              <ActiveDateFilter />
+            </div>
             <PinnedListName
               feed={infoFrom === "feed" ? feed : null}
               isFolder={infoFrom === "category"}

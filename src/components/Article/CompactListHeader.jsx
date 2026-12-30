@@ -6,6 +6,7 @@ import {
 } from "@arco-design/web-react/icon"
 
 import ActiveDateFilter from "./ActiveDateFilter.jsx"
+import ActiveSearchFilter from "./ActiveSearchFilter.jsx"
 import ActiveSmartView from "./ActiveSmartView.jsx"
 import ArticleSelectionControls from "./ArticleSelectionControls.jsx"
 import ArticleStatusFilter from "./ArticleStatusFilter.jsx"
@@ -214,7 +215,13 @@ const CompactListHeader = ({
                   <UndoSlot permanent />
                 </div>
               </div>
-              <ActiveDateFilter />
+              <div className="list-active-filters">
+                <ActiveSearchFilter
+                  onClear={() => handleConfirmSearch("")}
+                  onOpen={openSearchModal}
+                />
+                <ActiveDateFilter />
+              </div>
             </div>
           </div>
           <ActiveSmartView />

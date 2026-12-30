@@ -469,8 +469,87 @@ body[arco-theme="dark"]
   outline-offset: 2px;
 }
 
-.search-and-sort-bar-compact .active-date-filter {
-  margin: 0 16px 8px;
+/* What was searched, in the same pill: the words and the cross are two targets. */
+.active-search-filter {
+  flex: 0 1 auto;
+  gap: 0;
+  min-width: 0;
+  max-width: min(100%, 22rem);
+  padding: 0;
+  cursor: auto;
+}
+
+.active-search-filter > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* Over the pill's 1px border, so the target is the pill. */
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -1px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.active-search-filter > .active-search-filter__words {
+  flex: 0 1 auto;
+  gap: 7px;
+  min-width: 0;
+  padding-inline-start: 14px;
+}
+
+.active-search-filter__words .arco-icon {
+  flex: none;
+}
+
+.active-search-filter__words > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.active-search-filter > .active-search-filter__clear {
+  flex: none;
+}
+
+.active-search-filter > button:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Phones: a row of their own under the pills. */
+.list-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px 8px;
+}
+
+/* No height, but still a box: the list's room is measured to the end of this row, which is the
+   header's last (useListHeaderInset). */
+.list-active-filters:empty {
+  padding-block: 0;
+}
+
+/* Rail windows: beside the pills, on a second line where there is no room. */
+.list-pill-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* With the list on both pages of an open book they keep to the left one, clear of the crease; the
+   right one is for the list's name. The 28px are the bar's own edge and the crease's half. */
+.app[data-book-fold] .list-pill-filters {
+  max-width: calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px) - 28px);
 }
 
 /* ---------- rail windows: the header scrolls away, the pills stay ---------- */
