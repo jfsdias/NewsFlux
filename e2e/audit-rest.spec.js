@@ -394,20 +394,33 @@ test("AUDIT-REST-C-narrow: at 264px and 200% text the whole notice can be read",
   await shoot(cdp, narrow, "C-narrow-dark")
 })
 
-test("AUDIT-REST-C-audio-file: an audio attachment that fails is one line with the same actions", async ({
+test("AUDIT-REST-C-audio-file: an audio attachment that fails says so where the player was", async ({
   mock,
   openApp,
 }) => {
   await mock.dataset("lists")
-  for (const themeMode of themes) {
-    const { page, cdp } = await deviceApp(openApp, duoClosed, { themeMode })
+  // One line, as high as the player, where the words and the two actions fit; two on the narrow Duo.
+  for (const [device, themeMode] of [
+    [duoClosed, "dark"],
+    [air, "light"],
+  ]) {
+    const { page, cdp } = await deviceApp(openApp, device, { themeMode })
+    let fail
+    const failing = new Promise((resolve) => {
+      fail = resolve
+    })
     const file = { broken: true }
-    await page.route(/\.mp3(\?|$)/u, (route) =>
-      route.fulfill(
+    await page.route(/\.mp3(\?|$)/u, async (route) => {
+      await failing
+      await route.fulfill(
         file.broken ? { status: 404, body: "" } : { contentType: "audio/wav", body: silence() },
-      ),
-    )
+      )
+    })
     await page.goto("/all/entry/603")
+    const player = page.locator(".plyr--audio").first()
+    await expect(player).toBeVisible()
+    const before = await box(player)
+    fail()
     const recovery = page.locator(".media-recovery")
     await expect(recovery.getByText("This audio can't play here.", { exact: true })).toBeVisible()
     await recovery.scrollIntoViewIfNeeded()
@@ -417,12 +430,15 @@ test("AUDIT-REST-C-audio-file: an audio attachment that fails is one line with t
     ])
     await expectContrast(page)
     const notice = await box(recovery)
-    report(`C-audio-${themeMode}`, { height: notice.height })
-    await shoot(cdp, duoClosed, `C-audio-${themeMode}`)
+    report(`C-audio-${device.name}`, { player: before.height, notice: notice.height })
+    if (device === air) {
+      expect(Math.abs(notice.height - before.height)).toBeLessThanOrEqual(1)
+    }
+    await shoot(cdp, device, `C-audio-${themeMode}`)
     file.broken = false
     await recovery.getByRole("button", { name: "Try again" }).click()
     await expect(recovery).toHaveCount(0)
-    await expect(page.locator(".plyr--audio").first()).toBeVisible()
+    await expect(player).toBeVisible()
     await expect(page.locator(".content-error-boundary")).toHaveCount(0)
     await page.context().close()
   }

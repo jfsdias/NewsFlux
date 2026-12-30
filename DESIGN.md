@@ -203,6 +203,7 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
   height, on a dark scrim over the poster: "This video can't play here." (or "audio"), **Open the
   file** and **Try again**, both 44 px. Without a connection it says so, keeps only Try again, and
   tries by itself when the connection returns. Large text makes the box grow instead of cutting words.
+  So does a narrow audio player (the Duo, about 346 px): the notice takes two lines there.
   An audio that waits to be asked (`preload="none"`) says nothing before the tap.
 - **Fade behind the bar** [owner, 2026-12-25]. With the bottom bar, the text fades into the reading
   theme's surface over the last 96 px of the story's pane (plus the safe area). It comes and goes
