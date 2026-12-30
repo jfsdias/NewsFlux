@@ -397,6 +397,21 @@ export const findRepeatedGroups = (
   return groups.toSorted((left, right) => left.representativeId - right.representativeId)
 }
 
+/**
+ * Once a list is on the screen, the first of its versions of a story stays in it and the others fold
+ * into that one, however long they are: those that load later, and those the server joins a moment
+ * after. Otherwise stories would leave from above what the reader is looking at.
+ *
+ * @param {any[]} groups
+ * @param {Set<number>} listed - The stories in the list until now, in its order.
+ */
+export const keepListed = (groups, listed) =>
+  groups.map((group) => {
+    const members = new Set(group.memberIds)
+    const first = [...listed].find((id) => members.has(id))
+    return first === undefined ? group : { ...group, representativeId: first }
+  })
+
 // Worker results can outlive a filter change. Never hide a member if its representative left.
 export const projectRepeatedGroups = (entries, groups) => {
   const present = new Set(entries.map((entry) => Number(entry.id)))

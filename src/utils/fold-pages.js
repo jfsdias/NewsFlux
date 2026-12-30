@@ -36,17 +36,17 @@ const ONE_LEFT_OVER = 75
  */
 /**
  * Where a story is. `page` puts the pages in order; it need not be a whole number. `late`: it came to
- * complete a page that was on screen. `joined`: it came after its page was laid out, there or among
- * the others. `away`: the story is not in the list now, and this was its place.
+ * complete a page that was on screen. `away`: the story is not in the list now, and this was its
+ * place. `taken`: others joined that page since.
  *
- * @typedef {{ away?: boolean, joined?: boolean, late?: boolean, page: number, side: number }} FoldPlace
+ * @typedef {{ away?: boolean, late?: boolean, page: number, side: number, taken?: boolean }} FoldPlace
  */
 /** @typedef {{ most: number, target: number }} Limits The largest gap, and the height of a page. */
 /** @typedef {FoldUnit[][]} Columns The left column and the right one. */
 /**
  * @typedef {object} FoldPage
  * @property {Columns} columns
- * @property {Set<FoldUnit>} joined
+ * @property {boolean} joined Stories came to it just now, at its end or among the others.
  * @property {Set<FoldUnit>} late
  * @property {boolean} mustFit It has to be about a screen high too: stories arrived in it.
  * @property {boolean} mustLevel Its columns have to end together: it changed, or others now follow it.
@@ -63,7 +63,7 @@ const getLast = (/** @type {any[]} */ list) => list.at(-1)
 /** @returns {FoldPage} */
 const makePage = (/** @type {number} */ page, /** @type {Columns} */ columns = [[], []]) => ({
   columns,
-  joined: new Set(),
+  joined: false,
   late: new Set(),
   mustFit: false,
   mustLevel: false,
@@ -190,7 +190,7 @@ const getKnownPlaces = (units, previous) => {
 /** Its columns end together; the last page may stop short on the right. */
 const isLevel = (/** @type {Columns} */ columns, isLast, /** @type {Limits} */ { most }) => {
   const [left, right] = getHeights(columns)
-  return isLast ? right <= left + most : !isUneven([left, right], most)
+  return isLast && left > 0 ? right <= left + most : !isUneven([left, right], most)
 }
 
 const isFitting = (/** @type {Columns} */ columns, /** @type {Limits} */ { most, target }) =>
@@ -235,14 +235,9 @@ const mend = (/** @type {FoldPage[]} */ pages, /** @type {Limits} */ limits) => 
   return { pages: mended, redone }
 }
 
-/** The pages with a story that the app itself took off the list since they were laid out. */
-const listThinned = (previous, /** @type {Set<any> | null} */ folded) =>
-  new Set(
-    [...(folded ?? [])]
-      .map((id) => previous?.get(id))
-      .filter((place) => place && !place.away)
-      .map(({ page }) => page),
-  )
+/** The places of the stories that the app itself took off the list. */
+const listFolded = (previous, /** @type {Set<any> | null} */ folded) =>
+  [...(folded ?? [])].map((id) => previous?.get(id)).filter(Boolean)
 
 /**
  * The pages of the units, in display order. Those already placed stay where they are, and one that
@@ -252,7 +247,9 @@ const listThinned = (previous, /** @type {Set<any> | null} */ folded) =>
  * is one the app took a repeated story from. Where the reader took a story, the room stays empty.
  */
 const arrange = (units, { folded, previous }, /** @type {Limits} */ limits) => {
-  const thinned = listThinned(previous, folded)
+  const left = listFolded(previous, folded)
+  const thinned = new Set(left.map(({ page }) => page))
+  const thinnedNow = new Set(left.filter(({ away }) => !away).map(({ page }) => page))
   const known = getKnownPlaces(units, previous)
   const first = known.findIndex(Boolean)
   /** @type {FoldPage[]} */
@@ -275,34 +272,30 @@ const arrange = (units, { folded, previous }, /** @type {Limits} */ limits) => {
     // Unlike the end of a list, it has stories under it.
     getLast(pages).mustLevel = true
   }
-  /** @type {Set<FoldPage>} */
-  const returned = new Set()
   let place = known[first]
   for (const [index, unit] of units.slice(first, last + 1).entries()) {
     const own = known[first + index]
     place = own ?? place
     if (getLast(pages)?.page !== place.page) {
       pages.push(makePage(place.page))
-      getLast(pages).mustLevel = thinned.has(place.page)
+      getLast(pages).mustLevel = thinnedNow.has(place.page)
     }
     const current = getLast(pages)
     current.columns[place.side].push(unit)
-    if (!own || own.joined) {
-      current.joined.add(unit)
-    }
     if (own?.late) {
       current.late.add(unit)
     }
     if (!own) {
-      current.mustFit = true
-    } else if (own.away) {
-      returned.add(current)
+      current.joined = true
     }
-  }
-  // Back in a page that only lost stories, it completes it; not in one that took others meanwhile.
-  for (const page of pages) {
-    page.mustFit ||= returned.has(page) && page.joined.size > 0
-    page.mustLevel ||= page.mustFit
+    // Back in a page that only lost stories, it completes it; not in one that took others meanwhile,
+    // nor in one where the app still leaves out another.
+    if (!own || own.taken) {
+      current.mustFit = true
+      current.mustLevel = true
+    } else if (own.away && thinned.has(place.page)) {
+      current.mustLevel = true
+    }
   }
 
   const after = units.slice(last + 1)
@@ -311,9 +304,9 @@ const arrange = (units, { folded, previous }, /** @type {Limits} */ limits) => {
   const completing = isUneven(heights, limits.most) ? countCompleting(after, heights) : 0
   for (const unit of after.slice(0, completing)) {
     tail.columns[1].push(unit)
-    tail.joined.add(unit)
     tail.late.add(unit)
   }
+  tail.joined ||= completing > 0
   if (completing < after.length) {
     tail.mustLevel = true
     const highest = Math.ceil(Math.max(...numbers))
@@ -359,16 +352,21 @@ const shareGap = (/** @type {FoldUnit[]} */ column, late, side, gap) => {
 const listPlaces = (pages, redone, previous) => {
   /** @type {Map<any, FoldPlace>} */
   const places = new Map()
+  /** @type {Set<number>} */
+  const joinedPages = new Set()
   for (const { columns, joined, late, page } of pages) {
+    if (joined) {
+      joinedPages.add(page)
+    }
     for (const [side, column] of columns.entries()) {
       for (const unit of column) {
-        places.set(unit.id, { joined: joined.has(unit), late: late.has(unit), page, side })
+        places.set(unit.id, { late: late.has(unit), page, side })
       }
     }
   }
   for (const [id, place] of previous ?? []) {
     if (!places.has(id) && !redone.some(([from, to]) => place.page >= from && place.page < to)) {
-      places.set(id, { ...place, away: true })
+      places.set(id, { ...place, away: true, taken: place.taken || joinedPages.has(place.page) })
     }
   }
   return places

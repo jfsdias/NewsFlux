@@ -68,7 +68,9 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   without moving them. On an open book with the list on both pages it heads the right page. In a list
   up to 460px wide the selected pill gives its word to the name. Over a cover photo the name has its
   own card surface. A tap goes back to the top ("Back to the top of %{title}"). Phones keep the name
-  in their floating header.
+  in their floating header. A story opened from two pages stands 8px under the bar as it is once the
+  name is in it (`src/utils/pinned-bar.js`), never behind it; the first story of the list keeps the
+  top of the list, with the header whole.
 - **Control rail (MEDIUM and DESKTOP window classes, list column only).** Round 44px glass
   buttons, 8px apart, vertically centred on the trailing edge of the list column, never over the
   navigation rail: search, date filter, sort, select; a hairline; mark older as read, refresh, and

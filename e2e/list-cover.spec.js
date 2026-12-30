@@ -488,8 +488,12 @@ for (const phone of PHONES.slice(0, 2)) {
         .getByRole("radio", { name, exact: true })
       await choice.click()
       await expect(choice).toBeChecked()
-      const { height, width } = await choice.boundingBox()
-      expect(Math.min(height, width)).toBeGreaterThanOrEqual(44)
+      // The sheet may still be growing into its place.
+      const target = async () => {
+        const { height, width } = await choice.boundingBox()
+        return Math.min(height, width)
+      }
+      await expect.poll(target).toBeGreaterThanOrEqual(44)
       await sheet.getByRole("button", { name: "Close" }).click()
       await expect(sheet).toHaveCount(0)
     }

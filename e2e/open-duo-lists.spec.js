@@ -57,17 +57,24 @@ const countInTitle = async (page) =>
   Number.parseInt(await page.locator(".list-title-count").textContent(), 10)
 
 /**
- * Goes down the whole list, of `count` stories or as many as its title says. Returns the ids in reading order, the side of each, and how far apart
- * the two columns of every spread end.
+ * Goes down the whole list, of `count` stories or as many as its title says. Returns the ids in
+ * reading order, the side of each, those that changed side after they were first seen, and how far
+ * apart the two columns of every spread end.
  */
 const readWholeList = async (page, count = null) => {
   const total = count ?? (await countInTitle(page))
   await scrollBy(page, -100_000)
   const seen = new Map()
+  const firstSides = new Map()
   await expect
     .poll(
       async () => {
         for (const [left, right] of await readSpreads(page)) {
+          for (const [side, column] of [left, right].entries()) {
+            for (const id of column?.ids ?? []) {
+              firstSides.set(id, firstSides.get(id) ?? ["left", "right"][side])
+            }
+          }
           const ids = [...left.ids, ...(right?.ids ?? [])]
           if (ids.length > 0) {
             seen.set(ids[0], {
@@ -85,12 +92,14 @@ const readWholeList = async (page, count = null) => {
     )
     .toBe(total)
   const pages = [...seen.values()]
+  const sides = Object.fromEntries(
+    pages.flatMap((one) => one.ids.map((id, index) => [id, one.sides[index]])),
+  )
   return {
     gaps: pages.map(({ gap }) => gap),
     ids: pages.flatMap(({ ids }) => ids),
-    sides: Object.fromEntries(
-      pages.flatMap(({ ids, sides }) => ids.map((id, index) => [id, sides[index]])),
-    ),
+    moved: Object.keys(sides).filter((id) => sides[id] !== firstSides.get(id)),
+    sides,
   }
 }
 
@@ -124,7 +133,9 @@ for (const dataset of ["lists", "sidebar", "default"]) {
     if (dataset !== "default") {
       await mock.dataset(dataset)
     }
-    const page = await openDuo(openApp)
+    // Without the folding of repeated stories, which has its own scenarios: here and in
+    // feed-triage.spec.js, for what it does to a list on the move.
+    const page = await openDuo(openApp, { settings: { feedTriage: false } })
     await expect(page.locator(spreads).first()).toBeVisible()
     // A day's label stands in a column, over its first story.
     await expect(page.locator(`${spreads} .editorial-section`).first()).toBeAttached()
@@ -194,8 +205,8 @@ test("OPEN-DUO-KEEP: a story read, saved or opened, and more stories loaded, lea
   expect([left.ids, right.ids]).toEqual(spread.map(({ ids }) => ids))
   expect(Math.abs(left.bottom - right.bottom)).toBeLessThanOrEqual(8)
 
-  // The whole list, loaded page by page on the way down: the same places as before the rest came, and
-  // the next time.
+  // The whole list, loaded page by page on the way down: each story stays where it was first seen, at
+  // the top and where more came, and is there the next time.
   await scrollBy(page, -100_000)
   const first = await readSpreads(page)
   const down = await readWholeList(page)
@@ -204,6 +215,7 @@ test("OPEN-DUO-KEEP: a story read, saved or opened, and more stories loaded, lea
       expect(down.sides[story], story).toBe(["left", "right"][side])
     }
   }
+  expect(down.moved).toEqual([])
   const again = await readWholeList(page)
   expect(again.sides).toEqual(down.sides)
   expect(again.ids).toEqual(down.ids)

@@ -6,6 +6,7 @@ import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import { polyglotState } from "@/hooks/useLanguage"
 import bookFoldState from "@/store/bookFoldState"
 import { getCrease } from "@/utils/book-fold"
+import { setPinnedBarMeasure } from "@/utils/pinned-bar"
 
 import "./PinnedListName.css"
 
@@ -87,6 +88,16 @@ const PinnedListName = ({ feed, isFolder, title, onBackToTop }) => {
       bar.style.setProperty("--pinned-name-growth", `${bar.offsetHeight - restHeight}px`)
     }
 
+    const forgetMeasure = setPinnedBarMeasure(bar, () => {
+      const isPinned = bar.dataset.pinned !== undefined
+      fit()
+      const height = bar.offsetHeight
+      if (!isPinned) {
+        unpin()
+      }
+      return height
+    })
+
     const update = () => {
       // The bar follows its header in the flow; a gap between them is the scroll past the header.
       const header = bar.previousElementSibling
@@ -141,6 +152,7 @@ const PinnedListName = ({ feed, isFolder, title, onBackToTop }) => {
       column.removeEventListener("scroll", update, { capture: true })
       sizes.disconnect()
       chips.disconnect()
+      forgetMeasure()
       unpin()
     }
   }, [bookFold, feed?.id, isFolder, title])

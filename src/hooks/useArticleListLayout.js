@@ -20,6 +20,7 @@ import { createMagazineSession } from "@/utils/feed-magazine"
 import layOutPages, { createFoldPagesSession, getFoldPageHeight } from "@/utils/fold-pages"
 import { getListColumns } from "@/utils/list-views"
 import { announcePageScroll } from "@/utils/page-scroll"
+import { getPinnedBarHeight } from "@/utils/pinned-bar"
 
 // Column and Card lay their entries out in rows of one to three cards.
 const GRID_LAYOUTS = new Set(["card", "column"])
@@ -74,10 +75,9 @@ const getOpenedAnchor = (scrollRoot, offsets) => {
   return { entryId, isOpened: true, offset: Math.min(offset, scrollRoot.clientHeight / 3) }
 }
 
-const getHeaderRoom = (scrollRoot) => {
-  const header = scrollRoot?.closest(".entry-col")?.querySelector(".list-pill-bar")
-  return (header?.offsetHeight ?? 0) + OPENED_GAP
-}
+const getHeaderRoom = (scrollRoot) =>
+  getPinnedBarHeight(scrollRoot?.closest(".entry-col")?.querySelector(".list-pill-bar")) +
+  OPENED_GAP
 
 // A vertical hinge (two side-by-side segments, real or the synthetic open book) the list's content
 // crosses: { left, gap } puts a two-up grid's gap over it, or null. Only when the list itself crosses
@@ -520,8 +520,14 @@ const useArticleListLayout = ({
       }
       restoreFrameRef.current = null
       announcePageScroll(scrollRootElementRef.current)
-      // The header's height only now: in the narrower list its pills can wrap, and the name take a
-      // line of its own.
+      if (anchor.isOpened && virtualIndex === 0) {
+        // The first story stands under the whole header, or behind it as its cover.
+        virtualizerRef.current?.scrollTo(0)
+        scheduleAnchorCapture()
+        return
+      }
+      // The bar's height only now: in the narrower list its pills can wrap, and the name take a line
+      // of its own.
       const room = anchor.isOpened ? getHeaderRoom(scrollRootElementRef.current) : 0
       virtualizerRef.current?.scrollToIndex(virtualIndex, {
         align: "start",

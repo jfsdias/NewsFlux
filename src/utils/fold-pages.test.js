@@ -311,7 +311,9 @@ test("whatever is muted, one thing after the other, comes back to where it was",
     const rem = [16, 20, 32][list % 3]
     const all = drawUnits(draw, rem)
     const options = { pageHeight: 560, rem }
-    const before = layOutFoldUnits(all, options)
+    // The last ones were loaded later, and may have completed a page.
+    const first = layOutFoldUnits(all.slice(0, -1 - draw(25)), options)
+    const before = layOutFoldUnits(all, { ...options, previous: first.places })
     const mutes = [1, 2, 3].map(() => {
       const [every, one] = [2 + draw(9), draw(9)]
       return (/** @type {{ id: number }} */ { id }) => id % every === one
@@ -340,6 +342,28 @@ test("repeated stories that the app folds away leave no hole; those the reader m
     holes += Number(!isLevel(layOutFoldUnits(shown, options)))
   }
   assert.ok(holes > 100, `${holes} lists with a hole`)
+})
+
+test("a repeated story that shows again beside one still folded leaves no hole either", () => {
+  const draw = createDraw()
+  for (let list = 0; list < 300; list += 1) {
+    const all = Array.from({ length: 30 + draw(70) }, (_, id) => unit(id, 90 + draw(200)))
+    let { places } = layOutFoldUnits(all, { pageHeight: 560 })
+    for (const every of [3, 6]) {
+      const folded = new Set(all.filter(({ id }) => id % every === 1).map(({ id }) => id))
+      const shown = all.filter(({ id }) => !folded.has(id))
+      const after = layOutFoldUnits(shown, { folded, pageHeight: 560, previous: places })
+      assert.ok(isLevel(after))
+      ;({ places } = after)
+    }
+  }
+})
+
+test("the last page never keeps only its right column when the app folds what was on the left", () => {
+  const before = layOutHeights([200, 130])
+  assert.deepEqual(idsOf(before), [[[0], [1]]])
+  const options = { folded: new Set([0]), pageHeight: 560, previous: before.places }
+  assert.deepEqual(idsOf(layOutFoldUnits([unit(1, 130)], options)), [[[1], []]])
 })
 
 test("only the pages that lost a repeated story, and the few it takes to end level, change", () => {
