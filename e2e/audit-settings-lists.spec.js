@@ -7,7 +7,7 @@ import { expect, test } from "./support/fixtures.js"
  *  S1 wide Settings scroller fades out and leaves clearance below the last row
  *  S2 Settings selects show their value without truncation, the title column keeps 120px
  *  S3 "Entries per page" stepper has a single 1px seam beside each button, light and dark
- *  S4 Sources: Stale 0 / Error 0 are neutral; above zero they take the tone colour
+ *  S4 Sources: Stale and Error are not drawn at 0; above zero they take the tone colour
  *  S5 chip rows (Discover) fade the overflowing edge and snap; no fade when everything fits
  *  S6 Sources status chips and pills carry an icon beside the word, with any accent colour
  *  L1 touch list rows are at least 44px tall at a wide width; a fine pointer keeps the density
@@ -185,7 +185,7 @@ for (const scheme of SCHEMES) {
   })
 }
 
-test("AUDIT-SET-S4: zero Stale and Error counts are neutral; counts above zero take the tone", async ({
+test("AUDIT-SET-S4: Stale and Error are not drawn at zero; counts above zero take the tone", async ({
   mock,
   openApp,
 }) => {
@@ -195,29 +195,26 @@ test("AUDIT-SET-S4: zero Stale and Error counts are neutral; counts above zero t
     settings: { showStatus: "all" },
   })
   await page.goto("/sources")
-  const colours = () =>
-    page.evaluate(() => {
-      const read = (testId) => {
-        const chip = document.querySelector(`[data-testid="${CSS.escape(testId)}"]`)
-        return {
-          chip: getComputedStyle(chip).color,
-          count: getComputedStyle(chip.querySelector("b")).color,
-          text: chip.textContent,
-        }
-      }
-      return { stale: read("filter-stale"), error: read("filter-error") }
-    })
-  await expect(page.getByTestId("filter-stale")).toBeVisible()
-  const zero = await colours()
-  expect(zero.stale.text).toContain("0")
-  expect(zero.error.text).toContain("0")
-  expect(zero.stale.count).toBe(zero.stale.chip)
-  expect(zero.error.count).toBe(zero.error.chip)
+  await expect(page.getByTestId("mode-all")).toBeVisible()
+  await expect(page.getByTestId("mode-unread")).toBeVisible()
+  await expect(page.locator(".sources-category").first()).toBeVisible()
+  await expect(page.getByTestId("filter-stale")).toHaveCount(0)
+  await expect(page.getByTestId("filter-error")).toHaveCount(0)
 
   await routeUnhealthyFeeds(page, mock.url)
   await page.reload()
   await expect(page.getByTestId("filter-stale")).toContainText("1")
-  const some = await colours()
+  await expect(page.getByTestId("filter-error")).toContainText("1")
+  const some = await page.evaluate(() => {
+    const read = (testId) => {
+      const chip = document.querySelector(`[data-testid="${CSS.escape(testId)}"]`)
+      return {
+        chip: getComputedStyle(chip).color,
+        count: getComputedStyle(chip.querySelector("b")).color,
+      }
+    }
+    return { stale: read("filter-stale"), error: read("filter-error") }
+  })
   expect(some.stale.count).not.toBe(some.stale.chip)
   expect(some.error.count).not.toBe(some.error.chip)
 })

@@ -172,7 +172,13 @@
 }
 
 .home-page-category-toggle .arco-icon.expanded {
-  transform: rotate(90deg);
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-page-category-toggle .arco-icon {
+    transition: none;
+  }
 }
 
 .home-page-feed-list {

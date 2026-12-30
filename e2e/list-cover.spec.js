@@ -322,9 +322,10 @@ test("LIST-COVER-elsewhere: other lists have none; on a wide window the header s
   expect(await sheetPage()).toBe("right")
   await closeSheet()
   await book.goto("/sources")
+  // The folders stack in two columns: the first one on the left page, the others on the right.
   for (const [name, page] of [
-    ["Cities", "right"],
-    ["Kitchen", "left"],
+    ["Cities", "left"],
+    ["Kitchen", "right"],
   ]) {
     const category = book.getByRole("region", { name })
     await category.getByRole("button", { name: `Expand ${name}` }).click()

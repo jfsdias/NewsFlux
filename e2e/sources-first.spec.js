@@ -1,18 +1,25 @@
-import { box, IPHONE_UA } from "./support/duo.js"
+import { box, inBand, IPHONE_UA } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
  * SOURCES-FIRST — the owner reads by opening one source after the other. The title menu reaches any
- * source: a folder opens its sources in place, and the one on screen starts open.
+ * source (a folder opens its sources in place, and the one on screen starts open), and on the Sources
+ * page the folders come right after search and filters. On the open book the page has two columns
+ * that stack on their own.
  */
 
+const ANDROID_UA =
+  "Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Mobile Safari/537.36"
 const AIR = { width: 420, height: 912, userAgent: IPHONE_UA, insets: { bottom: 34 } }
+const DUO_CLOSED = { width: 466, height: 678, userAgent: IPHONE_UA, insets: { right: 84 } }
 const DUO_OPEN = {
   width: 951,
   height: 669,
   userAgent: IPHONE_UA,
   insets: { right: 84, bottom: 34 },
 }
+const FOLD_CLOSED = { width: 475, height: 751, userAgent: ANDROID_UA }
+const FOLD_OPEN = { width: 933, height: 704, userAgent: ANDROID_UA }
 const CREASE = [467, 483]
 
 const open = async (openApp, mock, device, options = {}) => {
@@ -36,6 +43,7 @@ const open = async (openApp, mock, device, options = {}) => {
   return app
 }
 
+const height = (locator) => box(locator).then((rect) => rect.height)
 const top = (locator) => box(locator).then((rect) => rect.top)
 
 // The same place twice in a row: a sheet or a popover that has finished opening.
@@ -52,9 +60,34 @@ const settled = async (locator) => {
     .toBe(true)
 }
 
+// The words of each match that take more than one line although they have no place to break.
+const splitWords = (locator) =>
+  locator.evaluateAll((nodes) =>
+    nodes.flatMap((root) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      const split = []
+      while (walker.nextNode()) {
+        const node = walker.currentNode
+        if (node.parentElement.closest("[aria-hidden=true]")) {
+          continue
+        }
+        for (const { 0: word, index } of node.data.matchAll(/[^\s/·-]+/gu)) {
+          const range = document.createRange()
+          range.setStart(node, index)
+          range.setEnd(node, index + word.length)
+          const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)))
+          if (lines.size > 1) {
+            split.push(word)
+          }
+        }
+      }
+      return split
+    }),
+  )
+
 /* ---------- the title menu ---------- */
 
-const menu = (page) => page.getByRole("dialog", { name: "Go to" })
+const menu = (page) => page.getByRole("dialog", { name: /^(Go to|Ir para)$/ })
 const titleButton = (page) => page.locator(".list-title-button").filter({ visible: true }).first()
 const openMenu = async (page) => {
   await titleButton(page).click()
@@ -258,3 +291,360 @@ test("SOURCES-FIRST-ONE: with one folder only, it starts open", async ({ openApp
   await expect(folderSources(page)).toHaveCount(2)
   expect(errors).toEqual([])
 })
+
+/* ---------- the Sources page ---------- */
+
+const card = (page, name) =>
+  page.locator("section.sources-category").filter({ has: page.getByRole("heading", { name }) })
+const cards = (page) => page.locator("section.sources-category")
+const toggle = (page, name) => card(page, name).locator("button.sources-category-toggle")
+
+const PAGE_DEVICES = [
+  { id: "air", device: AIR, rail: false },
+  { id: "duo-closed", device: DUO_CLOSED, rail: false },
+  { id: "fold-closed", device: FOLD_CLOSED, rail: false, theme: "light" },
+  { id: "duo-open", device: DUO_OPEN, rail: true },
+  { id: "fold-open", device: FOLD_OPEN, rail: true },
+]
+
+for (const { id, device, rail, theme = "dark" } of PAGE_DEVICES) {
+  test(`SOURCES-FIRST-PAGE-${id}: the folders come right after search and filters`, async ({
+    openApp,
+    mock,
+  }, testInfo) => {
+    const { page, errors } = await open(openApp, mock, device, { settings: { themeMode: theme } })
+    await expect(cards(page).first()).toBeVisible()
+
+    // Nothing that has nothing to show: no "Stale 0", no "Error 0".
+    await expect(page.getByTestId("mode-all")).toBeVisible()
+    await expect(page.getByTestId("mode-unread")).toBeVisible()
+    await expect(page.getByTestId("filter-stale")).toHaveCount(0)
+    await expect(page.getByTestId("filter-error")).toHaveCount(0)
+
+    const chips = await box(page.locator(".sources-chips"))
+    const first = await box(cards(page).first())
+    const views = page.getByTestId("sources-views")
+    if (rail) {
+      // Catch up and Discover are on the rail: with no highlight there is nothing to draw.
+      await expect(page.getByTestId("medium-navigation-rail")).toBeVisible()
+      await expect(views).toHaveCount(0)
+      expect(first.top - chips.bottom).toBeLessThanOrEqual(16)
+    } else {
+      const line = await box(views)
+      expect(line.height).toBeLessThanOrEqual(52)
+      expect(line.top - chips.bottom).toBeLessThanOrEqual(8)
+      expect(first.top - line.bottom).toBeLessThanOrEqual(16)
+      await expect(page.getByRole("region", { name: "Views" })).toBeVisible()
+      await expect(page.getByRole("heading", { name: "Views" })).toHaveCount(0)
+      await expect(views.locator("svg.arco-icon-right")).toHaveCount(0)
+      const catchUp = await box(page.getByTestId("sources-catch-up"))
+      const discover = await box(page.getByTestId("sources-discover"))
+      expect(Math.abs(catchUp.top - discover.top)).toBeLessThanOrEqual(1)
+      expect(Math.abs(catchUp.width - discover.width)).toBeLessThanOrEqual(1)
+      expect(Math.min(catchUp.height, discover.height)).toBeGreaterThanOrEqual(44)
+    }
+    if (id === "air") {
+      expect(first.top).toBeLessThan(260)
+    }
+
+    // A closed folder shows what is inside, without growing, and points down.
+    const kitchen = card(page, "Kitchen")
+    const marks = kitchen.locator(".sources-category-marks")
+    await expect(marks).toHaveAttribute("aria-hidden", "true")
+    await expect(marks.locator(".source-mark")).toHaveCount(2)
+    await expect(marks.locator(".source-mark").first()).toBeVisible()
+    expect(await height(toggle(page, "Kitchen"))).toBeLessThanOrEqual(64.5)
+    const count = await box(kitchen.locator(".sources-category-meta"))
+    const mark = await box(marks.locator(".source-mark").first())
+    expect(mark.width).toBe(20)
+    expect(mark.left).toBeGreaterThanOrEqual(count.right)
+    expect(mark.top).toBeLessThan(count.bottom)
+    expect(mark.bottom).toBeGreaterThan(count.top)
+    const chevron = kitchen.locator(".sources-category-chevron")
+    const arrow = chevron.locator("svg.arco-icon-down")
+    await expect(arrow).toHaveCSS("transform", "none")
+    await page.screenshot({ path: testInfo.outputPath(`sources-${id}.png`) })
+
+    await toggle(page, "Kitchen").click()
+    await expect(kitchen.getByRole("link", { name: /Slow Oven/ })).toBeVisible()
+    await expect(marks).toHaveCount(0)
+    await expect(arrow).toHaveCSS("transform", /^matrix\(-1, /)
+    expect(errors).toEqual([])
+  })
+}
+
+const HIGHLIGHT = {
+  id: "seed-1",
+  account: "1:audit",
+  entryId: 501,
+  url: "https://feed21.example.invalid/story/501",
+  title: "Canal boats carry the early shift across the old harbour",
+  source: "Morning Lantern",
+  publishedAt: "2026-01-02T06:00:00Z",
+  quote: "morning crew arrives before the light",
+  prefix: "The ",
+  suffix: " does, and the work",
+  position: 4,
+  note: "",
+  createdAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_000_000,
+}
+
+const seedHighlight = async ({ context }) => {
+  await context.addInitScript((value) => {
+    localStorage.setItem("highlights-v1", JSON.stringify({ version: 1, highlights: [value] }))
+  }, HIGHLIGHT)
+}
+
+test("SOURCES-FIRST-RAIL: beside the rail or the sidebar only Highlights is a shortcut", async ({
+  openApp,
+  mock,
+}) => {
+  for (const device of [FOLD_OPEN, { width: 1280, height: 800 }]) {
+    const { page, errors } = await open(openApp, mock, device, { prepare: seedHighlight })
+    await expect(cards(page).first()).toBeVisible()
+    const views = page.getByTestId("sources-views")
+    await expect(views.getByRole("link")).toHaveText(["Highlights & Notes"])
+    expect(await height(views)).toBeLessThanOrEqual(52)
+    expect(errors).toEqual([])
+  }
+})
+
+test("SOURCES-FIRST-THREE: with highlights, three shortcuts still share one line on a phone", async ({
+  openApp,
+  mock,
+}, testInfo) => {
+  for (const [id, device] of [
+    ["air", AIR],
+    ["duo-closed", DUO_CLOSED],
+  ]) {
+    for (const language of ["en-US", "pt-BR"]) {
+      const { page, errors } = await open(openApp, mock, device, {
+        prepare: seedHighlight,
+        settings: { language },
+      })
+      await expect(cards(page).first()).toBeVisible()
+      const views = page.getByTestId("sources-views")
+      const cells = views.getByRole("link")
+      await expect(cells).toHaveCount(3)
+      expect(await height(views)).toBeLessThanOrEqual(52)
+      const all = await cells.all()
+      const rects = await Promise.all(all.map((cell) => box(cell)))
+      expect(new Set(rects.map((rect) => Math.round(rect.top))).size).toBe(1)
+      expect(Math.max(...rects.map((rect) => rect.width))).toBeLessThanOrEqual(
+        Math.min(...rects.map((rect) => rect.width)) + 1,
+      )
+      expect(await splitWords(views)).toEqual([])
+      await page.screenshot({ path: testInfo.outputPath(`three-${id}-${language}.png`) })
+      expect(errors).toEqual([])
+    }
+  }
+})
+
+test("SOURCES-FIRST-FILTERS: Stale and Error appear with something to show, and stay while pressed", async ({
+  openApp,
+  mock,
+}) => {
+  const { page, errors } = await open(openApp, mock, AIR, {
+    prepare: () => mock.seedFeed(22, { state: "stale" }),
+  })
+  const stale = page.getByTestId("filter-stale")
+  await expect(stale).toContainText("1")
+  await expect(page.getByTestId("filter-error")).toHaveCount(0)
+  await stale.click()
+  await expect(stale).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByTestId("sources-views")).toHaveCount(0)
+
+  // The source recovers while its filter is on: the chip stays until the reader leaves it.
+  await page.getByRole("button", { name: "Actions for Pantry Dispatch" }).click()
+  await page.getByRole("menuitem", { name: "Refresh source" }).click()
+  await expect(stale).toContainText("0")
+  await expect(stale).toHaveAttribute("aria-pressed", "true")
+  await page.getByTestId("mode-all").click()
+  await expect(stale).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+/* ---------- the open book: two columns that stack on their own ---------- */
+
+const columns = (page) =>
+  page.locator(".sources-column").evaluateAll((nodes) =>
+    nodes.map((column) =>
+      [...column.children].map((node) => {
+        const rect = node.getBoundingClientRect()
+        const name =
+          node.querySelector(".sources-category-name")?.textContent ?? node.getAttribute("class")
+        return { name, top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right }
+      }),
+    ),
+  )
+const folderNames = (column) =>
+  column.map(({ name }) => name).filter((name) => !name.startsWith("sources-"))
+// The space between neighbours of one column.
+const gaps = (column) =>
+  column.slice(1).map((item, index) => Math.round(item.top - column[index].bottom))
+
+// Folders are listed by name.
+const CATALOGUE = [
+  "Ciência",
+  "Cultura",
+  "Economia",
+  "Esportes",
+  "Mundo",
+  "Saúde",
+  "Tecnologia",
+  "Viagem",
+]
+
+test("SOURCES-FIRST-BOOK: on the open Duo each column stacks on its own and no folder changes page", async ({
+  openApp,
+  mock,
+}, testInfo) => {
+  const { page, errors } = await open(openApp, mock, DUO_OPEN, { dataset: "sidebar" })
+  await expect(cards(page)).toHaveCount(8)
+  const before = await columns(page)
+  expect(before).toHaveLength(2)
+  const [left, right] = before
+  // The catalogue's order, the left page first; the keyboard reads it the same way.
+  expect([...folderNames(left), ...folderNames(right)]).toEqual(CATALOGUE)
+  expect(folderNames(left)).toEqual(CATALOGUE.slice(0, 3))
+  expect(left.every((item) => item.right <= CREASE[0])).toBe(true)
+  expect(right.every((item) => item.left >= CREASE[1])).toBe(true)
+  // The right page starts at the top of the page, beside the title.
+  expect(right[0].top).toBeLessThanOrEqual((await top(page.locator(".sources-title"))) + 8)
+  await expect(
+    card(page, "Tecnologia").locator(".sources-category-marks .source-mark"),
+  ).toHaveCount(5)
+
+  // A folder opened on either side pushes only what is under it in the same column.
+  for (const name of ["Ciência", "Tecnologia"]) {
+    await toggle(page, name).click()
+    await expect(toggle(page, name)).toHaveAttribute("aria-expanded", "true")
+    const after = await columns(page)
+    expect(after.map((column) => folderNames(column))).toEqual(
+      before.map((column) => folderNames(column)),
+    )
+    for (const column of after) {
+      expect(gaps(column).every((gap) => gap === 12)).toBe(true)
+    }
+    expect(await inBand(page, ".sources-page", CREASE)).toEqual([])
+    await page.screenshot({ path: testInfo.outputPath(`book-${name}.png`) })
+    await toggle(page, name).click()
+  }
+  expect(errors).toEqual([])
+})
+
+test("SOURCES-FIRST-BOOK-SEARCH: opening and closing the Duo keeps the search in use", async ({
+  openApp,
+  mock,
+}) => {
+  const { page, errors } = await open(openApp, mock, DUO_CLOSED, { dataset: "sidebar" })
+  const search = page.getByTestId("source-search")
+  await expect(cards(page).first()).toBeVisible()
+  await search.click()
+  await search.pressSequentially("Source 3")
+  await search.evaluate((node) => {
+    globalThis.searchField = node
+  })
+  const kept = () =>
+    search.evaluate(
+      (node) => node === globalThis.searchField && node === document.activeElement && node.value,
+    )
+  const cdp = await page.context().newCDPSession(page)
+  for (const { insets, width, height: tall } of [DUO_OPEN, DUO_CLOSED]) {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets })
+    await page.setViewportSize({ width, height: tall })
+    await expect(page.locator(".app")).toHaveAttribute(
+      "data-window-class",
+      width === 951 ? "MEDIUM" : "COMPACT",
+    )
+    expect(await kept()).toBe("Source 3")
+  }
+  // While filtering, both pages of the open book are used.
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: DUO_OPEN.insets })
+  await page.setViewportSize({ width: DUO_OPEN.width, height: DUO_OPEN.height })
+  await expect
+    .poll(() => columns(page).then((pages) => pages.map((column) => column.length > 0)))
+    .toEqual([true, true])
+  expect(errors).toEqual([])
+})
+
+test("SOURCES-FIRST-BOOK-ATTENTION: what needs attention stays on the left page, with no hole beside it", async ({
+  openApp,
+  mock,
+}) => {
+  const { page, errors } = await open(openApp, mock, DUO_OPEN, {
+    prepare: async () => {
+      for (const id of [21, 22]) {
+        await mock.seedFeed(id, { state: "error", message: "Fixture parse error", count: 3 })
+      }
+    },
+  })
+  await expect(page.getByTestId("sources-attention")).toBeVisible()
+  const [left, right] = await columns(page)
+  // Two cards on show are taller than the four folders: all of them go to the right page.
+  expect(folderNames(left)).toEqual([])
+  expect(folderNames(right)).toEqual(["Cities", "Gadgets", "Kitchen", "Science Desk"])
+  expect(gaps(right).every((gap) => gap === 12)).toBe(true)
+  expect(await inBand(page, ".sources-page", CREASE)).toEqual([])
+  expect(errors).toEqual([])
+})
+
+/* ---------- large text and Portuguese ---------- */
+
+for (const [id, device] of [
+  ["air", AIR],
+  ["duo-closed", DUO_CLOSED],
+]) {
+  test(`SOURCES-FIRST-TEXT-${id}: in Portuguese at 200% text no word is cut and every target holds`, async ({
+    openApp,
+    mock,
+  }, testInfo) => {
+    const { page, errors } = await open(openApp, mock, device, { settings: { language: "pt-BR" } })
+    await expect(cards(page).first()).toBeVisible()
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const fits = () =>
+      page.evaluate(() => {
+        const scroller = document.querySelector(".sources-page")
+        return scroller.scrollWidth <= scroller.clientWidth + 1
+      })
+
+    const views = page.getByTestId("sources-views")
+    const cells = await views.getByRole("link").all()
+    expect(cells).toHaveLength(2)
+    expect(await splitWords(views)).toEqual([])
+    for (const cell of cells) {
+      const rect = await box(cell)
+      expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44)
+    }
+    expect(await splitWords(page.locator(".sources-category-name"))).toEqual([])
+    expect(await splitWords(page.locator(".sources-category-meta"))).toEqual([])
+    expect(await fits()).toBe(true)
+    // No mark is cut in half: it is on show whole, or not at all.
+    const cut = await page.locator(".sources-category-marks").evaluateAll((strips) =>
+      strips.flatMap((strip) => {
+        const view = strip.getBoundingClientRect()
+        return [...strip.querySelectorAll(".source-mark")].filter((mark) => {
+          const rect = mark.getBoundingClientRect()
+          const onShow = rect.top < view.bottom - 1
+          return onShow && (rect.left < view.left - 1 || rect.right > view.right + 1)
+        })
+      }),
+    )
+    expect(cut).toHaveLength(0)
+    await page.screenshot({ path: testInfo.outputPath(`sources-text-${id}.png`) })
+
+    await page.goto("/category/12")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await openMenu(page)
+    const expand = menu(page).locator(".list-title-picker-expand[aria-expanded=true]")
+    await expect(expand).toHaveAccessibleName("Recolher Kitchen")
+    const target = await box(expand)
+    expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(43.5)
+    expect(target.right).toBeLessThanOrEqual(device.width - (device.insets?.right ?? 0))
+    await expect(folderSources(page)).toHaveCount(2)
+    expect(await splitWords(menu(page).locator(".list-title-picker-name"))).toEqual([])
+    await page.screenshot({ path: testInfo.outputPath(`menu-text-${id}.png`) })
+    expect(errors).toEqual([])
+  })
+}

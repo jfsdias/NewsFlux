@@ -934,7 +934,7 @@ test("AUDIT-READER-15: every way into Catch up is the book", async ({ openApp })
 
   // The Sources page.
   await phone.page.goto("/sources")
-  // Its own icon leads the row; the arrow at the end is another.
+  // Its own icon leads the shortcut.
   await expect(
     phone.page.getByTestId("sources-catch-up").locator("svg.arco-icon").first(),
   ).toHaveClass(BOOK)

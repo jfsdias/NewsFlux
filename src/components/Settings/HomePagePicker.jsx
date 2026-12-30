@@ -3,11 +3,11 @@ import {
   IconBook,
   IconCalendar,
   IconCheck,
+  IconDown,
   IconEyeInvisible,
   IconFolder,
   IconHistory,
   IconHome,
-  IconRight,
   IconStar,
   IconUnorderedList,
 } from "@arco-design/web-react/icon"
@@ -370,7 +370,7 @@ const HomePagePicker = ({ visible, onClose }) => {
                       )}
                       onClick={() => toggleCategory(category.id)}
                     >
-                      <IconRight aria-hidden="true" className={expanded ? "expanded" : ""} />
+                      <IconDown aria-hidden="true" className={expanded ? "expanded" : ""} />
                     </button>
                   </div>
                   {expanded && categoryFeeds.length > 0 && (

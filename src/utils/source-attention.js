@@ -1,5 +1,8 @@
 // Which sources need the reader's attention on the Sources page, and in which order.
 
+// How many "Needs attention" cards are on show before "Show more".
+export const ATTENTION_VISIBLE_LIMIT = 3
+
 const ATTENTION_RANK = Object.freeze({ error: 0, paused: 1, stale: 2 })
 
 const isAttentionStatus = (status) => Object.hasOwn(ATTENTION_RANK, status)
