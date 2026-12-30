@@ -65,9 +65,12 @@ const fadeState = (scroller) =>
   scroller.evaluate((node) => {
     const fade = node.querySelector(".sheet-scroll-fade")
     const remaining = Math.round(node.scrollHeight - node.clientHeight - node.scrollTop)
+    const { bottom, height } = fade?.getBoundingClientRect() ?? {}
+    // Drawn, and lying over the last 28px of what is on screen.
+    const inPlace = height === 28 && Math.abs(bottom - node.getBoundingClientRect().bottom) <= 1
     return {
       remaining: Math.max(0, remaining),
-      faded: Boolean(fade) && getComputedStyle(fade).backgroundImage !== "none",
+      faded: inPlace && getComputedStyle(fade).backgroundImage !== "none",
     }
   })
 
@@ -362,6 +365,30 @@ test("AUDIT-REST-C-offline: without a connection the notice says so and returns 
   await expect(page.locator(".content-error-boundary")).toHaveCount(0)
 })
 
+test("AUDIT-REST-C-playing: a video that fails while it plays stops behind the notice", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await deviceApp(openApp, duoClosed)
+  await storyWith(page, mock, `<video src="${mediaURL}"></video>`)
+  const file = await media(page, mediaURL, await videoAnswer())
+  file.broken = false
+  await page.goto("/all/entry/3")
+  const video = page.locator(".article-body video")
+  await video.scrollIntoViewIfNeeded()
+  await expect(page.locator(".article-body .plyr--video")).toBeVisible()
+  await video.evaluate(async (node) => {
+    node.muted = true
+    node.loop = true
+    await node.play()
+    // The rest of the file is lost in the middle of the playing.
+    Object.defineProperty(node, "error", { value: { code: 2 } })
+    node.dispatchEvent(new Event("error"))
+  })
+  await expect(page.locator(".media-recovery")).toBeVisible()
+  expect(await video.evaluate((node) => node.paused)).toBe(true)
+})
+
 test("AUDIT-REST-C-narrow: at 264px and 200% text the whole notice can be read", async ({
   mock,
   openApp,
@@ -483,6 +510,16 @@ test("AUDIT-REST-C-audio-story: an audio in the text fails only once it is asked
   await page.context().setOffline(false)
   await expect(recovery).toHaveCount(0)
   await expect(audio).toBeVisible()
+
+  // One without controls was never on the page: its failure puts nothing there.
+  file.broken = true
+  await audio.evaluate((node) => {
+    node.controls = false
+    node.load()
+    return node.play().catch(() => {})
+  })
+  await expect.poll(() => audio.evaluate((node) => node.error?.code ?? 0)).toBe(4)
+  await expect(recovery).toHaveCount(0)
 })
 
 // In the middle of its scroller: at an edge, the scroller itself would cut the area being measured.

@@ -1139,6 +1139,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "AUDIT-REST-C-fold-closed", state: "PASSED" },
   { id: "AUDIT-REST-C-fold", state: "PASSED" },
   { id: "AUDIT-REST-C-offline", state: "PASSED" },
+  { id: "AUDIT-REST-C-playing", state: "PASSED" },
   { id: "AUDIT-REST-C-narrow", state: "PASSED" },
   { id: "AUDIT-REST-C-audio-file", state: "PASSED" },
   { id: "AUDIT-REST-C-audio-story", state: "PASSED" },

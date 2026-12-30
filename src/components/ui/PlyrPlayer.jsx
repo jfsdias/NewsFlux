@@ -105,9 +105,9 @@ const initHls = async (mediaElement, src, onError, isCancelled) => {
   const hls = new Hls()
   hls.loadSource(src)
   hls.attachMedia(mediaElement)
-  hls.on(Hls.Events.ERROR, (event, data) => {
+  hls.on(Hls.Events.ERROR, (_event, data) => {
     if (data.fatal && !isCancelled()) {
-      onError({ type: "hls", event, data })
+      onError()
     }
   })
 
@@ -154,10 +154,20 @@ const PlyrSession = ({
 
     let isCancelled = false
 
+    // The notice hides the player, so nothing of it may go on: not the part already loaded, whose
+    // controls are gone, nor the full screen, which the notice is not in.
+    const fail = () => {
+      if (playerRef.current?.fullscreen?.active) {
+        playerRef.current.fullscreen.exit()
+      }
+      mediaElement.pause()
+      onError()
+    }
+
     const handleMediaError = () => {
       const { error } = mediaElement
       if (error && error.code !== MediaError.MEDIA_ERR_ABORTED) {
-        onError()
+        fail()
       }
     }
     mediaElement.addEventListener("error", handleMediaError)
@@ -221,7 +231,7 @@ const PlyrSession = ({
         }
 
         if (mediaType === MEDIA_TYPES.HLS) {
-          const hls = await initHls(mediaElement, src, onError, () => isCancelled)
+          const hls = await initHls(mediaElement, src, fail, () => isCancelled)
           if (isCancelled) {
             hls?.destroy()
             return
@@ -233,8 +243,14 @@ const PlyrSession = ({
 
         onPlayerInit(player)
       } catch {
-        if (!isCancelled) {
-          onError()
+        if (isCancelled) {
+          return
+        }
+        if (playerRef.current || mediaType === MEDIA_TYPES.HLS) {
+          fail()
+        } else {
+          // Without Plyr the browser's own controls are still there, and may well play it.
+          mediaElement.src = src
         }
       }
     }

@@ -9,18 +9,19 @@ import MediaRecovery from "./MediaRecovery"
  */
 const ContentAudio = ({ node }) => {
   const [attempt, setAttempt] = useState(0)
-  const [failedHeight, setFailedHeight] = useState(null)
+  const [failure, setFailure] = useState(null)
   const source = node.children.find((child) => child.name === "source")
   const src = node.attribs.src || source?.attribs.src || ""
 
-  if (failedHeight !== null) {
+  // Another address in the same place is another audio.
+  if (failure?.src === src) {
     return (
-      <div className="media-player-failed" style={{ minHeight: failedHeight }}>
+      <div className="media-player-failed" style={{ minHeight: failure.height }}>
         <MediaRecovery
           audio
           src={src}
           onRetry={() => {
-            setFailedHeight(null)
+            setFailure(null)
             setAttempt((value) => value + 1)
           }}
         />
@@ -29,13 +30,14 @@ const ContentAudio = ({ node }) => {
   }
 
   // With several sources the browser tries one after the other: only the last one's failure, or the
-  // player's own, leaves nothing to play.
+  // player's own, leaves nothing to play. An audio without controls was never seen, so nobody misses it.
   const handleError = ({ currentTarget, target }) => {
     const ownError = currentTarget.error
     const isOwn = target === currentTarget && ownError && ownError.code !== 1
-    const isLastSource = target !== currentTarget && target.nextElementSibling?.tagName !== "SOURCE"
-    if (isOwn || isLastSource) {
-      setFailedHeight(currentTarget.offsetHeight)
+    const isLastSource =
+      target.tagName === "SOURCE" && target.nextElementSibling?.tagName !== "SOURCE"
+    if (currentTarget.controls && (isOwn || isLastSource)) {
+      setFailure({ height: currentTarget.offsetHeight, src })
     }
   }
 
