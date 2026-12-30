@@ -118,9 +118,10 @@
   overflow: hidden;
 }
 
-/* With a search field the sheet keeps one height: shrinking to a few results would take the field
-   down behind the phone's keyboard, which does not resize the page. */
-.home-sheet.list-title-picker-sheet--search .arco-modal-content {
+/* The sheet keeps one height. Shrinking to a few results would take the search field down behind
+   the phone's keyboard, which does not resize the page; growing with a folder that opens would move
+   its row away from the finger. */
+.home-sheet.list-title-picker-sheet--tall .arco-modal-content {
   height: 78vh;
   height: 78dvh;
   max-height: none;
@@ -169,7 +170,9 @@
   font-size: 16px;
 }
 
+/* Positioned: the current row is found by its offset inside it. */
 .list-title-picker-scroll {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -326,6 +329,71 @@
 .list-title-picker-pin .arco-icon {
   width: 18px;
   height: 18px;
+}
+
+/* A folder's row, with the arrow that opens its sources under it. */
+.list-title-picker-folder-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.list-title-picker-folder-head .list-title-picker-item {
+  width: auto;
+}
+
+.list-title-picker-expand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--nf-text-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.list-title-picker-expand:hover {
+  background-color: var(--nf-state-hover);
+  color: var(--nf-text-primary);
+}
+
+.list-title-picker-expand:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: -2px;
+}
+
+.list-title-picker-expand .arco-icon {
+  width: 18px;
+  height: 18px;
+  transition: transform 180ms ease;
+}
+
+.list-title-picker-expand[aria-expanded="true"] .arco-icon {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list-title-picker-expand .arco-icon {
+    transition: none;
+  }
+}
+
+/* Inside the folder: its sources start under the folder's name. */
+.list-title-picker-folder-sources {
+  margin-top: 2px;
+  padding-inline-start: 28px;
+}
+
+.list-title-picker-folder-sources[hidden] {
+  display: none;
 }
 
 .list-title-picker-empty {
