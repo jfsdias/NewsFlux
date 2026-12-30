@@ -3,7 +3,7 @@
     <background android:drawable="@color/shortcut_background" />
     <foreground>
         <inset
-            android:drawable="@drawable/ic_today"
+            android:drawable="@drawable/ic_book"
             android:inset="33%" />
     </foreground>
 </adaptive-icon>

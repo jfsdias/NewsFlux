@@ -14,7 +14,7 @@ struct NewsFluxShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: OpenCatchUpIntent(),
             phrases: ["Catch up in \(.applicationName)", "Open Catch up in \(.applicationName)"],
-            shortTitle: "Catch up", systemImageName: "newspaper")
+            shortTitle: "Catch up", systemImageName: "book")
         AppShortcut(
             intent: EssentialsIntent(),
             phrases: ["What is new in \(.applicationName)", "What is in the Essentials of \(.applicationName)"],

@@ -6,7 +6,7 @@ import WidgetKit
 struct CatchUpControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "catch-up") {
-            ControlWidgetButton(action: OpenCatchUpIntent()) { Label("Catch up", systemImage: "newspaper") }
+            ControlWidgetButton(action: OpenCatchUpIntent()) { Label("Catch up", systemImage: "book") }
         }
         .displayName("Catch up")
         .description("Opens the stories to catch up on.")
