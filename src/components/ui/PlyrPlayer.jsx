@@ -291,7 +291,7 @@ const PlyrSession = ({
 }
 
 // A media that cannot be played says so where the player was; "Try again" builds a new player for
-// the same address. The connection coming back is a try of its own.
+// the same address.
 const RecoverablePlayer = (props) => {
   const { elementType, enclosure, poster, sourceType, src } = props
   const mediaType = getMediaType(src, sourceType || enclosure?.mime_type, elementType)
@@ -303,14 +303,6 @@ const RecoverablePlayer = (props) => {
     setFailed(false)
     setAttempt((value) => value + 1)
   }, [])
-
-  useEffect(() => {
-    if (!failed) {
-      return
-    }
-    globalThis.addEventListener("online", retry)
-    return () => globalThis.removeEventListener("online", retry)
-  }, [failed, retry])
 
   return (
     <PlyrSession

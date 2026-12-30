@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react"
-import { useSyncExternalStore } from "react"
+import { useEffect, useSyncExternalStore } from "react"
 
 import { polyglotState } from "@/hooks/useLanguage"
 import { getAttachmentLinkMode, getUriScheme } from "@/utils/entry-presentation"
@@ -16,12 +16,18 @@ const subscribeOnline = (update) => {
 }
 const isOnline = () => navigator.onLine
 
-// What stands where a video or an audio that cannot be played was.
+// What stands where a video or an audio that cannot be played was. The connection coming back is a
+// try of its own, as the words promise.
 const MediaRecovery = ({ audio, poster = "", src, onRetry }) => {
   const { polyglot } = useStore(polyglotState)
   const online = useSyncExternalStore(subscribeOnline, isOnline)
   const type = audio ? "audio" : "video"
   const linkMode = getAttachmentLinkMode(getUriScheme(src.trim()))
+
+  useEffect(() => {
+    globalThis.addEventListener("online", onRetry)
+    return () => globalThis.removeEventListener("online", onRetry)
+  }, [onRetry])
 
   return (
     <div className="media-recovery">

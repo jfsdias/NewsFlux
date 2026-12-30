@@ -468,6 +468,21 @@ test("AUDIT-REST-C-audio-story: an audio in the text fails only once it is asked
   await expect(recovery).toHaveCount(0)
   await expect(audio).toHaveAttribute("src", audioURL)
   await expect(page.locator(".content-error-boundary")).toHaveCount(0)
+
+  // The connection coming back is a try of its own here too.
+  file.broken = true
+  await audio.evaluate((node) => {
+    node.load()
+    node.play().catch(() => {})
+  })
+  await expect(recovery).toBeVisible()
+  await page.context().setOffline(true)
+  await expect(
+    recovery.getByText("You're offline. This audio plays when you're back.", { exact: true }),
+  ).toBeVisible()
+  await page.context().setOffline(false)
+  await expect(recovery).toHaveCount(0)
+  await expect(audio).toBeVisible()
 })
 
 // In the middle of its scroller: at an edge, the scroller itself would cut the area being measured.
