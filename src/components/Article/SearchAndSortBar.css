@@ -100,8 +100,23 @@
   }
 }
 
+/* Near the top: it grows downwards when the views come under the field, which does not move, and
+   what it opens with stays above a phone's keyboard. */
 .search-modal {
+  top: max(12dvh, calc(env(safe-area-inset-top, 0px) + 16px));
   width: 400px;
+}
+
+/* The open book: in the middle of the list's page, the left one, clear of the crease. */
+body:has(.app[data-book-fold]) .search-modal {
+  width: min(400px, calc(var(--nf-fold-left) - 32px));
+  margin-inline-start: calc(
+    (var(--nf-fold-left) - min(400px, calc(var(--nf-fold-left) - 32px))) / 2
+  );
+}
+
+.search-modal .arco-modal-footer .arco-btn {
+  min-height: var(--mobile-form-control-size);
 }
 
 .search-modal .arco-input-group-wrapper {

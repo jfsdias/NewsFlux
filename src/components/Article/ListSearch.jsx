@@ -74,6 +74,7 @@ export const SearchModal = memo(
     return (
       <AccessibleModal
         afterOpen={handleAfterOpen}
+        alignCenter={false}
         className="search-modal"
         closeLabel={polyglot.t("actions.close_dialog", { name: modalTitle })}
         title={modalTitle}
@@ -161,6 +162,7 @@ export const CompactSearchPanel = ({
       <div hidden={!viewsOpen} id={viewsId}>
         {viewsOpen && (
           <SmartViews
+            showEmpty
             filterDate={filterDate}
             query={value}
             source={source}
