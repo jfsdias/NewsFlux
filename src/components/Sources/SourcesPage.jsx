@@ -15,6 +15,7 @@ import SavedViewsNav from "@/components/Sidebar/SavedViewsNav"
 import SourceActionModals from "@/components/Sidebar/SourceActionModals"
 import StateNotice from "@/components/ui/StateNotice"
 import useAppData from "@/hooks/useAppData"
+import useFocusAcrossColumns from "@/hooks/useFocusAcrossColumns"
 import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
 import useReadingAffinity from "@/hooks/useReadingAffinity"
@@ -193,9 +194,14 @@ const SourcesPage = () => {
     )
   }
 
-  const loading = !catalog.hasSnapshot && !catalog.error
-  const failed = !catalog.hasSnapshot && catalog.error
-  const empty = catalog.hasSnapshot && categories.length === 0 && visibleFeeds.length === 0
+  // What the list still waits for: the sources and, with the Unread filter, their counts. Until the
+  // server has given them no source is known to have nothing unread.
+  const missing = catalog.hasSnapshot
+    ? unreadOnly && !knownCounts.unreadInfo && loadState.counts
+    : catalog
+  const loading = missing && !missing.error
+  const failed = missing && missing.error
+  const empty = !missing && categories.length === 0 && visibleFeeds.length === 0
 
   const attentionShown = !isFiltering && attentionItems.length > 0
   const viewsKey = getHomeIdentityKey(identity)
@@ -212,6 +218,8 @@ const SourcesPage = () => {
         savedViews: isFiltering || !viewsKey ? 0 : getSmartViews(smartViews, viewsKey).length,
       })
     : groups.length
+
+  const columnsProps = useFocusAcrossColumns(leftFolders)
 
   const renderFolder = ({ category, feeds, totalFeeds }) => (
     <CategoryCard
@@ -285,14 +293,14 @@ const SourcesPage = () => {
             onClick={() => selectFilter(SOURCE_HEALTH_FILTERS.ALL)}
           />
           <FilterChip
+            label={polyglot.t("sources.filter_unread")}
+            pressed={activeFilter === "unread"}
+            testId="mode-unread"
             count={
               showCounts && catalog.hasSnapshot && knownCounts.unreadInfo
                 ? counts.unread
                 : undefined
             }
-            label={polyglot.t("sources.filter_unread")}
-            pressed={activeFilter === "unread"}
-            testId="mode-unread"
             onClick={() => selectFilter("unread")}
           />
           {/* Stale and Error only with something to show, or to be left. */}
@@ -359,8 +367,12 @@ const SourcesPage = () => {
             ]}
           />
         )}
-        {catalog.hasSnapshot && !empty && (
-          <div aria-busy={catalog.activity === "refreshing"} className="sources-columns">
+        {!missing && !empty && (
+          <div
+            aria-busy={catalog.activity === "refreshing"}
+            className="sources-columns"
+            {...columnsProps}
+          >
             {/* The open book has a column on each page; everywhere else they read as one. */}
             <div className="sources-column">
               {!isFiltering && <SourceShortcuts />}

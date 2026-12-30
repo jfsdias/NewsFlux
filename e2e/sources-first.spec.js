@@ -254,6 +254,55 @@ test("SOURCES-FIRST-PINNED: a pinned current source is shown by its pinned row",
   expect(errors).toEqual([])
 })
 
+test("SOURCES-FIRST-SEARCH: the results of a search start at the top, and so does their absence", async ({
+  openApp,
+  mock,
+}) => {
+  const { page, errors } = await open(openApp, mock, AIR, { dataset: "sidebar", path: "/feed/30" })
+  const scroller = menu(page).locator(".list-title-picker-scroll")
+  const scrolled = () => scroller.evaluate((node) => Math.round(node.scrollTop))
+  const search = menu(page).getByRole("searchbox").or(menu(page).getByRole("textbox"))
+  const inView = async (locator) => {
+    const [view, rect] = [await box(scroller), await box(locator)]
+    return rect.top >= view.top - 1 && rect.bottom <= view.bottom + 1
+  }
+  await openMenu(page)
+  expect(await scrolled()).toBeGreaterThan(0)
+  await search.fill("s")
+  expect(await inView(menu(page).locator(".list-title-picker-item").first())).toBe(true)
+
+  // Without a search the current source is in sight again.
+  await search.fill("")
+  await expect.poll(() => currentInSight(page).then(({ inside }) => inside)).toBe(true)
+
+  // A folder closed further down keeps the menu's height; the words "no result" are still seen.
+  const folder = expander(page, "Tecnologia")
+  await folder.click()
+  await expect(folder).toHaveAttribute("aria-expanded", "false")
+  expect(await scrolled()).toBeGreaterThan(0)
+  await search.fill("zzzz")
+  expect(await inView(menu(page).locator(".list-title-picker-empty"))).toBe(true)
+
+  // The height kept for a closed folder is gone once the reader is back at the top.
+  await search.fill("")
+  const last = expander(page, "Viagem")
+  await last.click()
+  await scroller.evaluate((node) => (node.scrollTop = node.scrollHeight))
+  await last.click()
+  await expect(last).toHaveAttribute("aria-expanded", "false")
+  await scroller.evaluate((node) => (node.scrollTop = 0))
+  await expect
+    .poll(() =>
+      scroller.evaluate((node) => {
+        const row = [...node.querySelectorAll(".list-title-picker-folder-head")].at(-1)
+        const end = row.getBoundingClientRect().bottom - node.getBoundingClientRect().top
+        return Math.round(node.scrollHeight - Math.max(end, node.clientHeight))
+      }),
+    )
+    .toBeLessThanOrEqual(24)
+  expect(errors).toEqual([])
+})
+
 test("SOURCES-FIRST-NUMBERS: hidden unread numbers stay hidden in a folder's sources", async ({
   openApp,
   mock,
@@ -490,6 +539,82 @@ test("SOURCES-FIRST-LOADING: no filter says a number before the server has given
   expect(errors).toEqual([])
 })
 
+test("SOURCES-FIRST-COUNTS: with the Unread filter, nothing is said to be missing before the counts come", async ({
+  openApp,
+  mock,
+}) => {
+  // The first visit, with no count kept on the device: a failure, with a way to ask again.
+  const { context, page, errors } = await open(openApp, mock, AIR, {
+    settings: { showUnreadFeedsOnly: true },
+    prepare: () => mock.fault("counters", "500"),
+  })
+  const nothing = page.getByText("No sources match.")
+  await expect(page.getByText("Unable to load sources")).toBeVisible()
+  await expect(page.getByTestId("mode-unread")).toHaveText("Unread")
+  await expect(nothing).toHaveCount(0)
+  await mock.fault("counters", "none")
+  await page.locator(".sources-body").getByRole("button", { name: "Retry" }).click()
+  await expect(cards(page).first()).toBeVisible()
+  const folders = await cards(page).count()
+  const failures = errors.length
+
+  // While they are on their way, the list waits.
+  const address = `${mock.url}/v1/feeds/counters`
+  const { promise: held, resolve: answer } = Promise.withResolvers()
+  const wait = async (route) => {
+    await held
+    await route.continue().catch(() => null)
+  }
+  await context.route(address, wait)
+  await page.reload()
+  await expect(page.getByTestId("mode-all")).toHaveText(/^All\s*[1-9]/u)
+  await expect(page.getByTestId("mode-unread")).toHaveText("Unread")
+  await expect(page.locator(".sources-body .arco-skeleton")).toBeVisible()
+  await expect(nothing).toHaveCount(0)
+  await context.unroute(address, wait)
+  answer()
+  await expect(cards(page)).toHaveCount(folders)
+  expect(errors.slice(failures)).toEqual([])
+})
+
+test("SOURCES-FIRST-MARKS: a folder is as tall with its sources' marks as without them", async ({
+  openApp,
+  mock,
+}) => {
+  const { page, errors } = await open(openApp, mock, DUO_CLOSED, {
+    prepare: async () => {
+      await mock.seedFeed(21, { state: "error", message: "Fixture parse error", count: 3 })
+      await mock.seedFeed(22, { state: "stale" })
+    },
+  })
+  await expect(page.locator(".sources-category .source-pill").first()).toBeVisible()
+  await expect(page.locator(".sources-category-marks").first()).toBeAttached()
+  const taller = await page.evaluate(() => {
+    const body = document.querySelector(".sources-body")
+    const heights = () =>
+      [...document.querySelectorAll(".sources-category")].map((node) => node.offsetHeight).join(",")
+    const marks = [...document.querySelectorAll(".sources-category-marks")]
+    const found = []
+    for (let width = 240; width <= 420; width += 1) {
+      body.style.width = `${width}px`
+      const withMarks = heights()
+      for (const node of marks) {
+        node.style.display = "none"
+      }
+      const without = heights()
+      for (const node of marks) {
+        node.style.display = ""
+      }
+      if (withMarks !== without) {
+        found.push([width, withMarks, without])
+      }
+    }
+    return found
+  })
+  expect(taller).toEqual([])
+  expect(errors).toEqual([])
+})
+
 /* ---------- the open book: two columns that stack on their own ---------- */
 
 const columns = (page) =>
@@ -591,6 +716,29 @@ test("SOURCES-FIRST-BOOK-SEARCH: opening and closing the Duo keeps the search in
   await expect
     .poll(() => columns(page).then((pages) => pages.map((column) => column.length > 0)))
     .toEqual([true, true])
+  expect(errors).toEqual([])
+})
+
+test("SOURCES-FIRST-BOOK-FOCUS: the focus goes along with a folder that changes page", async ({
+  openApp,
+  mock,
+}) => {
+  const { page, errors } = await open(openApp, mock, DUO_CLOSED, { dataset: "sidebar" })
+  await expect(cards(page)).toHaveCount(8)
+  const last = page.getByRole("region", { name: "Viagem" })
+  await last.locator(".sources-category-toggle").focus()
+  const cdp = await page.context().newCDPSession(page)
+  for (const { insets, width, height: tall, columns: filled } of [
+    { ...DUO_OPEN, columns: [true, true] },
+    { ...DUO_CLOSED, columns: [true, false] },
+  ]) {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets })
+    await page.setViewportSize({ width, height: tall })
+    await expect
+      .poll(() => columns(page).then((pages) => pages.map((column) => column.length > 0)))
+      .toEqual(filled)
+    await expect(last.locator(".sources-category-toggle")).toBeFocused()
+  }
   expect(errors).toEqual([])
 })
 

@@ -276,6 +276,11 @@ button.sources-category-toggle:focus-visible {
   gap: 4px 8px;
 }
 
+/* A line never asks for more than there is, or the marks after it would start one of their own. */
+.sources-category-details > * {
+  max-width: 100%;
+}
+
 .sources-category-meta {
   color: var(--nf-text-secondary);
   font: var(--nf-type-meta);
@@ -284,21 +289,25 @@ button.sources-category-toggle:focus-visible {
 
 /* A closed folder's first sources, after its words. Decoration that gives way: it takes only the
    room they leave, a mark that does not fit whole wraps out of sight (the empty first item makes
-   that true of the first one too), and the card never grows for it. */
+   that true of the first one too), and the card never grows for it: the margin takes back the gap
+   before it, so that it asks for no width and never starts a line, and the first item gives the gap
+   again. */
 .sources-category-marks {
   display: flex;
   flex: 1 1 0;
   flex-wrap: wrap;
   row-gap: 8px;
   box-sizing: border-box;
-  margin-block: -2px;
-  padding: 2px;
+  margin-block: -3px;
+  margin-inline-start: -8px;
+  padding-block: 2px;
   min-width: 0;
   height: 24px;
   overflow: hidden;
 }
 
 .sources-category-marks::before {
+  width: 8px;
   height: 20px;
   content: "";
 }

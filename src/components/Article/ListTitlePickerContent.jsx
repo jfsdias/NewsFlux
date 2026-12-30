@@ -18,6 +18,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import {
   dataState,
   feedsGroupedByIdState,
+  knownUnreadTotalState,
   unreadTotalState,
   visibleCategoriesState,
   visibleFeedsState,
@@ -121,7 +122,8 @@ const SourceRow = ({
   onSelect,
   onTogglePin,
 }) => {
-  const showCounts = useStore(showCountsState)
+  const countsKnown = useStore(knownUnreadTotalState) !== undefined
+  const showCounts = useStore(showCountsState) && countsKnown
   const name = folderLabel ? [feed.title, folderLabel].join(", ") : feed.title
   const count = feed.unreadCount ?? 0
   const pinLabel = polyglot.t(
@@ -205,6 +207,7 @@ const ListTitlePickerContent = ({
   const visibleFeeds = useStore(visibleFeedsState)
   const feedsByFolder = useStore(feedsGroupedByIdState)
   const unreadTotal = useStore(unreadTotalState)
+  const countsKnown = useStore(knownUnreadTotalState) !== undefined
   const compactNavDestinations = useStore(compactNavDestinationsState)
   const pinnedSources = useStore(pinnedSourcesState)
   const { language } = useStore(settingsState, { keys: ["language"] })
@@ -219,9 +222,18 @@ const ListTitlePickerContent = ({
   const scrollRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const groupsRef = useRef(/** @type {HTMLDivElement | null} */ (null))
 
+  // The results of a search start at the top; without one, the current row is in sight.
+  const searchText = query.trim()
   useLayoutEffect(() => {
-    showCurrentRow(scrollRef.current)
-  }, [])
+    const scroller = scrollRef.current
+    if (!scroller) {
+      return
+    }
+    scroller.scrollTop = 0
+    if (!searchText) {
+      showCurrentRow(scroller)
+    }
+  }, [searchText])
 
   const isCurrent = (from, id) => current.from === from && String(current.id) === String(id)
 
@@ -231,15 +243,20 @@ const ListTitlePickerContent = ({
     </li>
   )
 
+  // No number until the server has given it: nothing is not zero.
+  const nameWithCount = (name, count) =>
+    countsKnown ? polyglot.t("article_list.view_picker_option", { name, count }) : name
+
   const folderOption = (category) => {
     const label = formatCategoryDisplayName(category)
     const count = category.unreadCount ?? 0
     return {
       key: `category-${category.id}`,
-      ariaLabel: polyglot.t("article_list.view_picker_option", { name: label, count }),
+      ariaLabel: nameWithCount(label, count),
       icon: <IconFolder aria-hidden="true" />,
       label,
       count,
+      showCount: countsKnown,
       path: `/category/${category.id}`,
       selected: isCurrent("category", category.id),
     }
@@ -267,14 +284,21 @@ const ListTitlePickerContent = ({
   const isFolderOpen = (folderId) =>
     toggled[folderId] ?? (categories.length === 1 || String(folderId) === String(currentFolderId))
 
-  const toggleFolder = (folderId) => {
-    // Closing a folder near the end would shorten the list and pull its row down: the list keeps
-    // the height that is in view.
-    const scroller = scrollRef.current
-    if (scroller && groupsRef.current) {
-      const { clientHeight, scrollTop } = scroller
-      groupsRef.current.style.minHeight = scrollTop > 0 ? `${scrollTop + clientHeight}px` : ""
+  // Closing a folder near the end would shorten the list and pull its row down: the list keeps the
+  // height that is in view, and gives it back as the reader scrolls up.
+  const keepHeightInView = ({ onlyLess = false } = {}) => {
+    const [groups, scroller] = [groupsRef.current, scrollRef.current]
+    if (!groups || !scroller) {
+      return
     }
+    const height = scroller.scrollTop + scroller.clientHeight
+    if (!onlyLess || Number.parseFloat(groups.style.minHeight) > height) {
+      groups.style.minHeight = scroller.scrollTop > 0 ? `${height}px` : ""
+    }
+  }
+
+  const toggleFolder = (folderId) => {
+    keepHeightInView()
     const open = !isFolderOpen(folderId)
     setToggled((previous) => ({ ...previous, [folderId]: open }))
   }
@@ -370,13 +394,11 @@ const ListTitlePickerContent = ({
         <ul className="list-title-picker-list">
           {renderDestination({
             key: "all",
-            ariaLabel: polyglot.t("article_list.view_picker_option", {
-              name: allLabel,
-              count: unreadTotal,
-            }),
+            ariaLabel: nameWithCount(allLabel, unreadTotal),
             icon: <IconList aria-hidden="true" />,
             label: allLabel,
             count: unreadTotal,
+            showCount: countsKnown,
             path: "/all",
             selected: current.from === "all",
           })}
@@ -414,8 +436,19 @@ const ListTitlePickerContent = ({
           />
         </div>
       )}
-      <div ref={scrollRef} className="list-title-picker-scroll">
-        {query.trim() ? renderResults() : <div ref={groupsRef}>{renderGroups()}</div>}
+      <div
+        ref={scrollRef}
+        className="list-title-picker-scroll"
+        onScroll={() => keepHeightInView({ onlyLess: true })}
+      >
+        {searchText ? (
+          renderResults()
+        ) : (
+          // Its own key: what is kept on this box must not pass to the results.
+          <div key="groups" ref={groupsRef}>
+            {renderGroups()}
+          </div>
+        )}
       </div>
     </div>
   )
