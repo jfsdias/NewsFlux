@@ -313,7 +313,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
 
   assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 182)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("STORY-PAGE-")).length, 36)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("STORY-PAGE-")).length, 38)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
       ({ id }) =>

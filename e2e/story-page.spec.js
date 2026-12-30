@@ -99,6 +99,65 @@ const inReach = (locator) =>
     return Boolean(at) && node.contains(at)
   })
 
+/** The same for its whole circle: the middle and eight points near the edge. */
+const isWhollyInReach = (locator) =>
+  locator.evaluate((node) => {
+    const rect = node.getBoundingClientRect()
+    const [x, y, radius] = [rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width * 0.45]
+    const points = Array.from({ length: 8 }, (_, step) => (step * Math.PI) / 4).map((turn) => [
+      x + Math.cos(turn) * radius,
+      y + Math.sin(turn) * radius,
+    ])
+    return [[x, y], ...points].every((point) => {
+      const at = document.elementFromPoint(...point)
+      return Boolean(at) && node.contains(at)
+    })
+  })
+
+// Chromium has no AirPlay: Safari and the iPhone apps declare this, and the player then has one
+// button more.
+const declareAirPlay = (page) =>
+  page.addInitScript(() => {
+    globalThis.WebKitPlaybackTargetAvailabilityEvent = class {}
+  })
+
+/** Opens a story of the "morning" edition whose text has a video, and brings the player in sight. */
+const openVideoStory = async (page, mock) => {
+  const clip = await readFile(new URL("support/stream.mp4", import.meta.url))
+  const entry = await mock.json("/v1/entries/501")
+  await page.route(`${mock.url}/v1/entries/501`, (route) =>
+    route.fulfill({
+      json: {
+        ...entry,
+        content: '<p>Story with a video.</p><video src="https://media.invalid/clip.mp4"></video>',
+      },
+    }),
+  )
+  await page.route("https://media.invalid/clip.mp4", (route) =>
+    route.fulfill({ contentType: "video/mp4", body: clip }),
+  )
+  await page.goto("/catch-up/entry/501")
+  const player = page.locator(".article-body .plyr--video")
+  await expect(player.locator('.plyr__controls > button[data-plyr="play"]')).toBeVisible()
+  await player.evaluate((node) => node.scrollIntoView({ block: "center" }))
+  return player
+}
+
+/** The buttons of a player, one list for each row they take. */
+const buttonRows = (player) =>
+  player.evaluate((node) => {
+    const rows = new Map()
+    for (const button of node.querySelectorAll(
+      ".plyr__controls > button, .plyr__controls > div > button",
+    )) {
+      if (button.offsetWidth > 0) {
+        const top = Math.round(button.getBoundingClientRect().top)
+        rows.set(top, [...(rows.get(top) ?? []), button.dataset.plyr])
+      }
+    }
+    return [...rows.entries()].toSorted(([a], [b]) => a - b).map(([, names]) => names)
+  })
+
 for (const immersiveReader of [true, false]) {
   const variant = immersiveReader ? "immersive" : "classic"
   test(`STORY-PAGE-B-${variant}: Save is where the text ends and follows the bar`, async ({
@@ -302,6 +361,45 @@ test("STORY-PAGE-C-image-error: a late image failure keeps the headline in place
     const after = await box(headline)
     console.log(`Late hero error: ${before.top}px → ${after.top}px`)
     expect(after.top).toBeCloseTo(before.top, 0)
+  } finally {
+    fail()
+  }
+})
+
+test("STORY-PAGE-C-same-photo: the room kept for a late failure ends with its story", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("immersive")
+  const page = await openDevice(openApp, DEVICES[0])
+  // Two stories with one photo, which never comes: late for the first, at once for the second.
+  await page.route(`${mock.url}/v1/**`, async (route) => {
+    const response = await route.fetch()
+    const body = await response.text()
+    await route.fulfill({
+      response,
+      body: body.replaceAll(/img\/60[12]\.png\?palette=\w+/gu, "img/601.png?palette=forest"),
+    })
+  })
+  const { promise: hold, resolve: fail } = Promise.withResolvers()
+  await page.route("**/img/601.png?**", async (route) => {
+    await hold
+    await route.fulfill({ status: 404 })
+  })
+  await page.goto("/all/entry/601", { waitUntil: "domcontentloaded" })
+  const hero = page.getByTestId("immersive-hero")
+  try {
+    await expect(hero).toHaveAttribute("data-image", "loading")
+    await page.waitForTimeout(350)
+    fail()
+    await expect(hero).toHaveAttribute("data-reserved", "")
+    const asked = page.waitForRequest("**/img/601.png?**")
+    await page.getByTestId("reader-rail").getByRole("button", { name: "Next article" }).click()
+    await expect(page).toHaveURL(/\/all\/entry\/602$/u)
+    await asked
+    await expect(hero.getByRole("heading", { level: 1 })).toContainText("A fern survey")
+    await expect(hero).toHaveAttribute("data-image", "none")
+    await expect(hero).not.toHaveAttribute("data-reserved", /.*/u)
   } finally {
     fail()
   }
@@ -776,6 +874,10 @@ for (const device of DEVICES) {
   }) => {
     await mock.dataset("morning")
     const page = await openDevice(openApp, device, { provisionedApiKey: true })
+    const isIPhone = device.name.startsWith("iphone")
+    if (isIPhone) {
+      await declareAirPlay(page)
+    }
     const recorded = {}
     await mockServerSummary(page)
     await page.goto("/catch-up")
@@ -794,29 +896,15 @@ for (const device of DEVICES) {
     await shoot(page, device, "26-summary-sheet")
     recorded.summary = await targetsOf(page, ".summary-sheet")
 
-    const clip = await readFile(new URL("support/stream.mp4", import.meta.url))
-    const entry = await mock.json("/v1/entries/501")
-    await page.route(`${mock.url}/v1/entries/501`, (route) =>
-      route.fulfill({
-        json: {
-          ...entry,
-          content: '<p>Story with a video.</p><video src="https://media.invalid/clip.mp4"></video>',
-        },
-      }),
-    )
-    await page.route("https://media.invalid/clip.mp4", (route) =>
-      route.fulfill({ contentType: "video/mp4", body: clip }),
-    )
-    await page.goto("/catch-up/entry/501")
-    const player = page.locator(".article-body .plyr--video")
-    const play = player.locator(".plyr__control--overlaid")
-    await expect(play).toBeVisible()
-    await player.evaluate((node) => node.scrollIntoView({ block: "center" }))
+    const player = await openVideoStory(page, mock)
     await shoot(page, device, "17-video")
     recorded.video = await targetsOf(page, ".article-body .plyr--video")
-    // The large Play is not under the two rows of controls.
+    // The whole of the large Play is clear of the controls, which take one row or two, never three.
     await player.evaluate((node) => node.scrollIntoView({ block: "center" }))
-    expect(await inReach(play)).toBe(true)
+    await expect.poll(() => isWhollyInReach(player.locator(".plyr__control--overlaid"))).toBe(true)
+    const rows = await buttonRows(player)
+    console.log(`Rows ${device.name}: ${JSON.stringify(rows)}`)
+    expect(rows.length).toBeLessThanOrEqual(2)
 
     const settings = player.locator('.plyr__menu > button[data-plyr="settings"]')
     await settings.click()
@@ -839,12 +927,39 @@ for (const device of DEVICES) {
     )
     expect(playSmall.left - rewind.right).toBeLessThanOrEqual(12)
     expect(forward.left - playSmall.right).toBeLessThanOrEqual(12)
-    // What this player cannot do (no captions, no AirPlay here) stays hidden.
+    // What this player cannot do (no captions, no AirPlay on Android) stays hidden.
     await expect(player.locator('button[data-plyr="captions"]')).toBeHidden()
-    await expect(player.locator('button[data-plyr="airplay"]')).toBeHidden()
+    await expect(player.locator('button[data-plyr="airplay"]')).toBeVisible({ visible: isIPhone })
     report(device, recorded)
   })
 }
+
+test("STORY-PAGE-D-video-narrow: the large Play is whole or gone, never under the controls", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("morning")
+  for (const { width, airPlay, isLarge } of [
+    { width: 375, airPlay: true, isLarge: true },
+    { width: 344, airPlay: false, isLarge: true },
+    { width: 320, airPlay: true, isLarge: false },
+  ]) {
+    const page = await openDevice(openApp, { name: "narrow", width, height: 760, insets: {} })
+    if (airPlay) {
+      await declareAirPlay(page)
+    }
+    const player = await openVideoStory(page, mock)
+    const large = player.locator(".plyr__control--overlaid")
+    console.log(`Narrow ${width}: ${JSON.stringify(await buttonRows(player))}`)
+    if (isLarge) {
+      await expect.poll(() => isWhollyInReach(large), `${width}px`).toBe(true)
+    } else {
+      await expect(large, `${width}px`).toBeHidden()
+      expect(await inReach(player.locator('.plyr__controls > [data-plyr="play"]'))).toBe(true)
+    }
+    await page.close()
+  }
+})
 
 for (const [language, copy] of Object.entries(SUMMARY_COPY)) {
   test(`STORY-PAGE-A-shortcut-${language}: the Shortcut is credited once after the answer`, async ({

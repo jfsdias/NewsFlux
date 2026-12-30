@@ -43,8 +43,14 @@
   min-height: 44px;
 }
 
-/* A narrow player: the seek bar and the time take a row, the buttons the next, and the large Play
-   sits above the two rows. */
+/* The large Play is put clear of the rows below by keepBigPlayClear (src/utils/big-play.js), which
+   says here when they leave it no room. */
+.plyr--video .plyr__control--overlaid[data-no-room] {
+  visibility: hidden;
+}
+
+/* A narrow player: the seek bar, the time and Full screen take a row, the other buttons the next.
+   Safari has seven of them (AirPlay, picture in picture), which fit in one row from 340px. */
 @container reader (max-width: 599.98px) {
   .plyr--video .plyr__controls {
     padding-block-start: 0;
@@ -52,11 +58,17 @@
 
   .plyr--video .plyr__controls .plyr__progress__container {
     order: -2;
-    flex: 1 0 calc(100% - 64px);
   }
 
-  .plyr--video .plyr__controls .plyr__time {
+  .plyr--video .plyr__controls .plyr__time,
+  .plyr--video .plyr__controls > [data-plyr="fullscreen"] {
     order: -1;
+  }
+
+  /* The end of the first row, whatever the length of the time. */
+  .plyr--video .plyr__controls::before {
+    content: "";
+    flex: 0 0 100%;
   }
 
   /* Back, Play and Forward together at the start; the rest at the end. */
@@ -66,16 +78,5 @@
 
   .plyr--video .plyr__controls > [data-plyr="fast-forward"] {
     margin-inline-end: auto;
-  }
-
-  .plyr--video .plyr__control--overlaid {
-    top: calc(50% - 48px);
-  }
-}
-
-/* Too narrow for one row of buttons (the text split in a small window): the row's own Play is enough. */
-@container reader (max-width: 339.98px) {
-  .plyr--video .plyr__control--overlaid {
-    display: none;
   }
 }

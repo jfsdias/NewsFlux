@@ -1066,6 +1066,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "STORY-PAGE-C-beside-a-wide-list", state: "PASSED" },
   { id: "STORY-PAGE-C-full-page", state: "PASSED" },
   { id: "STORY-PAGE-C-image-error", state: "PASSED" },
+  { id: "STORY-PAGE-C-same-photo", state: "PASSED" },
   { id: "STORY-PAGE-E", state: "PASSED" },
   { id: "STORY-PAGE-A-empty-sections", state: "PASSED" },
   { id: "STORY-PAGE-A-server-reader-en-US", state: "PASSED" },
@@ -1087,6 +1088,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "STORY-PAGE-D-lists-zfold8-open", state: "PASSED" },
   { id: "STORY-PAGE-D-chips-zfold8-open", state: "PASSED" },
   { id: "STORY-PAGE-D-story-zfold8-open", state: "PASSED" },
+  { id: "STORY-PAGE-D-video-narrow", state: "PASSED" },
   { id: "STORY-PAGE-A-shortcut-en-US", state: "PASSED" },
   { id: "STORY-PAGE-A-shortcut-pt-BR", state: "PASSED" },
 ]
