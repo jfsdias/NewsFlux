@@ -35,6 +35,52 @@
   gap: 4px;
 }
 
+.home-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: inherit;
+}
+
+/* Text the line has no room for (useHomeHeaderFit): the time of the update, the date, or both take
+   the whole width, above and below the name and the icons. */
+.home-header:is([data-date-row], [data-refresh-row]) {
+  display: grid;
+  grid-template: "date actions" "name actions" "refresh refresh" / minmax(0, 1fr) auto;
+  row-gap: 0;
+}
+
+.home-header[data-date-row] {
+  grid-template-areas: "date date" "name actions" "refresh refresh";
+}
+
+.home-header:is([data-date-row], [data-refresh-row]) .home-header-title,
+.home-header[data-refresh-row] .home-header-name {
+  display: contents;
+}
+
+.home-header:is([data-date-row], [data-refresh-row]) .home-header-date {
+  grid-area: date;
+}
+
+.home-header[data-date-row] .home-header-name,
+.home-header[data-refresh-row] h1 {
+  grid-area: name;
+}
+
+.home-header[data-refresh-row] h1 {
+  justify-self: start;
+}
+
+/* The title gives up its box here, so the name's line is measured itself (HomeRefresh.css). */
+.home-header[data-date-row]:not([data-refresh-row]) .home-header-name {
+  container: home-title / inline-size;
+}
+
+.home-header:is([data-date-row], [data-refresh-row]) .home-header-actions {
+  grid-area: actions;
+}
+
 .home-header-title h1 {
   margin: 0;
   color: var(--nf-text-primary, var(--color-text-1));

@@ -82,6 +82,8 @@ const CompactListHeader = ({
       <IconSortAscending aria-hidden="true" />
     )
 
+  const shownCount = count > 9999 ? `${Math.floor(count / 1000)}k` : String(count)
+
   return (
     <div
       className={`search-and-sort-bar search-and-sort-bar-compact${selectionMode ? " search-and-sort-bar-selection" : ""}${isHeaderCollapsed ? " list-header-collapsed" : ""}`}
@@ -183,15 +185,15 @@ const CompactListHeader = ({
           {/* Collapses on scroll down (useListHeaderCollapse); the title row stays. */}
           <div className="list-header-collapsible">
             <div className="list-header-collapsible-inner">
-              <div className="list-header-row list-header-row-secondary">
+              <div
+                className="list-header-row list-header-row-secondary"
+                style={{ "--count-length": shownCount.length }}
+              >
                 <ArticleStatusFilter source={infoFrom} variant="pills" />
                 {isArticleListReady && !articleListError && (
                   <div className="list-header-status">
                     {count >= 0 && (
-                      <span
-                        className="list-header-meta list-header-count"
-                        data-count={count > 9999 ? `${Math.floor(count / 1000)}k` : count}
-                      >
+                      <span className="list-header-meta list-header-count" data-count={shownCount}>
                         <span className="list-header-count-full">{getCountLabel()}</span>
                       </span>
                     )}

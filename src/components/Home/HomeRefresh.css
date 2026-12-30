@@ -64,50 +64,40 @@
   display: none;
 }
 
-/* What the line has room for, measured with the longest texts: "Updated 44 min ago", "44 min ago",
-   "44 min" (the closed iPhone Duo), then the icon. */
-@container home-title (width < 240px) {
-  .home-refresh-text-long {
-    display: none;
-  }
-
-  .home-refresh-text-short {
-    display: inline;
-  }
+/* The form the header has room for (useHomeHeaderFit). */
+.home-header:is(
+    [data-refresh-size="short"],
+    [data-refresh-size="brief"],
+    [data-refresh-size="icon"]
+  )
+  .home-refresh-text-long,
+.home-header:is([data-refresh-size="brief"], [data-refresh-size="icon"]) .home-refresh-text-short {
+  display: none;
 }
 
-/* "Atualizado: agora mesmo" and "Atualização falhou", down to where the icon is alone. */
-@container home-title (160px <= width < 262px) {
-  :lang(pt) .home-refresh-text-long,
-  :lang(pt) .home-refresh-failed .home-refresh-text {
-    display: none;
-  }
-
-  :lang(pt) .home-refresh-text-short,
-  :lang(pt) .home-refresh-failed .home-refresh-text-brief {
-    display: inline;
-  }
+.home-header[data-refresh-size="short"] .home-refresh-text-short,
+.home-header[data-refresh-size="brief"] .home-refresh-text-brief {
+  display: inline;
 }
 
-@container home-title (width < 198px) {
-  .home-refresh .home-refresh-text {
-    display: none;
-  }
-
-  .home-refresh .home-refresh-text-brief {
-    display: inline;
-  }
+.home-header[data-refresh-size="icon"] .home-refresh {
+  justify-content: center;
+  margin-inline-start: -8px;
 }
 
-@container home-title (width < 160px) {
-  .home-refresh {
-    justify-content: center;
-    margin-inline-start: -8px;
-  }
+/* A line of its own under the name, from the name's own edge. */
+.home-header[data-refresh-row] .home-refresh {
+  grid-area: refresh;
+  justify-self: start;
+  margin-block: 0 -8px;
+  margin-inline-start: -6px;
+}
 
-  .home-refresh .home-refresh-text-brief {
-    display: none;
-  }
+/* Not even the shortest form in one line: it takes two, still whole. */
+.home-header[data-refresh-row="fold"] .home-refresh {
+  max-width: 100%;
+  text-align: start;
+  white-space: normal;
 }
 
 /* The narrowest window, while it has an Undo to offer too: the icon stays, and the page's name,

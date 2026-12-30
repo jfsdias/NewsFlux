@@ -390,7 +390,7 @@
 .list-status-pill-content {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: clamp(0px, var(--pill-room, 7px), 7px);
 }
 
 .list-status-pill-content .arco-icon {
@@ -425,6 +425,9 @@ body[arco-theme="dark"]
 }
 
 .list-status-pill-label {
+  overflow-x: clip;
+  /* On a phone's second row, none when the text is very large (SearchAndSortBar.css). */
+  max-width: clamp(0px, var(--pill-room, 100cqi), 100cqi);
   font: 700 15px/20px var(--nf-font-ui);
   white-space: nowrap;
 }
