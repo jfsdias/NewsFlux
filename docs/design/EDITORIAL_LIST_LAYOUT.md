@@ -107,9 +107,9 @@ never ends a column.
   (`src/utils/fold-heights.js`): its kind, whether it has a photo, the length of its headline and of
   its source's name, the width of the column (the right one is narrower) and the size of the text.
   Nothing is measured first. The page turns where the two columns come closest.
-- **What is left, up to 160 px, goes to the photos.** First to the leads (up to a square), then to
-  the mediums (up to 2:3), and the rest evenly under the stories. The picture stays `cover`; text is
-  never stretched. CSS deals out what is really missing, so an estimate one line off does not show.
+- **What is left, up to 160 px, goes to the photos.** First to the leads (from 16:9 up to 4:3,
+  so that the headline stays on the first screen), then to the mediums (up to 2:3), and the rest
+  evenly under the stories. The picture stays `cover`; text is never stretched. CSS deals out what is really missing, so an estimate one line off does not show.
 - **The last page may end uneven**, shorter on the right.
 - **Stories keep page and side** while the list is open: read, saved, a late photo, more stories
   loaded. New ones complete the right column of a short last page, without moving the ones there, or

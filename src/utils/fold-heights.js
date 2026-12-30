@@ -210,8 +210,9 @@ export const estimateRowHeight = (row, width, rem = ROOT_SIZE) => {
 }
 
 /**
- * How much taller a row's photo may grow to even two pages out: a lead's up to a square, a medium's
- * to half as tall again. A row's small square never does.
+ * How much taller a row's photo may grow to even two pages out: a lead's from 16:9 to 4:3, so that
+ * its headline stays on the first screen; a medium's to half as tall again. A row's small square
+ * never does.
  *
  * @param {Record<string, any>} row
  * @param {number} width
@@ -221,7 +222,7 @@ export const getPhotoGrowth = (row, width) => {
     return 0
   }
   if (row.type === LEAD) {
-    return ((width - INSET) * 7) / 16
+    return ((width - INSET) * 3) / 16
   }
   return row.type === MEDIUM ? getMediumPhotoSize(width) / 2 : 0
 }

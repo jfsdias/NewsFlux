@@ -78,8 +78,8 @@ test("a brief and a day's label are the shortest", () => {
   assert.equal(estimateRowHeight(row("brief", { title: "Short" }), LEFT), 60)
 })
 
-test("a lead's photo may grow up to a square, a medium's by half, no other", () => {
-  assert.equal(getPhotoGrowth(row("lead"), LEFT), (348 * 7) / 16)
+test("a lead's photo may grow up to 4:3, a medium's by half, no other", () => {
+  assert.equal(getPhotoGrowth(row("lead"), LEFT), (348 * 3) / 16)
   assert.ok(getPhotoGrowth(row("medium"), LEFT) > 50)
   assert.equal(getPhotoGrowth(row("lead", { image: "none" }), LEFT), 0)
   assert.equal(getPhotoGrowth(row("row"), LEFT), 0)
