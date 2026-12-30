@@ -194,6 +194,12 @@ export const unreadTotalState = computed(visibleFeedsState, (feeds) =>
   feeds.reduce((total, feed) => total + feed.unreadCount, 0),
 )
 
+// Undefined until the server has said how many: nothing is not zero.
+export const knownUnreadTotalState = computed(
+  [dataState, unreadTotalState],
+  ({ knownCounts }, total) => (knownCounts.unreadInfo ? total : undefined),
+)
+
 const incrementResourceRevision = (resourceRevisions, resource) => ({
   ...resourceRevisions,
   [resource]: resourceRevisions[resource] + 1,

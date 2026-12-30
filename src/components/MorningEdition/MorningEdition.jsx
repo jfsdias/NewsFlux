@@ -33,7 +33,7 @@ import {
   notNewsProjectionState,
   standsOutState,
 } from "@/store/contentState"
-import { unreadTotalState, visibleCategoriesState } from "@/store/dataState"
+import { knownUnreadTotalState, visibleCategoriesState } from "@/store/dataState"
 import { morningDeskModeState, setMorningDeskMode } from "@/store/morningEditionState"
 import { settingsState, showCountsState } from "@/store/settingsState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
@@ -118,7 +118,7 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
   const { aside, hidden } = useStore(notNewsProjectionState)
   const standsOut = useStore(standsOutState)
   const categories = useStore(visibleCategoriesState)
-  const unreadTotal = useStore(unreadTotalState)
+  const unreadTotal = useStore(knownUnreadTotalState)
   const showCounts = useStore(showCountsState)
   const { handleToggleStarred } = useEntryActions()
 

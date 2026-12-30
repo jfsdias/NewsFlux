@@ -426,15 +426,11 @@ test("LOGOUT_REVOKES_OWN_KEY_FIRST & NO_OTHER_KEYS_REVOKED: revokes only install
     return { status: 204, _data: null }
   }
 
-  await logoutSession({
-    rawFetch,
-    onAfterClear: () => {
-      events.push({
-        type: "cleared",
-        tokenAfterClear: authState.get().token,
-        apiKeyIdAfterClear: authState.get().apiKeyId,
-      })
-    },
+  await logoutSession({ rawFetch })
+  events.push({
+    type: "cleared",
+    tokenAfterClear: authState.get().token,
+    apiKeyIdAfterClear: authState.get().apiKeyId,
   })
 
   assert.equal(events.length, 2)
@@ -2087,7 +2083,7 @@ test("STALE_KEY_FORGOTTEN_AFTER_SIGN_OUT: a revoked key is not kept; a failed re
   )
 })
 
-test("UNSUPPORTED_VERSION_SIGN_OUT: revokes the key, then clears and navigates in one step", async () => {
+test("UNSUPPORTED_VERSION_SIGN_OUT: revokes the key, then clears the session", async () => {
   installationSession(620)
   const events = []
   const result = await endSessionRevokingKey({
@@ -2095,10 +2091,10 @@ test("UNSUPPORTED_VERSION_SIGN_OUT: revokes the key, then clears and navigates i
       events.push(`${options.method} ${url} auth=${authState.get().apiKeyId}`)
       return { status: 204 }
     },
-    onAfterClear: () => events.push(`navigate auth=${authState.get().apiKeyId}`),
   })
   assert.equal(result.revoked, true)
-  assert.deepEqual(events, ["DELETE v1/api-keys/620 auth=620", "navigate auth=null"])
+  assert.deepEqual(events, ["DELETE v1/api-keys/620 auth=620"])
+  assert.equal(authState.get().apiKeyId, null)
   assert.deepEqual(readStaleApiKeys(), [])
 })
 

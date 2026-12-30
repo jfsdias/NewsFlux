@@ -6,7 +6,7 @@ import { offlineState } from "@/store/offlineState"
 
 import "./OfflineStatus.css"
 
-const getStatus = ({ available, unreachable, pendingCount, syncing }) => {
+const getStatus = ({ available, connecting, unreachable, pendingCount, syncing }) => {
   if (unreachable && (available || pendingCount > 0)) {
     return pendingCount > 0
       ? { key: "offline.status_offline_pending", Icon: IconCloud }
@@ -17,11 +17,15 @@ const getStatus = ({ available, unreachable, pendingCount, syncing }) => {
       ? { key: "offline.status_syncing", Icon: IconSync }
       : { key: "offline.status_pending", Icon: IconSync }
   }
+  if (connecting && !unreachable) {
+    return { key: "offline.status_connecting", Icon: IconSync }
+  }
   return null
 }
 
 // A quiet, non-interactive notice: reading continues from saved articles, and changes made
-// offline are sent once the server answers again. A live region without the "status" role, which
+// offline are sent once the server answers again. It also says that a slow server is being waited for
+// while the app opens. A live region without the "status" role, which
 // the app's own notices (and its tests) already use.
 const OfflineStatus = () => {
   const { polyglot } = useStore(polyglotState)

@@ -209,7 +209,7 @@ const ListTitlePicker = ({ className = "list-title", current, title }) => {
           onKeyDown={closeOnEscape}
         >
           <span className="list-title-text">{title || "\u00A0"}</span>
-          <IconDown aria-hidden="true" className="list-title-chevron" />
+          {title && <IconDown aria-hidden="true" className="list-title-chevron" />}
         </button>
       </Popover>
       <HomeSheet

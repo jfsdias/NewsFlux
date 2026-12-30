@@ -11,6 +11,13 @@
   pointer-events: none;
 }
 
+/* On an open book with the crease down the middle it belongs to the right page, as every passing
+   message does. */
+.app[data-book-fold] .offline-status-region {
+  left: calc((var(--nf-fold-right) + 100vw - env(safe-area-inset-right, 0px)) / 2);
+  max-width: calc(100vw - env(safe-area-inset-right, 0px) - var(--nf-fold-right) - 32px);
+}
+
 /* Above the phone tab bar, and level with the floating "Mark all as read" control beside it. */
 .app[data-window-class="COMPACT"][data-reader-active="false"] .offline-status-region {
   bottom: calc(var(--nf-floating-bar-clearance) + 20px);

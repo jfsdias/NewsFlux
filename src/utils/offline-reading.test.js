@@ -127,6 +127,7 @@ const {
   startOfflineReading,
   syncOfflineCopy,
 } = await import(new URL("offline-reading.js", import.meta.url))
+const { beginOpening } = await import(new URL("offline/opening.js", import.meta.url))
 const { requestWhileAnswering } = await import(
   new URL("offline/server-silence.js", import.meta.url)
 )
@@ -1006,7 +1007,7 @@ test("a change left unanswered goes to the device and its request ends", async (
 test("the app opens on its copy when the check on opening is left unanswered", async (t) => {
   stopClock(t)
   const opening = follow(checkServerOrOpenOffline(unanswered))
-  await pass(t, 4999)
+  await pass(t, 2499)
   assert.equal(opening.state, "waiting")
   assert.deepEqual(calls, [])
   await pass(t, 1)
@@ -1288,5 +1289,149 @@ test("a change on its way is on the device when the app leaves the screen, until
     assert.deepEqual(calls.at(-1), ["discard", [8], { status: "read" }])
   } finally {
     globalThis.document.visibilityState = "visible"
+  }
+})
+
+test("while the app opens on a silent server, what it asked for comes from the copy sooner", async (t) => {
+  stopClock(t)
+  runtime.result = { total: 2, entries: [], offline: true }
+  beginOpening(unanswered())
+  const list = follow(withOfflineFallback(unanswered, read))
+  await pass(t, 999)
+  assert.equal(offlineState.get().connecting, false)
+  await pass(t, 1)
+  assert.equal(offlineState.get().connecting, true)
+  await pass(t, 1499)
+  assert.equal(list.state, "waiting")
+  await pass(t, 1)
+  assert.equal(list.value.offline, true)
+  assert.equal(offlineState.get().servedOffline, true)
+  assert.equal(signsAsked, 0)
+})
+
+test("any answer ends the opening: what is slow is waited for as usual", async (t) => {
+  stopClock(t)
+  runtime.result = { total: 2, entries: [], offline: true }
+  for (const answerOne of [
+    () => withOfflineFallback(async () => ({ total: 1 }), read),
+    () => withOfflineFallback(() => Promise.reject(new Error("Refused")), read).catch(() => null),
+  ]) {
+    beginOpening(unanswered())
+    await pass(t, 1200)
+    assert.equal(offlineState.get().connecting, true)
+    const { promise: held, resolve: answer } = Promise.withResolvers()
+    const list = follow(withOfflineFallback(() => held, read))
+    await answerOne()
+    assert.equal(offlineState.get().connecting, false)
+    await pass(t, 3900)
+    assert.equal(list.state, "waiting")
+    answer({ total: 5 })
+    await breathe()
+    assert.deepEqual(list.value, { total: 5 })
+    assert.equal(offlineState.get().servedOffline, false)
+  }
+})
+
+test("a check lost on the way does not keep the copy on the screen once the server is back", async (t) => {
+  stopClock(t)
+  runtime.result = { total: 2, entries: [], offline: true }
+  beginOpening(unanswered())
+  const { promise: held, resolve: answer } = Promise.withResolvers()
+  const list = follow(withOfflineFallback(() => held, read))
+  await pass(t, 2500)
+  assert.equal(list.value.offline, true)
+
+  // Asked later, and answered: it is the server's, whatever became of the check.
+  const later = follow(
+    withOfflineFallback(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      return { total: 3 }
+    }, read),
+  )
+  await pass(t, 50)
+  assert.equal(later.state, "waiting")
+  await pass(t, 50)
+  assert.deepEqual(later.value, { total: 3 })
+  assert.equal(offlineState.get().connecting, false)
+  assert.equal(offlineState.get().unreachable, false)
+
+  // The first answer comes at last and takes nothing back.
+  answer({ total: 1 })
+  await breathe()
+  await pass(t, 5000)
+  assert.equal(offlineState.get().connecting, false)
+  assert.equal(offlineState.get().unreachable, false)
+})
+
+test("a late answer to what the copy stood in for ends the opening too", async (t) => {
+  stopClock(t)
+  runtime.result = { total: 2, entries: [], offline: true }
+  for (const answerLate of [
+    ({ resolve }) => resolve({ total: 1 }),
+    ({ reject }) => reject(Object.assign(new Error("Refused"), { status: 500 })),
+  ]) {
+    beginOpening(unanswered())
+    const held = Promise.withResolvers()
+    const list = follow(withOfflineFallback(() => held.promise, read))
+    await pass(t, 2500)
+    assert.equal(list.value.offline, true)
+    assert.equal(offlineState.get().connecting, true)
+    answerLate(held)
+    await breathe()
+    assert.equal(offlineState.get().connecting, false)
+    resetOfflineState()
+  }
+})
+
+test("a sign of life ends the opening: the app does not say again that it is connecting", async (t) => {
+  stopClock(t)
+  runtime.result = { total: 2, entries: [], offline: true }
+  signOfLife = noSign
+  // The refresh is on its way and nothing of it has answered yet.
+  const stop = startOfflineReading({ ready: unanswered(), onReconnected: unanswered })
+  try {
+    beginOpening(unanswered())
+    const list = follow(withOfflineFallback(unanswered, read))
+    await pass(t, 2500)
+    assert.equal(list.value.offline, true)
+    assert.equal(offlineState.get().unreachable, true)
+    signOfLife = async () => ({ status: "supported" })
+    windowEvents.dispatchEvent(new Event("online"))
+    await breathe()
+    assert.equal(offlineState.get().unreachable, false)
+    assert.equal(offlineState.get().connecting, false)
+  } finally {
+    stop()
+  }
+})
+
+test("a story that is not on the device is waited for past the opening", async (t) => {
+  stopClock(t)
+  beginOpening(unanswered())
+  const { promise: held, resolve: answer } = Promise.withResolvers()
+  const story = follow(
+    withOfflineFallback(
+      () => held,
+      () => {
+        throw Object.assign(new Error("Not available offline"), { category: "offline" })
+      },
+    ),
+  )
+  await pass(t, 3000)
+  assert.equal(story.state, "waiting")
+  answer({ id: 7 })
+  await breathe()
+  assert.deepEqual(story.value, { id: 7 })
+  assert.equal(offlineState.get().unreachable, false)
+})
+
+test("an opening that the server answers, or cannot be asked, leaves nothing behind", async (t) => {
+  stopClock(t)
+  for (const check of [Promise.resolve({ status: "supported" }), Promise.reject(noConnection())]) {
+    beginOpening(check)
+    await breathe()
+    await pass(t, 10_000)
+    assert.equal(offlineState.get().connecting, false)
+    assert.equal(offlineState.get().unreachable, false)
   }
 })

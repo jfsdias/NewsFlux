@@ -376,6 +376,11 @@ No red cross and no red tone for reading a story: it is not a destructive action
   comes back on upward scroll or a tap [owner, 2026-12-20].
 - **A list never stops to load.** The next page is asked for two screens before the end, so a flick does not land on
   "Loading more" [lead] (`MOBILE-LIST-20`). Opening a list still costs one page.
+- **The app opens at once.** From the second visit on, the frame (bars, title, the places of the
+  stories) shows before the server answers anything; no ring stands in front of it [lead]
+  (`OPEN-AT-ONCE-*`). After 1 s without any answer a small notice says "Connecting to your server…";
+  after 2.5 s the downloaded stories stand in, and the news replaces them when it comes. A number
+  nobody has counted yet is left out, never shown as 0.
 - **A bar never moves the stories.** While a bar folds, shrinks or returns, the room it reserves in
   the list stays the same: content moves only with the finger.
 - **List control rail (wide windows):** the round buttons beside the list are search, date filter,
