@@ -5,6 +5,7 @@ import PhoneSummarySetup, { SummarySettingsButton } from "./PhoneSummarySetup"
 
 import ArticleSummaryStates from "@/components/Article/ArticleSummaryStates"
 import AccessibleModal from "@/components/ui/AccessibleModal"
+import SheetScrollFade from "@/components/ui/SheetScrollFade"
 import useArticleSummary from "@/hooks/useArticleSummary"
 import { polyglotState } from "@/hooks/useLanguage"
 import { isNative } from "@/platform/runtime"
@@ -134,6 +135,7 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
             </p>
           )}
         </section>
+        <SheetScrollFade scrollerSelector=".summary-sheet__body" />
       </div>
       <div className="summary-sheet__actions">
         <button

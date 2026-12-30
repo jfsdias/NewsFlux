@@ -197,6 +197,14 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
   (the Duo below the hinge, 327 px for eight actions), actions fold into More from the lowest
   priority up: Share or Open first, then Fetch, then Summarize. Next, Text and More never fold
   [lead, 2026-12-21: one column, not two, to keep the text measure].
+- **The progress line ends where the reading width ends** [lead, 2026-12-30]: track and fill stop at
+  the right safe area, so a full line is never under the clock strip.
+- **A video or audio that cannot play** [lead, 2026-12-30]. Its controls go. In its place, at the same
+  height, on a dark scrim over the poster: "This video can't play here." (or "audio"), **Open the
+  file** and **Try again**, both 44 px. Without a connection it says so, keeps only Try again, and
+  tries by itself when the connection returns. Large text makes the box grow instead of cutting words.
+  So does a narrow audio player (the Duo, about 346 px): the notice takes two lines there.
+  An audio that waits to be asked (`preload="none"`) says nothing before the tap.
 - **Fade behind the bar** [owner, 2026-12-25]. With the bottom bar, the text fades into the reading
   theme's surface over the last 96 px of the story's pane (plus the safe area). It comes and goes
   with the bar, never takes a tap, and is off in forced colours and print.
@@ -405,6 +413,11 @@ No red cross and no red tone for reading a story: it is not a destructive action
   bar that stays, whole, and takes back to the top [owner, 2026-12-27] (`LIST-NAME-*`).
 - Targets: 44 × 44 px minimum, 48 preferred (D3).
 
+- **A sheet that goes on says so** [lead, 2026-12-30]. While rows or text remain below, the last
+  28 px of the scrolling part fade into the sheet's own colour (`SheetScrollFade`). Nothing at the top,
+  nothing when everything fits or the end is reached, and the fade never takes a tap. Sheets: More and
+  the other action sheets, text settings, summary.
+
 ### 6.2 Selectors
 
 | Choice                                                 | Control                                                                                                                                                                                                                                                   |
@@ -457,6 +470,10 @@ and a radio under it.
 | Fold open (about 884 × 1104), 820 px and up               | Two panes: list on the left, story or detail on the right, full height; with no story selected the right pane shows the source header and an empty-state line                                                                                                                        |
 | Desktop (1280 px and up)                                  | The existing sidebar plus two panes                                                                                                                                                                                                                                                  |
 | Duo open (951 × 669, hinge at x ≈ 475.5)                  | One pane per side; nothing interactive or textual in [467, 483], except the text of a story the reader chose to put in full screen; nor under the 84px strip of the clock and battery at the side (a safe-area inset, always at the right on iOS 27.3), where only backgrounds reach |
+
+The first-run tour card stands above the bottom bar on phones. Beside the side rail it stands inside
+the page, at its bottom corner, 12 px from the rail and from the bottom inset, and on an open book it
+ends before the crease [lead, 2026-12-30]: it never covers navigation.
 
 Home beside a story is one page wide and lays out like a phone's: one column, 16 px gutters.
 Sheets open in the pane that called them. The reader's wide modes (`readerWideMode`) apply inside its pane. Verification: Playwright at 430×932, 951×669, 884×1104

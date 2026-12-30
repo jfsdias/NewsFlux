@@ -1,6 +1,7 @@
 import { useStore } from "@nanostores/react"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
+import MediaRecovery from "./MediaRecovery"
 import addPlayerIcons from "./player-icons"
 
 import { saveEnclosureProgression } from "@/apis"
@@ -104,16 +105,16 @@ const initHls = async (mediaElement, src, onError, isCancelled) => {
   const hls = new Hls()
   hls.loadSource(src)
   hls.attachMedia(mediaElement)
-  hls.on(Hls.Events.ERROR, (event, data) => {
+  hls.on(Hls.Events.ERROR, (_event, data) => {
     if (data.fatal && !isCancelled()) {
-      onError({ type: "hls", event, data })
+      onError()
     }
   })
 
   return hls
 }
 
-const PlyrPlayer = ({
+const PlyrSession = ({
   src,
   sourceType,
   elementType = "video",
@@ -122,7 +123,8 @@ const PlyrPlayer = ({
   style = {},
   enclosure = null,
   onPlayerInit = NOOP,
-  onError = NOOP,
+  onError,
+  recovery,
 }) => {
   const { server } = useStore(authState)
   const mediaRef = useRef(null)
@@ -152,8 +154,21 @@ const PlyrPlayer = ({
 
     let isCancelled = false
 
+    // The notice hides the player, so nothing of it may go on: not the part already loaded, whose
+    // controls are gone, nor the full screen, which the notice is not in.
+    const fail = () => {
+      if (playerRef.current?.fullscreen?.active) {
+        playerRef.current.fullscreen.exit()
+      }
+      mediaElement.pause()
+      onError()
+    }
+
     const handleMediaError = () => {
-      onError({ type: "media", error: mediaElement.error })
+      const { error } = mediaElement
+      if (error && error.code !== MediaError.MEDIA_ERR_ABORTED) {
+        fail()
+      }
     }
     mediaElement.addEventListener("error", handleMediaError)
 
@@ -216,7 +231,7 @@ const PlyrPlayer = ({
         }
 
         if (mediaType === MEDIA_TYPES.HLS) {
-          const hls = await initHls(mediaElement, src, onError, () => isCancelled)
+          const hls = await initHls(mediaElement, src, fail, () => isCancelled)
           if (isCancelled) {
             hls?.destroy()
             return
@@ -227,9 +242,15 @@ const PlyrPlayer = ({
         }
 
         onPlayerInit(player)
-      } catch (error) {
-        if (!isCancelled) {
-          onError({ type: "init", error })
+      } catch {
+        if (isCancelled) {
+          return
+        }
+        if (playerRef.current || mediaType === MEDIA_TYPES.HLS) {
+          fail()
+        } else {
+          // Without Plyr the browser's own controls are still there, and may well play it.
+          mediaElement.src = src
         }
       }
     }
@@ -273,12 +294,52 @@ const PlyrPlayer = ({
   }
 
   return (
-    <div style={{ ...style, margin: "0 auto" }}>
+    <div
+      className={recovery ? "media-player-failed" : undefined}
+      style={{ ...style, ...(recovery ? { marginInline: "auto" } : { margin: "0 auto" }) }}
+    >
       <MediaElement {...mediaProps}>
         <source {...sourceProps} />
       </MediaElement>
+      {recovery}
     </div>
   )
 }
+
+// A media that cannot be played says so where the player was; "Try again" builds a new player for
+// the same address.
+const RecoverablePlayer = (props) => {
+  const { elementType, enclosure, poster, sourceType, src } = props
+  const mediaType = getMediaType(src, sourceType || enclosure?.mime_type, elementType)
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState(false)
+
+  const handleError = useCallback(() => setFailed(true), [])
+  const retry = useCallback(() => {
+    setFailed(false)
+    setAttempt((value) => value + 1)
+  }, [])
+
+  return (
+    <PlyrSession
+      key={attempt}
+      {...props}
+      recovery={
+        failed && (
+          <MediaRecovery
+            audio={mediaType === MEDIA_TYPES.AUDIO}
+            poster={poster}
+            src={src}
+            onRetry={retry}
+          />
+        )
+      }
+      onError={handleError}
+    />
+  )
+}
+
+// Another address is another media: nothing of the last one's failure carries over.
+const PlyrPlayer = (props) => <RecoverablePlayer key={props.src} {...props} />
 
 export default PlyrPlayer

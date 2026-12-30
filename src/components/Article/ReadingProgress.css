@@ -19,6 +19,11 @@
   pointer-events: none;
 }
 
+/* Only the immersive surface paints past the reader's usable edge. */
+.article-content--immersive .reading-progress {
+  right: var(--imm-safe-end);
+}
+
 .reading-progress[data-active="true"] {
   opacity: 1;
 }

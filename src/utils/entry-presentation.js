@@ -138,7 +138,7 @@ const FALLBACK_MEDIA_TAGS = new Set([
   "source",
 ])
 
-const getUriScheme = (url) => {
+export const getUriScheme = (url) => {
   const match = /^([a-z][a-z\d+.-]*):/i.exec(url)
   return match?.[1].toLowerCase() ?? ""
 }
@@ -205,7 +205,7 @@ const getAttachmentKind = (mimeType, url) => {
   return "file"
 }
 
-const getLinkMode = (scheme) => {
+export const getAttachmentLinkMode = (scheme) => {
   if (!ALLOWED_URI_SCHEMES.has(scheme)) {
     return "blocked"
   }
@@ -233,7 +233,7 @@ const normalizeEnclosure = (enclosure) => {
     mime_type: mimeType,
     kind,
     scheme,
-    linkMode: getLinkMode(scheme),
+    linkMode: getAttachmentLinkMode(scheme),
     displayName: getDisplayName(url, scheme),
     formattedSize: formatFileSize(enclosure.size),
     canPlay: isEmbeddable && (kind === "audio" || kind === "video"),

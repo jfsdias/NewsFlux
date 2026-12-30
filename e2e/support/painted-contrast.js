@@ -25,10 +25,17 @@ export const paintedContrast = async (page, selector) => {
       }
     })
   const style = await page.addStyleTag({
-    content: `${selector}, ${selector} * { color: transparent !important; }
+    content: `${selector}, ${selector} * { color: transparent !important; transition: none !important; }
       ${selector}::before { background: none !important; }`,
   })
   await page.waitForTimeout(250)
+  // On a slow machine the frame without the text can come later than that.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      }),
+  )
   const shot = await page.screenshot({ clip: box })
   await style.evaluate((element) => element.remove())
   return page.evaluate(

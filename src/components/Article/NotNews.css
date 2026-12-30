@@ -24,7 +24,7 @@ button.not-news-badge {
 /* The finger gets more than the label shows. */
 button.not-news-badge::after {
   position: absolute;
-  inset: -12px -6px;
+  inset: -13px -6px;
   content: "";
 }
 

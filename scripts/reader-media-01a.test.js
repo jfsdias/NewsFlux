@@ -50,6 +50,18 @@ test("Plyr audio harness uses a valid local WAV fixture", () => {
   assert.doesNotMatch(harness, /data:audio\/mpeg;base64,AAAA/)
 })
 
+// Inline audio is the browser's own player, never Plyr; it is only watched, to say when it fails.
+const assertInlineAudioIsNative = (htmlOptions) => {
+  const contentAudio = readSource("src/components/ui/ContentAudio.jsx")
+
+  assert.match(htmlOptions, /case "audio":\s*\{\s*return <ContentAudio node=\{node\} \/>/)
+  assert.match(
+    contentAudio,
+    /<audio key=\{attempt\} \{\.\.\.attributesToProps\(node\.attribs, "audio"\)\}/,
+  )
+  assert.doesNotMatch(contentAudio, /Plyr/)
+}
+
 test("inline video and enclosure media retain their existing Plyr routes", () => {
   const article = readSource("src/components/Article/ArticleDetail.jsx")
   const htmlOptions = readSource("src/components/Article/ArticleHtmlOptions.jsx")
@@ -59,7 +71,7 @@ test("inline video and enclosure media retain their existing Plyr routes", () =>
   assert.match(htmlOptions, /<PlyrPlayer poster=\{thumbnailUrl\} src=\{playlistUrl\} \/>/)
   assert.match(article, /<EnclosurePlayer[\s\S]*?enclosure=\{primaryMedia\}/)
   assert.match(enclosure, /import PlyrPlayer from "@\/components\/ui\/LazyPlyrPlayer"/)
-  assert.doesNotMatch(htmlOptions, /case "audio":/)
+  assertInlineAudioIsNative(htmlOptions)
 })
 
 test("HLS.js and Safari native-HLS fallback remain present and unchanged in behavior", () => {
@@ -97,5 +109,5 @@ test("inline audio stays native and iframes reach the reader only through the sa
     /domToReact\(parseSanitizedArticleHtml\(renderableContentHtml\), htmlParserOptions\)/,
   )
   assert.match(sanitizer, /loading: "lazy"/)
-  assert.doesNotMatch(htmlOptions, /case "audio":/)
+  assertInlineAudioIsNative(htmlOptions)
 })
