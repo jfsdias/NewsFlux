@@ -83,7 +83,7 @@ private struct Buttons: View {
             }
             .accessibilityLabel(story.starred ? "Remove from Saved" : "Save")
             Button(intent: WidgetReadIntent(story.id)) {
-                Image(systemName: "checkmark")
+                Image(systemName: "checkmark.circle")
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("Mark as read")

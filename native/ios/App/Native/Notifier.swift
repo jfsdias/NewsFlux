@@ -19,7 +19,7 @@ enum Notifier {
                 actions: [
                     UNNotificationAction(identifier: Action.save, title: "Save", icon: .init(systemImageName: "star")),
                     UNNotificationAction(
-                        identifier: Action.read, title: "Mark as read", icon: .init(systemImageName: "checkmark")),
+                        identifier: Action.read, title: "Mark as read", icon: .init(systemImageName: "checkmark.circle")),
                     UNNotificationAction(
                         identifier: Action.listen, title: "Listen", options: .foreground,
                         icon: .init(systemImageName: "headphones")),

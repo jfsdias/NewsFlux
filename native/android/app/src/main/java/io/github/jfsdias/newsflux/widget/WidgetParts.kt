@@ -141,7 +141,7 @@ internal fun StoryRow(story: Story, wide: Boolean, link: String, showSource: Boo
                 actionRunCallback<StoryAction>(actionParametersOf(ID to story.id, STARRED to !story.starred)),
             )
             IconButton(
-                R.drawable.ic_check, R.string.action_read,
+                R.drawable.ic_check_circle, R.string.action_read,
                 actionRunCallback<StoryAction>(actionParametersOf(ID to story.id)),
             )
         }

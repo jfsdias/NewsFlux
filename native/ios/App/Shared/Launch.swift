@@ -123,7 +123,7 @@ struct MenuItem: Equatable {
             return sources.map { MenuItem(type: "feed/\($0.id)", title: $0.title, symbol: "dot.radiowaves.up.forward") }
         }
         return [
-            MenuItem(type: "catch-up", title: "Catch up", symbol: "newspaper"),
+            MenuItem(type: "catch-up", title: "Catch up", symbol: "book"),
             MenuItem(type: "starred", title: "Saved", symbol: "star"),
         ]
     }
