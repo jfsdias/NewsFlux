@@ -33,7 +33,11 @@ import { DEFAULT_SWIPE_LEFT_ACTION, SWIPE_LEFT_ACTIONS } from "@/utils/entry-swi
 import { sanitizeExcerptLines } from "@/utils/excerpt-lines"
 import { createDefaultHomePages, sanitizeHomePages } from "@/utils/home-page"
 import { DEFAULT_WIDE_SCREEN_MODE, WIDE_SCREEN_MODES } from "@/utils/immersive-reader"
-import { DEFAULT_LIST_RAIL_BUTTONS, sanitizeListRailButtons } from "@/utils/list-rail-buttons"
+import {
+  DEFAULT_LIST_RAIL_BUTTONS,
+  migrateListRailButtons,
+  sanitizeListRailButtons,
+} from "@/utils/list-rail-buttons"
 import { DEFAULT_NOT_NEWS_MODES, sanitizeNotNewsModes } from "@/utils/not-news/verdict"
 import { sanitizePanoramaScopes } from "@/utils/panorama-scopes"
 import { sanitizePinnedSources } from "@/utils/pinned-sources"
@@ -265,7 +269,12 @@ const SETTINGS_SCHEMA = {
   // Which round buttons stay in the list's control rail on wide windows; the others move to the
   // rail's More button. Decoding drops unknown keys and duplicates; a non-array gives the default;
   // an empty array is valid (only More stays). The rail renders in canonical order anyway.
+  // Legacy migration/import input only. The rail reads listTools.
   listRailButtons: {
+    defaultValue: [],
+    sanitize: (value) => (Array.isArray(value) ? sanitizeListRailButtons(value) : []),
+  },
+  listTools: {
     defaultValue: [...DEFAULT_LIST_RAIL_BUTTONS],
     sanitize: (value) => sanitizeListRailButtons(value),
   },
@@ -356,6 +365,12 @@ export const sanitizeSettings = (value, fallbackSettings = DEFAULT_SETTINGS) => 
   for (const [key, { defaultValue, sanitize }] of Object.entries(SETTINGS_SCHEMA)) {
     const fallback = sanitize(fallbacks[key], defaultValue)
     sanitizedSettings[key] = sanitize(settings[key], fallback)
+  }
+
+  // The old key is read once: from the first save on, listTools is there.
+  if (!Array.isArray(settings.listTools)) {
+    sanitizedSettings.listTools =
+      migrateListRailButtons(settings.listRailButtons) ?? sanitizedSettings.listTools
   }
 
   if (settings.hideClickbait === true && !Object.hasOwn(settings, "notNewsModes")) {

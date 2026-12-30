@@ -4,6 +4,7 @@ import process from "node:process"
 import { hitExtent } from "./support/app.js"
 import { box, IPHONE_UA } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 const DEVICES = [
   { name: "iphone-air", width: 420, height: 912, insets: { bottom: 34 } },
@@ -821,7 +822,9 @@ for (const device of DEVICES) {
     openApp,
   }) => {
     await mock.dataset("morning")
-    const page = await openDevice(openApp, device)
+    const page = await openDevice(openApp, device, {
+      settings: { listTools: EVERY_LIST_TOOL },
+    })
     const recorded = {}
     await page.goto("/all")
     await expect(page.locator(".entry-list a.article-entry").first()).toBeVisible()

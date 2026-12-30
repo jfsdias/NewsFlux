@@ -35,7 +35,7 @@ import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { duplicateHotkeysState, hotkeysState } from "@/store/hotkeysState"
 import { searchRequestState } from "@/store/searchRequestState"
 import {
-  listRailButtonsState,
+  listToolsState,
   settingsState,
   showCountsState,
   updateSettings,
@@ -96,7 +96,7 @@ const SearchAndSortBar = ({
   const { orderDirection, showFeedIcon, showStatus } = useStore(settingsState, {
     keys: ["orderDirection", "showFeedIcon", "showStatus"],
   })
-  const listRailButtons = useStore(listRailButtonsState)
+  const listTools = useStore(listToolsState)
   const { polyglot } = useStore(polyglotState)
   const feeds = useStore(catalogFeedsState)
   const categories = useStore(catalogCategoriesState)
@@ -222,14 +222,17 @@ const SearchAndSortBar = ({
     }
   }
 
-  const getCountLabel = () => {
+  const countNumber = new Intl.NumberFormat(polyglot.locale()).format(count)
+  const getCountLabel = (number = countNumber) => {
     if (infoFrom !== "history" && showStatus === "unread") {
-      return polyglot.t("article_list.header_count_unread", { count })
+      return polyglot.t("article_list.header_count_unread", { count: number, smart_count: count })
     }
     if (infoFrom === "starred" || showStatus === "starred") {
-      return polyglot.t("article_list.header_count_starred", { count })
+      return polyglot.t("article_list.header_count_starred", { count: number, smart_count: count })
     }
-    return polyglot.t("article_list.header_count_stories", { smart_count: count })
+    return polyglot
+      .t("article_list.header_count_stories", { smart_count: count })
+      .replace(String(count), number)
   }
 
   const handleConfirmSearch = (value) => {
@@ -275,6 +278,7 @@ const SearchAndSortBar = ({
         compactTitleRef={compactTitleRef}
         compactTitleWraps={compactTitleWraps}
         count={count}
+        countNumber={countNumber}
         entryListRef={entryListRef}
         feed={feed}
         filterDate={filterDate}
@@ -341,7 +345,7 @@ const SearchAndSortBar = ({
         infoId={infoId}
         isArticleListReady={isArticleListReady}
         listEntries={listEntries}
-        listRailButtons={listRailButtons}
+        listTools={listTools}
         markAllAction={markAllAction}
         modalInputValue={modalInputValue}
         openSearchModal={openSearchModal}

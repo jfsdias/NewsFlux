@@ -69,6 +69,8 @@ const openSelection = async (
   } else {
     await page.getByRole("button", { name: labels.options }).click()
     await page.getByRole("menuitem", { name: labels.select, exact: true }).click()
+    // The menu that started the selection is gone before anything else is opened.
+    await expect(page.locator(".list-options-menu")).toBeHidden()
   }
   await expect(rows(page).first()).toBeVisible()
   return app
@@ -275,8 +277,12 @@ test("SHARE-SELECTED-6-1440: the menu of a row opens beside the pointer while se
   await shell.click({ button: "right", position: { x: 10, y: 10 } })
   const menu = page.locator(".mobile-action-menu").filter({ visible: true })
   await expect(menu).toBeVisible()
-  const place = await menu.boundingBox()
-  expect(Math.abs(place.x - box.x)).toBeLessThan(80)
-  expect(Math.abs(place.y - box.y)).toBeLessThan(80)
+  // The menu is drawn a moment before it is put at its place.
+  await expect
+    .poll(async () => {
+      const place = await menu.boundingBox()
+      return Math.max(Math.abs(place.x - box.x), Math.abs(place.y - box.y))
+    })
+    .toBeLessThan(80)
   expect(errors).toEqual([])
 })

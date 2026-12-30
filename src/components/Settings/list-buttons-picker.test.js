@@ -11,7 +11,7 @@ const { act, createElement, render } = dom
 const { default: ListButtonsPicker } = await dom.load(
   "/src/components/Settings/ListButtonsPicker.jsx",
 )
-const { listRailButtonsState, settingsState, updateSettings } = await dom.load(
+const { listToolsState, settingsState, updateSettings } = await dom.load(
   "/src/store/settingsState.js",
 )
 const { DEFAULT_LIST_RAIL_BUTTONS, LIST_RAIL_BUTTON_ORDER } = await dom.load(
@@ -33,10 +33,21 @@ const rowNamed = (container, name) => {
 after(dom.close)
 afterEach(dom.cleanup)
 beforeEach(() => {
-  updateSettings({ listRailButtons: [...DEFAULT_LIST_RAIL_BUTTONS] })
+  updateSettings({ listTools: [...LIST_RAIL_BUTTON_ORDER] })
 })
 
-test("all seven rail buttons are picked until the owner chooses", async () => {
+test("Search and Mark all are picked until the owner chooses", async () => {
+  updateSettings({ listTools: [...DEFAULT_LIST_RAIL_BUTTONS] })
+  const { container } = await render(createElement(ListButtonsPicker))
+  assert.deepEqual(
+    rowsOf(container)
+      .filter((row) => row.input.checked)
+      .map((row) => row.name),
+    ["Search", "Mark all as read"],
+  )
+})
+
+test("the picker offers all seven", async () => {
   const { container } = await render(createElement(ListButtonsPicker))
   const rows = rowsOf(container)
   assert.deepEqual(
@@ -61,13 +72,13 @@ test("toggling a row writes the setting", async () => {
   const { container } = await render(createElement(ListButtonsPicker))
   await act(async () => rowNamed(container, "Search").input.click())
   assert.deepEqual(
-    [...listRailButtonsState.get()].toSorted(),
+    [...listToolsState.get()].toSorted(),
     LIST_RAIL_BUTTON_ORDER.filter((key) => key !== "search").toSorted(),
     "the search button moved out of the rail pick",
   )
   await act(async () => rowNamed(container, "Mark all as read").input.click())
-  assert.ok(!listRailButtonsState.get().includes("mark-all"))
-  assert.equal(listRailButtonsState.get().length, 5)
+  assert.ok(!listToolsState.get().includes("mark-all"))
+  assert.equal(listToolsState.get().length, 5)
 })
 
 test("an empty pick is allowed: only More stays", async () => {
@@ -83,6 +94,6 @@ test("an empty pick is allowed: only More stays", async () => {
   ]) {
     await act(async () => rowNamed(container, name).input.click())
   }
-  assert.deepEqual(settingsState.get().listRailButtons, [])
+  assert.deepEqual(settingsState.get().listTools, [])
   assert.ok(rowsOf(container).every((row) => !row.input.checked))
 })

@@ -106,6 +106,15 @@ height. Width and fold changes still take effect immediately.
 
 `fitReaderRail` folds what does not fit at 44px into More, by the rail's height or the bar's width.
 
+**Words on the side rail** [lead, 2026-12-30]. Each button of the side rail is the same cell as the
+list's (`RailActionCell`): a 44px glass button with its name under it (Next, Save / Saved, Mark
+unread / Mark read, Full text, Summary, Text, Share or Original, More), in a 76px gutter.
+`fitWordedRail` counts cells of 74px against the rail's height (below a horizontal hinge, its
+segment) before painting, 8px apart or 4px. What does not fit goes to More from the lowest priority:
+Summarize, Status, Fetch, Share or Open, the last of these first. Next, Save, Text and More stay;
+where those four do not fit, no button has a word and `fitReaderRail` decides as above. Back and Full
+screen never have one.
+
 `resolveReaderRailOrder`: Next, Save (star icon), Mark read / unread, Fetch original content, Summarize
 (only with AI on), Share (or Open original without Web Share), More. Round glass buttons, 48px (44px
 on compact screens and folds), each with an accessible name and a tooltip; state is said in the name

@@ -361,9 +361,12 @@ export const buildReaderRailItems = ({
   summary,
   textAction,
 }) => {
+  // The words under the side rail's buttons (ReaderRail draws them where they fit).
+  const word = (key) => polyglot.t(`reader.rail.${key}`)
   const railItemsByKey = {
-    text: textAction,
+    text: { ...textAction, word: word("text") },
     next: {
+      word: word("next"),
       disabled: !canNavigateNext || isResolving,
       icon: <IconArrowDown />,
       key: "next",
@@ -371,6 +374,7 @@ export const buildReaderRailItems = ({
       onClick: navigateToNextArticle,
     },
     star: {
+      word: word(isStarred ? "saved" : "save"),
       icon: isStarred ? <IconStarFill /> : <IconStar />,
       key: "star",
       label: isStarred
@@ -381,12 +385,16 @@ export const buildReaderRailItems = ({
       tone: "later",
     },
     status: {
+      word: word(isUnread ? "mark_read" : "mark_unread"),
+      // The written words are the whole name: "Mark as read" does not hold "Mark read".
+      spoken: word(isUnread ? "mark_read" : "mark_unread"),
       icon: isUnread ? <IconCheckCircle /> : <IconRecord />,
       key: "status",
       label: actionLabels.status,
       onClick: () => handleToggleStatus(activeContent),
     },
     fetch: {
+      word: word("fetch"),
       busy: isOriginalContentLoading,
       disabled: isOriginalContentFetchDisabled,
       icon: isOriginalContentLoading ? <IconLoading /> : <IconCloudDownload />,
@@ -395,6 +403,7 @@ export const buildReaderRailItems = ({
       onClick: handleFetchOriginalContent,
     },
     summarize: {
+      word: word("summarize"),
       icon: <IconThunderbolt />,
       key: "summarize",
       label: actionLabels.summarize,
@@ -403,18 +412,22 @@ export const buildReaderRailItems = ({
       tone: "summarize",
     },
     share: {
+      word: word("share"),
+      spoken: word("share_name"),
       icon: <IconShareExternal />,
       key: "share",
       label: polyglot.t("article_card.share_tooltip"),
       onClick: handleShare,
     },
     open: {
+      word: word("open"),
       icon: <IconLaunch />,
       key: "open",
       label: polyglot.t("reader_chrome.open_original"),
       onClick: () => handleOpenLinkExternally(activeContent),
     },
     more: {
+      word: word("more"),
       expanded: isMoreSheetVisible,
       icon: <IconMore />,
       key: "more",

@@ -1,5 +1,9 @@
 import { cards, entryIds, hitExtent } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
+
+// Refresh is in More unless the owner chose it for the rail.
+const REFRESH_ON_RAIL = { listTools: EVERY_LIST_TOOL }
 
 const authToken = (page) =>
   page.evaluate(() => {
@@ -81,7 +85,7 @@ test.describe("F12 Miniflux failures", () => {
     openApp,
     mock,
   }) => {
-    const { page } = await openApp({ path: "/all" })
+    const { page } = await openApp({ path: "/all", settings: REFRESH_ON_RAIL })
     await expect(cards(page).first()).toBeVisible()
     await mock.fault("entries", "401")
 
@@ -140,7 +144,7 @@ test.describe("F12 Miniflux failures", () => {
     openApp,
     mock,
   }) => {
-    const { context, page } = await openApp({ path: "/all" })
+    const { context, page } = await openApp({ path: "/all", settings: REFRESH_ON_RAIL })
     await expect(cards(page).first()).toBeVisible()
     const loadedIds = await entryIds(page)
 
@@ -163,7 +167,7 @@ test.describe("F12 Miniflux failures", () => {
     openApp,
     mock,
   }) => {
-    const { context, page } = await openApp({ path: "/all" })
+    const { context, page } = await openApp({ path: "/all", settings: REFRESH_ON_RAIL })
     await expect(cards(page).first()).toBeVisible()
     const loadedIds = await entryIds(page)
     const loadedCount = await cards(page).count()

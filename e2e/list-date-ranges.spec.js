@@ -1,5 +1,6 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 /*
  * LIST-DATE — the list's date filter by period (Today, 3, 7 or 30 days) beside a single day, the
@@ -107,7 +108,11 @@ test("LIST-DATE-2-420: Mark all as read inside a period leaves the older stories
 test("LIST-DATE-3-951: on the open Duo the periods fit two by two and the chip joins the pills", async ({
   openApp,
 }) => {
-  const { page } = await openApp({ path: "/feed/1", ...DUO_OPEN, settings: { showStatus: "all" } })
+  const { page } = await openApp({
+    path: "/feed/1",
+    ...DUO_OPEN,
+    settings: { listTools: EVERY_LIST_TOOL, showStatus: "all" },
+  })
   await expect(cards(page).first()).toBeVisible()
   await page.getByRole("button", { name: "Select date" }).click()
   const group = page.getByRole("group", { name: "Period" })
@@ -231,7 +236,7 @@ test("LIST-DATE-5-420: Today holds the whole day, both midnights included", asyn
 test("LIST-DATE-6-884: a hint whose mouse left before it was drawn does not stay open", async ({
   openApp,
 }) => {
-  const { page } = await openApp({ path: "/all" })
+  const { page } = await openApp({ path: "/all", settings: { listTools: EVERY_LIST_TOOL } })
   const button = page.getByRole("button", { name: "Select date" })
   const hint = page.getByRole("tooltip").filter({ hasText: "Select date" })
   await expect(cards(page).first()).toBeVisible()
@@ -266,34 +271,35 @@ test("LIST-DATE-6-884: a hint whose mouse left before it was drawn does not stay
 })
 
 test("LIST-DATE-7-884: a hint never holds the button it covers", async ({ openApp }) => {
-  const { page } = await openApp({ path: "/all" })
+  const { page } = await openApp({ path: "/all", settings: { listTools: EVERY_LIST_TOOL } })
   const button = page.getByRole("button", { name: "Select date" })
   const search = page.getByRole("button", { name: "Search", exact: true }).first()
   const hint = page.getByRole("tooltip").filter({ hasText: "Select date" })
   await expect(cards(page).first()).toBeVisible()
   await page.waitForLoadState("networkidle")
-  const { x, y, width, height } = await search.boundingBox()
-  const centre = { x: x + width / 2, y: y + height / 2 }
+  const covered = await search.boundingBox()
   await button.hover()
-  // Drawn and settled over the next button, or the test proves nothing.
+  // Drawn and settled over the end of the next button, or the test proves nothing. The buttons have
+  // their names under them, so the hint reaches the button's foot and not its middle.
+  const target = { x: covered.x + covered.width / 2, y: 0 }
   await expect
     .poll(async () => {
       const box = await hint.boundingBox()
-      return Boolean(
-        box &&
-        centre.x > box.x &&
-        centre.x < box.x + box.width &&
-        centre.y > box.y &&
-        centre.y < box.y + box.height,
-      )
+      if (!box) {
+        return 0
+      }
+      const top = Math.max(box.y, covered.y)
+      const bottom = Math.min(box.y + box.height, covered.y + covered.height)
+      target.y = (top + bottom) / 2
+      return target.x > box.x && target.x < box.x + box.width ? bottom - top : 0
     })
-    .toBe(true)
+    .toBeGreaterThan(2)
   await page.waitForTimeout(300)
   await expect(hint).toBeVisible()
 
   // From one button straight to the other: the mouse is on the hint before the hint can leave.
-  await page.mouse.move(centre.x, centre.y)
-  await page.mouse.click(centre.x, centre.y)
+  await page.mouse.move(target.x, target.y)
+  await page.mouse.click(target.x, target.y)
   await expect(page.getByRole("dialog")).toBeVisible()
   await expect(hint).toBeHidden()
 })

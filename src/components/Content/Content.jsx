@@ -28,6 +28,7 @@ import useDocumentTitle from "@/hooks/useDocumentTitle"
 import useKeyHandlers from "@/hooks/useKeyHandlers"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListHeaderInset, { LIST_HEADER_INSET_PROPERTY } from "@/hooks/useListHeaderInset"
+import useListRailFit from "@/hooks/useListRailFit"
 import useMarkSelectedRead from "@/hooks/useMarkSelectedRead"
 import useReaderNavigation from "@/hooks/useReaderNavigation"
 import useReaderPanes from "@/hooks/useReaderPanes"
@@ -414,6 +415,11 @@ const Content = ({
   })
   const bookFold = useStore(bookFoldState)
   const isListDocked = Boolean(bookFold && isRailLayout && isDetailLayerActive && isReaderDocked)
+  const [listRailRef, listRailWords] = useListRailFit({
+    select: selection.isAvailable && !selection.isSelectionMode,
+    source: info.from,
+    undo: !isShortWindow,
+  })
   const isListCovered = isDetailLayerActive && !isReaderDocked
   const isEntryColFullWidth = isSplit
     ? !isDetailLayerActive
@@ -557,6 +563,8 @@ const Content = ({
               />
               {isRailLayout ? (
                 <div
+                  ref={listRailRef}
+                  {...listRailWords}
                   aria-label={polyglot.t("article_list.controls_label")}
                   className={isListDocked ? "list-control-rail-hidden" : "list-control-rail"}
                   role="group"

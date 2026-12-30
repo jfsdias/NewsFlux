@@ -1,4 +1,5 @@
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 /*
  * LISTS-FINAL — the last list defects of the design audit, one scenario each, asserted as
@@ -148,7 +149,10 @@ test("LISTS-FINAL-3: a disabled rail button keeps the size and round shape of it
   mock,
   openApp,
 }) => {
-  const enabled = await openList(openApp, { viewport: DUO_OPEN })
+  const enabled = await openList(openApp, {
+    viewport: DUO_OPEN,
+    settings: { listTools: EVERY_LIST_TOOL },
+  })
   const olderEnabled = enabled.page.locator(".mark-older-read-trigger")
   await expect(olderEnabled).toBeEnabled()
   const reference = await buttonBox(olderEnabled)
@@ -159,7 +163,10 @@ test("LISTS-FINAL-3: a disabled rail button keeps the size and round shape of it
   expect(reference.width).toBe(refresh.width)
 
   await mock.fault("entries", "slow")
-  const loading = await openList(openApp, { viewport: DUO_OPEN })
+  const loading = await openList(openApp, {
+    viewport: DUO_OPEN,
+    settings: { listTools: EVERY_LIST_TOOL },
+  })
   const older = loading.page.locator(".mark-older-read-trigger")
   await expect(older).toBeDisabled()
   const disabledOlder = await buttonBox(older)

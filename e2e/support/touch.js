@@ -32,3 +32,21 @@ export const dispatchDrag = async (page, { from, stepMs = 0, to, whileHeld }) =>
 /** One finger down the page. */
 export const dispatchPull = (page, { fromY, toY, whileHeld, x = 200 }) =>
   dispatchDrag(page, { from: { x, y: fromY }, to: { x, y: toY }, whileHeld })
+
+/** Waits for a list to stop sliding: a tap while it slides only stops it, as on a phone. */
+export const scrollStandsStill = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        let timer
+        const wait = () => {
+          clearTimeout(timer)
+          timer = setTimeout(() => {
+            document.removeEventListener("scroll", wait, true)
+            resolve()
+          }, 200)
+        }
+        document.addEventListener("scroll", wait, true)
+        wait()
+      }),
+  )

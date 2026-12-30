@@ -205,6 +205,12 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
   tries by itself when the connection returns. Large text makes the box grow instead of cutting words.
   So does a narrow audio player (the Duo, about 346 px): the notice takes two lines there.
   An audio that waits to be asked (`preload="none"`) says nothing before the tap.
+- **The rail says its names** [lead, 2026-12-30]. Each button of the side rail is a cell: the round
+  glass button, 44 px, with its name under it (12 px, up to two lines, never cut), and the whole
+  cell is the target. Where they do not all fit, actions fold into More by cell height: Share or
+  Open, Fetch, Status, Summarize. Next, Save, Text and More stay; only where those four do not fit
+  do all the words go, and the rail is the one without them. Full screen, Back and the bottom bar
+  have no words.
 - **Fade behind the bar** [owner, 2026-12-25]. With the bottom bar, the text fades into the reading
   theme's surface over the last 96 px of the story's pane (plus the safe area). It comes and goes
   with the bar, never takes a tap, and is off in forced colours and print.
@@ -397,11 +403,16 @@ No red cross and no red tone for reading a story: it is not a destructive action
   the list stays the same: content moves only with the finger.
 - **List control rail (wide windows):** the round buttons beside the list are search, date filter,
   sort, select; mark older as read, refresh, mark all as read. The owner picks which ones stay in
-  Settings › Appearance › List buttons (default all seven, empty pick valid); the others move to the
-  rail's More button, which closes the first group so Mark all stays last, and whose menu ends with
-  "Choose buttons". Mark all as read is the one filled button and goes dim with nothing to mark. Undo
-  is always the rail's last button and is not one of the choosable ones; nothing in the rail moves
-  when an offer comes or goes. Under 520px of height the rail uses 44px buttons with 4px gaps.
+  Settings › Appearance › List buttons (default Search and Mark all as read, empty pick valid); the
+  others move to the rail's More button, which closes the first group so Mark all stays last, and
+  whose menu ends with "Choose buttons". Mark all as read is the one filled button and goes dim with
+  nothing to mark. Undo is always the rail's last button and is not one of the choosable ones; nothing
+  in the rail moves when an offer comes or goes.
+  **Each button says its name** [lead, 2026-12-30]: a cell of a 44px glass button with its word under
+  it (12px, up to two lines, never cut), 64 × 74px, the whole of it the target, in a 72px gutter.
+  Cells stand 8px apart, 4px when the height asks for it. When they still do not fit, every word goes
+  together and the rail is the plain one; it never scrolls and never has some words and not others.
+  Under 520px of height the plain rail uses 44px buttons with 4px gaps.
   On an open book the rail is not drawn beside a story: More, Mark all as read and Undo stand at the
   end of the pinned bar of the filters, and the list takes the whole width of its page. On touch every
   icon of the rail and the bar is 20px, at any size of text. The question of Mark all as read opens

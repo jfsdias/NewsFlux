@@ -108,6 +108,7 @@ const replaceSnapshot = ({ settings, hotkeys, expandedCategories, mutes }) => {
 // Learning is consent-bound to this browser and is never carried by a backup (NF-0903).
 const getExportableSettings = ({
   homePage: _legacyHomePage,
+  listRailButtons: _legacyListRailButtons,
   learnFromReading: _learnFromReading,
   ...exportableSettings
 }) => exportableSettings

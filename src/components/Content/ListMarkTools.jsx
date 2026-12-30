@@ -8,7 +8,7 @@ import UndoSlot from "@/components/ui/UndoSlot"
 import useListActionHost from "@/hooks/useListActionHost"
 import { contentState } from "@/store/contentState"
 import { unreadTotalState } from "@/store/dataState"
-import { listRailButtonsState } from "@/store/settingsState"
+import { listToolsState } from "@/store/settingsState"
 import { resolveListRailVisibleButtons } from "@/utils/list-rail-buttons"
 
 /**
@@ -25,9 +25,7 @@ import { resolveListRailVisibleButtons } from "@/utils/list-rail-buttons"
 const ListMarkTools = ({ docked, dockTarget, markAll, showRailUndo, source }) => {
   const { entries, total } = useStore(contentState, { keys: ["entries", "total"] })
   const unreadTotal = useStore(unreadTotalState)
-  const isInRail = resolveListRailVisibleButtons(useStore(listRailButtonsState)).includes(
-    "mark-all",
-  )
+  const isInRail = resolveListRailVisibleButtons(useStore(listToolsState)).includes("mark-all")
   const [railTarget, setRailTarget] = useState(/** @type {HTMLElement | null} */ (null))
   const host = useListActionHost(docked ? dockTarget : railTarget, () =>
     railTarget
@@ -50,7 +48,7 @@ const ListMarkTools = ({ docked, dockTarget, markAll, showRailUndo, source }) =>
             unavailable={!markAll || markAll.isUnavailable || (docked && hasNothingToMark)}
             onConfirm={markAll?.run}
           />
-          {(docked || showRailUndo) && <UndoSlot permanent />}
+          {(docked || showRailUndo) && <UndoSlot permanent rail={!docked} />}
         </>,
         host,
       )}

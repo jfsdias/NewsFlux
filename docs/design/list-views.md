@@ -76,11 +76,21 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   navigation rail: search, date filter, sort, select; a hairline; mark older as read, refresh, and
   mark all as read (the one accent-filled button, and only while there is something to mark: with
   nothing it goes dim and `aria-disabled` in its place, by the same rule as on phones,
-  `AUDIT-LISTS-8`). The list reserves `--list-gutter-end` (68px).
+  `AUDIT-LISTS-8`). The list reserves `--list-gutter-end` (72px).
   Group name: "List actions". All keyboard shortcuts are unchanged.
+  - **Words** [lead, 2026-12-30]. Under each button stands its name: Search, Dates, Sort, Select,
+    Mark older, Refresh, More, Mark all, Undo. A button with its word is one cell of 64 × 74px
+    (`RailActionCell`, the reader's rail too): the 44px button, the word at 12px on up to two lines,
+    never cut, and the whole cell takes the tap. A dim button dims its word, which keeps 3:1. The
+    accessible name begins with or holds the written word. A tooltip stays only where it says more
+    than the word. The rail counts its buttons against its height before painting
+    (`useListRailFit`): 8px between cells, else 4px, else no word at all and the plain rail of 48px
+    buttons. It never shows some words and not others, and never scrolls.
   - **Owner-chosen buttons.** The owner picks which buttons stay in the rail (Settings ›
-    Appearance › List buttons, default all seven, an empty pick valid); the rail renders them in the
-    canonical order above. When at least one applicable button is hidden, a More button (same size
+    Appearance › List buttons, default Search and Mark all as read, an empty pick valid); the rail
+    renders them in the canonical order above. The choice is the setting `listTools`; the older
+    `listRailButtons` is only read once, and counts as a choice when it is not the old default of all
+    seven. When at least one applicable button is hidden, a More button (same size
     and look) closes the FIRST group, so Mark all stays last; an empty second group shows no
     hairline. More opens the list options menu with only the hidden actions (same labels, icons,
     values and enabled state as on phones), plus Search when it is hidden, and last "Choose
@@ -99,8 +109,8 @@ List and Editorial appearances only take the shared chrome; their rows are descr
     open.
   - **Undo.** The last button, directly under mark all as read, in every list (History and an empty
     pick included), dim and `aria-disabled` when there is nothing to undo (DESIGN.md §5.3). Under
-    520px of height the rail takes 44px buttons with 4px gaps; under 400px Undo is not mounted and a
-    fresh offer falls back to the snackbar.
+    520px of height the plain rail takes 44px buttons with 4px gaps; under 400px Undo is not mounted
+    and a fresh offer falls back to the snackbar.
 - **Phones held upright (COMPACT).** The glass header overlay stays: title with picker and count,
   then round 44px glass Search and More buttons 8px apart; pills and "Updated" on the second row,
   which folds away on scroll as before. Mark all as read and Undo close that row, 44px each, in the
@@ -108,14 +118,14 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   only lights Undo up (it also unfolds the header). Mark all as read also waits, dim, while a bulk
   mark or its Undo runs and for a moment after the jump to the next source, in the rail too
   (`MOBILE-LIST-27`). History has no Mark all as read.
-  - **What gives way.** Between the pills and the two buttons, spacing goes first, then words:
-    "18 unread" becomes "18" (the selected pill names it; screen readers keep the label), "Updated
-    44 min ago" becomes "44 min ago", "44 min", then nothing. From ten thousand the number alone is
-    "12k". Digits are never cut (`MOBILE-LIST-26`). Under 356px (371px in Portuguese) Mark all as
-    read leaves the row and stays in More. What the words need grows with the size of the text, so
-    at 200% they give way in wider windows, each one whole, never with an ellipsis; where the number
-    still has no room, the selected pill gives up its word and keeps its icon, its fill and its
-    accessible name (`AUDIT-LISTS-2`).
+  - **What gives way.** The count keeps the same word as the wide header ("18 unread", "1 não
+    lido"). From ten thousand it reads, for example, "12k unread". Spacing gives way first, then
+    "Updated 44 min ago" becomes "44 min ago", "44 min", and disappears. The number then takes the
+    line above its word, within the same row. The word is the last to go: before it does, the
+    selected pill gives up its own word to make room, and only where not even that is enough does
+    the number stand alone. Under 356px (371px in Portuguese) Mark all as read leaves the row and
+    stays in More. Refresh in More shows the age of the last completed update (`LIST-WORDS-A`,
+    `MOBILE-LIST-26`, `AUDIT-LISTS-2`).
   - Everything else stays in More, with "Mark all as read" right after Refresh too (not in History):
     it is there while the second row is folded. Nothing floats over the stories but the bottom bar.
 - **Cover (one source or one folder, Editorial).** The photo of the first story shown opens the

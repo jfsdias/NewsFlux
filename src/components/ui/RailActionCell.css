@@ -1,0 +1,60 @@
+/*
+ * One button of a rail and its word (docs/design/list-views.md, immersive-reader.md). The round
+ * button keeps its glass, focus ring and pressed look; its target grows to the whole cell. The
+ * sizes are RAIL_CELL_HEIGHT's (utils/rail-cell.js).
+ */
+.rail-action-cell {
+  display: contents;
+}
+
+.rail-action-cell[hidden],
+.rail-action-word {
+  display: none;
+}
+
+[data-rail-words] .rail-action-cell:not([hidden]) {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template-rows: 44px;
+  justify-items: center;
+  align-content: start;
+  inline-size: 64px;
+  block-size: 74px;
+}
+
+/* The button's box is 44px with its 1px border: the insets start inside it. */
+[data-rail-words] .rail-action-cell :is(button, button.arco-btn) {
+  position: relative;
+  overflow: visible;
+}
+
+[data-rail-words] .rail-action-cell.rail-action-cell button::after {
+  position: absolute;
+  inset: -1px -11px -31px;
+  border-radius: 0;
+  content: "";
+}
+
+/* Always 12px: it does not grow over the size of the navigation rail's words. Two lines at most
+   in either language, never cut. */
+[data-rail-words] .rail-action-word {
+  display: block;
+  max-inline-size: 100%;
+  margin-block-start: 2px;
+  color: var(--rail-word-ink, var(--nf-text-primary));
+  font: 400 12px/14px var(--nf-font-ui);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+/* A dim button dims its word, at 3:1 or better. */
+[data-rail-words]
+  .rail-action-cell:has(button:is(:disabled, [aria-disabled="true"], .arco-btn-disabled))
+  .rail-action-word {
+  color: color-mix(
+    in srgb,
+    var(--rail-word-ink, var(--nf-text-primary)) 58%,
+    var(--rail-word-surface, var(--nf-surface-content))
+  );
+}

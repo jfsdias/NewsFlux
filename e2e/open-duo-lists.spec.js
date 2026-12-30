@@ -1,6 +1,7 @@
 import { cards } from "./support/app.js"
 import { box, inBand, IPHONE_UA, LANDSCAPE, reader } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 import { toggle } from "./support/not-news.js"
 
 const openDuo = async (openApp, options = {}) => {
@@ -371,7 +372,8 @@ test("OPEN-DUO-ASIDE-refresh: a refresh with the row open lays its stories out a
   openApp,
 }) => {
   await mock.dataset("not-news")
-  const page = await openDuo(openApp)
+  // Refresh on the rail, as an owner who chose it has it.
+  const page = await openDuo(openApp, { settings: { listTools: ["refresh", "mark-all"] } })
   await openAside(page)
   const before = await page.locator(".aside-story").count()
   await mock.inject(8, { feed: 43, title: "These lamps are 45% off today only" })
@@ -420,7 +422,7 @@ test("OPEN-DUO-DOCK-TOOLS: beside a story the list takes its whole page and its 
   openApp,
 }) => {
   await mock.dataset("lists")
-  const page = await openDuo(openApp, { settings: { listRailButtons: ["refresh", "mark-all"] } })
+  const page = await openDuo(openApp, { settings: { listTools: ["refresh", "mark-all"] } })
   await expect(inRail(page, "Refresh")).toBeVisible()
   // One size of icon, in the rail and in the bar.
   const readIcons = (tools) =>
@@ -467,7 +469,8 @@ test("OPEN-DUO-DOCK-TOOLS: beside a story the list takes its whole page and its 
 test("OPEN-DUO-DOCK-FOCUS: closing the story takes the focus to the same button in the rail", async ({
   openApp,
 }) => {
-  const page = await openDuo(openApp)
+  // Every tool on the rail, so that it has no More of its own.
+  const page = await openDuo(openApp, { settings: { listTools: EVERY_LIST_TOOL } })
   for (const name of [MARK_ALL, "Undo", MORE]) {
     await openStory(page)
     await inBar(page, name).focus()
@@ -477,7 +480,7 @@ test("OPEN-DUO-DOCK-FOCUS: closing the story takes the focus to the same button 
       name === MORE ? rail(page).getByRole("button").first() : inRail(page, name),
     ).toBeFocused()
   }
-  const few = await openDuo(openApp, { settings: { listRailButtons: ["refresh"] } })
+  const few = await openDuo(openApp, { settings: { listTools: ["refresh"] } })
   await openStory(few)
   await inBar(few, MORE).focus()
   await closeStory(few)
@@ -499,7 +502,8 @@ test("OPEN-DUO-DOCK-MENU: More has all the rail had, its dialog outlives the sto
   await inBar(page, MORE).tap()
   await expect(page.getByRole("menuitem")).toHaveText([
     "Search",
-    "Refresh",
+    // Refresh tells the age of the list as its value.
+    /^RefreshUpdated /,
     "Select",
     "DateAny time",
     "SortNewest first",

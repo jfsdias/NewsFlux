@@ -1,5 +1,6 @@
 import { cards, entryIds } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 /**
  * NF-E01 residual validation (closes the open items of PR #295 / #299).
@@ -308,7 +309,7 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     mock,
   }) => {
     const seed = await seedDuplicates(mock)
-    const { page } = await openList(openApp)
+    const { page } = await openList(openApp, { settings: { listTools: EVERY_LIST_TOOL } })
     await showButton(page, 2).click()
     await expectCopies(page, seed.A.slice(1))
     await close(page)
@@ -379,7 +380,7 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     mock,
   }) => {
     const seed = await seedDuplicates(mock)
-    const { page } = await openList(openApp)
+    const { page } = await openList(openApp, { settings: { listTools: EVERY_LIST_TOOL } })
     expect(await firstIds(page, 3)).toEqual([seed.A[0], seed.U, seed.B[0]])
 
     await page.getByRole("button", { name: "Select", exact: true }).click()

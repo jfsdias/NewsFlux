@@ -4,8 +4,10 @@ import classNames from "classnames"
 import { useEffect, useId, useRef } from "react"
 
 import CustomTooltip from "./CustomTooltip"
+import RailActionCell from "./RailActionCell"
 
 import { polyglotState } from "@/hooks/useLanguage"
+import { listRailWordsState } from "@/hooks/useListRailFit"
 import { registerUndoSlot, undoNoticeState } from "@/utils/undo-notice"
 
 import "./UndoSlot.css"
@@ -14,12 +16,14 @@ import "./UndoSlot.css"
  * A fixed place for Undo in a list's or Home's own chrome, never over a story (DESIGN.md §5.3). It
  * registers with the undo-notice store and announces the offer in a hidden role="status" element,
  * which also describes the button. A `permanent` slot (lists) keeps the button, `aria-disabled` when
- * there is nothing to undo, and shows resting offers; Home's shows fresh ones only.
+ * there is nothing to undo, and shows resting offers; Home's shows fresh ones only. In the list's
+ * rail (`rail`) its name is written under it.
  */
-const UndoSlot = ({ plain = false, permanent = false }) => {
+const UndoSlot = ({ plain = false, permanent = false, rail = false }) => {
   const offer = useStore(undoNoticeState)
   const notice = permanent || !offer?.atRest ? offer : null
   const { polyglot } = useStore(polyglotState)
+  const hasWords = useStore(listRailWordsState)
   const statusId = useId()
 
   const statusRef = useRef(null)
@@ -60,9 +64,11 @@ const UndoSlot = ({ plain = false, permanent = false }) => {
         ) : null}
       </span>
       {button ? (
-        <CustomTooltip mini content={label}>
-          {button}
-        </CustomTooltip>
+        <RailActionCell word={rail ? polyglot.t("article_list.rail.undo") : null}>
+          <CustomTooltip mini content={label} disabled={rail && hasWords}>
+            {button}
+          </CustomTooltip>
+        </RailActionCell>
       ) : null}
     </>
   )

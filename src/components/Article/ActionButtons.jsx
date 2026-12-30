@@ -25,6 +25,7 @@ import useDesktopSidebar from "@/hooks/useDesktopSidebar"
 import useElementWidth from "@/hooks/useElementWidth"
 import useEntryActions from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
+import useRailRoom from "@/hooks/useRailRoom"
 import useReaderChromeVisibility from "@/hooks/useReaderChromeVisibility"
 import useReaderCommands from "@/hooks/useReaderCommands"
 import useReaderFullScreen from "@/hooks/useReaderFullScreen"
@@ -44,6 +45,7 @@ import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import { getHighlightsOfEntry } from "@/utils/highlights"
 import {
   fitReaderRail,
+  fitWordedRail,
   getReaderBarRoom,
   isReaderBarLayout,
   resolveReaderRailOrder,
@@ -270,11 +272,25 @@ const ActionButtons = ({
     saved: polyglot.t("reader_chrome.later_saved"),
     unsaved: polyglot.t("reader_chrome.later"),
   }
-  const { visible, overflow, pill } = fitReaderRail(
-    resolveReaderRailOrder({ bar: isBarLayout, canShare, canSummarize: summary.available }),
-    isBarLayout ? getReaderBarRoom(barWidth) : (fold?.bottomHeight ?? height),
-    { bar: isBarLayout, pillWidth },
-  )
+  const railOrder = resolveReaderRailOrder({
+    bar: isBarLayout,
+    canShare,
+    canSummarize: summary.available,
+  })
+  // The side rail's words: between the safe areas, above its own margin and under Full screen, or
+  // in the segment below a horizontal hinge. Keep the margins in step with ReaderRail.css.
+  const [railRef, railRoom, railFoot] = useRailRoom()
+  const railMargins = height <= 480 ? 6 : 16 + (fullScreen.isOffered ? 68 : 12)
+  const words = isBarLayout
+    ? null
+    : fitWordedRail(railOrder, fold ? fold.bottomHeight - 6 - railFoot : railRoom - railMargins)
+  const { visible, overflow, pill } = words
+    ? { ...words, pill: false }
+    : fitReaderRail(
+        railOrder,
+        isBarLayout ? getReaderBarRoom(barWidth) : (fold?.bottomHeight ?? height),
+        { bar: isBarLayout, pillWidth },
+      )
   applyReaderRailOverflow({ actionLabels, immersive, overflow, railItemsByKey, sheetGroups })
   const sheets = (
     <>
@@ -402,11 +418,13 @@ const ActionButtons = ({
           {isBarLayout && <div aria-hidden="true" className="reader-bar-fade" />}
           {isBarLayout && <ReaderSavePillShape ref={pillShapeRef} labels={pillLabels} />}
           <ReaderRail
+            ref={railRef}
             isVisible={isVisible}
             items={railItems}
             label={actionLabels.articleActions}
             tooltipPosition={isBarLayout ? "top" : isBrowsingRightToLeft ? "right" : "left"}
             visibilityState={visibilityState}
+            words={words}
           />
         </div>
         {sheets}

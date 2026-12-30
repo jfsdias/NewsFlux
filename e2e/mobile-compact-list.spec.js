@@ -1,5 +1,6 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 import { dispatchPull } from "./support/touch.js"
 
 /*
@@ -402,7 +403,7 @@ test("MOBILE-LIST-26: beside the two buttons the count and its time give up word
   const states = []
   const wholeLabel = {
     "en-US": { unread: (count) => `${count} unread`, all: (count) => `${count} stories` },
-    "pt-BR": { unread: (count) => `Não lidos: ${count}`, all: (count) => `${count} histórias` },
+    "pt-BR": { unread: (count) => `${count} não lidos`, all: (count) => `${count} histórias` },
   }
   for (const language of ["en-US", "pt-BR"]) {
     for (const showStatus of ["unread", "all"]) {
@@ -430,10 +431,10 @@ test("MOBILE-LIST-26: beside the two buttons the count and its time give up word
         await page.clock.fastForward("44:00")
         await expect(page.locator(".list-header-updated")).toContainText("44")
         await expect(page.locator(".list-header-count")).toHaveText(
-          wholeLabel[language][showStatus](count),
+          wholeLabel[language][showStatus](count > 9999 ? "123k" : count.toLocaleString(language)),
         )
         for (const width of [
-          320, 340, 356, 360, 371, 375, 382, 390, 402, 420, 422, 440, 475, 560,
+          320, 335, 340, 356, 360, 371, 375, 382, 390, 402, 420, 422, 440, 475, 560,
         ]) {
           await page.setViewportSize({ width, height: 800 })
           await expect
@@ -441,6 +442,13 @@ test("MOBILE-LIST-26: beside the two buttons the count and its time give up word
               page.locator(".list-header-collapsible-inner").evaluate((node) => node.clientWidth),
             )
             .toBe(width)
+          // The count settles with the frame that draws the new width, not before it.
+          await page.evaluate(
+            () =>
+              new Promise((resolve) => {
+                requestAnimationFrame(() => requestAnimationFrame(resolve))
+              }),
+          )
           const state = await page.evaluate(() => {
             const row = document.querySelector(".list-header-row-secondary")
             const number = row.querySelector(".list-header-count")
@@ -449,18 +457,20 @@ test("MOBILE-LIST-26: beside the two buttons the count and its time give up word
             const boxes = [...row.querySelectorAll("label, button")]
               .map((element) => element.getBoundingClientRect())
               .filter(({ width }) => width > 0)
-            const { content } = getComputedStyle(number, "::after")
             return {
               cut: [number, time]
+                .filter((element) => getComputedStyle(element).visibility === "visible")
                 .filter(
                   (element) =>
                     element.scrollWidth > element.clientWidth ||
                     element.getBoundingClientRect().width > status.width + 0.5,
                 )
                 .map((element) => element.textContent),
-              number: content === "none" ? number.textContent : content,
+              number: number.textContent.replaceAll(/\s+/gu, " ").trim(),
+              word: getComputedStyle(number.querySelector(".list-header-count-word")).opacity,
+              layout: row.querySelector(".list-header-status").dataset.countLayout,
               times: [...time.children]
-                .filter((element) => element.checkVisibility())
+                .filter((element) => element.checkVisibility({ visibilityProperty: true }))
                 .map((element) => element.textContent),
               overflow: row.scrollWidth - row.clientWidth,
               overlaps: boxes.filter(
@@ -474,7 +484,7 @@ test("MOBILE-LIST-26: beside the two buttons the count and its time give up word
         // With the number alone on the screen, the label is still read out whole.
         await page.setViewportSize({ width: 382, height: 800 })
         expect(await page.locator(".list-header-status").ariaSnapshot()).toContain(
-          wholeLabel[language][showStatus](count),
+          wholeLabel[language][showStatus](count > 9999 ? "123k" : count.toLocaleString(language)),
         )
       }
       await context.close()
@@ -486,8 +496,13 @@ test("MOBILE-LIST-26: beside the two buttons the count and its time give up word
     expect(state.overflow, where).toBeLessThanOrEqual(0)
     expect(state.overlaps, where).toBe(0)
     expect(state.times.length, where).toBeLessThanOrEqual(1)
+    // The word is on the screen, and the age goes before the count takes its two lines.
+    expect(state.word, where).toBe("1")
+    expect(state.times.length > 0 ? ["inline"] : ["inline", "stacked"], where).toContain(
+      state.layout,
+    )
     expect(state.number, where).toContain(
-      state.number.startsWith('"') && state.count > 9999 ? "123k" : String(state.count),
+      state.count > 9999 ? "123k" : state.count.toLocaleString(state.language),
     )
     // Where the row has no room for the button, the menu still marks all.
     const hasRoom = state.width >= (state.language === "pt-BR" ? 371 : 356)
@@ -621,7 +636,12 @@ test("MOBILE-LIST-7: loading shows row skeletons and a failed refresh keeps the 
 test("MOBILE-LIST-8: the open Fold keeps the footer controls and has no phone pill", async ({
   openApp,
 }) => {
-  const { page } = await openApp({ path: "/all", ...FOLD_OPEN, touch: true })
+  const { page } = await openApp({
+    path: "/all",
+    ...FOLD_OPEN,
+    touch: true,
+    settings: { listTools: EVERY_LIST_TOOL },
+  })
   await expect(cards(page).first()).toBeVisible()
   await expect(page.locator(".search-and-sort-bar-compact")).toHaveCount(0)
   await expect(page.locator(".mark-all-read-floating--compact")).toHaveCount(0)

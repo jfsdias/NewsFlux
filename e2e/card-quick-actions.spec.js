@@ -1,5 +1,6 @@
 import { cards, horizontalOverflow } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 // List rows and tiles name their actions button after the story ("More actions for …"); it stays
 // out of sight until the card is hovered or has keyboard focus (docs/design/list-views.md).
@@ -652,7 +653,10 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
     await expect(cards(listRun.page).first()).toBeVisible()
     await expect(cardActions(listRun.page)).toHaveCount(0)
 
-    const selectionRun = await openApp({ path: "/all", settings: { articleListLayout: "card" } })
+    const selectionRun = await openApp({
+      path: "/all",
+      settings: { articleListLayout: "card", listTools: EVERY_LIST_TOOL },
+    })
     const selectionTrigger = selectionRun.page.getByRole("button", { name: "Select", exact: true })
     await expect(selectionTrigger).toBeEnabled()
     await selectionTrigger.click()

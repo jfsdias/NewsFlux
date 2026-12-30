@@ -6,12 +6,13 @@ import {
   horizontalOverflow,
 } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 const closeArticle = (page) => page.getByRole("button", { name: "Back to list" }).first()
 // The read/unread toggle sits on the immersive reader's rail (the default reader); its name says
 // which way it goes.
 const readToggle = (page) =>
-  page.getByTestId("reader-rail").getByRole("button", { name: /^Mark as (un)?read$/i })
+  page.getByTestId("reader-rail").getByRole("button", { name: /^Mark (as )?(un)?read$/i })
 const toggleRead = async (page) => {
   await expect(readToggle(page)).toBeVisible()
   await readToggle(page).click()
@@ -93,7 +94,7 @@ test.describe("F06 Read and unread", () => {
     const { page } = await openApp({ path: "/all" })
     await cards(page).nth(2).click()
     await expect.poll(() => mock.readIds()).toContain(3)
-    expect(await readToggleLabel(page)).toMatch(/Mark as unread/i)
+    expect(await readToggleLabel(page)).toMatch(/Mark (as )?unread/i)
 
     await toggleRead(page)
 
@@ -113,7 +114,7 @@ test.describe("F06 Read and unread", () => {
     await expect
       .poll(async () => {
         const label = await readToggleLabel(page)
-        const shownAsRead = /Mark as unread/i.test(label)
+        const shownAsRead = /Mark (as )?unread/i.test(label)
         const readIds = await mock.readIds()
         return shownAsRead === readIds.includes(13)
       })
@@ -224,7 +225,10 @@ test.describe("F06 Read and unread", () => {
     const routeMutations = await mock.mutations()
     expect(routeMutations.filter(({ entryIds }) => entryIds.includes(149))).toEqual([])
 
-    const sessionRace = await openApp({ path: "/all" })
+    const sessionRace = await openApp({
+      path: "/all",
+      settings: { listTools: EVERY_LIST_TOOL },
+    })
     await expect(cards(sessionRace.page).first()).toBeVisible()
     let releaseSessionEntry
     let resolveSessionRequest
@@ -270,7 +274,7 @@ test.describe("F06 Read and unread", () => {
         outcome: "rejected",
       })
     await expect.poll(() => mock.readIds()).not.toContain(21)
-    expect(await readToggleLabel(mutationFailure.page)).toMatch(/Mark as read/i)
+    expect(await readToggleLabel(mutationFailure.page)).toMatch(/Mark (as )?read/i)
     expect(mutationFailure.errors).toEqual([])
     expect(await mock.mutations()).toEqual([
       { entryIds: [14], status: "read", outcome: "applied" },

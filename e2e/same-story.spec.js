@@ -3,6 +3,7 @@ import process from "node:process"
 import { cards, entryIds } from "./support/app.js"
 import { box, expectSplit, IPHONE_UA } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 const photos = [504, 505, 506, 507, 510, 511]
 const titles = [
@@ -295,6 +296,7 @@ test("SAME-STORY-5: selection keeps the list and sends no PUT", async ({ openApp
   const { page, puts } = await open({ openApp, mock }, 669, 951, "column", {
     themeMode: "light",
     language: "pt-BR",
+    listTools: EVERY_LIST_TOOL,
   })
   await expect(page.getByRole("button", { name: /Também em 2 fontes/ })).toBeVisible()
   await shot(page, "669-light")

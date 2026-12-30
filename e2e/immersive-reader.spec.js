@@ -30,6 +30,7 @@ const VIEWPORTS = {
 const articleContent = (page) => page.locator(".article-content")
 const rail = (page) => page.getByTestId("reader-rail")
 const hero = (page) => page.getByTestId("immersive-hero")
+const WITH_AI = process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED === "1"
 // Opens the first photo story from the list; returns the layers of each opening recorded so far.
 const openPhotoStory = async (page) => {
   const card = page.locator('a.article-entry[data-entry-id="601"]').first()
@@ -248,7 +249,7 @@ const scrollReaderBy = async (page, delta, steps = 8) => {
   }
 }
 
-const expectImmersiveFrame = async (page, { bar = false, fold = false } = {}) => {
+const expectImmersiveFrame = async (page, { bar = false, fold = false, folded = [] } = {}) => {
   await expect(articleContent(page)).toHaveAttribute("data-reader-presentation", "immersive")
   await expect(hero(page)).toHaveAttribute("data-image", "loaded")
   const reader = await articleContent(page).boundingBox()
@@ -281,21 +282,23 @@ const expectImmersiveFrame = async (page, { bar = false, fold = false } = {}) =>
     expect(title.y + title.height).toBeLessThanOrEqual(HINGE.top)
   }
 
-  // The rail: named round buttons of 44px or more, clear of every line of text.
+  // The rail: named round buttons of 44px or more, clear of every line of text. Where the words
+  // under them leave no room for all, the last to matter are in More.
   const buttons = rail(page).getByRole("button")
-  await expect(buttons).toHaveCount(7)
-  for (const name of [
-    "Next article",
-    "Save",
-    "Mark as read",
-    "Fetch original content",
-    "Text",
-    ...(fold && process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED === "1"
-      ? ["Summarize"]
-      : [/^(Share|Open original)$/]),
-    "More actions",
-  ]) {
-    await expect(rail(page).getByRole("button", { name })).toBeVisible()
+  await expect(buttons).toHaveCount(7 - folded.filter((action) => action !== "summarize").length)
+  for (const [action, name] of Object.entries({
+    next: "Next article",
+    star: "Save",
+    // "Mark read" under the button, where the rail has its words.
+    status: /^Mark (as )?read$/u,
+    fetch: /Fetch original content$/u,
+    text: /^Text$/u,
+    share: /^(Share|Open original)$/,
+    more: "More actions",
+  })) {
+    if (!folded.includes(action)) {
+      await expect(rail(page).getByRole("button", { exact: true, name })).toBeVisible()
+    }
   }
   for (const box of await buttons.evaluateAll((nodes) =>
     nodes.map((node) => ({
@@ -322,18 +325,27 @@ const expectImmersiveFrame = async (page, { bar = false, fold = false } = {}) =>
   if (bar) {
     await expectBottomBar(page)
   }
-  if (fold) {
+  if (folded.length > 0) {
     await rail(page).getByRole("button", { name: "More actions" }).click()
-    const share = page.getByRole("dialog", { name: "More" }).locator('[data-action="share"]')
-    await expect(share).toBeVisible()
-    if (process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED === "1") {
-      await expect(page.locator(".reader-action-sheet__item").first()).toHaveAttribute(
-        "data-action",
-        "share",
-      )
+    const sheet = page.getByRole("dialog", { name: "More" })
+    for (const action of folded) {
+      // "share" is "open" where the browser cannot share.
+      const also = action === "share" ? `, [data-action="open"]` : ""
+      await expect(sheet.locator(`[data-action="${action}"]${also}`)).toBeVisible()
     }
-    await share.click()
-    await expect(page.locator("body")).toHaveAttribute("data-shared", "yes")
+    if (fold) {
+      if (WITH_AI) {
+        await expect(page.locator(".reader-action-sheet__item").first()).toHaveAttribute(
+          "data-action",
+          "summarize",
+        )
+      }
+      await sheet.locator('[data-action="share"]').click()
+      await expect(page.locator("body")).toHaveAttribute("data-shared", "yes")
+    } else {
+      await page.keyboard.press("Escape")
+      await expect(sheet).toHaveCount(0)
+    }
   }
   return contrast
 }
@@ -341,9 +353,18 @@ const expectImmersiveFrame = async (page, { bar = false, fold = false } = {}) =>
 for (const [name, options] of [
   ["951-dark", { viewport: VIEWPORTS["951"], theme: "dark" }],
   ["951-light", { viewport: VIEWPORTS["951"], theme: "light" }],
-  ["678-dark", { viewport: VIEWPORTS["678"], theme: "dark" }],
+  ["678-dark", { viewport: VIEWPORTS["678"], theme: "dark", folded: ["fetch", "share"] }],
   ["466-dark", { viewport: VIEWPORTS["466"], theme: "dark", bar: true }],
-  ["fold-dark", { viewport: VIEWPORTS["951"], theme: "dark", fold: true }],
+  [
+    "fold-dark",
+    {
+      viewport: VIEWPORTS["951"],
+      theme: "dark",
+      fold: true,
+      // Below the hinge only the four that never fold keep their place.
+      folded: [...(WITH_AI ? ["summarize"] : []), "status", "fetch", "share"],
+    },
+  ],
 ]) {
   test(`IMMERSIVE-1-${name}: full-bleed hero, neutral AA body, title on the fade, a clear rail`, async ({
     mock,
@@ -362,6 +383,7 @@ for (const [name, options] of [
     const contrast = await expectImmersiveFrame(page, {
       bar: options.bar,
       fold: options.fold,
+      folded: options.folded,
     })
     // Neutral surfaces follow the selected polarity.
     const [r, g, b] = contrast.stageBackground.match(/\d+/g).map(Number)
@@ -413,7 +435,8 @@ for (const [name, options] of [
         .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
       expect(first.top).toBeGreaterThanOrEqual(346)
       expect(second.top).toBeGreaterThanOrEqual(first.bottom)
-      await expect(page.locator(".imm-stage")).toHaveCSS("--imm-pad-end", "66px")
+      // The rail has its words there too: 64px of cell, 4px from the edge.
+      await expect(page.locator(".imm-stage")).toHaveCSS("--imm-pad-end", "76px")
     }
     expect(errors).toEqual([])
   })
@@ -453,8 +476,10 @@ test("IMMERSIVE-3: every former reader action is still reachable from the rail o
     "aria-pressed",
     "true",
   )
-  await rail(page).getByRole("button", { name: "Mark as read" }).click()
-  await expect(rail(page).getByRole("button", { name: "Mark as unread" })).toBeVisible()
+  await rail(page)
+    .getByRole("button", { name: /^Mark (as )?read$/u })
+    .click()
+  await expect(rail(page).getByRole("button", { name: /^Mark (as )?unread$/u })).toBeVisible()
 
   await page.context().route(`${mock.url}/v1/entries/601/fetch-content*`, (route) =>
     route.fulfill({

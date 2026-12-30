@@ -25,15 +25,18 @@ import PinnedListName from "./PinnedListName.jsx"
 import SidebarTrigger from "./SidebarTrigger.jsx"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
+import RailActionCell from "@/components/ui/RailActionCell"
 import SourceHeaderMark from "@/components/ui/SourceHeaderMark"
 import useDateLabels from "@/hooks/useDateLabels"
 import useListActionHost from "@/hooks/useListActionHost"
+import { listRailWordsState } from "@/hooks/useListRailFit"
 import { setActiveContent } from "@/store/contentState"
 import { articleListLayoutState } from "@/store/settingsState"
 import { openSourceLook } from "@/store/sourceLookState"
 import { isArticleListDateFilterActive } from "@/utils/article-list-filter-scope"
-import { LIST_RAIL_BUTTON_ORDER, resolveListRailVisibleButtons } from "@/utils/list-rail-buttons"
+import { resolveListRailTools } from "@/utils/list-rail-buttons"
 import { pickHeroImage } from "@/utils/list-views"
+import { spokenName } from "@/utils/rail-cell"
 
 const ListControlRail = ({
   articleListError,
@@ -54,7 +57,7 @@ const ListControlRail = ({
   infoId,
   isArticleListReady,
   listEntries,
-  listRailButtons,
+  listTools,
   markAllAction,
   modalInputValue,
   openSearchModal,
@@ -88,6 +91,7 @@ const ListControlRail = ({
 
   const { formatListDate } = useDateLabels()
   const railMoreTriggerRef = useRef(null)
+  const hasWords = useStore(listRailWordsState)
   const isSourceView = infoFrom === "category" || infoFrom === "feed"
   const showCount = isArticleListReady && !articleListError && count >= 0
   // The magazine shows the first story's photo in the story itself (FeedMagazineItem).
@@ -99,36 +103,25 @@ const ListControlRail = ({
     ) : (
       <IconSortAscending aria-hidden="true" />
     )
-  // The owner chooses which buttons stay in the rail (Settings > Appearance > List buttons);
-  // the rest move to the rail's More, which closes the first group so Mark all stays last. A
-  // button that does not apply to this list today appears neither in the rail nor in More.
-  const chosenRailButtons = new Set(resolveListRailVisibleButtons(listRailButtons))
-  const selectApplicable = selectionAvailable && !selectionMode
-  const railButtonApplicable = {
-    "mark-all": infoFrom !== "history",
+  const { visible, menu } = resolveListRailTools(listTools, {
+    source: infoFrom,
     date: showDateFilter,
-    older: infoFrom !== "history",
-    refresh: true,
-    search: true,
-    select: selectApplicable,
-    sort: true,
-  }
-  const showRailButton = (key) => !docked && railButtonApplicable[key] && chosenRailButtons.has(key)
-  const hiddenRailKeys = LIST_RAIL_BUTTON_ORDER.filter(
-    (key) =>
-      railButtonApplicable[key] && (docked ? key !== "mark-all" : !chosenRailButtons.has(key)),
-  )
-  const showRailMore = hiddenRailKeys.length > 0
+    select: selectionAvailable && !selectionMode,
+    docked,
+  })
+  const showRailButton = (key) => visible.includes(key)
+  const railWord = (key) => polyglot.t(`article_list.rail.${key}`)
+  const selectLabel = polyglot.t("article_selection.select_articles")
   // An active search or date filter whose button is hidden stays noticeable on More.
   const railMoreActive =
     (!showRailButton("search") && !!filterString) ||
     (!showRailButton("date") && isArticleListDateFilterActive({ from: infoFrom, filterDate }))
-  const railMoreKeys = [...hiddenRailKeys, "look", "choose-buttons"]
+  const railMoreKeys = [...menu, "look", "choose-buttons"]
   const [railMoreTarget, setRailMoreTarget] = useState(null)
   const [dockMoreTarget, setDockMoreTarget] = useState(null)
   // Beside a story on an open book, More stands in the bar of the filters with the rest of the rail.
   const moreHost = useListActionHost(
-    showRailMore ? (docked ? dockMoreTarget : railMoreTarget) : null,
+    menu.length > 0 ? (docked ? dockMoreTarget : railMoreTarget) : null,
     () => railTarget?.querySelector("button:not(:disabled)"),
   )
   const railButtons = (
@@ -139,6 +132,7 @@ const ListControlRail = ({
           className="list-rail-button"
           expanded={searchModalVisible}
           icon={<IconSearch aria-hidden="true" />}
+          railWord={railWord("search")}
           tooltip={searchLabel}
           onClick={openSearchModal}
         />
@@ -149,36 +143,41 @@ const ListControlRail = ({
           filterDate={filterDate}
           from={infoFrom}
           polyglot={polyglot}
+          railWord={railWord("date")}
         />
       )}
       {showRailButton("sort") && (
-        <CustomTooltip mini content={sortLabel}>
-          <Button
-            aria-label={sortLabel}
-            className="nf-glass-control list-rail-button"
-            icon={sortIcon}
-            shape="circle"
-            onClick={toggleOrderDirection}
-          />
-        </CustomTooltip>
+        <RailActionCell word={railWord("sort")}>
+          <CustomTooltip mini content={sortLabel}>
+            <Button
+              aria-label={spokenName(sortLabel, railWord("sort"))}
+              className="nf-glass-control list-rail-button"
+              icon={sortIcon}
+              shape="circle"
+              onClick={toggleOrderDirection}
+            />
+          </CustomTooltip>
+        </RailActionCell>
       )}
       {showRailButton("select") && (
-        <CustomTooltip mini content={polyglot.t("article_selection.select_articles")}>
-          {/* Arco's Trigger wraps a disabled Button in a span and moves the button's className onto
-              that span, so the button loses the rail's size and glass classes. This slot is the
-              tooltip's child instead, and the disabled button keeps its own classes. */}
-          <span className="list-rail-button-slot">
-            <Button
-              ref={selectionTriggerRef}
-              aria-label={polyglot.t("article_selection.select_articles")}
-              className="nf-glass-control list-rail-button article-selection-trigger"
-              disabled={!isArticleListReady || Boolean(articleListError)}
-              icon={<IconCheckSquare aria-hidden="true" />}
-              shape="circle"
-              onClick={onEnterSelectionMode}
-            />
-          </span>
-        </CustomTooltip>
+        <RailActionCell word={railWord("select")}>
+          <CustomTooltip mini content={selectLabel} disabled={hasWords}>
+            {/* Arco's Trigger wraps a disabled Button in a span and moves the button's className onto
+                that span, so the button loses the rail's size and glass classes. This slot is the
+                tooltip's child instead, and the disabled button keeps its own classes. */}
+            <span className="list-rail-button-slot">
+              <Button
+                ref={selectionTriggerRef}
+                aria-label={spokenName(selectLabel, railWord("select"))}
+                className="nf-glass-control list-rail-button article-selection-trigger"
+                disabled={!isArticleListReady || Boolean(articleListError)}
+                icon={<IconCheckSquare aria-hidden="true" />}
+                shape="circle"
+                onClick={onEnterSelectionMode}
+              />
+            </span>
+          </CustomTooltip>
+        </RailActionCell>
       )}
       <span ref={setRailMoreTarget} className="list-rail-more-wrap" />
     </>
@@ -194,6 +193,7 @@ const ListControlRail = ({
         keys={railMoreKeys}
         markAllAction={markAllAction}
         polyglot={polyglot}
+        railWord={docked ? null : railWord("more")}
         searchLabel={searchLabel}
         searchValue={filterString || undefined}
         selectionAvailable={selectionAvailable}
@@ -203,6 +203,7 @@ const ListControlRail = ({
         sourceFeed={infoFrom === "feed" ? feed : undefined}
         // Selecting starts here where the rail has no Select: the focus comes back here after it.
         triggerRef={showRailButton("select") ? railMoreTriggerRef : selectionTriggerRef}
+        updatedAt={articleListUpdatedAt}
         dateValue={
           filterDate ? formatListDate(filterDate) : polyglot.t("article_list.menu_date_any")
         }

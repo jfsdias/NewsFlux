@@ -427,10 +427,8 @@ test("READER-SUMMARIZE-5: one tap on the rail's Summarize sends and the sheet sh
   })
   await page.waitForTimeout(500)
   expect(summaryRequests).toEqual([])
-  const button = page.getByTestId("reader-rail").getByRole("button", {
-    name: "Summarize",
-    exact: true,
-  })
+  // Led by the word under it ("Summary") where the rail has its words.
+  const button = page.getByTestId("reader-rail").getByRole("button", { name: /Summarize$/u })
   if (!AI_BUILD) {
     // Summaries are off in this build: the rail has no Summarize, whatever the account — nothing
     // is sent and no sheet opens (the scenario still runs and passes, the contract rejects

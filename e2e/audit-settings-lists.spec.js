@@ -1,5 +1,6 @@
 /* eslint-disable unicorn/consistent-function-scoping -- helpers must live inside page.evaluate */
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 /*
  * AUDIT-SET — Settings, Sources and list defects found by design audits, asserted as geometry,
@@ -380,7 +381,12 @@ test("AUDIT-SET-L4: a disabled rail button keeps the size and round shape of its
     path: null,
     ...WIDE,
     touch: true,
-    settings: { articleListLayout: "column", markReadBy: "manually", showStatus: "all" },
+    settings: {
+      articleListLayout: "column",
+      listTools: EVERY_LIST_TOOL,
+      markReadBy: "manually",
+      showStatus: "all",
+    },
   })
   await page.route("**/v1/entries?*", (route) => route.fulfill({ status: 500, json: {} }))
   await page.goto("/all")

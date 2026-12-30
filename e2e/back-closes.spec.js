@@ -1,5 +1,6 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 /*
  * BACK-CLOSES — Back (Android's gesture, the iPhone's edge swipe, a browser's button) belongs first
@@ -12,13 +13,13 @@ const more = (page) => page.getByRole("dialog", { name: "More", exact: true })
 const historyIndex = (page) => page.evaluate(() => history.state?.idx)
 
 // Home, then the list: Back from the list has a page of the app to go to.
-const openList = async (openApp, { width, height }) => {
+const openList = async (openApp, { width, height, settings }) => {
   const { page, errors } = await openApp({
     path: "/",
     width,
     height,
     touch: true,
-    settings: SETTINGS,
+    settings: { ...SETTINGS, ...settings },
   })
   await page.locator('main a[href="/category/1"]').first().click()
   await expect(page).toHaveURL(/\/category\/1$/)
@@ -158,7 +159,11 @@ test("BACK-CLOSES-5-420: Back leaves a selection of stories before the list", as
 test("BACK-CLOSES-6-1600: beside an open story the list keeps its selection and Back leaves the story", async ({
   openApp,
 }) => {
-  const { page, errors } = await openStory(openApp, { width: 1600, height: 900 })
+  const { page, errors } = await openStory(openApp, {
+    width: 1600,
+    height: 900,
+    settings: { listTools: EVERY_LIST_TOOL },
+  })
   await page.getByRole("button", { name: "Select", exact: true }).first().click()
   const selection = page.locator(".article-selection-controls").filter({ visible: true })
   await expect(selection).toBeVisible()
