@@ -357,9 +357,8 @@ const HomeEditorial = ({
           articleListSnapshotRevision > 0 &&
           articleListSnapshotRevision !== loadedRevision
         const { builtAt, isNew } = settle({ hasLoaded, isFirst: !shownGeneration })
-        if (hasLoaded) {
-          loadedRevision = articleListSnapshotRevision
-        }
+        // A list that failed was looked at too: Retry clears its error before it loads.
+        loadedRevision = articleListSnapshotRevision
         if (isNew) {
           commitEdition({ builtAt, snapshotRevision: articleListSnapshotRevision })
           return

@@ -76,8 +76,8 @@
   }
 }
 
-/* "Atualizado: agora mesmo" and "Atualização falhou". */
-@container home-title (width < 262px) {
+/* "Atualizado: agora mesmo" and "Atualização falhou", down to where the icon is alone. */
+@container home-title (160px <= width < 262px) {
   :lang(pt) .home-refresh-text-long,
   :lang(pt) .home-refresh-failed .home-refresh-text {
     display: none;

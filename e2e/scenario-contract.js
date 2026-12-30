@@ -938,6 +938,8 @@ export const EXPECTED_SCENARIOS = [
   { id: "HOME-REFRESH-11", state: "PASSED" },
   { id: "HOME-REFRESH-12", state: "PASSED" },
   { id: "HOME-REFRESH-13", state: "PASSED" },
+  { id: "HOME-REFRESH-14", state: "PASSED" },
+  { id: "HOME-REFRESH-15", state: "PASSED" },
   { id: "SAME-SERVER-1", state: "PASSED" },
   { id: "SAME-SERVER-2", state: "PASSED" },
   { id: "SAME-SERVER-3", state: "PASSED" },

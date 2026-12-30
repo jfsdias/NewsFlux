@@ -3,6 +3,17 @@ import { useCallback, useRef } from "react"
 import { contentState } from "@/store/contentState"
 import { isHomeEditionOld, isNewHomeEditionDue } from "@/utils/home-edition"
 
+/** The list loads next to its sources and counts, which may take longer and are not waited for. */
+const listLoadEnd = () =>
+  new Promise((resolve) => {
+    const unsubscribe = contentState.listen(({ isArticleListReady }) => {
+      if (isArticleListReady) {
+        unsubscribe()
+        resolve(null)
+      }
+    })
+  })
+
 /**
  * When a loaded Home becomes a new edition (see `@/utils/home-edition`). `refresh` is the reader
  * asking for one. `mayBeDue` is for the start of a load: what a new edition also needs is then asked
@@ -22,16 +33,20 @@ const useHomeEdition = ({ cardsRef, refreshArticleList }) => {
   const builtAtRef = useRef(/** @type {number | null} */ (null))
 
   const refresh = useCallback(async () => {
-    if (!refreshArticleList || !contentState.get().isArticleListReady) {
+    if (!refreshArticleList) {
       return
     }
+    // A load already on its way (Home reloading by itself) is the answer too.
     askedRef.current = true
-    const refreshed = refreshArticleList()
+    if (contentState.get().isArticleListReady) {
+      void refreshArticleList()
+    }
     if (contentState.get().isArticleListReady) {
       // No load started.
       askedRef.current = false
+      return
     }
-    await refreshed
+    await listLoadEnd()
   }, [refreshArticleList])
 
   const mayBeDue = useCallback(

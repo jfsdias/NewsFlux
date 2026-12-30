@@ -179,12 +179,6 @@ export default [
     },
   },
   {
-    files: ["src/components/Content/FooterPanel.jsx"],
-    rules: {
-      "max-lines": ["error", { max: 658 }],
-    },
-  },
-  {
     files: ["src/components/Article/ArticleEntry.jsx"],
     rules: {
       "max-lines": ["error", { max: 679 }],

@@ -506,7 +506,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   }
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-SKEL-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-LEAD-")).length, 7)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-REFRESH-")).length, 14)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-REFRESH-")).length, 16)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-EXCERPT-")).length, 2)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-WIDE-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("UNDO-STAY-")).length, 5)

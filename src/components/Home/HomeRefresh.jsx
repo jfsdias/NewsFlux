@@ -57,7 +57,7 @@ const HomeRefresh = ({ builtAt, onRefresh }) => {
         "home-refresh-busy": isRefreshing,
         "home-refresh-failed": hasFailed,
       })}
-      onClick={() => void onRefresh()}
+      onClick={isRefreshing ? undefined : () => void onRefresh()}
     >
       <IconRefresh aria-hidden="true" className="home-refresh-icon" />
       <span className={classNames("home-refresh-text", { "home-refresh-text-long": short })}>

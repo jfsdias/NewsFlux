@@ -375,6 +375,7 @@ test("HOME-REFRESH-9: in Portuguese too, also in its longest form", async ({ moc
   await mock.fault("entries", "500")
   await label(page).tap()
   for (const [width, height, shown] of [
+    [320, 700, ""],
     [420, 912, "Falhou"],
     [669, 951, "Atualização falhou"],
   ]) {
@@ -522,4 +523,58 @@ test("HOME-REFRESH-13: getting the server back moves nothing either, and the tim
   await expect(label(page)).toHaveAccessibleName(/7 min ago/u)
   expect(await scrollTop(page)).toBe(700)
   expect(await top(page, before.length)).toEqual(before)
+})
+
+test("HOME-REFRESH-14: a pull while Home reloads by itself is answered by that load", async ({
+  mock,
+  openApp,
+}) => {
+  const { context, page } = await openHome({ mock, openApp })
+  const before = await order(page)
+  const fresh = await publish(mock)
+  const releaseList = await hold(context, LIST)
+  const releaseSources = await hold(context, /\/v1\/feeds(?:\/counters)?$/u)
+
+  // Five minutes are too few for a new edition, unless the reader asks for one.
+  const asked = await listRequests(mock)
+  await comeBack(page, 5)
+  await expect(label(page)).toHaveAttribute("aria-disabled", "true")
+  await dispatchPull(page, { fromY: 220, toY: 520 })
+  await expect(pill(page)).toHaveText("Refreshing")
+  expect(await top(page, before.length)).toEqual(before)
+  releaseList()
+  await settled(page, mock, asked)
+  await expectOnTop(page, fresh)
+  await expect(label(page)).toHaveAccessibleName(/just now/u)
+  // And it is over with its list, though the sources are still on their way.
+  await expect(pill(page)).toHaveCount(0)
+  releaseSources()
+})
+
+test("HOME-REFRESH-15: Retry on a first load that failed says it is loading, not that all is read", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("morning")
+  const { context, page } = await openApp({
+    path: "/all",
+    touch: true,
+    settings: { markReadBy: "manually" },
+    ...AIR,
+  })
+  await expect(page.locator("a[data-entry-id]").first()).toBeVisible()
+  await mock.fault("entries", "500")
+  await page.locator('.compact-nav-items [data-nav-key="home"]').click()
+  const home = page.locator(".home-editorial")
+  const retry = home.getByRole("button", { name: "Retry", exact: true })
+  await expect(retry).toBeVisible()
+
+  await mock.fault("entries", "ok")
+  const releaseList = await hold(context, LIST)
+  await retry.click()
+  await expect(home).toHaveAttribute("aria-busy", "true")
+  await expect(home).not.toContainText("caught up")
+  releaseList()
+  await expect(home.locator("a[data-entry-id]").first()).toBeVisible()
+  await expect(label(page)).toHaveAccessibleName(/just now/u)
 })
