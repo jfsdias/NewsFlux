@@ -1,0 +1,15 @@
+/* The button wears the one look of a page's way on (ui/StateNotice.css). */
+.next-source {
+  display: flex;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 24px 16px 16px;
+}
+
+/* The open book: it stays on the left page, clear of the crease. */
+.app[data-book-fold] .next-source {
+  max-width: calc(
+    var(--nf-fold-left) - var(--medium-navigation-width, 0px) - env(safe-area-inset-left, 0px) -
+      12px
+  );
+}

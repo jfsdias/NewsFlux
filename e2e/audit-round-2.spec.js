@@ -143,13 +143,7 @@ test("AUDIT-R2-2: on a phone, an empty Unread All list shows 0, never the stale 
   })
   const allTab = page.getByTestId("compact-nav-all")
   await expect(allTab).toContainText(/\d+/)
-  const everything = await mock.json("/v1/entries?limit=500")
-  expect(everything.entries.length).toBeGreaterThan(0)
-  await fetch(`${mock.url}/v1/entries`, {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ entry_ids: everything.entries.map(({ id }) => id), status: "read" }),
-  })
+  await mock.markRead()
   await allTab.click()
   await expect(page.locator(".article-list-state[role='status']")).toBeVisible()
   await expect(page.getByText("0 unread", { exact: true })).toBeVisible()
@@ -295,7 +289,7 @@ for (const [name, viewport, layout, touch, canPull] of [
     mock,
     openApp,
   }) => {
-    await mock.fault("entries", "empty")
+    await mock.markRead()
     const { page } = await open(openApp, {
       viewport,
       touch,

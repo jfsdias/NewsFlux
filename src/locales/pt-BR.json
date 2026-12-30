@@ -468,6 +468,8 @@
     "no_unread_stories": "Nenhuma história não lida",
     "no_unread_hint": "Você está em dia. Puxe para baixo para verificar se há novas histórias.",
     "no_unread_hint_short": "Você está em dia.",
+    "no_unread_here_hint": "Puxe para baixo para buscar novas histórias.",
+    "next_source": "Próxima: %{title}",
     "no_starred_hint": "Salve uma história e ela aparece aqui.",
     "no_history_hint": "As histórias que você lê aparecem aqui.",
     "show_all": "Mostrar todos",

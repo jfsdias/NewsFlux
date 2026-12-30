@@ -145,6 +145,17 @@ const createMockClient = () => ({
     const response = await fetch(`${MOCK_URL}${path}`)
     return response.json()
   },
+  // Reads every story, as another device would, except those `keep` says to leave.
+  markRead: async (keep = () => false) => {
+    const response = await fetch(`${MOCK_URL}/v1/entries?limit=500`)
+    const { entries } = await response.json()
+    const ids = entries.filter((entry) => !keep(entry)).map(({ id }) => id)
+    await fetch(`${MOCK_URL}/v1/entries`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ entry_ids: ids, status: "read" }),
+    })
+  },
 })
 
 // A scenario can end while the app still asks for something: a route that was reading that answer

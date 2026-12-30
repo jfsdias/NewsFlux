@@ -94,7 +94,8 @@ test("LISTS-FINAL-1: error and empty-state copy wraps at word boundaries on a ph
   expect(await brokenWords(failed.page, ".article-list-state")).toEqual([])
   await failed.page.screenshot({ path: "test-results/audit-lists-final/f1-error-phone.png" })
 
-  await mock.fault("entries", "empty")
+  await mock.fault("entries", "ok")
+  await mock.markRead()
   const empty = await openList(openApp, {
     viewport: PHONE,
     layout: "editorial",
@@ -345,13 +346,7 @@ test("LISTS-FINAL-6: an empty Unread list does not sit next to an unread count",
   const allLink = page.locator('a[href="/all"]').first()
   await expect(allLink).toBeVisible()
   await expect(page.locator(".list-hero-count")).toContainText(/^\d+ unread/)
-  const everything = await mock.json("/v1/entries?limit=500")
-  expect(everything.entries.length).toBeGreaterThan(0)
-  await fetch(`${mock.url}/v1/entries`, {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ entry_ids: everything.entries.map(({ id }) => id), status: "read" }),
-  })
+  await mock.markRead()
 
   await allLink.click()
   await expect(page.locator(".article-list-state[role='status']")).toBeVisible()
