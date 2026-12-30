@@ -20,3 +20,46 @@
 .plyr__volume input[data-plyr="volume"]:hover {
   display: block;
 }
+
+/* The video's controls are 44px targets by their own size. Only sizes are set here: what Plyr hides
+   (captions, AirPlay, picture in picture without support) stays hidden, and its menu keeps its rows. */
+.plyr--video .plyr__controls {
+  flex-wrap: wrap;
+}
+
+.plyr--video .plyr__controls > .plyr__control,
+.plyr--video .plyr__controls .plyr__menu > .plyr__control,
+.plyr--video .plyr__controls .plyr__volume > .plyr__control {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 13px;
+}
+
+.plyr--video .plyr__menu__container .plyr__control {
+  min-height: 44px;
+}
+
+.plyr--video .plyr__progress__container input[type="range"] {
+  min-height: 44px;
+}
+
+/* A narrow player: the seek bar and the time take a row, the buttons the next, and the large Play
+   sits above the two rows. */
+@container reader (max-width: 599.98px) {
+  .plyr--video .plyr__controls {
+    padding-block-start: 0;
+  }
+
+  .plyr--video .plyr__controls .plyr__progress__container {
+    order: -2;
+    flex: 1 0 calc(100% - 64px);
+  }
+
+  .plyr--video .plyr__controls .plyr__time {
+    order: -1;
+  }
+
+  .plyr--video .plyr__control--overlaid {
+    top: calc(50% - 48px);
+  }
+}

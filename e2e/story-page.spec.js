@@ -1,6 +1,7 @@
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import process from "node:process"
 
+import { hitExtent } from "./support/app.js"
 import { box, IPHONE_UA } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
 
@@ -61,6 +62,17 @@ const shoot = async (page, device, name) => {
     }).toPass({ intervals: [250], timeout: 8000 })
     await writeFile(`${root}/${device.name}/${name}.png`, Buffer.from(frame, "base64"))
   }
+}
+
+// A sheet still sliding in is measured where it is not going to be.
+const atRest = async (locator) => {
+  let seen = ""
+  await expect(async () => {
+    const now = JSON.stringify(await box(locator))
+    const still = now === seen
+    seen = now
+    expect(still).toBe(true)
+  }).toPass({ intervals: [250] })
 }
 
 // Read to the end as a reader does, so that what hides on the way down has hidden.
@@ -508,6 +520,247 @@ for (const [language, copy] of Object.entries(SUMMARY_COPY)) {
       }
     })
   }
+}
+
+const CONTROLS =
+  "button:visible, a[href]:visible, select:visible, textarea:visible, input:not([type=hidden]):visible, [role=button]:visible, [role^=menuitem]:visible, label.arco-radio-button:visible"
+
+// What a thumb cannot aim at: what is shown to a screen reader alone, or is not on the page shown.
+const isNoTarget = (node) => {
+  const rect = node.getBoundingClientRect()
+  return (
+    !node.isConnected ||
+    rect.width <= 2 ||
+    rect.height <= 2 ||
+    Boolean(node.closest("[inert], [aria-hidden=true], .visually-hidden, .a11y-visually-hidden")) ||
+    (node.tagName === "INPUT" && getComputedStyle(node).opacity === "0")
+  )
+}
+
+const isShort = ({ width, height }) => width < 44 || height < 44
+
+const targetOf = async (control) => {
+  const measure = async () => {
+    const { box: drawn, hit } = await hitExtent(control)
+    return {
+      drawn: `${Math.round(drawn.width)}×${Math.round(drawn.height)}`,
+      width: Math.ceil(hit.width),
+      height: Math.ceil(hit.height),
+    }
+  }
+  const first = await measure()
+  if (!isShort(first)) {
+    return first
+  }
+  // Under the fold of the screen or behind a bar: bring it to the middle and measure again.
+  await control.evaluate((node) => node.scrollIntoView({ block: "center", inline: "nearest" }))
+  // A long list takes no taps while it is still scrolling.
+  await expect
+    .poll(() => control.evaluate((node) => getComputedStyle(node).pointerEvents))
+    .not.toBe("none")
+  return measure()
+}
+
+/** The real target of every control under `root`. */
+const targetsOf = async (page, root, selectors = CONTROLS) => {
+  const sizes = []
+  for (const control of await page.locator(root).locator(selectors).elementHandles()) {
+    if (await control.evaluate(isNoTarget)) {
+      continue
+    }
+    const label = await control.evaluate((node) => {
+      const name =
+        node.getAttribute("aria-label") ||
+        node.getAttribute("title") ||
+        node.textContent.trim().replaceAll(/\s+/gu, " ") ||
+        node.dataset.plyr ||
+        node.classList[0] ||
+        node.tagName
+      return name.slice(0, 48)
+    })
+    sizes.push({ label, ...(await targetOf(control)) })
+  }
+  return sizes
+}
+
+const report = (device, recorded) => {
+  console.log(`Targets ${device.name}: ${JSON.stringify(recorded)}`)
+  for (const [name, sizes] of Object.entries(recorded)) {
+    expect.soft(sizes.length, name).toBeGreaterThan(0)
+    expect
+      .soft(
+        sizes.filter((size) => isShort(size)),
+        `${device.name} ${name}`,
+      )
+      .toEqual([])
+  }
+}
+
+const openSearch = async (page) => {
+  await page
+    .getByRole("button", { name: /^Search(?::|$)/u })
+    .first()
+    .tap()
+  return page.getByRole("textbox", { name: "Search article titles and content" })
+}
+
+for (const device of DEVICES) {
+  test(`STORY-PAGE-D-lists-${device.name}: every control of the lists has a 44px target`, async ({
+    mock,
+    openApp,
+  }) => {
+    test.setTimeout(120_000)
+    await mock.dataset("morning")
+    const page = await openDevice(openApp, device, { provisionedApiKey: true })
+    const recorded = {}
+    for (const [name, path, ready, root] of [
+      ["catch-up", "/catch-up", ".mag-page", ".morning-edition"],
+      ["discover", "/discover", ".discover-chips", ".discover-page"],
+      ["sources", "/sources", ".sources-category", ".sources-page"],
+      ["list", "/all", ".entry-list a.article-entry", ".entry-col"],
+    ]) {
+      await page.goto(path)
+      await expect(page.locator(ready).first()).toBeVisible()
+      await shoot(page, device, name)
+      recorded[name] = await targetsOf(page, root)
+    }
+    if (device.fold) {
+      await mock.dataset("lists")
+      await page.goto("/feed/21")
+      await expect(page.getByRole("button", { name: "Look of this source" })).toBeVisible()
+      await shoot(page, device, "05-source-header")
+      recorded["source-header"] = await targetsOf(
+        page,
+        ".entry-col .list-hero, .entry-col .list-pill-bar",
+      )
+    }
+    report(device, recorded)
+  })
+
+  test(`STORY-PAGE-D-chips-${device.name}: the chips of a filtered list have 44px targets`, async ({
+    mock,
+    openApp,
+  }) => {
+    await mock.dataset("morning")
+    const page = await openDevice(openApp, device)
+    const recorded = {}
+    await page.goto("/all")
+    await expect(page.locator(".entry-list a.article-entry").first()).toBeVisible()
+    if (device.fold) {
+      await page.getByRole("button", { name: "Select date" }).tap()
+    } else {
+      await page.getByRole("button", { name: "More list options" }).tap()
+      await page.getByRole("menuitem", { name: /^Date/u }).tap()
+    }
+    await page.getByRole("button", { name: "Last 7 days" }).tap()
+    await expect(page.locator("button.active-date-filter")).toBeVisible()
+    const search = await openSearch(page)
+    await search.fill("city")
+    await search.press("Enter")
+    await expect(page.locator(".active-search-filter")).toBeVisible()
+    await expect(page.getByRole("dialog")).toBeHidden()
+    await shoot(page, device, "08-chips-date-search")
+    recorded["date-and-search"] = await targetsOf(
+      page,
+      ".entry-col",
+      ".active-search-filter button:visible, button.active-date-filter:visible",
+    )
+
+    await page.goto("/starred")
+    await expect(page.locator(".list-status-pills").first()).toBeVisible()
+    recorded.saved = await targetsOf(
+      page,
+      ".entry-col",
+      ".list-status-pills label.arco-radio-button:visible",
+    )
+
+    await page.goto("/all")
+    await expect(page.locator(".entry-list a.article-entry").first()).toBeVisible()
+    const words = await openSearch(page)
+    await words.fill("city")
+    const viewName = page.getByLabel("View name")
+    const myViews = page.getByRole("button", { name: "My views" })
+    await expect(viewName.or(myViews).first()).toBeVisible()
+    if (!(await viewName.isVisible())) {
+      await myViews.tap()
+    }
+    await viewName.fill("City stories")
+    await page.getByRole("button", { name: "Save this view" }).tap()
+    await expect(page.getByText("View saved on this browser.")).toBeVisible()
+    await page.getByRole("button", { name: /^Open /u }).tap()
+    await expect(page.locator(".active-smart-view")).toBeVisible()
+    await expect(page.getByRole("dialog")).toBeHidden()
+    await shoot(page, device, "10-chips-saved-view")
+    recorded["saved-view"] = await targetsOf(page, ".active-smart-view")
+    report(device, recorded)
+  })
+
+  test(`STORY-PAGE-D-story-${device.name}: the summary sheet and a video have 44px targets`, async ({
+    mock,
+    openApp,
+  }) => {
+    await mock.dataset("morning")
+    const page = await openDevice(openApp, device, { provisionedApiKey: true })
+    const recorded = {}
+    await mockServerSummary(page)
+    await page.goto("/catch-up")
+    await page
+      .getByTestId("magazine-page")
+      .first()
+      .getByRole("button", { name: "Summarize" })
+      .first()
+      .click()
+    const dialog = page.getByRole("dialog", { name: "Summary" })
+    await expect(dialog).toBeVisible()
+    if (AI_BUILD) {
+      await expect(dialog.getByText(SUMMARY_TEXT, { exact: true })).toBeVisible()
+    }
+    await atRest(dialog)
+    await shoot(page, device, "26-summary-sheet")
+    recorded.summary = await targetsOf(page, ".summary-sheet")
+
+    const clip = await readFile(new URL("support/stream.mp4", import.meta.url))
+    const entry = await mock.json("/v1/entries/501")
+    await page.route(`${mock.url}/v1/entries/501`, (route) =>
+      route.fulfill({
+        json: {
+          ...entry,
+          content: '<p>Story with a video.</p><video src="https://media.invalid/clip.mp4"></video>',
+        },
+      }),
+    )
+    await page.route("https://media.invalid/clip.mp4", (route) =>
+      route.fulfill({ contentType: "video/mp4", body: clip }),
+    )
+    await page.goto("/catch-up/entry/501")
+    const player = page.locator(".article-body .plyr--video")
+    const play = player.locator(".plyr__control--overlaid")
+    await expect(play).toBeVisible()
+    await player.evaluate((node) => node.scrollIntoView({ block: "center" }))
+    await shoot(page, device, "17-video")
+    recorded.video = await targetsOf(page, ".article-body .plyr--video")
+    // The large Play is not under the two rows of controls.
+    await player.evaluate((node) => node.scrollIntoView({ block: "center" }))
+    expect(await inReach(play)).toBe(true)
+
+    const settings = player.locator('.plyr__menu > button[data-plyr="settings"]')
+    await settings.click()
+    const menu = player.locator(".plyr__menu__container")
+    await expect(menu).toBeVisible()
+    await shoot(page, device, "17-video-settings")
+    recorded["video-menu"] = await targetsOf(
+      page,
+      ".article-body .plyr--video .plyr__menu__container",
+    )
+    // A row of the menu is still a row: as wide as the menu.
+    const row = menu.getByRole("menuitem").first()
+    const [rowBox, menuBox] = await Promise.all([box(row), box(menu)])
+    expect(rowBox.width).toBeGreaterThan(menuBox.width * 0.8)
+    // What this player cannot do (no captions, no AirPlay here) stays hidden.
+    await expect(player.locator('button[data-plyr="captions"]')).toBeHidden()
+    await expect(player.locator('button[data-plyr="airplay"]')).toBeHidden()
+    report(device, recorded)
+  })
 }
 
 for (const [language, copy] of Object.entries(SUMMARY_COPY)) {
