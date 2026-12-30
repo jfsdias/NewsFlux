@@ -75,8 +75,8 @@ export const showBulkReadUndo = ({
   const id = lasting ? getMarkAllReadUndoNotificationId(token) : warningId(token)
   const undoLabel = polyglot.t("actions.undo")
   let isUndone = false
-  const onUndo = (onConsume) =>
-    performCoordinatedMarkAllReadUndo({
+  const onUndo = async (onConsume) => {
+    const result = await performCoordinatedMarkAllReadUndo({
       token,
       undoActions,
       onConsume: () => {
@@ -104,6 +104,12 @@ export const showBulkReadUndo = ({
         }
       },
     })
+    // Another bulk change is being saved: the tap is said so, and the offer stays for a later one.
+    if (result.status === "busy" && isCurrent()) {
+      Notification.warning({ title: polyglot.t("actions.undo_busy"), content: "", duration: 4000 })
+    }
+    return result
+  }
   void sayCopiesRead(entryIds, () => isCurrent() && !isUndone, polyglot)
   const duration = MARK_ALL_READ_UNDO_DURATION_MS
   const onClose = () => undoActions.clear(token)

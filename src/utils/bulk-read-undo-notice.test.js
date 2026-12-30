@@ -5,6 +5,7 @@ import { beforeEach, test } from "node:test"
 import { atom } from "nanostores"
 
 const said = []
+const warned = []
 let counted
 let notice
 globalThis.__bulkReadUndo = {
@@ -14,7 +15,11 @@ globalThis.__bulkReadUndo = {
     remove: () => {},
     success: ({ title }) => said.push(title),
     warning: (warning) => {
-      notice = { onUndo: warning.btn.props.onClick }
+      if (warning.btn) {
+        notice = { onUndo: warning.btn.props.onClick }
+      } else {
+        warned.push(warning.title)
+      }
     },
   },
   atom,
@@ -68,6 +73,7 @@ const show = (type) =>
 
 beforeEach(() => {
   said.length = 0
+  warned.length = 0
   counted = {}
   counted.promise = new Promise((resolve) => {
     counted.tell = resolve
@@ -92,6 +98,24 @@ for (const type of ["success", "warning"]) {
     assert.deepEqual(said, [])
   })
 }
+
+test("a tap on Undo while another bulk change is saved says so, and the offer stays", async () => {
+  show("success")
+  const { markAllReadOperationCoordinator } = await import(
+    new URL("mark-all-read-undo.js", import.meta.url)
+  )
+  const lease = markAllReadOperationCoordinator.acquire(1)
+  assert.notEqual(lease, null)
+  const offer = notice
+  try {
+    await offer.onUndo(() => {})
+  } finally {
+    markAllReadOperationCoordinator.release(lease)
+  }
+  assert.equal(warned.length, 1)
+  assert.match(warned[0], /^actions\.undo_busy/)
+  assert.equal(notice, offer)
+})
 
 test("no copy, nothing to say", async () => {
   show("success")

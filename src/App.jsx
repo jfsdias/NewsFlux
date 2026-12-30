@@ -95,6 +95,16 @@ const App = () => {
       ? MEDIUM_RAIL_WIDTH
       : 0
 
+  // On the open book the rail's width reaches them as well, for a dialog to sit on the list's page.
+  useLayoutEffect(() => {
+    if (!bookFold) {
+      return
+    }
+    const { style } = document.body
+    style.setProperty("--medium-navigation-width", `${mediumNavigationColumnWidth}px`)
+    return () => style.removeProperty("--medium-navigation-width")
+  }, [bookFold, mediumNavigationColumnWidth])
+
   const collapseButtonRef = useRef(null)
   const detailCloseButtonRef = useRef(null)
   const pendingFocusTargetRef = useRef(null)

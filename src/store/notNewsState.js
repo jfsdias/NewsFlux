@@ -14,13 +14,9 @@ const asideState = computed(
     const isListEmpty = visible.length === 0
     // A list where everything is hidden says so instead of being blank.
     const items = isListEmpty && aside.length === 0 ? hidden : aside
-    // A list that loads again starts with the row closed.
-    const scope = JSON.stringify([
-      content.infoFrom,
-      content.infoId,
-      content.filterDate,
-      content.articleListUpdatedAt,
-    ])
+    // Another list or filter starts with the row closed. A reload of the same list (an Undo of a bulk
+    // mark, say) keeps it; an explicit refresh closes it (setAsideOpen(false), Content).
+    const scope = JSON.stringify([content.infoFrom, content.infoId, content.filterDate])
     const isOpen =
       items.length > 0 && (view.scope === scope ? view.isOpen : isListEmpty && aside.length > 0)
     // Until the last page is in, more news would push the row down under the reader's eyes. Catch up

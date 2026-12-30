@@ -46,6 +46,7 @@ import {
   setIsArticleLoading,
 } from "@/store/contentState"
 import { dataState, getDataSessionRevision } from "@/store/dataState"
+import { setAsideOpen } from "@/store/notNewsState"
 import {
   articleListRequestSettingsState,
   contentGestureSettingsState,
@@ -258,10 +259,11 @@ const Content = ({
 
   // Home's own refresh, while it is on the screen (useHomeEdition).
   const homeRefreshRef = useRef(null)
-  const fetchArticleListWithRelatedData = useCallback(
-    () => Promise.allSettled([fetchArticleList(), refreshFeedData()]),
-    [fetchArticleList, refreshFeedData],
-  )
+  const fetchArticleListWithRelatedData = useCallback(() => {
+    // An explicit refresh starts over: what is not news closes, as it does for another list.
+    setAsideOpen(false)
+    return Promise.allSettled([fetchArticleList(), refreshFeedData()])
+  }, [fetchArticleList, refreshFeedData])
 
   const fetchSingleEntry = useCallback(
     async (entryId) => {

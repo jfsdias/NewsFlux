@@ -107,6 +107,7 @@ export const buildShortcutPrompt = ({ title, text, language, length }) => {
   const lines = [
     "Summarize the news article below for a reader.",
     LENGTH_INSTRUCTIONS[length] ?? LENGTH_INSTRUCTIONS.standard,
+    "If the article is short, write less: one or two sentences and only the points it supports.",
     shortcutLanguageInstruction(language),
     "Use only what the article says. Do not add facts, opinions or links. Reply with plain text only.",
   ]

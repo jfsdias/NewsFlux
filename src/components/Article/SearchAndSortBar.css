@@ -107,11 +107,14 @@
   width: 400px;
 }
 
-/* The open book: in the middle of the list's page, the left one, clear of the crease. */
+/* The open book: in the middle of the list's page, the left one, clear of the rail and of the crease
+   (16px from each). */
 body:has(.app[data-book-fold]) .search-modal {
-  width: min(400px, calc(var(--nf-fold-left) - 32px));
+  --nf-page-left: calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px));
+  width: min(400px, calc(var(--nf-page-left) - 32px));
   margin-inline-start: calc(
-    (var(--nf-fold-left) - min(400px, calc(var(--nf-fold-left) - 32px))) / 2
+    var(--medium-navigation-width, 0px) +
+      (var(--nf-page-left) - min(400px, calc(var(--nf-page-left) - 32px))) / 2
   );
 }
 
