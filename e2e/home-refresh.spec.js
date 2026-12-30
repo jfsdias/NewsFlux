@@ -217,7 +217,7 @@ test("HOME-REFRESH-5: a refresh that fails says so where it was asked and leaves
 
   await mock.fault("entries", "500")
   await label(page).tap()
-  await expect(label(page)).toHaveAccessibleName("Refresh failed, Retry")
+  await expect(label(page)).toHaveAccessibleName("Updated 20 min ago, Refresh failed, Retry")
   expect(await order(page)).toEqual(before)
 
   // The time is the one of the order on the screen, whatever failed since.
@@ -280,11 +280,12 @@ const shownText = (page) =>
         .join("|"),
     )
 
-const checkRoom = async (page) => {
+const checkRoom = async (page, { ownLine = false } = {}) => {
   const target = await box(label(page))
   expect(target.width).toBeGreaterThanOrEqual(44)
   expect(target.height).toBeGreaterThanOrEqual(44)
-  // Clear of the name and of the controls beside it, and the header no taller for it.
+  // Clear of the name and of the controls beside it, and the header no taller for it: only a failure
+  // with no room beside the name has a line of its own, under them all.
   const { others, tall, without } = await page.locator(HEADER).evaluate((header) => {
     const button = header.querySelector("[data-testid=home-refresh]")
     const { height } = header.getBoundingClientRect()
@@ -296,15 +297,19 @@ const checkRoom = async (page) => {
     button.style.display = ""
     return { others: around, tall: height, without: alone }
   })
-  for (const { left, right } of others) {
-    expect(target.right <= left + 0.5 || target.left >= right - 0.5).toBe(true)
+  for (const { bottom, left, right } of others) {
+    const isBeside = target.right <= left + 0.5 || target.left >= right - 0.5
+    expect(ownLine ? target.top >= bottom - 0.5 : isBeside).toBe(true)
   }
-  expect(tall).toBe(without)
+  if (!ownLine) {
+    expect(tall).toBe(without)
+  }
   expect(await horizontalOverflow(page)).toBe(false)
 }
 
 /** Waits for the window's new layout, which takes a few frames after a resize. */
-const expectRoom = (page) => expect(() => checkRoom(page)).toPass({ timeout: 5000 })
+const expectRoom = (page, options) =>
+  expect(() => checkRoom(page, options)).toPass({ timeout: 5000 })
 
 test("HOME-REFRESH-8: the time is whole and easy to touch on every window, and the header no taller", async ({
   mock,
@@ -353,8 +358,8 @@ test("HOME-REFRESH-8: the time is whole and easy to touch on every window, and t
   await expectRoom(page)
   await mock.fault("entries", "500")
   await label(page).tap()
-  await expect.poll(() => shownText(page)).toBe("Failed")
-  await expectRoom(page)
+  await expect.poll(() => shownText(page)).toBe("Updated 44 min ago · Refresh failed")
+  await expectRoom(page, { ownLine: true })
 })
 
 test("HOME-REFRESH-9: in Portuguese too, also in its longest form", async ({ mock, openApp }) => {
@@ -374,17 +379,19 @@ test("HOME-REFRESH-9: in Portuguese too, also in its longest form", async ({ moc
   await page.setViewportSize({ width: 420, height: 912 })
   await mock.fault("entries", "500")
   await label(page).tap()
-  for (const [width, height, shown] of [
-    [320, 700, ""],
-    [420, 912, "Falhou"],
-    [669, 951, "Atualização falhou"],
+  for (const [width, height, shown, ownLine] of [
+    [320, 700, "Atualizado: agora mesmo · Atualização falhou", true],
+    [420, 912, "Falhou · agora", false],
+    [669, 951, "Atualizado: agora mesmo · Atualização falhou", false],
   ]) {
     await page.setViewportSize({ width, height })
     await expect.poll(() => shownText(page)).toBe(shown)
-    await expectRoom(page)
+    await expectRoom(page, { ownLine })
   }
   // What is seen is part of what is said.
-  await expect(label(page)).toHaveAccessibleName("Atualização falhou, Tentar novamente")
+  await expect(label(page)).toHaveAccessibleName(
+    "Atualizado: agora mesmo, Atualização falhou, Tentar novamente",
+  )
 })
 
 const LIST = /\/v1\/entries\?.*status=unread/u
@@ -464,7 +471,7 @@ test("HOME-REFRESH-11: a refresh is over with its list, whatever else is still o
   // It failed: coming back later is not the refresh asked for before.
   await mock.fault("entries", "500")
   await label(page).tap()
-  await expect(label(page)).toHaveAccessibleName("Refresh failed, Retry")
+  await expect(label(page)).toHaveAccessibleName("Updated just now, Refresh failed, Retry")
   await mock.fault("entries", "ok")
   await scrollTo(page, 700)
   let asked = await listRequests(mock)
@@ -477,7 +484,7 @@ test("HOME-REFRESH-11: a refresh is over with its list, whatever else is still o
   // And the end of the first one does not call off the second.
   await mock.fault("entries", "500")
   await label(page).tap()
-  await expect(label(page)).toHaveAccessibleName("Refresh failed, Retry")
+  await expect(label(page)).toHaveAccessibleName("Updated 5 min ago, Refresh failed, Retry")
   await mock.fault("entries", "ok")
   const releaseList = await hold(context, LIST)
   asked = await listRequests(mock)

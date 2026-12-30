@@ -68,7 +68,9 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 - **Control rail (MEDIUM and DESKTOP window classes, list column only).** Round 44px glass
   buttons, 8px apart, vertically centred on the trailing edge of the list column, never over the
   navigation rail: search, date filter, sort, select; a hairline; mark older as read, refresh, and
-  mark all as read (the one accent-filled button). The list reserves `--list-gutter-end` (68px).
+  mark all as read (the one accent-filled button, and only while there is something to mark: with
+  nothing it goes dim and `aria-disabled` in its place, by the same rule as on phones,
+  `AUDIT-LISTS-8`). The list reserves `--list-gutter-end` (68px).
   Group name: "List actions". All keyboard shortcuts are unchanged.
   - **Owner-chosen buttons.** The owner picks which buttons stay in the rail (Settings ›
     Appearance › List buttons, default all seven, an empty pick valid); the rail renders them in the
@@ -96,7 +98,10 @@ List and Editorial appearances only take the shared chrome; their rows are descr
     "18 unread" becomes "18" (the selected pill names it; screen readers keep the label), "Updated
     44 min ago" becomes "44 min ago", "44 min", then nothing. From ten thousand the number alone is
     "12k". Digits are never cut (`MOBILE-LIST-26`). Under 356px (371px in Portuguese) Mark all as
-    read leaves the row and stays in More.
+    read leaves the row and stays in More. What the words need grows with the size of the text, so
+    at 200% they give way in wider windows, each one whole, never with an ellipsis; where the number
+    still has no room, the selected pill gives up its word and keeps its icon, its fill and its
+    accessible name (`AUDIT-LISTS-2`).
   - Everything else stays in More, with "Mark all as read" right after Refresh too (not in History):
     it is there while the second row is folded. Nothing floats over the stories but the bottom bar.
 - **Cover (one source or one folder, Editorial).** The photo of the first story shown opens the
@@ -125,6 +130,15 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   named by a removable pill ("Last 7 days ×", or "Dec 20" for one day): beside the status pills in
   the rail windows, under them on phones, where it folds away with that row. An open view shows its
   date among its own chips instead.
+- **Search in force.** The list names what was searched in the same kind of pill, before the date's:
+  a magnifier, the words and a cross. The words open the search with them inside; the cross clears
+  it and brings the list back. Two targets of 44px. Only a query longer than the row is shortened,
+  by an ellipsis, and its accessible name keeps it whole. An open view already names its query among
+  its own chips, so there the pill does not show (`AUDIT-LISTS-3` to `-5`).
+- **Search dialog (rail windows).** The field comes first and nothing else is in the way: "My views"
+  shows once there is something to save or a view exists. On an open book the dialog stays on the
+  left page, the list's, clear of the crease; elsewhere it is centred. Cancel and Confirm are 44px
+  high (`AUDIT-LISTS-6`, `-7`).
 
 ## Column
 

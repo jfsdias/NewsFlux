@@ -24,7 +24,6 @@
 }
 
 .home-header-title {
-  container: home-title / inline-size;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -33,6 +32,54 @@
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.home-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: inherit;
+}
+
+/* Text the line has no room for (useHomeHeaderFit): the time of the update, the date, or both take
+   the whole width, above and below the name and the icons. */
+.home-header:is([data-date-row], [data-refresh-row]) {
+  display: grid;
+  grid-template: "date actions" "name actions" "refresh refresh" / minmax(0, 1fr) auto;
+  row-gap: 0;
+}
+
+.home-header[data-date-row] {
+  grid-template-areas: "date date" "name actions" "refresh refresh";
+}
+
+.home-header:is([data-date-row], [data-refresh-row]) .home-header-title,
+.home-header[data-refresh-row] .home-header-name {
+  display: contents;
+}
+
+.home-header:is([data-date-row], [data-refresh-row]) .home-header-date {
+  grid-area: date;
+}
+
+.home-header[data-date-row] .home-header-name,
+.home-header[data-refresh-row] h1 {
+  grid-area: name;
+}
+
+.home-header[data-refresh-row] h1 {
+  justify-self: start;
+}
+
+/* No room for the page's name beside the controls (an Undo among them): it is only read out. */
+.home-header[data-name-hidden] h1 {
+  overflow: hidden;
+  width: 0;
+  white-space: nowrap;
+}
+
+.home-header:is([data-date-row], [data-refresh-row]) .home-header-actions {
+  grid-area: actions;
 }
 
 .home-header-title h1 {

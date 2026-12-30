@@ -27,7 +27,19 @@ import {
   suggestSmartViewName,
 } from "@/utils/smart-views"
 
-const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }) => {
+/**
+ * The saved views of the search. The search dialog explains them only once there is one, or
+ * something to save as one; the panel the reader opens by name on a phone always does (`showEmpty`).
+ */
+const SmartViews = ({
+  filterDate,
+  query,
+  showEmpty = false,
+  source,
+  sourceId,
+  onClose,
+  onOpenView,
+}) => {
   const { polyglot } = useStore(polyglotState)
   const identity = useStore(homeIdentityState)
   const storage = useStore(smartViewsState)
@@ -158,6 +170,9 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
       title: t("smart_views.reset_title"),
       onOk: () => edit(() => []),
     })
+  }
+  if (!showEmpty && views.length === 0 && (!canSave || source === "home")) {
+    return null
   }
   return (
     <section aria-label={t("smart_views.title")} className="smart-views">

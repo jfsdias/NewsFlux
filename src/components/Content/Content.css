@@ -283,15 +283,24 @@
   --list-rail-size: 48px;
 }
 
-/* Mark all as read is the one filled (accent) button. */
-.list-control-rail .mark-all-read-action.arco-btn:not(.arco-btn-disabled) {
+/* Mark all as read is the one filled (accent) button, while there is something to mark. */
+.list-control-rail .mark-all-read-action.arco-btn:not([aria-disabled="true"]) {
   border-color: transparent;
   background-color: var(--nf-accent);
   color: var(--nf-on-accent);
 }
 
-.list-control-rail .mark-all-read-action.arco-btn:not(.arco-btn-disabled):hover {
+.list-control-rail .mark-all-read-action.arco-btn:not([aria-disabled="true"]):hover {
   background-color: var(--nf-accent-focus);
+}
+
+/* Nothing to mark: the look of the Undo under it, and of the same button on phones. */
+.list-control-rail .mark-all-read-action.arco-btn[aria-disabled="true"] {
+  border-color: var(--nf-glass-border);
+  background-color: var(--nf-glass-fill);
+  color: var(--nf-text-primary);
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .list-rail-group-end {

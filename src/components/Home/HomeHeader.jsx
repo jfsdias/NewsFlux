@@ -1,8 +1,10 @@
 import { IconCheckCircle, IconCompass, IconUser } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
+import { useRef } from "react"
 import { Link } from "react-router"
 
 import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
+import useHomeHeaderFit from "@/hooks/useHomeHeaderFit"
 import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
 import useWindowClass from "@/hooks/useWindowClass"
@@ -28,8 +30,10 @@ const HomeHeader = ({ polyglot, refresh, search }) => {
   // The language actually loaded, so the date matches the interface after an en-US fallback.
   const { language } = useStore(polyglotState, { keys: ["language"] })
   const today = useStore(currentDayState)
+  const headerRef = useRef(null)
+  useHomeHeaderFit(headerRef)
   return (
-    <header className="home-header">
+    <header ref={headerRef} className="home-header">
       <div className="home-header-title">
         <span className="home-header-date">{formatHomeDate(new Date(today), language)}</span>
         <div className="home-header-name">
@@ -37,40 +41,42 @@ const HomeHeader = ({ polyglot, refresh, search }) => {
           {refresh}
         </div>
       </div>
-      {search}
-      {isCompact && (
-        <Link
-          aria-label={polyglot.t("sidebar.morning")}
-          className="home-header-action home-header-catch-up"
-          data-testid="home-header-catch-up"
-          to="/catch-up"
-          onClick={() => setActiveContent(null)}
+      <div className="home-header-actions">
+        {search}
+        {isCompact && (
+          <Link
+            aria-label={polyglot.t("sidebar.morning")}
+            className="home-header-action home-header-catch-up"
+            data-testid="home-header-catch-up"
+            to="/catch-up"
+            onClick={() => setActiveContent(null)}
+          >
+            <IconCheckCircle aria-hidden="true" />
+          </Link>
+        )}
+        {discoverAvailable && isCompact && (
+          <Link
+            aria-label={polyglot.t("sidebar.discover")}
+            className="home-header-action home-header-discover"
+            data-testid="home-header-discover"
+            to="/discover"
+            onClick={() => setActiveContent(null)}
+          >
+            <IconCompass aria-hidden="true" />
+          </Link>
+        )}
+        <button
+          aria-haspopup="dialog"
+          aria-label={polyglot.t("home_page.account_settings")}
+          className="home-header-avatar"
+          type="button"
+          onClick={() => setSettingsModalVisible(true)}
         >
-          <IconCheckCircle aria-hidden="true" />
-        </Link>
-      )}
-      {discoverAvailable && isCompact && (
-        <Link
-          aria-label={polyglot.t("sidebar.discover")}
-          className="home-header-action home-header-discover"
-          data-testid="home-header-discover"
-          to="/discover"
-          onClick={() => setActiveContent(null)}
-        >
-          <IconCompass aria-hidden="true" />
-        </Link>
-      )}
-      <button
-        aria-haspopup="dialog"
-        aria-label={polyglot.t("home_page.account_settings")}
-        className="home-header-avatar"
-        type="button"
-        onClick={() => setSettingsModalVisible(true)}
-      >
-        <span>
-          <IconUser aria-hidden="true" />
-        </span>
-      </button>
+          <span>
+            <IconUser aria-hidden="true" />
+          </span>
+        </button>
+      </div>
     </header>
   )
 }

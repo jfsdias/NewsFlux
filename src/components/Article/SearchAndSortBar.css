@@ -100,8 +100,23 @@
   }
 }
 
+/* Near the top: it grows downwards when the views come under the field, which does not move, and
+   what it opens with stays above a phone's keyboard. */
 .search-modal {
+  top: max(12dvh, calc(env(safe-area-inset-top, 0px) + 16px));
   width: 400px;
+}
+
+/* The open book: in the middle of the list's page, the left one, clear of the crease. */
+body:has(.app[data-book-fold]) .search-modal {
+  width: min(400px, calc(var(--nf-fold-left) - 32px));
+  margin-inline-start: calc(
+    (var(--nf-fold-left) - min(400px, calc(var(--nf-fold-left) - 32px))) / 2
+  );
+}
+
+.search-modal .arco-modal-footer .arco-btn {
+  min-height: var(--mobile-form-control-size);
 }
 
 .search-modal .arco-input-group-wrapper {
@@ -769,7 +784,7 @@
     .list-header-row-secondary
     .list-status-pills
     .arco-radio-button.arco-radio-checked:not(.arco-radio-disabled) {
-    padding: 0 13px 0 10px;
+    padding: 0 clamp(0px, var(--pill-room), 13px) 0 clamp(0px, var(--pill-room), 10px);
   }
 }
 
@@ -803,13 +818,52 @@
   }
 }
 
-/* "Updated 44 min ago", "44 min ago", "44 min", then no time at all. */
+/* Enlarged text: before the number has to shrink, the selected pill gives up its word, as it does for
+   a pinned name (PinnedListName.css). Its icon, its colour and its name for assistive tech stay. The
+   room is what the row has left for the word after its other controls (px), the word itself and the
+   digits (rem): all of it or, below zero, none. At the usual size of the text there is always some. */
+.list-header-row-secondary .list-status-pills {
+  --pill-controls: 154px;
+  --pill-mark-all: 52px;
+  --pill-word: 4.1875rem;
+  --pill-room: calc(
+    (
+        100cqi - var(--pill-controls) - var(--pill-mark-all) - var(--pill-word) -
+          var(--count-length) * 0.52rem
+      ) *
+      999
+  );
+}
+
+.list-header-row-secondary .list-status-pills:has(label:nth-of-type(3)) {
+  --pill-controls: 204px;
+}
+
+.list-header-row-secondary .list-status-pills:lang(pt) {
+  --pill-word: 5.125rem;
+}
+
+/* Mark all as read is not in the row there, and leaves it its room. */
+@container list-header (width < 356px) {
+  .list-header-row-secondary .list-status-pills {
+    --pill-mark-all: 0px;
+  }
+}
+
+@container list-header (width < 371px) {
+  .list-header-row-secondary .list-status-pills:lang(pt) {
+    --pill-mark-all: 0px;
+  }
+}
+
+/* "Updated 44 min ago", "44 min ago", "44 min", then no time at all. In rem: what the words need
+   grows with the size of the text. */
 .list-header-updated-time,
 .list-header-updated-brief {
   display: none;
 }
 
-@container (width < 136px) {
+@container (width < 8.5rem) {
   .list-header-updated-full {
     display: none;
   }
@@ -819,9 +873,20 @@
   }
 }
 
+/* "Atualizado: agora mesmo" and "agora mesmo" are longer, and longer still in Android's font. */
+@container (width < 9.25rem) {
+  .list-header-updated-full:lang(pt) {
+    display: none;
+  }
+
+  .list-header-updated-time:lang(pt) {
+    display: inline;
+  }
+}
+
 /* "18 unread" becomes the number alone: the selected pill beside it says what it counts. Screen
    readers keep the whole label. The room asked for is the one of seven digits. */
-@container (width < 104px) {
+@container (width < 6.5rem) {
   .list-header-status .list-header-count-full {
     position: absolute;
     width: 1px;
@@ -830,12 +895,14 @@
     clip-path: inset(50%);
   }
 
+  /* A long number in very large text gets smaller, never under the usual size on a phone. */
   .list-header-status .list-header-count::after {
+    font-size: min(1em, 100cqi / (var(--count-length) * 0.64));
     content: attr(data-count) / "";
   }
 }
 
-@container (width < 122px) {
+@container (width < 7.625rem) {
   .list-header-status .list-header-count-full:lang(pt) {
     position: absolute;
     width: 1px;
@@ -849,7 +916,17 @@
   }
 }
 
-@container (width < 70px) {
+@container (width < 5.25rem) {
+  .list-header-updated-time:lang(pt) {
+    display: none;
+  }
+
+  .list-header-updated-brief:lang(pt) {
+    display: inline;
+  }
+}
+
+@container (width < 4.375rem) {
   .list-header-updated-time {
     display: none;
   }
@@ -859,7 +936,7 @@
   }
 }
 
-@container (width < 43px) {
+@container (width < 2.6875rem) {
   .list-header-status .list-header-updated {
     display: none;
   }

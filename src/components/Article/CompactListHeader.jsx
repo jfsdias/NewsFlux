@@ -6,6 +6,7 @@ import {
 } from "@arco-design/web-react/icon"
 
 import ActiveDateFilter from "./ActiveDateFilter.jsx"
+import ActiveSearchFilter from "./ActiveSearchFilter.jsx"
 import ActiveSmartView from "./ActiveSmartView.jsx"
 import ArticleSelectionControls from "./ArticleSelectionControls.jsx"
 import ArticleStatusFilter from "./ArticleStatusFilter.jsx"
@@ -80,6 +81,8 @@ const CompactListHeader = ({
     ) : (
       <IconSortAscending aria-hidden="true" />
     )
+
+  const shownCount = count > 9999 ? `${Math.floor(count / 1000)}k` : String(count)
 
   return (
     <div
@@ -182,15 +185,15 @@ const CompactListHeader = ({
           {/* Collapses on scroll down (useListHeaderCollapse); the title row stays. */}
           <div className="list-header-collapsible">
             <div className="list-header-collapsible-inner">
-              <div className="list-header-row list-header-row-secondary">
+              <div
+                className="list-header-row list-header-row-secondary"
+                style={{ "--count-length": shownCount.length }}
+              >
                 <ArticleStatusFilter source={infoFrom} variant="pills" />
                 {isArticleListReady && !articleListError && (
                   <div className="list-header-status">
                     {count >= 0 && (
-                      <span
-                        className="list-header-meta list-header-count"
-                        data-count={count > 9999 ? `${Math.floor(count / 1000)}k` : count}
-                      >
+                      <span className="list-header-meta list-header-count" data-count={shownCount}>
                         <span className="list-header-count-full">{getCountLabel()}</span>
                       </span>
                     )}
@@ -214,7 +217,13 @@ const CompactListHeader = ({
                   <UndoSlot permanent />
                 </div>
               </div>
-              <ActiveDateFilter />
+              <div className="list-active-filters">
+                <ActiveSearchFilter
+                  onClear={() => handleConfirmSearch("")}
+                  onOpen={openSearchModal}
+                />
+                <ActiveDateFilter />
+              </div>
             </div>
           </div>
           <ActiveSmartView />
