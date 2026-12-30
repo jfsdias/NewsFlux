@@ -43,20 +43,10 @@
   min-height: 44px;
 }
 
-/* The nine rows of the speeds are taller than what most screens have over the button: they scroll in
-   the room there is (src/utils/player-fit.js), never less than three. */
-.plyr--video .plyr__menu__container > div,
-.plyr--video .plyr__menu__container [role="menu"] {
-  max-height: clamp(
-    132px,
-    calc(var(--player-menu-room, 300px) - env(safe-area-inset-top, 0px)),
-    300px
-  );
-}
-
-.plyr--video .plyr__menu__container [role="menu"] {
-  overflow-y: auto;
-  overscroll-behavior: contain;
+/* The eight speeds in two columns: one of them would be taller than the player and what is over it. */
+.plyr--video .plyr__menu__container [id$="-speed"] [role="menu"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(max-content, 1fr));
 }
 
 .plyr--video .plyr__progress__container input[type="range"] {
@@ -68,7 +58,7 @@
   display: none;
 }
 
-/* The large Play is put clear of the rows below by keepPlayerFit (src/utils/player-fit.js), which
+/* The large Play is put clear of the rows below by keepBigPlayClear (src/utils/big-play.js), which
    says here when they leave it no room. It does not slide to its place. */
 .plyr--video .plyr__control--overlaid {
   transition-property: background, opacity, visibility;

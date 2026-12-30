@@ -5,8 +5,8 @@ import addPlayerIcons from "./player-icons"
 
 import { saveEnclosureProgression } from "@/apis"
 import { authState } from "@/store/authState"
+import { keepBigPlayClear } from "@/utils/big-play"
 import { importWhileMounted } from "@/utils/near-viewport-activation"
-import { keepPlayerFit } from "@/utils/player-fit"
 
 import "plyr/dist/plyr.css"
 import "./PlyrPlayer.css"
@@ -128,7 +128,7 @@ const PlyrPlayer = ({
   const mediaRef = useRef(null)
   const playerRef = useRef(null)
   const hlsRef = useRef(null)
-  const releaseFitRef = useRef(null)
+  const releaseBigPlayRef = useRef(null)
   const lastSavedTimeRef = useRef(0)
 
   const enclosureId = enclosure?.id
@@ -179,7 +179,7 @@ const PlyrPlayer = ({
           ...plyrOptions,
         })
         playerRef.current = player
-        releaseFitRef.current = keepPlayerFit(player.elements.container)
+        releaseBigPlayRef.current = keepBigPlayClear(player.elements.container)
         lastSavedTimeRef.current = initialProgression
 
         if (canSaveProgression) {
@@ -239,8 +239,8 @@ const PlyrPlayer = ({
     return () => {
       isCancelled = true
       mediaElement.removeEventListener("error", handleMediaError)
-      releaseFitRef.current?.()
-      releaseFitRef.current = null
+      releaseBigPlayRef.current?.()
+      releaseBigPlayRef.current = null
       playerRef.current?.destroy()
       hlsRef.current?.destroy()
       playerRef.current = null

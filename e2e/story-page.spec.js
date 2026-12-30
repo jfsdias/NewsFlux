@@ -103,10 +103,11 @@ const inReach = (locator) =>
 const isWhollyInReach = (locator) =>
   locator.evaluate((node) => {
     const rect = node.getBoundingClientRect()
-    const [x, y, radius] = [rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width * 0.45]
+    const [x, y] = [rect.x + rect.width / 2, rect.y + rect.height / 2]
+    // Round or not: around the middle, just inside its edges.
     const points = Array.from({ length: 8 }, (_, step) => (step * Math.PI) / 4).map((turn) => [
-      x + Math.cos(turn) * radius,
-      y + Math.sin(turn) * radius,
+      x + Math.cos(turn) * rect.width * 0.45,
+      y + Math.sin(turn) * rect.height * 0.45,
     ])
     return [[x, y], ...points].every((point) => {
       const at = document.elementFromPoint(...point)
@@ -946,7 +947,7 @@ test("STORY-PAGE-D-video-widths: whatever the width, the seek bar has room and t
   openApp,
 }) => {
   await mock.dataset("morning")
-  for (const { width, airPlay, isLarge } of [
+  for (const { width, airPlay, articleWidth = 69, isLarge, isOneRow = false } of [
     { width: 320, airPlay: true, isLarge: false },
     { width: 344, airPlay: false, isLarge: true },
     { width: 375, airPlay: true, isLarge: true },
@@ -954,8 +955,14 @@ test("STORY-PAGE-D-video-widths: whatever the width, the seek bar has room and t
     { width: 669, airPlay: true, isLarge: true },
     { width: 720, airPlay: true, isLarge: true },
     { width: 1600, airPlay: true, isLarge: true },
+    // The reader at its widest: one row holds the whole bar.
+    { width: 1600, airPlay: true, articleWidth: 100, isLarge: true, isOneRow: true },
   ]) {
-    const page = await openDevice(openApp, { name: "width", width, height: 760, insets: {} })
+    const page = await openDevice(
+      openApp,
+      { name: "width", width, height: 760, insets: {} },
+      { settings: { articleWidth } },
+    )
     if (airPlay) {
       await declareAirPlay(page)
     }
@@ -970,21 +977,36 @@ test("STORY-PAGE-D-video-widths: whatever the width, the seek bar has room and t
       `Width ${width}: player ${frame.width}, seek ${seek.width}, ${JSON.stringify(rows)}`,
     )
     expect(seek.width, `${width}px`).toBeGreaterThanOrEqual(130)
+    if (isOneRow) {
+      expect(frame.width).toBeGreaterThanOrEqual(640)
+      expect(rows).toHaveLength(1)
+    }
     if (isLarge) {
       await expect.poll(() => isWhollyInReach(large), `${width}px`).toBe(true)
     } else {
       await expect(large, `${width}px`).toBeHidden()
       expect(await inReach(player.locator('.plyr__controls > [data-plyr="play"]'))).toBe(true)
     }
-    // The longest menu opens inside the screen, and what does not fit scrolls.
+    // Every speed of the longest menu can be reached, whole.
     await player.locator('.plyr__menu > button[data-plyr="settings"]').click()
+    const menu = player.locator(".plyr__menu__container")
+    await atRest(menu)
     await player.getByRole("menuitem", { name: /^Speed/u }).click()
-    const speeds = player.locator(".plyr__menu__container [role=menu]:visible")
-    await expect(speeds.getByRole("menuitemradio").first()).toBeVisible()
-    await atRest(speeds)
-    const menu = await box(player.locator(".plyr__menu__container"))
-    expect(menu.top, `${width}px`).toBeGreaterThanOrEqual(0)
-    expect(menu.left, `${width}px`).toBeGreaterThanOrEqual(0)
+    const speeds = menu.getByRole("menuitemradio")
+    await expect(speeds).toHaveCount(8)
+    await atRest(menu)
+    if (process.env.SHOTS) {
+      await page.screenshot({ path: `${process.env.SHOTS}/speed-${width}.png` })
+    }
+    const frameNow = await box(menu)
+    for (const speed of await speeds.all()) {
+      expect(await isWhollyInReach(speed), `${width}px ${await speed.textContent()}`).toBe(true)
+      const bounds = await box(speed)
+      expect(bounds.height).toBeGreaterThanOrEqual(44)
+      expect(bounds.right).toBeLessThanOrEqual(frameNow.right)
+    }
+    await speeds.last().click()
+    await expect.poll(() => player.locator("video").evaluate((video) => video.playbackRate)).toBe(4)
     await page.close()
   }
 })
