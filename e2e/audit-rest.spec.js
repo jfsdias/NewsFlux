@@ -319,6 +319,7 @@ for (const device of [air, duoClosed, duo, foldClosed, fold]) {
           recovery.locator(".media-recovery__poster").evaluate(({ naturalWidth }) => naturalWidth),
         )
         .toBeGreaterThan(0)
+      expect(await box(recovery.locator(".media-recovery__poster"))).toEqual(await box(recovery))
       const after = await placeInStory(following)
       report(`C-${device.name}-${themeMode}`, { before, after })
       expect(Math.abs(after - before)).toBeLessThanOrEqual(1)

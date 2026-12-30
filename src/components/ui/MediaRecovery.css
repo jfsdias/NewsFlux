@@ -38,7 +38,7 @@
 }
 
 /* The article's own picture rules must not size or space this one. */
-.media-recovery .media-recovery__poster {
+.media-player-failed .media-recovery img.media-recovery__poster {
   position: absolute;
   inset: 0;
   width: 100%;
