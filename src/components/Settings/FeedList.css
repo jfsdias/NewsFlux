@@ -332,3 +332,13 @@
     height: var(--mobile-form-control-size);
   }
 }
+
+/* By touch the name of a source is a 44px target; with a mouse the table stays as dense as it was. */
+@media (pointer: coarse) {
+  .feed-table a[href*="/feed/"] {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
