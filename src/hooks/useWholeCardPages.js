@@ -32,6 +32,7 @@ const cardText = (entry, label) =>
     Boolean(entry.coverSource),
     entry.reading_time,
     entry.feed?.title,
+    entry.published_at,
     label,
   ].join("\n")
 
@@ -152,12 +153,12 @@ const useWholeCardPages = ({
   ])
 
   // The last pages cut with every card measured.
-  const [settled, setSettled] = useState(/** @type {typeof cut | null} */ (null))
+  const [settled, setSettled] = useState(/** @type {typeof cut} */ ([]))
   const isMeasured = stageSize.height > 0 && unmeasured.length === 0
   if (isMeasured && settled !== cut) {
     setSettled(cut)
   }
-  const pages = isMeasured || !settled ? cut : settled
+  const pages = isMeasured || settled.length === 0 ? cut : settled
 
   const measureProps = {
     entries: unmeasured,

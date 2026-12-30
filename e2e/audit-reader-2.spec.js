@@ -289,6 +289,8 @@ for (const device of Object.keys(DEVICES)) {
       await expectFoot(page, `${language} 200%`)
       expect(await scrollSheetText(page), "the text scrolls").toBe(true)
       const text = sheet.locator(".summary-sheet__body")
+      // Not every browser gives a text that scrolls the focus by itself.
+      await expect(text).toHaveAttribute("tabindex", "0")
       await text.focus()
       // A key pressed while the last scroll still glides is lost: press it until it has arrived.
       for (const [key, end] of [
