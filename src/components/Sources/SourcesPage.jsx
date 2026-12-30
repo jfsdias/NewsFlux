@@ -67,7 +67,7 @@ const FilterChip = ({ count, label, pressed, statusIcon, testId, tone, onClick }
 // filters, collapsible categories, category and feed actions, Smart Views, OPML and hidden feeds.
 const SourcesPage = () => {
   const { polyglot } = useStore(polyglotState)
-  const { loadState } = useStore(dataState, { keys: ["loadState"] })
+  const { knownCounts, loadState } = useStore(dataState, { keys: ["knownCounts", "loadState"] })
   const { catalog } = loadState
   const categories = useStore(visibleCategoriesState)
   const visibleFeeds = useStore(visibleFeedsState)
@@ -276,15 +276,20 @@ const SourcesPage = () => {
           />
         </label>
         <div aria-label={polyglot.t("sources.filter_group")} className="sources-chips" role="group">
+          {/* No number until the server has given it: nothing is not zero. */}
           <FilterChip
-            count={visibleFeeds.length}
+            count={catalog.hasSnapshot ? visibleFeeds.length : undefined}
             label={polyglot.t("sources.filter_all")}
             pressed={activeFilter === SOURCE_HEALTH_FILTERS.ALL}
             testId="mode-all"
             onClick={() => selectFilter(SOURCE_HEALTH_FILTERS.ALL)}
           />
           <FilterChip
-            count={showCounts ? counts.unread : undefined}
+            count={
+              showCounts && catalog.hasSnapshot && knownCounts.unreadInfo
+                ? counts.unread
+                : undefined
+            }
             label={polyglot.t("sources.filter_unread")}
             pressed={activeFilter === "unread"}
             testId="mode-unread"

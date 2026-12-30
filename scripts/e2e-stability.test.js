@@ -366,7 +366,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-ESS-")).length, 11)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SETTINGS-")).length, 7)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SOURCES-")).length, 15)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SOURCES-FIRST-")).length, 20)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SOURCES-FIRST-")).length, 21)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("WIDE-SPLIT-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-BOOK-")).length, 18)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-SPLIT-")).length, 3)

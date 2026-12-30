@@ -465,6 +465,31 @@ test("SOURCES-FIRST-FILTERS: Stale and Error appear with something to show, and 
   expect(errors).toEqual([])
 })
 
+test("SOURCES-FIRST-LOADING: no filter says a number before the server has given it", async ({
+  openApp,
+  mock,
+}) => {
+  const { context, page, errors } = await open(openApp, mock, AIR)
+  await expect(page.getByTestId("mode-all")).toContainText(/[1-9]/u)
+
+  const { promise: held, resolve: answer } = Promise.withResolvers()
+  const wait = async (route) => {
+    await held
+    await route.continue().catch(() => null)
+  }
+  await context.route(`${mock.url}/**`, wait)
+  await page.reload()
+  await expect(page.locator(".sources-body .arco-skeleton")).toBeVisible()
+  await expect(page.getByTestId("mode-all")).toHaveText("All")
+  await expect(page.getByTestId("mode-unread")).toHaveText("Unread")
+
+  await context.unroute(`${mock.url}/**`, wait)
+  answer()
+  await expect(page.getByTestId("mode-all")).toHaveText(/^All\s*[1-9]/u)
+  await expect(page.getByTestId("mode-unread")).toHaveText(/^Unread\s*[1-9]/u)
+  expect(errors).toEqual([])
+})
+
 /* ---------- the open book: two columns that stack on their own ---------- */
 
 const columns = (page) =>
