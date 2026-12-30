@@ -57,8 +57,9 @@ const fitHomeHeader = (header) => {
   if (linesOf(date) > 1) {
     dataset.dateRow = ""
   }
-  const limit = Math.min(rightOf(name), pageEnd)
-  const isNameTooLong = textBoxesOf(title).some(({ right }) => right > limit + 0.5)
+  // Half a pixel for the fractions the browser rounds away, but none of it over the crease.
+  const limit = Math.min(rightOf(name) + 0.5, pageEnd)
+  const isNameTooLong = textBoxesOf(title).some(({ right }) => right > limit)
   if (isNameTooLong) {
     dataset.nameHidden = ""
   }
@@ -70,11 +71,11 @@ const fitHomeHeader = (header) => {
   const pickSize = (limit) =>
     sizes.some((size) => {
       dataset.refreshSize = size
-      return rightOf(button) <= limit + 0.5
+      return rightOf(button) <= limit
     })
   const pickIcon = () => {
     dataset.refreshSize = "icon"
-    return rightOf(button) <= limit + 0.5
+    return rightOf(button) <= limit
   }
   const { width } = name.getBoundingClientRect()
   if (pickSize(limit)) {
@@ -97,7 +98,7 @@ const fitHomeHeader = (header) => {
   }
   dataset.refreshRow = ""
   const end = rightOf(header) - Number.parseFloat(getComputedStyle(header).paddingInlineEnd)
-  if (!pickSize(Math.min(end, pageEnd))) {
+  if (!pickSize(Math.min(end + 0.5, pageEnd))) {
     dataset.refreshRow = "fold"
   }
 }

@@ -873,6 +873,17 @@ body:has(.app[data-book-fold]) .search-modal {
   }
 }
 
+/* "Atualizado: agora mesmo" and "agora mesmo" are longer, and longer still in Android's font. */
+@container (width < 9.25rem) {
+  .list-header-updated-full:lang(pt) {
+    display: none;
+  }
+
+  .list-header-updated-time:lang(pt) {
+    display: inline;
+  }
+}
+
 /* "18 unread" becomes the number alone: the selected pill beside it says what it counts. Screen
    readers keep the whole label. The room asked for is the one of seven digits. */
 @container (width < 6.5rem) {
@@ -902,6 +913,16 @@ body:has(.app[data-book-fold]) .search-modal {
 
   .list-header-status .list-header-count:lang(pt)::after {
     content: attr(data-count) / "";
+  }
+}
+
+@container (width < 5.25rem) {
+  .list-header-updated-time:lang(pt) {
+    display: none;
+  }
+
+  .list-header-updated-brief:lang(pt) {
+    display: inline;
   }
 }
 
