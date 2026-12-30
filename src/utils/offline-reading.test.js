@@ -1383,6 +1383,28 @@ test("a late answer to what the copy stood in for ends the opening too", async (
   }
 })
 
+test("a sign of life ends the opening: the app does not say again that it is connecting", async (t) => {
+  stopClock(t)
+  runtime.result = { total: 2, entries: [], offline: true }
+  signOfLife = noSign
+  // The refresh is on its way and nothing of it has answered yet.
+  const stop = startOfflineReading({ ready: unanswered(), onReconnected: unanswered })
+  try {
+    beginOpening(unanswered())
+    const list = follow(withOfflineFallback(unanswered, read))
+    await pass(t, 2500)
+    assert.equal(list.value.offline, true)
+    assert.equal(offlineState.get().unreachable, true)
+    signOfLife = async () => ({ status: "supported" })
+    windowEvents.dispatchEvent(new Event("online"))
+    await breathe()
+    assert.equal(offlineState.get().unreachable, false)
+    assert.equal(offlineState.get().connecting, false)
+  } finally {
+    stop()
+  }
+})
+
 test("a story that is not on the device is waited for past the opening", async (t) => {
   stopClock(t)
   beginOpening(unanswered())

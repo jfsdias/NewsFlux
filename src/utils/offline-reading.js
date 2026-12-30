@@ -506,6 +506,7 @@ export const startOfflineReading = ({ ready, onReconnected }) => {
       if (isBrowserOffline() || !(await isServerThere())) {
         return
       }
+      endOpening()
       markServerReachable()
     }
     const mayWait = offlineState.get().pendingCount > 0 || (isOpening && mayHoldOfflineCopy())
