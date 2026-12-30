@@ -721,3 +721,47 @@ test("AUDIT-READER-14-mark-all: a source's and a folder's Mark all as read use t
   await expectIcon(markAll, icon("check"))
   expect(errors).toEqual([])
 })
+
+// ---------------------------------------------------------------------------------------------
+// 15. The book means Catch up
+
+const BOOK = icon("book")
+
+test("AUDIT-READER-15: every way into Catch up is the book", async ({ openApp }) => {
+  // Home's header on a phone.
+  const phone = await openApp({ path: "/", width: 420, height: 912, touch: true })
+  const header = phone.page.getByTestId("home-header-catch-up")
+  await expectIcon(header, BOOK)
+  await shot(phone.page, "B10-home-header")
+
+  // The Sources page.
+  await phone.page.goto("/sources")
+  // Its own icon leads the row; the arrow at the end is another.
+  await expect(
+    phone.page.getByTestId("sources-catch-up").locator("svg.arco-icon").first(),
+  ).toHaveClass(BOOK)
+  await shot(phone.page, "B10-sources-page")
+
+  // The side rail.
+  const rail = await openApp({ path: "/all", width: 678, height: 466, touch: true })
+  const destination = rail.page
+    .getByTestId("medium-navigation-rail")
+    .getByRole("link", { name: "Catch up" })
+  await expectIcon(destination, BOOK)
+  await shot(rail.page, "B10-rail")
+
+  // The sidebar and the start-page picker.
+  const desktop = await openApp({ path: "/all", width: 1440, height: 900 })
+  await expect(cards(desktop.page).first()).toBeVisible()
+  const entry = desktop.page.locator(".sidebar-container").getByText("Catch up", { exact: true })
+  await expectIcon(entry.locator("xpath=ancestor::*[.//*[local-name()='svg']][1]"), BOOK)
+  await shot(desktop.page, "B10-sidebar")
+  await desktop.page.goto("/settings")
+  await desktop.page.locator(".home-page-summary").click()
+  const target = desktop.page.locator('[data-home-target$=":catch-up"]')
+  await expectIcon(target, BOOK)
+  await shot(desktop.page, "B10-start-page")
+  for (const { errors } of [phone, rail, desktop]) {
+    expect(errors).toEqual([])
+  }
+})

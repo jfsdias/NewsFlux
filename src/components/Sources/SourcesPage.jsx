@@ -1,6 +1,6 @@
 import { Button, Dropdown, Skeleton } from "@arco-design/web-react"
 import {
-  IconCheckCircle,
+  IconBook,
   IconCompass,
   IconEmpty,
   IconExclamation,
@@ -606,7 +606,7 @@ const SourcesPage = () => {
                       onClick={() => setActiveContent(null)}
                     >
                       <span aria-hidden="true" className="sources-view-icon">
-                        <IconCheckCircle />
+                        <IconBook />
                       </span>
                       <span className="sources-view-label">{polyglot.t("sidebar.morning")}</span>
                       <IconRight aria-hidden="true" className="sources-view-chevron" />

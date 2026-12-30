@@ -101,7 +101,7 @@ The owner reads NewsFlux mostly at night; the morning was only the first example
 
 - Name: sidebar/rail label and view title "Catch up" (`sidebar.morning`, `morning_edition.title`).
   Internal identifiers (components, files, i18n keys, store keys) keep the `morning` names. Rail and
-  sidebar icon: a check circle instead of the sun.
+  sidebar icon: a book (the check circle means "Mark as read").
 - Route: `/catch-up` is canonical. `/morning` and `/morning/*` redirect to the same path under
   `/catch-up` in place (history replace), keeping the query and hash (`src/pages/CatchUpRedirect.jsx`).
 - Copy: "{n} new"; Caught-up "{n} stories triaged · {m} saved"; empty "Nothing new right

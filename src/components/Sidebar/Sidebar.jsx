@@ -1,7 +1,7 @@
 import { Button, Dropdown, Menu, Popover, Skeleton, Typography } from "@arco-design/web-react"
 import {
+  IconBook,
   IconCalendar,
-  IconCheckCircle,
   IconCompass,
   IconExclamationCircle,
   IconHistory,
@@ -271,11 +271,7 @@ const SidebarMenuItems = () => {
         label={polyglot.t("sidebar.today")}
         path="/today"
       />
-      <CustomMenuItem
-        Icon={IconCheckCircle}
-        label={polyglot.t("sidebar.morning")}
-        path="/catch-up"
-      />
+      <CustomMenuItem Icon={IconBook} label={polyglot.t("sidebar.morning")} path="/catch-up" />
       {discoverAvailable && (
         <CustomMenuItem
           Icon={IconCompass}

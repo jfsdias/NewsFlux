@@ -337,12 +337,13 @@ stay there. The ↶ icon means only "undo". Detailed tiers:
 One icon means one thing everywhere [lead, 2026-12-29]: the reader's bar and rail, the "⋯" menus, the
 row's menu, the swipe, the tour and the first-use guide.
 
-| Meaning                                       | Icon         |
-| --------------------------------------------- | ------------ |
-| Mark as read (one story)                      | check circle |
-| Mark as unread                                | record dot   |
-| Mark all as read (a list, a source, a folder) | check        |
-| Undo                                          | ↶            |
+| Meaning                                        | Icon         |
+| ---------------------------------------------- | ------------ |
+| Mark as read (one story)                       | check circle |
+| Mark as unread                                 | record dot   |
+| Mark all as read (a list, a source, a folder)  | check        |
+| Catch up (header, rail, sidebar, Sources page) | book         |
+| Undo                                           | ↶            |
 
 No red cross and no red tone for reading a story: it is not a destructive action. The check of the
 "You're caught up" card stays.

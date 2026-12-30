@@ -508,6 +508,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "AUDIT-READER-14-reader-menus", state: "PASSED" },
   { id: "AUDIT-READER-14-rows", state: "PASSED" },
   { id: "AUDIT-READER-14-mark-all", state: "PASSED" },
+  { id: "AUDIT-READER-15", state: "PASSED" },
   { id: "AUDIT-SET-S1", state: "PASSED" },
   { id: "AUDIT-SET-S2", state: "PASSED" },
   { id: "AUDIT-SET-S3-light", state: "PASSED" },
