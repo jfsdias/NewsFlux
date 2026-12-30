@@ -206,6 +206,7 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
   band, within thumb reach [lead, 2026-12-21].
   Read state follows the existing setting (opening a story is an explicit tap and marks it read by
   default; mark-on-scroll stays a user opt-in); nothing new marks read.
+- **Sign-in at night:** the picture alongside the form has a 55% black overlay in dark mode and clears the right system strip.
 - **Images in dark themes** are dimmed slightly (brightness about 0.92) and shown at full brightness
   when opened full screen.
 - **Fold:** on the Duo open, list and story sit on opposite sides of the hinge; on a horizontal fold,

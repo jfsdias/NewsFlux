@@ -286,6 +286,56 @@ test("STORY-PAGE-C-image-error: a late image failure keeps the headline in place
   }
 })
 
+const pixelLuminance = (page, image) =>
+  page.evaluate(
+    async (bytes) => {
+      const bitmap = await createImageBitmap(
+        new Blob([new Uint8Array(bytes)], { type: "image/png" }),
+      )
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      const ctx = canvas.getContext("2d")
+      ctx.drawImage(bitmap, 0, 0)
+      const { data } = ctx.getImageData(0, 0, bitmap.width, bitmap.height)
+      const linear = Array.from({ length: 256 }, (_, channel) => {
+        const value = channel / 255
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+      })
+      let sum = 0
+      let bright = 0
+      for (let i = 0; i < data.length; i += 4) {
+        const value =
+          0.2126 * linear[data[i]] + 0.7152 * linear[data[i + 1]] + 0.0722 * linear[data[i + 2]]
+        sum += value
+        bright += Number(value > 0.4)
+      }
+      return { mean: sum / (data.length / 4), brightRatio: bright / (data.length / 4) }
+    },
+    [...image],
+  )
+
+test("STORY-PAGE-E: the sign-in picture is dimmed at night", async ({ openApp }) => {
+  const device = DEVICES[2]
+  const measure = async (themeMode) => {
+    const page = await openDevice(openApp, device, {
+      authenticated: false,
+      settings: { themeMode },
+    })
+    await page.goto("/login")
+    const picture = page.locator(".page-layout .background")
+    await expect(picture).toBeVisible()
+    await expect(page.locator("body")).toHaveAttribute("arco-theme", themeMode)
+    const image = await picture.screenshot({ scale: "css" })
+    await shoot(page, device, `34-login-${themeMode}`)
+    return pixelLuminance(page, image)
+  }
+  const dark = await measure("dark")
+  const light = await measure("light")
+  console.log("sign-in luminance", { dark, light })
+  expect(light.mean).toBeGreaterThan(0.2)
+  expect(dark.mean).toBeLessThan(0.2)
+  expect(dark.brightRatio).toBeLessThan(0.01)
+})
+
 const SUMMARY_TEXT = "Two early boats carry the shift workers across the canal."
 
 const catalog = {

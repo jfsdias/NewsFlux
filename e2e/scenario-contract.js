@@ -1065,6 +1065,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "STORY-PAGE-C-image-missing", state: "PASSED" },
   { id: "STORY-PAGE-C-beside-a-wide-list", state: "PASSED" },
   { id: "STORY-PAGE-C-image-error", state: "PASSED" },
+  { id: "STORY-PAGE-E", state: "PASSED" },
   { id: "STORY-PAGE-A-empty-sections", state: "PASSED" },
   { id: "STORY-PAGE-A-server-reader-en-US", state: "PASSED" },
   { id: "STORY-PAGE-A-server-catch-up-en-US", state: "PASSED" },
