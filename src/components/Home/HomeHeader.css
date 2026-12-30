@@ -24,8 +24,15 @@
 }
 
 .home-header-title {
+  container: home-title / inline-size;
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.home-header-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .home-header-title h1 {

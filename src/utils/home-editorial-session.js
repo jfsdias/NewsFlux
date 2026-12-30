@@ -195,6 +195,7 @@ export const createHomeEditorialSession = ({
 }) => {
   const highlightIds = initialProjection?.highlightIds ?? selectInitialHighlightIds(entries)
   const highlighted = new Set(highlightIds)
+  const editionEntryIds = deduplicateHomeEntriesById(entries).map(({ id }) => id)
   const recentIds =
     initialProjection?.recentIds ??
     deduplicateHomeEntriesById(entries)
@@ -215,8 +216,10 @@ export const createHomeEditorialSession = ({
         recentIds,
         maxEntriesPerCategory: HOME_CATEGORY_LANE_MAX_ENTRIES,
       }),
+    // What there was to choose from when the order was made: later entries only go to its end.
+    editionEntryIds,
     // IDs in the initial canonical page cannot be inserted later by status settlement.
-    observedEntryIds: deduplicateHomeEntriesById(entries).map(({ id }) => id),
+    observedEntryIds: editionEntryIds,
     pendingStatusById: {},
     projectionApplied: Boolean(projectionApplied),
     disclosureVisible: Boolean(projectionApplied && disclosureVisible),

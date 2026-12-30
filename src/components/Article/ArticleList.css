@@ -155,37 +155,6 @@
   }
 }
 
-/* Pull to refresh: a status pill that never takes layout space. */
-.pull-to-refresh {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  justify-content: center;
-  height: 0;
-  pointer-events: none;
-}
-
-.pull-to-refresh-label {
-  position: absolute;
-  top: 8px;
-  border: 1px solid var(--nf-separator-subtle, var(--color-border-2));
-  border-radius: 16px;
-  background-color: var(--nf-surface-elevated, var(--color-bg-2));
-  box-shadow: var(--shadow);
-  padding: 6px 14px;
-  color: var(--nf-text-secondary, var(--color-text-2));
-  font: var(--nf-type-label);
-  opacity: var(--pull-to-refresh-progress, 0);
-  white-space: nowrap;
-}
-
-.pull-to-refresh-ready .pull-to-refresh-label,
-.pull-to-refresh-refreshing .pull-to-refresh-label {
-  border-color: var(--nf-accent-border, var(--color-border-2));
-  color: var(--nf-accent, rgb(var(--primary-6)));
-}
-
 /* The resume control sits in the list's gutter, aligned with the rows, not flush to the edge. */
 .list-resume-button.arco-btn {
   align-self: flex-start;

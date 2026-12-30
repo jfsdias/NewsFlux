@@ -126,13 +126,15 @@ const putBack = (ids, items, entryById) => {
  * the story's `id`), then Highlights, lanes and Recent. Later copies are dropped and listed in
  * `othersById` under the id of the entry that kept the story, an Essential's or a panorama story's
  * included, so every dropped entry stays one tap away. Highlights emptied by Essentials are
- * refilled from Recent with the session's diversity rule; a Highlight id with no loaded entry stays
- * a vacant slot, as in the session. With no `panoramaStories` the output is exactly as before.
+ * refilled from Recent with the session's diversity rule, with the stories the order was made of
+ * (`editionEntryIds`; all when absent): one that came later stays at the end. A Highlight
+ * id with no loaded entry stays a vacant slot, as in the session. With no `panoramaStories` the output is exactly as before.
  * What is not news is no Highlight: one that `standsOut` refuses goes on to Latest, one gathered at
  * the end of Home (`gatheredIds`) leaves, and the next story takes the place.
  */
 export const composeHomeSections = ({
   projection,
+  editionEntryIds,
   entries,
   groups,
   duplicateOption,
@@ -232,9 +234,11 @@ export const composeHomeSections = ({
   const recentOrder = [...laneIds, ...orderedLatestIds]
     .map((id) => entryById.get(String(id)))
     .filter(Boolean)
+  const editionIds = editionEntryIds && new Set(editionEntryIds)
+  const refills = editionIds ? recentOrder.filter(({ id }) => editionIds.has(id)) : recentOrder
   const refilled = new Set()
   while (highlightIds.length < projection.highlightIds.length) {
-    const candidates = recentOrder.filter(
+    const candidates = refills.filter(
       (item) => !refilled.has(String(item.id)) && ownerOf(item) === null && standsOut(item),
     )
     const surviving = highlightIds.map((id) => entryById.get(String(id))).filter(Boolean)

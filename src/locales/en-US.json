@@ -1725,6 +1725,8 @@
     "save_error": "Your choice could not be saved on this device."
   },
   "home_page": {
+    "refresh_failed": "Refresh failed",
+    "refresh_failed_brief": "Failed",
     "section_highlights": "Highlights",
     "tools": "Home tools",
     "section_recent": "Latest",

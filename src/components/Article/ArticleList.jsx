@@ -23,6 +23,7 @@ import LoadMoreSentinel from "./LoadMoreSentinel"
 import SkippedNotice from "@/components/SkippedNotice"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import FadeTransition from "@/components/ui/FadeTransition"
+import PullToRefresh from "@/components/ui/PullToRefresh"
 import StateNotice from "@/components/ui/StateNotice"
 import useArticleCardActivation from "@/hooks/useArticleCardActivation"
 import useArticleListLayout from "@/hooks/useArticleListLayout"
@@ -32,7 +33,6 @@ import useListContinuity from "@/hooks/useListContinuity"
 import useListCoverEdge from "@/hooks/useListCoverEdge"
 import { LIST_HEADER_INSET_PROPERTY } from "@/hooks/useListHeaderInset"
 import useListStartMargin from "@/hooks/useListStartMargin"
-import usePullToRefresh from "@/hooks/usePullToRefresh"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
 import useSameStory from "@/hooks/useSameStory"
 import useWindowClass from "@/hooks/useWindowClass"
@@ -354,20 +354,6 @@ const ArticleList = forwardRef(
 
     const canPullToRefresh = isCompactRows && !selectionMode && Boolean(refreshArticleList)
     const emptyHintKey = getEmptyHintKey(emptyState?.reason, listState.infoFrom, canPullToRefresh)
-    const pullToRefresh = usePullToRefresh({
-      enabled: canPullToRefresh,
-      onRefresh: () => (isArticleListReady ? refreshArticleList() : undefined),
-      scrollRef: cardsRef,
-      scrollRootRevision,
-    })
-    const pullToRefreshLabel = polyglot.t(
-      {
-        idle: "article_list.pull_to_refresh_pull",
-        pulling: "article_list.pull_to_refresh_pull",
-        ready: "article_list.pull_to_refresh_release",
-        refreshing: "article_list.pull_to_refresh_refreshing",
-      }[pullToRefresh.phase],
-    )
 
     const continuity = useListContinuity({
       account,
@@ -438,16 +424,12 @@ const ArticleList = forwardRef(
         <div aria-hidden="true" className="entry-list-reserve" />
         {header}
         {isCompactRows && (
-          <div
-            aria-live="polite"
-            className={`pull-to-refresh pull-to-refresh-${pullToRefresh.phase}`}
-            role="status"
-            style={{ "--pull-to-refresh-progress": Math.min(1, pullToRefresh.pull / 48) }}
-          >
-            {pullToRefresh.phase !== "idle" && (
-              <span className="pull-to-refresh-label">{pullToRefreshLabel}</span>
-            )}
-          </div>
+          <PullToRefresh
+            enabled={canPullToRefresh}
+            scrollRef={cardsRef}
+            scrollRootRevision={scrollRootRevision}
+            onRefresh={() => (isArticleListReady ? refreshArticleList() : undefined)}
+          />
         )}
         {continuity.canResume && (
           <Button data-continuity-resume className="list-resume-button" onClick={continuity.resume}>

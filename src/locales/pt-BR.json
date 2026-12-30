@@ -1725,6 +1725,8 @@
     "save_error": "Não foi possível salvar a escolha neste dispositivo."
   },
   "home_page": {
+    "refresh_failed": "Atualização falhou",
+    "refresh_failed_brief": "Falhou",
     "section_highlights": "Destaques",
     "tools": "Ferramentas do Início",
     "section_recent": "Recentes",

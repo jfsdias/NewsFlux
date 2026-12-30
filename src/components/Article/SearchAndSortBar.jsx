@@ -53,6 +53,7 @@ import "./ListChrome.css"
 const SearchAndSortBar = ({
   fullWidth = false,
   homeMode = false,
+  homeRefresh = null,
   // Rail windows: the header scrolls with the list and its buttons go to the control rail.
   railTarget = null,
   railMode = false,
@@ -251,6 +252,7 @@ const SearchAndSortBar = ({
         filterString={filterString}
         handleConfirmSearch={handleConfirmSearch}
         handleModalInputChange={handleModalInputChange}
+        homeRefresh={homeRefresh}
         infoId={infoId}
         modalInputValue={modalInputValue}
         openSearchModal={openSearchModal}
@@ -445,6 +447,7 @@ const SearchAndSortBar = ({
           </>
         )}
       </div>
+      {homeRefresh}
       {!homeMode && <ActiveSmartView />}
       <SearchModal
         filterDate={filterDate}

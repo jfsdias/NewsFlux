@@ -35,6 +35,7 @@ const defaultValue = {
   filterDate: null, // A day, or a range name (@/utils/list-date-ranges)
   filterString: "", // Search text
   homePaginationBoundary: null,
+  isHomeSnapshotOffline: false, // Home's last committed list came from the offline copy
   infoFrom: "all", // all | today | starred | history | feed | category
   infoId: null, // Feed or category id
   isArticleListReady: false, // Whether the article list has finished loading
@@ -246,6 +247,7 @@ export const setArticleListErrorCategory = createSetter(contentState, "articleLi
 export const commitHomeSnapshot = ({
   entries: nextEntries,
   homePaginationBoundary,
+  isOffline = false,
   loadMoreVisible,
   total,
 }) => {
@@ -258,6 +260,7 @@ export const commitHomeSnapshot = ({
     articleListUpdatedAt: Date.now(),
     entries: nextEntries,
     homePaginationBoundary,
+    isHomeSnapshotOffline: isOffline,
     loadMoreVisible,
     total,
   })
