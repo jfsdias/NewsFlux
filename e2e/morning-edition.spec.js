@@ -337,6 +337,54 @@ for (const posture of postures) {
   })
 }
 
+const brokenImages = (page) =>
+  page
+    .locator("img")
+    .evaluateAll((images) =>
+      images
+        .filter((image) => image.complete && image.naturalWidth === 0 && image.getAttribute("src"))
+        .map((image) => image.getAttribute("src")),
+    )
+
+test("MAGAZINE-PHOTO-1: a lead photo that fails keeps its story's place and headline, and no broken image shows", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("morning")
+  const { viewport } = postures[0]
+  const openCatchUp = async ({ prepare } = {}) => {
+    const { context, page, errors } = await openApp({
+      path: null,
+      ...viewport,
+      touch: true,
+      settings: { markReadBy: "manually", themeMode: "dark" },
+    })
+    await prepare?.(context)
+    await page.goto("/catch-up")
+    await expect(lead(page)).toBeVisible()
+    return { errors, page }
+  }
+  const healthy = await openCatchUp()
+  const loaded = {
+    headline: await lead(healthy.page).textContent(),
+    ids: await pageIds(healthy.page),
+  }
+  await expect(lead(healthy.page)).toHaveAttribute("data-entry-id", "501")
+
+  const failing = await openCatchUp({
+    prepare: (context) => context.route(/\/img\//, (route) => route.abort()),
+  })
+  await expect(lead(failing.page)).toHaveAttribute("data-entry-id", "501")
+  expect(await lead(failing.page).textContent()).toBe(loaded.headline)
+  expect(await pageIds(failing.page)).toEqual(loaded.ids)
+  // Settled: the photo has failed by now, and nothing broken shows.
+  await settle(failing.page)
+  expect(await lead(failing.page).textContent()).toBe(loaded.headline)
+  expect(await brokenImages(failing.page)).toEqual([])
+  expect(healthy.errors).toEqual([])
+  expect(failing.errors).toEqual([])
+})
+
 test("MAGAZINE-2: the section chips are a table of contents; pages never mix sections", async ({
   mock,
   openApp,

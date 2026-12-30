@@ -300,6 +300,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("STORY-PAGE-") &&
         !id.startsWith("OPEN-DUO-") &&
         !id.startsWith("LEFTOVERS-") &&
+        id !== "MAGAZINE-PHOTO-1",
     ).length,
     69,
   )
@@ -384,7 +385,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SAME-SERVER-")).length, 5)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SAME-READ-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MORNING-")).length, 8)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MAGAZINE-")).length, 19)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MAGAZINE-")).length, 20)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MORNING-DESK-")).length, 8)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HIGHLIGHT-")).length, 13)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-CHIPS-")).length, 10)

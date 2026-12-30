@@ -1116,4 +1116,5 @@ export const EXPECTED_SCENARIOS = [
   { id: "OPEN-DUO-DOCK-NAME-large", state: "PASSED" },
   { id: "LEFTOVERS-SEARCH-DUO", state: "PASSED" },
   { id: "LEFTOVERS-AI-CIRCLES", state: "PASSED" },
+  { id: "MAGAZINE-PHOTO-1", state: "PASSED" },
 ]
