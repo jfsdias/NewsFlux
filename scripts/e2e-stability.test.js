@@ -293,7 +293,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("LIST-EXCERPT-") &&
         !id.startsWith("LIST-WIDE-") &&
         !id.startsWith("LIST-NAME-") &&
-        !id.startsWith("UNDO-STAY-"),
+        !id.startsWith("UNDO-STAY-") &&
+        !id.startsWith("AUDIT-LISTS-"),
     ).length,
     69,
   )

@@ -269,9 +269,13 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
 - **Home's order is an edition, and Home says how old it is** [owner, 2026-12-29]. The time stands beside the name of
   the place and is the button that refreshes; a pull from the top does the same. It is the time of the order on the
   screen, not of the last request, and it is never cut: "Updated 5 min ago", then "5 min ago", "5 min" and the icon
-  alone as the line gets shorter. A new edition has the newest stories on top. One is made when the reader asks, or on
-  coming back to the top of an edition at least 15 minutes old; otherwise a reload only adds the new stories at the end
-  of Latest, so nothing moves under a reader. Essentials, the panorama band and Highlights belong to the edition like
+  alone as the line gets shorter. A refresh that fails keeps the age and adds the failure in words: "Updated 5 min
+  ago · Refresh failed", then "5 min ago · Failed", then "Failed · 5 min", never by colour alone. When the text is so
+  large, or the failure so long, that not even the shortest form fits beside the name, the line goes under it, across
+  the whole width; a date that would fold beside the buttons goes across it too. Neither ever lies under a button or
+  over the crease of an open book (`AUDIT-LISTS-1`, `-9`). A new edition has the newest stories on top. One is made when
+  the reader asks, or on coming back to the top of an edition at least 15 minutes old; otherwise a reload only adds the
+  new stories at the end of Latest, so nothing moves under a reader. Essentials, the panorama band and Highlights belong to the edition like
   the rest. Which of the two a reload does is decided when its answer is there, not when it starts (`HOME-REFRESH-*`).
 - **A story that ran in more than one source says so inside its own card** [owner, 2026-12-27: the grey "Hide 1
   duplicate" strip under the card was very bad design]. On the line of the reading time, a quiet pill with up to three
@@ -362,9 +366,9 @@ stay there. The ↶ icon means only "undo". Detailed tiers:
   sort, select; mark older as read, refresh, mark all as read. The owner picks which ones stay in
   Settings › Appearance › List buttons (default all seven, empty pick valid); the others move to the
   rail's More button, which closes the first group so Mark all stays last, and whose menu ends with
-  "Choose buttons". Undo is always the rail's last button and is not one of the choosable ones;
-  nothing in the rail moves when an offer comes or goes. Under 520px of height the rail uses 44px
-  buttons with 4px gaps.
+  "Choose buttons". Mark all as read is the one filled button and goes dim with nothing to mark. Undo
+  is always the rail's last button and is not one of the choosable ones; nothing in the rail moves
+  when an offer comes or goes. Under 520px of height the rail uses 44px buttons with 4px gaps.
 - **Top header:** the current place's title (wrapping, never cut) plus at most two actions (filter,
   search). Home's in-flow header and the floating list headers are an accepted hierarchy (D10).
 - **The place is always named.** Where a list's header scrolls away (wide windows), its name joins the
