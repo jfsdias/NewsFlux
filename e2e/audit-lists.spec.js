@@ -435,10 +435,12 @@ for (const [name, device] of Object.entries(OPEN)) {
           const { width } = await box(dialog)
           return Math.round(width)
         })
-        .toBe(400)
+        .toBe(name === "duo-open" ? 364 : 400)
       const { left, right } = await box(dialog)
       if (name === "duo-open") {
-        expect(left).toBeGreaterThanOrEqual(0)
+        // In the middle of the list's page: sixteen pixels from the rail and from the fold.
+        const rail = await box(page.locator(".medium-navigation-rail"))
+        expect(Math.abs(left - rail.right - 16)).toBeLessThanOrEqual(1)
         expect(right).toBeLessThanOrEqual(CREASE[0])
       } else {
         expect(Math.abs((left + right) / 2 - device.width / 2)).toBeLessThanOrEqual(1)

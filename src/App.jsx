@@ -95,12 +95,15 @@ const App = () => {
       ? MEDIUM_RAIL_WIDTH
       : 0
 
-  // Modals and portals live outside .app as well: the rail's width reaches them through the body.
+  // On the open book the rail's width reaches them as well, for a dialog to sit on the list's page.
   useLayoutEffect(() => {
+    if (!bookFold) {
+      return
+    }
     const { style } = document.body
     style.setProperty("--medium-navigation-width", `${mediumNavigationColumnWidth}px`)
     return () => style.removeProperty("--medium-navigation-width")
-  }, [mediumNavigationColumnWidth])
+  }, [bookFold, mediumNavigationColumnWidth])
 
   const collapseButtonRef = useRef(null)
   const detailCloseButtonRef = useRef(null)
