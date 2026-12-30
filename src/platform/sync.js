@@ -15,6 +15,7 @@ import applyOutsideChanges from "./outside-changes"
 import { openedSource, quickSources, withOpened } from "./recent-sources"
 import { patchSnapshot } from "./snapshot"
 import buildSources from "./sources"
+import followPage from "./system-bars"
 
 import { closeModals } from "@/hooks/useModalToggle"
 import router from "@/routes"
@@ -285,21 +286,6 @@ const syncSummaryStyle = () => {
   })
 }
 
-const syncSystemBars = () => {
-  let dark = null
-  const update = () => {
-    const next = document.documentElement.dataset.statusScrim !== "on"
-    if (next !== dark) {
-      dark = next
-      void callNative("setAppearance", { dark })
-    }
-  }
-  new MutationObserver(update).observe(document.documentElement, {
-    attributeFilter: ["data-status-scrim"],
-  })
-  update()
-}
-
 // From Android 17 a server on the home network needs a permission. It is normally given when
 // signing in; ask once more if the owner only reaches home later, and then load again.
 const syncServerAccess = () => {
@@ -370,7 +356,7 @@ const startNativeSync = () => {
   syncLastPlace()
   offerPhoneAi()
   syncSummaryStyle()
-  syncSystemBars()
+  followPage()
   onNative("storiesChanged", applyOutsideChanges)
   onNative("speechState", (state) => {
     const previous = nativeSpeechState.get().status
