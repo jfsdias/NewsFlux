@@ -72,47 +72,62 @@ const serveOffline = async (read, networkError) => {
 // How long the server still has to answer, once it is known to be away, before the copy does.
 const AWAY_LIMIT_MS = 1000
 
-const isWithoutAnswer = async (request) =>
-  (await isSilentOpening(request)) ||
+const isWithoutAnswer = (request) =>
   isLeftUnanswered(request, offlineState.get().unreachable ? { limit: AWAY_LIMIT_MS } : {})
 
 // The copy stood in for `request`; its answer still tells that the server is back, or only slow.
-const noticeLateAnswer = async (request, { wasAway }) => {
+// `wasHasty`: the app gave it less than the usual time, which says nothing about the connection.
+const noticeLateAnswer = async (request, { wasHasty }) => {
   try {
     await request
   } catch {
     return
   }
-  if (!wasAway) {
+  if (!wasHasty) {
     noteSlowConnection()
   }
   markServerReachable()
+}
+
+// Any answer does, a refusal too, and also one that comes after the copy stood in.
+const endOpeningOnAnswer = async (request) => {
+  try {
+    await request
+  } catch (error) {
+    if (isNetworkUnavailableError(error)) {
+      return
+    }
+  }
+  endOpening()
 }
 
 // Stands in for a request that is left without an answer. Null when the server answers, or when
 // there is no copy and the app may as well go on waiting.
 const serveUnanswered = async (request, read) => {
   const wasAway = offlineState.get().unreachable
-  if (!(await isWithoutAnswer(request))) {
+  const isOpening = await isSilentOpening(request)
+  const wasHasty = wasAway || isOpening
+  if (!isOpening && !(await isWithoutAnswer(request))) {
     return null
   }
   let result
   try {
     result = await readOffline(read)
   } catch (error) {
-    // Not in the copy. The server may be back since it was last asked: only it can show this.
-    if (wasAway && !(await isLeftUnanswered(request))) {
+    // Not in the copy. The server may be back since it was last asked, or only slow to begin: only
+    // it can show this.
+    if (wasHasty && !(await isLeftUnanswered(request))) {
       return null
     }
     markServerUnreachable()
-    void noticeLateAnswer(request, { wasAway })
+    void noticeLateAnswer(request, { wasHasty })
     throw error
   }
   if (result === undefined) {
     return null
   }
   markServerUnreachable({ servedOffline: true })
-  void noticeLateAnswer(request, { wasAway })
+  void noticeLateAnswer(request, { wasHasty })
   return { result }
 }
 
@@ -127,6 +142,7 @@ export const withOfflineFallback = async (request, read) => {
   }
 
   const requested = request()
+  void endOpeningOnAnswer(requested)
   const served = canKeepOfflineCopy() ? await serveUnanswered(requested, read) : null
   if (served) {
     return served.result
@@ -134,12 +150,10 @@ export const withOfflineFallback = async (request, read) => {
 
   try {
     const result = await requested
-    endOpening()
     markServerReachable()
     return result
   } catch (error) {
     if (!isNetworkUnavailableError(error)) {
-      endOpening()
       throw error
     }
     return serveOffline(read, error)
@@ -328,8 +342,9 @@ export const resumeOfflineSession = async () => {
 
 /**
  * The server check that the app makes before it opens on a server it has not verified yet, or with
- * changes still to send. Without a connection, or without an answer for a few seconds, an account with saved articles opens on its copy: `{ status: "offline",
- * version }`. The server was verified when that copy was made.
+ * changes still to send. Without a connection, or without an answer for a few seconds, an account
+ * with saved articles opens on its copy: `{ status: "offline", version }`. The server was verified
+ * when that copy was made.
  */
 export const checkServerOrOpenOffline = async (check) => {
   const checking = check()

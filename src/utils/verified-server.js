@@ -28,9 +28,13 @@ const askAgain = async (auth, authSessionKey) => {
     setVerifiedServer({ authSessionKey, version: result.version })
     return
   }
-  // Too old by now, or not a server the app knows: RouterProtect asks once more and says it.
+  // Not a server the app knows, or one that is only starting up. What is on the screen stays; the
+  // next opening asks before it shows anything.
   forgetSession()
-  resetSessionData()
+  if (result.status === "unsupported") {
+    // Too old by now: RouterProtect asks once more and says it.
+    resetSessionData()
+  }
 }
 
 /**
@@ -54,8 +58,9 @@ export const openOnVerifiedServer = () => {
   const authSessionKey = getAuthSessionKey(auth)
   setVerifiedServer({ authSessionKey, version })
   if (user) {
-    // Home and the choices kept for each account need to know whose they are.
-    commitIdentityData(user)
+    // Home and the choices kept for each account need to know whose they are. The server is still
+    // asked for the rest (app-data-coordinator.js).
+    commitIdentityData({ ...user, isRemembered: true })
   }
   void askAgain(auth, authSessionKey)
 }

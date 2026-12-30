@@ -6,6 +6,7 @@ import { sourceLookState } from "@/store/sourceLookState"
 import { getAuthSessionKey } from "@/utils/auth"
 import { clearPanoramaCache } from "@/utils/home-panorama-cache"
 import { clearNotificationSaves } from "@/utils/notification-saves"
+import { endOpening } from "@/utils/offline/opening"
 import { clearOfflineData } from "@/utils/offline-reading"
 import { forgetSession, rememberSession } from "@/utils/session-memory"
 import { rememberStaleApiKey } from "@/utils/stale-api-keys"
@@ -27,6 +28,7 @@ export const clearSession = () => {
   resetAuth()
   forgetSession()
   resetSessionData()
+  endOpening()
   void clearOfflineData()
   void clearNotificationSaves()
   clearPanoramaCache()

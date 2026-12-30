@@ -1332,6 +1332,77 @@ test("any answer ends the opening: what is slow is waited for as usual", async (
   }
 })
 
+test("a check lost on the way does not keep the copy on the screen once the server is back", async (t) => {
+  stopClock(t)
+  runtime.result = { total: 2, entries: [], offline: true }
+  beginOpening(unanswered())
+  const { promise: held, resolve: answer } = Promise.withResolvers()
+  const list = follow(withOfflineFallback(() => held, read))
+  await pass(t, 2500)
+  assert.equal(list.value.offline, true)
+
+  // Asked later, and answered: it is the server's, whatever became of the check.
+  const later = follow(
+    withOfflineFallback(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      return { total: 3 }
+    }, read),
+  )
+  await pass(t, 50)
+  assert.equal(later.state, "waiting")
+  await pass(t, 50)
+  assert.deepEqual(later.value, { total: 3 })
+  assert.equal(offlineState.get().connecting, false)
+  assert.equal(offlineState.get().unreachable, false)
+
+  // The first answer comes at last and takes nothing back.
+  answer({ total: 1 })
+  await breathe()
+  await pass(t, 5000)
+  assert.equal(offlineState.get().connecting, false)
+  assert.equal(offlineState.get().unreachable, false)
+})
+
+test("a late answer to what the copy stood in for ends the opening too", async (t) => {
+  stopClock(t)
+  runtime.result = { total: 2, entries: [], offline: true }
+  for (const answerLate of [
+    ({ resolve }) => resolve({ total: 1 }),
+    ({ reject }) => reject(Object.assign(new Error("Refused"), { status: 500 })),
+  ]) {
+    beginOpening(unanswered())
+    const held = Promise.withResolvers()
+    const list = follow(withOfflineFallback(() => held.promise, read))
+    await pass(t, 2500)
+    assert.equal(list.value.offline, true)
+    assert.equal(offlineState.get().connecting, true)
+    answerLate(held)
+    await breathe()
+    assert.equal(offlineState.get().connecting, false)
+    resetOfflineState()
+  }
+})
+
+test("a story that is not on the device is waited for past the opening", async (t) => {
+  stopClock(t)
+  beginOpening(unanswered())
+  const { promise: held, resolve: answer } = Promise.withResolvers()
+  const story = follow(
+    withOfflineFallback(
+      () => held,
+      () => {
+        throw Object.assign(new Error("Not available offline"), { category: "offline" })
+      },
+    ),
+  )
+  await pass(t, 3000)
+  assert.equal(story.state, "waiting")
+  answer({ id: 7 })
+  await breathe()
+  assert.deepEqual(story.value, { id: 7 })
+  assert.equal(offlineState.get().unreachable, false)
+})
+
 test("an opening that the server answers, or cannot be asked, leaves nothing behind", async (t) => {
   stopClock(t)
   for (const check of [Promise.resolve({ status: "supported" }), Promise.reject(noConnection())]) {

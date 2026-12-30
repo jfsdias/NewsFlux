@@ -241,7 +241,9 @@ const createAppDataCoordinator = () => {
   const bootstrap = () => {
     isActive = true
     const requests = [refreshFeedData(), refreshServerInfo()]
-    if (!dataState.get().loadState.identity.hasSnapshot) {
+    // Right after a sign-in it is there already.
+    const { currentUser, loadState } = dataState.get()
+    if (!loadState.identity.hasSnapshot || currentUser?.isRemembered) {
       requests.push(refreshIdentity())
     }
     return Promise.allSettled(requests)

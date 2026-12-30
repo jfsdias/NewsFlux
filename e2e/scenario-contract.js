@@ -1027,4 +1027,5 @@ export const EXPECTED_SCENARIOS = [
   { id: "OPEN-AT-ONCE-5-420", state: "PASSED" },
   { id: "OPEN-AT-ONCE-6-420", state: "PASSED" },
   { id: "OPEN-AT-ONCE-7-duo-open", state: "PASSED" },
+  { id: "OPEN-AT-ONCE-8-420", state: "PASSED" },
 ]

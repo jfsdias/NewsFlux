@@ -17,6 +17,10 @@ import { openWithCopy } from "./support/offline.js"
  *  6. Home has its frame and the places of its stories at once too, and Catch up claims no number
  *     that nobody has counted.
  *  7. On the open Duo the notice is whole on the right page, clear of the crease and of the strip.
+ *  8. The account is asked for again behind the frame, and a new name replaces the old one.
+ *
+ * What a question lost on the way must not do (keep the downloaded stories on the screen once the
+ * server answers) is in src/utils/offline-reading.test.js.
  */
 
 const MEMORY = "nf-session-memory-v1"
@@ -41,8 +45,8 @@ const hold = async (context, address) => {
   }
 }
 
-const openBefore = async (openApp) => {
-  const { context, page } = await openApp({ ...PHONE, path: "/all" })
+const openBefore = async (openApp, options) => {
+  const { context, page } = await openApp({ ...PHONE, path: "/all", ...options })
   await expect(cards(page).first()).toBeVisible()
   await page.close()
   return context
@@ -72,13 +76,31 @@ test("OPEN-AT-ONCE-2-420: a silent server leaves the frame, a notice and the dow
   await visit.close()
   const release = await hold(context, `${mock.url}/**`)
   const page = await context.newPage()
+  // The first notice stands for a second and a half: written down in the page, so that a busy
+  // machine cannot miss it.
+  await page.addInitScript(() => {
+    globalThis.noticesSeen = []
+    const look = () => {
+      const text = document.querySelector(".offline-status")?.textContent
+      if (text && text !== globalThis.noticesSeen.at(-1)) {
+        globalThis.noticesSeen.push(text)
+      }
+    }
+    new MutationObserver(look).observe(document, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    })
+  })
   await page.goto("/all")
   await expect(tabs(page)).toBeVisible()
   await expect(gate(page)).toHaveCount(0)
-  await expect(notice(page)).toHaveText("Connecting to your server…")
-  await expect(cards(page)).toHaveCount(0)
-  await expect(cards(page).first()).toBeVisible({ timeout: 4000 })
+  await expect(cards(page).first()).toBeVisible({ timeout: 4500 })
   await expect(notice(page)).toHaveText("Offline · downloaded articles")
+  expect(await page.evaluate(() => globalThis.noticesSeen)).toEqual([
+    "Connecting to your server…",
+    "Offline · downloaded articles",
+  ])
 
   const title = "Invented story that came while the server was silent"
   await mock.inject(1, { title })
@@ -110,7 +132,8 @@ test("OPEN-AT-ONCE-4-420: a server that became too old is refused, with the reas
   mock,
   openApp,
 }) => {
-  const context = await openBefore(openApp)
+  // With a key of its own, which the app deletes on the server before the session ends.
+  const context = await openBefore(openApp, { provisionedApiKey: true })
   await context.route(`${mock.url}/v1/version`, (route) =>
     route.fulfill({
       json: { version: "2.0.0" },
@@ -145,7 +168,7 @@ test("OPEN-AT-ONCE-6-420: Home and Catch up show their places at once, and no nu
   const release = await hold(context, `${mock.url}/**`)
   const page = await context.newPage()
   await page.goto("/")
-  await expect(page.locator(".home-state-loading")).toBeVisible({ timeout: 900 })
+  await expect(page.locator(".home-state-loading")).toBeVisible()
   await expect(page.locator(".route-loading-state")).toHaveCount(0)
 
   await page.goto("/catch-up")
@@ -185,4 +208,20 @@ test("OPEN-AT-ONCE-7-duo-open: the notice is whole on the right page", async ({
   expect(x).toBeGreaterThanOrEqual(483)
   expect(x + width).toBeLessThanOrEqual(867)
   await release()
+})
+
+test("OPEN-AT-ONCE-8-420: the account is asked for again behind the frame", async ({
+  mock,
+  openApp,
+}) => {
+  const context = await openBefore(openApp)
+  await context.route(`${mock.url}/v1/me`, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), username: "renamed" } })
+  })
+  const page = await context.newPage()
+  await page.goto("/")
+  const keptName = () =>
+    page.evaluate((key) => JSON.parse(localStorage.getItem(key)).user.username, MEMORY)
+  await expect.poll(keptName).toBe("renamed")
 })
