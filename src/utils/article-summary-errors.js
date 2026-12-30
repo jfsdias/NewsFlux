@@ -34,10 +34,16 @@ const DEVICE_SUMMARY_CODES = new Set(["BLOCKED", "BUSY", "LIMIT", "LANGUAGE", "B
 // The phone's own codes add nothing to the plain sentence; server codes help diagnose it.
 export const shownErrorCode = (code) => (code && !code.startsWith("DEVICE_") ? code : null)
 
+// The address the reader opened NewsFlux at is not one the server accepts: only that address fixes it.
+const ADDRESS_CODES = new Set(["HOST_NOT_AUTHORIZED", "HTTPS_REQUIRED"])
+
 const summaryErrorMessageKey = (code) => {
   if (code?.startsWith("DEVICE_")) {
     const reason = code.slice("DEVICE_".length)
     return `article_intelligence.device_error_${DEVICE_SUMMARY_CODES.has(reason) ? reason.toLowerCase() : "unavailable"}`
+  }
+  if (ADDRESS_CODES.has(code)) {
+    return "article_intelligence.error_address"
   }
   return `article_intelligence.${MESSAGE_BY_CODE[code] ?? "error"}`
 }

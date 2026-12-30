@@ -12,6 +12,9 @@ test("error codes map to actionable messages; unknown codes keep the generic one
   assert.equal(summaryErrorMessageKey("NOT_AUTHORIZED"), "article_intelligence.error_session")
   assert.equal(summaryErrorMessageKey("SUMMARY_BUSY"), "article_intelligence.error_busy")
   assert.equal(summaryErrorMessageKey("NETWORK"), "article_intelligence.error_network")
+  // The address itself is refused: it gets its own words, not the session's.
+  assert.equal(summaryErrorMessageKey("HOST_NOT_AUTHORIZED"), "article_intelligence.error_address")
+  assert.equal(summaryErrorMessageKey("HTTPS_REQUIRED"), "article_intelligence.error_address")
   assert.equal(summaryErrorMessageKey("SOMETHING_NEW"), "article_intelligence.error")
   assert.equal(summaryErrorMessageKey(null), "article_intelligence.error")
   assert.equal(summaryErrorMessageKey("DEVICE_BUSY"), "article_intelligence.device_error_busy")
@@ -24,6 +27,8 @@ test("error codes map to actionable messages; unknown codes keep the generic one
 test("every message key and the code line exist in every locale", async () => {
   const codes = [
     "NOT_AUTHORIZED",
+    "HOST_NOT_AUTHORIZED",
+    "HTTPS_REQUIRED",
     "SUMMARY_BUSY",
     "MODEL_NO_CREDIT",
     "MODEL_KEY_REFUSED",

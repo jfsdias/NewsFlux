@@ -95,6 +95,19 @@ test("the prompt carries the title and the article text, capped at a word bounda
   assert.match(buildShortcutPrompt({ title: "", text: long, language: "en" }), /shortened to fit/u)
 })
 
+test("a short article asks for less: one or two sentences and only the points it supports", () => {
+  const prompt = buildShortcutPrompt({
+    title: "",
+    text: "Two lines.",
+    language: "en",
+    length: "detailed",
+  })
+  assert.match(
+    prompt,
+    /If the article is short, write less: one or two sentences and only the points it supports\./u,
+  )
+})
+
 test("the payload is JSON with version, nonce and prompt only", () => {
   const payload = JSON.parse(buildShortcutPayload({ nonce: NONCE, prompt: "P" }))
   assert.deepEqual(payload, { v: 1, nonce: NONCE, prompt: "P" })
