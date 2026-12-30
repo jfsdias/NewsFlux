@@ -139,7 +139,7 @@ test("NF-0601-BRIEFING-DUO-CLOSED: the sheet lists the Essentials stories in ord
 
   const dialog = await openSheet(page)
   await expect(dialog.locator(".home-briefing-subtitle")).toHaveText(
-    /^Published in the last 24 hours · \d+ sources? · \d+ categor(y|ies)$/,
+    /^Published in the last 24 hours · \d+ sources? · \d+ folders?$/,
   )
   // No generated text and no summary button anywhere in the sheet.
   await expect(dialog.getByRole("button", { name: /brief|summar/i })).toHaveCount(0)

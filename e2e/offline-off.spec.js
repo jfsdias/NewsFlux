@@ -38,7 +38,7 @@ test("OFFLINE-OFF-1-420: turned off without the server, the waiting changes are 
   await page.locator('[data-settings-tab-key="offline-data"]').tap()
   await page
     .locator(".setting-row")
-    .filter({ hasText: "Downloaded articles" })
+    .filter({ hasText: "Downloaded stories" })
     .getByRole("combobox")
     .tap()
   await page.getByRole("option", { name: "Off", exact: true }).tap()

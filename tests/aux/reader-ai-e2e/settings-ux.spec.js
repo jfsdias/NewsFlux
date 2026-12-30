@@ -50,7 +50,7 @@ const expectPrimaryControls = async (page) => {
   // Not approved: it can be saved as an inert preference, but never runs.
   await expect(
     primary.getByRole("option", { name: /^synthetic-long-model-name-from-gateway/ }),
-  ).toHaveAccessibleName(/Not approved by the operator/)
+  ).toHaveAccessibleName(/Not available now/)
   await page.keyboard.press("Escape")
   await expect(primary).toBeHidden()
   await expect(page.getByRole("switch", { name: "Fallback model" })).toBeVisible()

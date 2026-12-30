@@ -284,7 +284,7 @@ test("NOT-NEWS-8-420: several stories get their type at once, in Portuguese", as
   await inList(page, 721).tap()
   await inList(page, 725).tap()
   await page.getByTestId("selection-set-kind").tap()
-  await expect(page.getByRole("dialog", { name: "O que são estas 2 matérias?" })).toBeVisible()
+  await expect(page.getByRole("dialog", { name: "O que são estas 2 notícias?" })).toBeVisible()
   await kindChoice(page, "sponsored").tap()
   await expect(badge(page, 721)).toBeVisible()
   await expect(badge(page, 725)).toBeVisible()

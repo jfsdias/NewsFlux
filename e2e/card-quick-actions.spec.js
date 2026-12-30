@@ -219,7 +219,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
     const card = cards(page).first()
     const entryId = Number(await card.getAttribute("data-entry-id"))
     const statusAll = page
-      .getByRole("radiogroup", { name: "Filter articles by status" })
+      .getByRole("radiogroup", { name: "Filter stories by status" })
       .getByRole("radio", { name: "All" })
     await expect(statusAll).toBeChecked()
     await revealCardActions(page)
@@ -512,7 +512,10 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
     await expect(actionMenu(page)).toBeVisible()
     await expect(button).toHaveAttribute("aria-expanded", "true")
     await expect(page.getByRole("menuitem").first()).toBeFocused()
+    await expect(page.getByRole("menuitem", { name: /Mark as read/i })).toBeFocused()
     await page.keyboard.press("Tab")
+    await expect(page.getByRole("menuitem", { name: "Save", exact: true })).toBeFocused()
+    await page.keyboard.press("Shift+Tab")
     await expect(page.getByRole("menuitem", { name: /Mark as read/i })).toBeFocused()
     await expect(page).toHaveURL(/\/all$/)
 
@@ -582,7 +585,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
 
     await revealCardActions(page)
     await button.click()
-    await page.getByRole("menuitem", { name: /Mark articles below as read/i }).click()
+    await page.getByRole("menuitem", { name: /Mark stories below as read/i }).click()
     const undo = page.getByRole("button", { name: "Undo", exact: true, disabled: false })
     await expect(undo).toBeVisible()
     await undo.click()

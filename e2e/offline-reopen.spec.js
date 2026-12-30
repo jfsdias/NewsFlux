@@ -22,7 +22,7 @@ const unreadCount = (page) => page.getByText(/^\d[\d,]* unread$/u).first()
 // The list says how many are unread only while it shows those; the choice lasts until a reload.
 const showUnread = (page) =>
   page
-    .getByRole("radiogroup", { name: "Filter articles by status" })
+    .getByRole("radiogroup", { name: "Filter stories by status" })
     .locator("label", { has: page.getByRole("radio", { name: "Unread" }) })
     .tap({ timeout: 5000 })
 

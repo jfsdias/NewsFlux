@@ -179,7 +179,7 @@ test.describe("F06 Read and unread", () => {
     await mock.fault("entry", "500")
     const failed = await openApp({ path: "/all/entry/16" })
     await expect(failed.page.getByRole("alert")).toContainText(
-      "The server could not load this article. Please try again.",
+      "The server could not load this story. Please try again.",
     )
     const failedMutations = await mock.mutations()
     expect(failedMutations.some(({ entryIds }) => entryIds.includes(16))).toBe(false)

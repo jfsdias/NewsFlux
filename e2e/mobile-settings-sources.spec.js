@@ -173,7 +173,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
         /Reading & gestures/,
         /Offline & data/,
         /Appearance/,
-        /Categories/,
+        /Folders/,
         /Discover/,
       ])
       await expect(dialog.locator('[data-settings-tab-key="ai-summaries"]')).toHaveCount(0)
@@ -218,7 +218,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
       const backBox = await back.boundingBox()
       expect(backBox.width).toBeGreaterThanOrEqual(MIN_TARGET)
       expect(backBox.height).toBeGreaterThanOrEqual(MIN_TARGET)
-      await expect(dialog.getByRole("heading", { name: "Article list" })).toBeVisible()
+      await expect(dialog.getByRole("heading", { name: "Story list" })).toBeVisible()
       expect(await hasHorizontalOverflow(page)).toBe(false)
       await page.screenshot({ path: testInfo.outputPath(`settings-reading-${scheme}.png`) })
 
@@ -408,7 +408,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     const { page } = await openPhone(openApp)
     await openSettingsPage(page, "reading")
     await expect(page.getByText("Group duplicate stories")).toBeVisible()
-    await expect(page.getByText("Remove duplicate articles")).toHaveCount(0)
+    await expect(page.getByText("Remove duplicate stories")).toHaveCount(0)
     await page.getByRole("button", { name: "Back to Settings" }).click()
     await page.locator('[data-settings-tab-key="offline-data"]').click()
     const description = await page
@@ -645,10 +645,10 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
 
     // Category menu opens the category list and offers the category actions.
     await science.getByRole("button", { name: "Actions for Ciência" }).click()
-    for (const name of ["Edit category", "Refresh category", "Mark all as read"]) {
+    for (const name of ["Edit folder", "Refresh folder", "Mark all as read"]) {
       await expect(page.getByRole("menuitem", { name: new RegExp(name, "i") })).toBeVisible()
     }
-    await page.getByRole("menuitem", { name: "Open category" }).click()
+    await page.getByRole("menuitem", { name: "Open folder" }).click()
     await expect(page).toHaveURL(/\/category\/\d+$/)
     await expect(cards(page).first()).toBeVisible()
 
@@ -663,7 +663,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await page.keyboard.press("Escape")
     await openSources(page)
     await page.getByRole("button", { name: "More source options", exact: true }).click()
-    for (const name of [/hidden items/, /Import OPML/, /Export OPML/]) {
+    for (const name of [/hidden sources/, /Import OPML/, /Export OPML/]) {
       await expect(page.getByRole("menuitem", { name })).toBeVisible()
     }
     await page.keyboard.press("Escape")
@@ -938,7 +938,7 @@ test.describe("MOBILE-RESTYLE grouped cards on the canvas", () => {
     }) => {
       const { page } = await openPhone(openApp, { width: 375, settings: { themeMode: scheme } })
       await openSettingsPage(page, "reading")
-      await expect(page.getByRole("heading", { name: "Article list" })).toBeVisible()
+      await expect(page.getByRole("heading", { name: "Story list" })).toBeVisible()
 
       const settings = await settingsPaint(page)
       expect(settings.count).toBeGreaterThan(3)
@@ -1036,7 +1036,7 @@ test.describe("MOBILE-RESTYLE-2 Categories and Hotkeys", () => {
     }) => {
       const { page } = await openPhone(openApp, { width: 466, settings: { themeMode: scheme } })
       await openSettingsPage(page, "categories")
-      await expect(page.getByRole("heading", { name: "Categories", level: 1 })).toBeVisible()
+      await expect(page.getByRole("heading", { name: "Folders", level: 1 })).toBeVisible()
       await expect(page.locator(".category-edit-button").first()).toBeVisible()
       await shoot(page, `after-categories-466-${scheme}`)
 
@@ -1104,7 +1104,7 @@ test.describe("MOBILE-RESTYLE-2 Categories and Hotkeys", () => {
     })
     await expect(cards(page).first()).toBeVisible()
     await openWideSettingsPage(page, "Hotkeys")
-    const row = page.locator(".setting-row").filter({ hasText: "Navigate to the next category" })
+    const row = page.locator(".setting-row").filter({ hasText: "Navigate to the next folder" })
     await expect(row.locator(".hotkey-caps")).toHaveText("Not set")
 
     await row.getByRole("button", { name: /Edit keys for/ }).focus()

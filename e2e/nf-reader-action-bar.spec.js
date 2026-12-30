@@ -37,8 +37,8 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
     expect(Math.round(barBox.y + barBox.height)).toBeGreaterThanOrEqual(678 - 1)
     for (const name of [
       "Back to list",
-      "Previous article",
-      "Next article",
+      "Previous story",
+      "Next story",
       /^(Save|Remove from Saved)$/,
       "More actions",
     ]) {
@@ -66,7 +66,7 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
   await test.step("copy link in the more menu confirms with a toast", async () => {
     await bar.getByRole("button", { name: "More actions", exact: true }).click()
     const sheet = page.getByRole("dialog", { name: "More", exact: true })
-    await expect(sheet.getByRole("button", { name: "Open source link in new tab" })).toBeVisible()
+    await expect(sheet.getByRole("button", { name: "Open original" })).toBeVisible()
     // Opening focuses the title, never an item; the groups read top to bottom.
     await expect(sheet.locator(".reader-action-sheet__title")).toBeFocused()
     await expect(sheet.getByRole("heading", { level: 3 })).toHaveText([
@@ -94,7 +94,7 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
 
   await test.step("Next article moves to another article", async () => {
     const before = new URL(page.url()).pathname
-    await bar.getByRole("button", { name: "Next article" }).click()
+    await bar.getByRole("button", { name: "Next story" }).click()
     await expect.poll(() => new URL(page.url()).pathname).not.toBe(before)
     await expect(page).toHaveURL(/\/all\/entry\/\d+$/)
   })
@@ -121,7 +121,7 @@ test("NF-READER-BAR-2: wide reader keeps the top arrows and shows no bottom bar"
   await expect(page.getByRole("button", { name: "Back to list" }).first()).toBeVisible()
   await expect(page.getByTestId("reader-action-bar")).toHaveCount(0)
   await expect(
-    page.locator(".action-buttons").getByRole("button", { name: "Next article" }),
+    page.locator(".action-buttons").getByRole("button", { name: "Next story" }),
   ).toBeVisible()
   await expect(
     page.locator(".action-buttons").getByRole("button", { name: /^(Save|Remove from Saved)$/ }),

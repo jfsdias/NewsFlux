@@ -9,7 +9,7 @@ struct SourceEntity: AppEntity, IndexedEntity {
 
     let id: Int
     @Property(title: "Name") var name: String
-    @Property(title: "Category") var category: String
+    @Property(title: "Folder") var category: String
 
     init(_ source: Source) {
         id = source.id

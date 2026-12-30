@@ -33,7 +33,7 @@ test("NF-STORY-1: one story from three sources is one Essentials item that reach
   await expect(item).toHaveCount(1)
   const sources = item.locator("button.home-essentials-sources")
   await expect(sources).toHaveAttribute("aria-expanded", "false")
-  await expect(sources).toContainText("3 sources · 3 articles")
+  await expect(sources).toContainText("3 sources · 3 stories")
   const box = await sources.boundingBox()
   expect(box.height).toBeGreaterThanOrEqual(44)
 
@@ -156,7 +156,7 @@ test.describe("with Essentials hidden", () => {
     await expect(sectionTitles(page)).toHaveCount(0)
     // The accessible name carries the same counts as the visible label (Show/Hide coverage).
     const more = bandItem.getByRole("button", {
-      name: /3 sources · 3 articles\. (Show|Hide) coverage$/u,
+      name: /3 sources · 3 stories\. (Show|Hide) coverage$/u,
     })
     await expect(more).toHaveCount(1)
     await expect(more).toHaveAttribute("aria-expanded", "false")

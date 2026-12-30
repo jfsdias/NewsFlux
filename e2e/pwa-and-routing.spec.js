@@ -97,7 +97,7 @@ test.describe("F15 Deep links and reopening", () => {
     openApp,
   }) => {
     const { page } = await openApp({ path: "/all/entry/999999" })
-    await expect(page.getByText("This article is no longer available.")).toBeVisible()
+    await expect(page.getByText("This story is no longer available.")).toBeVisible()
     await expect(page).toHaveURL(/\/all$/)
     expect(await bodyText(page)).not.toMatch(/Cannot read properties|TypeError/)
 
@@ -119,7 +119,7 @@ test.describe("F15 Deep links and reopening", () => {
     })
     await page.goto("/subscribe?text=Read%20https://shared.example/rss.")
     const dialog = page.getByRole("dialog", { name: "Add source" })
-    await expect(dialog.getByPlaceholder("Enter a website or feed URL")).toHaveValue(
+    await expect(dialog.getByPlaceholder("Enter a site or feed address")).toHaveValue(
       "https://shared.example/rss",
     )
     await expect(page).toHaveURL(/\/$/)
@@ -127,10 +127,10 @@ test.describe("F15 Deep links and reopening", () => {
     await expect(dialog).toBeHidden()
     await page.getByTestId("medium-nav-sources").click()
     await page.getByRole("button", { name: "Add source", exact: true }).click()
-    await expect(dialog.getByPlaceholder("Enter a website or feed URL")).toHaveValue("")
+    await expect(dialog.getByPlaceholder("Enter a site or feed address")).toHaveValue("")
     expect(submissions).toBe(0)
     await page.goto("/subscribe?url=ftp://invalid.example")
-    await expect(dialog.getByPlaceholder("Enter a website or feed URL")).toHaveValue("")
+    await expect(dialog.getByPlaceholder("Enter a site or feed address")).toHaveValue("")
 
     // /settings is a link to the Settings dialog, over Home.
     await page.goto("/settings")
@@ -245,7 +245,7 @@ test.describe("F15 Deep links and reopening", () => {
     await mock.fault("entry", "403")
     await page.goto("/all/entry/6")
     await expect(page.getByRole("alert")).toContainText(
-      "You do not have permission to view this article.",
+      "You do not have permission to view this story.",
     )
     await expect(page).toHaveURL(/\/all\/entry\/6$/)
     expect(await mock.mutations()).toEqual(mutationsAfterRetry)
@@ -253,7 +253,7 @@ test.describe("F15 Deep links and reopening", () => {
     await mock.fault("entry", "secret500")
     await page.goto("/all/entry/9")
     await expect(page.getByRole("alert")).toContainText(
-      "The server could not load this article. Please try again.",
+      "The server could not load this story. Please try again.",
     )
     expect(await bodyText(page)).not.toMatch(/synthetic-secret|password@|mock\.invalid/)
     expect(consoleErrors.join("\n")).not.toMatch(/synthetic-secret|password@|mock\.invalid/)

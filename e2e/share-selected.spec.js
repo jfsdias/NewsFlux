@@ -46,7 +46,7 @@ const LABELS = {
   "pt-BR": {
     options: "Mais opções da lista",
     select: "Selecionar",
-    bar: ["Cancelar", "Enviar", "Marcar como lido", "Definir tipo"],
+    bar: ["Cancelar", "Enviar", "Marcar como lida", "Definir tipo"],
   },
 }
 

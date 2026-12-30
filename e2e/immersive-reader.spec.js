@@ -287,11 +287,11 @@ const expectImmersiveFrame = async (page, { bar = false, fold = false, folded = 
   const buttons = rail(page).getByRole("button")
   await expect(buttons).toHaveCount(7 - folded.filter((action) => action !== "summarize").length)
   for (const [action, name] of Object.entries({
-    next: "Next article",
+    next: "Next story",
     star: "Save",
     // "Mark read" under the button, where the rail has its words.
     status: /^Mark (as )?read$/u,
-    fetch: /Fetch original content$/u,
+    fetch: /Get full text$/u,
     text: /^Text$/u,
     share: /^(Share|Open original)$/,
     more: "More actions",
@@ -489,7 +489,7 @@ test("IMMERSIVE-3: every former reader action is still reachable from the rail o
       },
     }),
   )
-  const fetchButton = rail(page).getByRole("button", { name: "Fetch original content" })
+  const fetchButton = rail(page).getByRole("button", { name: "Get full text" })
   await expect(fetchButton).toBeEnabled()
   await fetchButton.click()
   await expect(
@@ -531,7 +531,7 @@ test("IMMERSIVE-3: every former reader action is still reachable from the rail o
   await expect(page).toHaveURL(/\/all\/entry\/601$/)
 
   // Next on the rail, Back to the list.
-  await rail(page).getByRole("button", { name: "Next article" }).click()
+  await rail(page).getByRole("button", { name: "Next story" }).click()
   await expect(page).toHaveURL(/\/all\/entry\/602$/)
   await page.getByRole("button", { name: "Back to list" }).click()
   await expect(page).toHaveURL(/\/all$/)
@@ -608,7 +608,7 @@ test("IMMERSIVE-5: without an image the hero glows in the feed's colour, never a
     expect(contrast.body).toBeGreaterThanOrEqual(4.5)
     if (entry === 605) {
       // The last story: Next is disabled but keeps its round shape and its name.
-      const next = rail(page).getByRole("button", { name: "Next article" })
+      const next = rail(page).getByRole("button", { name: "Next story" })
       await expect(next).toBeDisabled()
       await expect(next).toHaveClass(/nf-round-glass/)
       await expect(next).toHaveCSS("border-radius", "50%")

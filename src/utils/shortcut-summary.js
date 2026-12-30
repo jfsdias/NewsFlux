@@ -63,6 +63,10 @@ export const isAppleMobile = ({ userAgent = "", platform = "", maxTouchPoints = 
   /\b(iPhone|iPad|iPod)\b/u.test(userAgent) ||
   ((platform === "MacIntel" || /\bMacintosh\b/u.test(userAgent)) && maxTouchPoints > 1)
 
+// Where Apple's Shortcuts app exists: the devices above and the Mac.
+export const isAppleDevice = (info = {}) =>
+  isAppleMobile(info) || /\bMacintosh\b/u.test(info.userAgent ?? "")
+
 // --- Prompt ------------------------------------------------------------------------------------
 
 const LANGUAGE_INSTRUCTIONS = {

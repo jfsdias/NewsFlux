@@ -43,7 +43,7 @@ test("OFFLINE-WEAK-1-420: with a network that does not answer, the app opens and
   const page = await context.newPage()
   await page.goto("/all")
   await expect(cards(page).first()).toBeVisible({ timeout: 15_000 })
-  await expect(notice(page)).toHaveText("Offline · downloaded articles")
+  await expect(notice(page)).toHaveText("Offline · downloaded stories")
   const entryId = Number(await cards(page).nth(2).getAttribute("data-entry-id"))
   await cards(page).nth(2).tap()
   await page.getByTestId("reader-rail").getByRole("button", { name: /^Save/u }).tap()
@@ -71,7 +71,7 @@ test("OFFLINE-WEAK-2-420: a late answer brings the screen back from the copy", a
   const signal = await loseSignal(context, mock)
   await page.reload()
   await expect(cards(page).first()).toBeVisible({ timeout: 15_000 })
-  await expect(notice(page)).toHaveText("Offline · downloaded articles")
+  await expect(notice(page)).toHaveText("Offline · downloaded stories")
 
   // The server has news that the copy does not.
   const title = "Invented story that came while the signal was weak"

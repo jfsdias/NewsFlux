@@ -46,7 +46,7 @@ for (const viewport of VIEWPORTS) {
       settings: { showStatus: "unread", themeMode: "dark" },
     })
     await expect(cards(page).first()).toBeVisible()
-    const group = page.getByRole("radiogroup", { name: "Filter articles by status" })
+    const group = page.getByRole("radiogroup", { name: "Filter stories by status" })
     await expect(group).toBeVisible()
 
     for (const selected of ["Unread", "All", "Saved"]) {

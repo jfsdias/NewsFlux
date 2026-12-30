@@ -81,7 +81,7 @@ for (const viewport of viewports) {
       await expect(dashboard).toBeVisible()
       const expected = {
         Feeds: "8",
-        "Provider-reported errors": "2",
+        "Sources with errors": "2",
         "Error status unknown": "1",
         Disabled: "1",
         "Checked within 24 hours": "6",

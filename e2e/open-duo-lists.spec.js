@@ -507,12 +507,12 @@ test("OPEN-DUO-DOCK-MENU: More has all the rail had, its dialog outlives the sto
     "Select",
     "DateAny time",
     "SortNewest first",
-    "Mark older articles as read",
+    "Mark older stories as read",
     "Choose buttons",
   ])
   const menu = await box(page.getByRole("menu").first())
   expect(menu.right).toBeLessThanOrEqual(CREASE[0])
-  await page.getByRole("menuitem", { name: "Mark older articles as read" }).tap()
+  await page.getByRole("menuitem", { name: "Mark older stories as read" }).tap()
   await page
     .getByRole("menuitem", { name: /^Older than/ })
     .first()

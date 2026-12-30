@@ -108,7 +108,7 @@ test("NEXT-SOURCE-4: a folder goes to the next folder; other lists and a search 
 
   const search = await open({ mock, openApp })
   await search.page.getByRole("button", { name: "Search", exact: true }).first().tap()
-  const field = search.page.locator("input[aria-label*='Search article']").first()
+  const field = search.page.locator("input[aria-label*='Search story']").first()
   await field.fill("the")
   await field.press("Enter")
   // The button leaves with the whole list, and does not come back under the results.

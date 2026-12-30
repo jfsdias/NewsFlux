@@ -70,9 +70,9 @@ for (const [id, width, height] of [
     await expect(tools.getByRole("button", { name: "Reset preferences" })).toBeDisabled()
 
     await pick(tools, "Source preference", "Theta Lab", "More from this source")
-    await pick(tools, "Category preference", "Mundo", "Less from this category")
+    await pick(tools, "Folder preference", "Mundo", "Less from this folder")
     await expect(savedRow(tools, "Theta Lab")).toContainText("More from this source")
-    await expect(savedRow(tools, "Mundo")).toContainText("Less from this category")
+    await expect(savedRow(tools, "Mundo")).toContainText("Less from this folder")
     // Choosing a preference does not narrow Essentials to that source.
     await expect(tools.getByLabel("Focus on source")).toHaveValue("")
 

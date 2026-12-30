@@ -179,7 +179,7 @@ test("SAME-READ-4: marking a whole source says how many copies went along, and i
     const marked = inSource.filter((id) => !before.includes(id))
     if (isPhone) {
       await page.getByRole("button", { name: "Mais opções da lista" }).click()
-      await page.getByRole("menuitem", { name: "Marcar todos como lidos" }).click()
+      await page.getByRole("menuitem", { name: "Marcar todas como lidas" }).click()
     } else {
       await page
         .getByRole("button", { name: "Mark all as read", exact: true })

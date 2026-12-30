@@ -1,7 +1,4 @@
-// The last page of each folder: with the numbers left out, a folder's pages read the same.
-const longestOfEachFolder = (texts) => [
-  ...new Map(texts.map((text) => [text.replaceAll(/\d+/gu, ""), text])).values(),
-]
+import { longestOfEachFolder } from "@/utils/page-footer-texts"
 
 /**
  * The middle of a page footer: where the reader is ("Cities · 1 / 7"; nothing at the end), and over

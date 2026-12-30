@@ -30,10 +30,10 @@ test("BULK-03A relative mark-read copy exists with interpolation in every shippe
 
 test("BULK-03A English source copy matches the frozen contract", () => {
   const { article_card: card, article_list: list } = read("en-US")
-  assert.equal(card.mark_articles_above_as_read_tooltip, "Mark articles above as read")
-  assert.equal(card.mark_articles_below_as_read_tooltip, "Mark articles below as read")
+  assert.equal(card.mark_articles_above_as_read_tooltip, "Mark stories above as read")
+  assert.equal(card.mark_articles_below_as_read_tooltip, "Mark stories below as read")
   assert.equal(
     list.mark_relative_as_read_success,
-    "%{smart_count} article marked as read |||| %{smart_count} articles marked as read",
+    "%{smart_count} story marked as read |||| %{smart_count} stories marked as read",
   )
 })

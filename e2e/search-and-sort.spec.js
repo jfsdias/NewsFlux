@@ -11,7 +11,7 @@ test.describe("F07 Search", () => {
 
     const search = async (term) => {
       await page.getByRole("button", { name: "Search" }).first().click()
-      const input = page.locator("input[aria-label*='Search article']").first()
+      const input = page.locator("input[aria-label*='Search story']").first()
       await input.fill(term)
       await input.press("Enter")
     }

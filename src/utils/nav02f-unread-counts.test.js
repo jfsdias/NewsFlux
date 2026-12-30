@@ -36,7 +36,7 @@ test("NAV-02F formatNavigationCountLabel produces plural-aware unread and item c
       polyglot,
       showZero: true,
     }),
-    "Starred, 0 items",
+    "Starred, 0 stories",
   )
 
   // count = 1 (singular item, never "1 items")
@@ -46,9 +46,9 @@ test("NAV-02F formatNavigationCountLabel produces plural-aware unread and item c
   )
   assert.equal(
     formatNavigationCountLabel("Starred", 1, { countType: "items", polyglot }),
-    "Starred, 1 item",
+    "Starred, 1 story",
   )
-  assert.equal(formatNavigationCountLabel("Starred", 1, { countType: "items" }), "Starred, 1 item")
+  assert.equal(formatNavigationCountLabel("Starred", 1, { countType: "items" }), "Starred, 1 story")
 
   // count = 2
   assert.equal(
@@ -57,7 +57,7 @@ test("NAV-02F formatNavigationCountLabel produces plural-aware unread and item c
   )
   assert.equal(
     formatNavigationCountLabel("Starred", 2, { countType: "items", polyglot }),
-    "Starred, 2 items",
+    "Starred, 2 stories",
   )
 
   // count = 999
@@ -67,7 +67,7 @@ test("NAV-02F formatNavigationCountLabel produces plural-aware unread and item c
   )
   assert.equal(
     formatNavigationCountLabel("Starred", 999, { countType: "items", polyglot }),
-    "Starred, 999 items",
+    "Starred, 999 stories",
   )
 
   // count = 1000 (aria-label preserves exact count while visual badge caps at 999+)
@@ -77,7 +77,7 @@ test("NAV-02F formatNavigationCountLabel produces plural-aware unread and item c
   )
   assert.equal(
     formatNavigationCountLabel("Starred", 1000, { countType: "items", polyglot }),
-    "Starred, 1000 items",
+    "Starred, 1000 stories",
   )
 })
 
@@ -86,8 +86,8 @@ test("NAV-02F every shipped locale define grammatically appropriate singular/plu
     "en-US": {
       unread1: "All, 1 unread",
       unread2: "All, 2 unread",
-      items1: "Starred, 1 item",
-      items2: "Starred, 2 items",
+      items1: "Starred, 1 story",
+      items2: "Starred, 2 stories",
       labelUnread: "All",
       labelItems: "Starred",
     },

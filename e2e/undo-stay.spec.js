@@ -12,17 +12,17 @@ import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 const COPY = {
   "en-US": {
     undo: "Undo",
-    undone: /^Undone: \d+ articles? marked as read in Alfa Tech \(Source\)$/,
+    undone: /^Undone: \d+ (?:story|stories) marked as read in Alfa Tech \(Source\)$/,
     more: "More list options",
     markAll: "Mark all as read",
     markAllRail: "Mark all as read",
   },
   "pt-BR": {
     undo: "Desfazer",
-    undone: /^Desfeito: \d+ artigos? marcados? como lidos? em Alfa Tech/,
+    undone: /^Desfeito: \d+ notícias? marcadas? como lidas? em Alfa Tech/,
     more: "Mais opções da lista",
-    markAll: "Marcar todos como lidos",
-    markAllRail: "Marcar todos como lidos",
+    markAll: "Marcar todas como lidas",
+    markAllRail: "Marcar todas como lidas",
   },
 }
 

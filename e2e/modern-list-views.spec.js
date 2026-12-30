@@ -157,7 +157,7 @@ const RAIL_CONTROLS = [
   /Select date$/,
   /(?:Newest|Oldest) first$/,
   "Select",
-  "Mark older articles as read",
+  "Mark older stories as read",
   "Refresh",
   "Mark all as read",
 ]
@@ -297,7 +297,7 @@ test.describe("MODERN-LIST column rows", () => {
             "Select",
             "DateAny time",
             "SortNewest first",
-            "Mark older articles as read",
+            "Mark older stories as read",
             "Choose buttons",
           ])
           // "Choose buttons" opens Settings straight on the Appearance tab, where the

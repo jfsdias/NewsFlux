@@ -130,7 +130,7 @@ test("NF-READER-EXTRAS-2: Listen is hidden without speech support and drives a m
     const bar = page.getByTestId("reader-rail")
     await bar.getByRole("button", { name: "More actions", exact: true }).click()
     const sheet = page.getByRole("dialog", { name: "More", exact: true })
-    await expect(sheet.getByRole("button", { name: "Open source link in new tab" })).toBeVisible()
+    await expect(sheet.getByRole("button", { name: "Open original" })).toBeVisible()
     await expect(sheet.getByRole("button", { name: "Listen" })).toHaveCount(0)
     expect(errors).toEqual([])
   })
@@ -210,7 +210,7 @@ test("NF-READER-EXTRAS-2: Listen is hidden without speech support and drives a m
 
   await test.step("changing article stops speech and removes the player", async () => {
     const cancelledBefore = await page.evaluate(() => globalThis.__speech.state.cancelled)
-    await bar.getByRole("button", { name: "Next article" }).click()
+    await bar.getByRole("button", { name: "Next story" }).click()
     await expect(player).toHaveCount(0)
     expect(await page.evaluate(() => globalThis.__speech.state.cancelled)).toBeGreaterThan(
       cancelledBefore,

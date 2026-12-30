@@ -59,19 +59,19 @@ for (const width of [466, 884]) {
       await page.waitForLoadState("networkidle")
       observe = true
       await toggle.click()
-      await expect(panel.getByText(/Suggestions use your recently loaded articles/)).toBeVisible()
+      await expect(panel.getByText(/Suggestions use your recently loaded stories/)).toBeVisible()
       const details = panel.getByText("How suggestions work")
-      await expect(panel.getByText(/Uses up to 200 currently loaded entries/)).toBeHidden()
+      await expect(panel.getByText(/Uses up to 200 currently loaded stories/)).toBeHidden()
       await details.focus()
       await page.keyboard.press("Enter")
-      await expect(panel.getByText(/Uses up to 200 currently loaded entries/)).toBeVisible()
+      await expect(panel.getByText(/Uses up to 200 currently loaded stories/)).toBeVisible()
       await expect(
         panel.getByText(/current read and starred marks, not when those marks occurred/),
       ).toBeVisible()
-      await expect(panel.getByText(/Category: tech/).first()).toBeVisible()
-      await expect(panel.getByText(/Linked in .* loaded articles/).first()).toBeVisible()
+      await expect(panel.getByText(/Topic: tech/).first()).toBeVisible()
+      await expect(panel.getByText(/Linked in .* loaded stories/).first()).toBeVisible()
       await expect(panel.getByText("CNET", { exact: true })).toHaveCount(0)
-      const urlField = panel.getByLabel("Feed URL (select and copy):").first()
+      const urlField = panel.getByLabel("Feed address (select and copy):").first()
       await expect(urlField).toBeVisible()
       await urlField.focus()
       const selected = await urlField.evaluate((element) =>
@@ -98,12 +98,12 @@ for (const width of [466, 884]) {
       ).toEqual([])
       expect(posts).toEqual([])
       await panel.getByRole("button", { name: "Turn off recommendations" }).click()
-      await expect(panel.getByText(/Uses up to 200 currently loaded entries/)).toHaveCount(0)
+      await expect(panel.getByText(/Uses up to 200 currently loaded stories/)).toHaveCount(0)
       await panel.getByRole("button", { name: "Recommend sources" }).click()
       await panel.getByRole("button", { name: "Open add source" }).first().click()
       const dialog = page.getByRole("dialog", { name: "Add source" })
-      await expect(dialog.getByPlaceholder("Enter a website or feed URL")).toHaveValue("")
-      await dialog.getByPlaceholder("Enter a website or feed URL").fill(selected)
+      await expect(dialog.getByPlaceholder("Enter a site or feed address")).toHaveValue("")
+      await dialog.getByPlaceholder("Enter a site or feed address").fill(selected)
       expect(posts).toEqual([])
       expect(requests.filter(({ url }) => new URL(url).pathname === "/v1/discover")).toEqual([])
       await dialog.locator(".arco-modal-footer .arco-btn-primary").click()
@@ -144,7 +144,7 @@ test("recommendations stay unavailable when the feed catalog fails", async ({ op
   await expect(panel.getByRole("status")).toContainText(
     "unavailable until your feed catalog loads successfully",
   )
-  await expect(panel.getByLabel("Feed URL (select and copy):")).toHaveCount(0)
+  await expect(panel.getByLabel("Feed address (select and copy):")).toHaveCount(0)
 })
 
 test("empty recommendations offer Add Source without a request or subscription", async ({

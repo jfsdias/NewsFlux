@@ -43,6 +43,7 @@ import {
 import {
   canRunShortcuts,
   launchShortcutSummary,
+  offersShortcuts,
   shortcutDeviceKind,
   watchShortcutOpened,
 } from "@/utils/shortcut-launch"
@@ -205,7 +206,10 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         return
       }
       const useShortcut =
-        !isNative && engine === null && settings.aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
+        !isNative &&
+        offersShortcuts() &&
+        engine === null &&
+        settings.aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
       if (useShortcut && canRunShortcuts()) {
         // Synchronous up to the launch: iOS opens another app only from inside the tap.
         requestRef.current?.controller.abort()

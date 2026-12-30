@@ -148,7 +148,7 @@ test("DISCOVER-5: when the headline service fails, the page says so and Try agai
 
   const failure = page.getByTestId("discover-error")
   await expect(failure).toContainText("Headlines are unavailable")
-  await expect(failure).toContainText("Your Inbox is not affected.")
+  await expect(failure).toContainText("Your lists are not affected.")
 
   await mock.discover("ok")
   await failure.getByRole("button", { name: "Try again" }).click()
@@ -454,7 +454,7 @@ test("DISCOVER-12: when no feed is found nothing is added and Open site is offer
   await expect(rows(page).first()).toBeVisible()
 
   await followButton(page, "Harbour Courier").click()
-  const dialog = page.getByRole("dialog", { name: "No feed found for this source" })
+  const dialog = page.getByRole("dialog", { name: "No feed address found for this source" })
   await expect(dialog).toContainText("Nothing was added.")
   const site = dialog.getByRole("link", { name: "Open site" })
   await expect(site).toHaveAttribute("href", "https://www.harbour-courier.test")
@@ -469,7 +469,7 @@ test("DISCOVER-12: when no feed is found nothing is added and Open site is offer
   // A discovery failure says so and adds nothing either.
   await mock.follow("error")
   await followButton(page, "Harbour Courier").click()
-  await expect(page.getByText("Could not find sources on this website")).toBeVisible()
+  await expect(page.getByText("Could not find sources on this site")).toBeVisible()
   expect(await followPosts(mock)).toEqual([])
 })
 

@@ -56,6 +56,17 @@ const catalog = {
   ],
 }
 
+const ANDROID_UA =
+  "Mozilla/5.0 (Linux; Android 16; Pixel 10 Pro Fold) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
+
+// Without this the runner's own user agent decides, and a Mac runner would count as Apple.
+const pretendAndroid = (context) =>
+  context.addInitScript((userAgent) => {
+    Object.defineProperty(Navigator.prototype, "userAgent", { get: () => userAgent })
+    Object.defineProperty(Navigator.prototype, "platform", { get: () => "Linux armv8l" })
+    Object.defineProperty(Navigator.prototype, "maxTouchPoints", { get: () => 5 })
+  }, ANDROID_UA)
+
 const pretendIPhone = (context) =>
   context.addInitScript((userAgent) => {
     Object.defineProperty(Navigator.prototype, "userAgent", { get: () => userAgent })
@@ -128,9 +139,7 @@ const openReader = async (
       ...settings,
     },
   })
-  if (iphone) {
-    await pretendIPhone(opened.context)
-  }
+  await (iphone ? pretendIPhone : pretendAndroid)(opened.context)
   await interceptLaunches(opened.context)
   const requests = await recordAi(opened.page)
   await opened.page.goto("/catch-up/entry/501")
@@ -460,7 +469,7 @@ test("ON-DEVICE-3: an x-callback answer lands on its own article; one with a wro
   expect(errors).toEqual([])
 })
 
-test("ON-DEVICE-4: off iPhone the server answers, says why, and gets the summary language", async ({
+test("ON-DEVICE-4: on Android the server answers, nothing offers a Shortcut, and the stored choice stays", async ({
   mock,
   openApp,
 }) => {
@@ -475,16 +484,20 @@ test("ON-DEVICE-4: off iPhone the server answers, says why, and gets the summary
     "server",
   )
   await expect(sheet(page).getByText("Summary · NewsFlux", { exact: true })).toHaveCount(0)
-  await expect(sheet(page)).not.toContainText(/on this iPhone/u)
-  await expect(sheet(page)).toContainText(
-    "Summaries with a Shortcut work only on iPhone and iPad, so this one comes from NewsFlux.",
-  )
+  await expect(sheet(page)).not.toContainText(/Shortcut|on this iPhone/u)
   await expect.poll(() => requests.filter(({ path }) => path.endsWith("/summary")).length).toBe(1)
   expect(await launches(page)).toEqual([])
   const summary = requests.find(({ path }) => path.endsWith("/summary"))
   // English is not in the server contract: the server is asked for the article's language.
   expect(JSON.parse(summary.body).profile.language).toBe("original")
   await expect(sheet(page).getByRole("button", { name: "Try again" })).toBeVisible()
+  await page.goto("/settings")
+  await page.locator('[data-settings-tab-key="ai-summaries"]').click()
+  await expect(page.getByRole("radio", { name: "NewsFlux server" })).toBeChecked()
+  await expect(page.getByRole("radio", { name: /Shortcut/u })).toHaveCount(0)
+  await expect(page.getByTestId("summary-engine-setting")).not.toContainText(/Shortcut/u)
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("settings")))
+  expect(stored.aiSummaryEngine).toBe("shortcut")
   expect(errors).toEqual([])
 })
 

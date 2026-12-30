@@ -52,8 +52,6 @@ const FORBIDDEN = {
 // Explicit allow-list: the only values that may still carry a forbidden word, and why.
 const ALLOW_LIST = {
   "en-US": {
-    // The one sanctioned cross-reference: Saved stories are Miniflux's starred entries.
-    "about.saved_note": ["starred"],
     // %{starred} is an interpolation token in the recommendation reason; prose is clean.
     "source_recommendations.reason": ["starred"],
     // "try again later" is a time adverb, not the Later action.
@@ -73,8 +71,6 @@ const ALLOW_LIST = {
     "sources.attention.error.server_error": ["later"],
   },
   "pt-BR": {
-    // The one sanctioned cross-reference: Saved stories are Miniflux's starred entries.
-    "about.saved_note": ["estreladas"],
     // "depois" as a time adverb ("afterwards"), not the Later action.
     "article_intelligence.guide_use_body": ["depois"],
     "article_intelligence.litellm_migration_fact_after": ["Depois"],

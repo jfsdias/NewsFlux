@@ -31,8 +31,8 @@ const searchField = (page, language = "en-US") =>
   page.getByRole("textbox", {
     name:
       language === "pt-BR"
-        ? "Buscar títulos e conteúdo de artigos"
-        : "Search article titles and content",
+        ? "Buscar títulos e textos das notícias"
+        : "Search story titles and text",
   })
 
 const open = async (openApp, { insets, ...device }, { settings, ...options } = {}) => {

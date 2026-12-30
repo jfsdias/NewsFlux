@@ -101,12 +101,14 @@ export const touchModelRows = (options) => {
       return { ...option, name: option.label, detail: option.description ?? null }
     }
     const cut = option.label.lastIndexOf("/")
-    const maker = cut > 0 ? option.label.slice(0, cut) : option.model.provider
+    // "LiteLLM" is the server's gateway, not a maker: a model with no other name has no line.
+    const provider = option.model.provider === "LiteLLM" ? null : option.model.provider
+    const maker = cut > 0 ? option.label.slice(0, cut) : provider
     return {
       ...option,
       name: option.label.slice(cut + 1) || option.label,
       detail: option.model.available
-        ? `${maker}${option.sameLabel ? ` · ${option.value}` : ""}`
+        ? [maker, option.sameLabel ? option.value : null].filter(Boolean).join(" · ") || null
         : option.description,
     }
   })
