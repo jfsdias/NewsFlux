@@ -900,6 +900,32 @@ body[arco-theme="dark"] {
   overflow-wrap: anywhere;
 }
 
+/* The indicator, the room the longest one needs (never shown) and the undo toast, one over the
+   other. */
+.mag-footer-centre {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+
+.mag-footer-centre > .mag-page-indicator {
+  grid-area: 1 / 1;
+}
+
+.mag-footer-centre > [data-text] {
+  visibility: hidden;
+}
+
+.mag-footer-centre > [data-text]::before {
+  content: attr(data-text);
+}
+
+.mag-footer-centre[data-covered] > .mag-page-indicator {
+  visibility: hidden;
+}
+
 .mag-turn-button {
   display: inline-flex;
   flex: 0 0 auto;
@@ -990,10 +1016,15 @@ body[arco-theme="dark"] {
   animation: mag-toast-in var(--me-dur-chip) var(--me-ease) both;
 }
 
-/* In a page footer the toast is as tall as the buttons beside it, or overlaps their margins: a
-   taller footer would shrink the page and cut the pages again under the reader. */
-.mag-footer > .morning-undo-toast {
-  margin-block: -8px;
+/* In a page footer it takes no room of its own: a footer that grew or shrank with it would cut the
+   pages again under the reader. */
+.mag-footer-centre > .morning-undo-toast {
+  position: absolute;
+  inset: 0;
+  width: fit-content;
+  max-width: 100%;
+  height: fit-content;
+  margin: auto;
 }
 
 .morning-undo-toast-message {

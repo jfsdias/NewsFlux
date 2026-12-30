@@ -1,8 +1,12 @@
+import { useStore } from "@nanostores/react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 
 import useMeasuredSize from "@/hooks/useMeasuredSize"
+import { learnedState } from "@/store/notNewsLearningState"
+import { ownerMarksState } from "@/store/ownerMarksState"
 import { columnsFor, fitPage, hasThumbnails } from "@/utils/magazine-layout"
 import { buildMagazinePages } from "@/utils/magazine-pages"
+import { notNewsVerdict } from "@/utils/not-news/verdict"
 
 const NOTHING_MEASURED = new Map()
 
@@ -18,9 +22,25 @@ const useLoadedFonts = () => {
 }
 
 /**
+ * What a story's card says, as one text. A card is measured again when it changes: a refresh brought
+ * another headline or picture, or the story got a label. Reading or saving a story changes nothing.
+ */
+const cardText = (entry, label) =>
+  [
+    entry.title,
+    entry.previewText,
+    Boolean(entry.coverSource),
+    entry.reading_time,
+    entry.feed?.title,
+    label,
+  ].join("\n")
+
+/**
  * Catch up's pages, each holding only cards that fit whole. The layout's slot count is the most a
  * page holds; how many of them fit is measured on the cards themselves, laid out unseen at the
- * page's own width (MagazineMeasure).
+ * page's own width (MagazineMeasure). While a card has no height yet (the first moment after a
+ * rotation, a new text size, a refresh) the pages stay as they were: a page cut without it could
+ * hold too many stories, and the reader's page would be gone for a moment with its focus and scroll.
  *
  * Returns the pages, the props of the MagazineMeasure the stage has to render, and the ref for the
  * open book's right page.
@@ -41,7 +61,14 @@ const useWholeCardPages = ({
   const [probeRef, probeSize] = useMeasuredSize()
   // A card's own fonts may arrive after that line's.
   const fontLoads = useLoadedFonts()
-  // Card heights at the page as it is now; anything that changes them starts over.
+  const { marks } = useStore(ownerMarksState)
+  const learned = useStore(learnedState)
+  const textOf = useCallback(
+    (entry) =>
+      cardText(entry, notNewsVerdict(entry, marks[String(entry.id)], learned)?.label ?? ""),
+    [learned, marks],
+  )
+  // Card heights at the page as it is now; anything that changes them all starts over.
   const [measured, setMeasured] = useState({ key: "", heights: NOTHING_MEASURED })
 
   // Cards are measured at the narrower of the pages in view, so that they fit on either.
@@ -50,6 +77,7 @@ const useWholeCardPages = ({
       ? Math.min(stageSize.width, rightPageSize.width)
       : stageSize.width
   const measureKey = [
+    polyglot.locale(),
     layout.kind,
     layout.secondaries,
     cardPageWidth,
@@ -64,22 +92,24 @@ const useWholeCardPages = ({
     () =>
       stageSize.height > 0
         ? (shownIds ?? [])
-            .filter((id) => !heights.has(id))
             .map((id) => entryOf(id))
-            .filter(Boolean)
+            .filter((entry) => entry && heights.get(entry.id)?.text !== textOf(entry))
         : [],
-    [entryOf, heights, shownIds, stageSize.height],
+    [entryOf, heights, shownIds, stageSize.height, textOf],
   )
   const keepHeights = useCallback(
-    (added) =>
+    (cards) =>
       setMeasured((current) => ({
         key: measureKey,
-        heights: new Map([...(current.key === measureKey ? current.heights : []), ...added]),
+        heights: new Map([
+          ...(current.key === measureKey ? current.heights : []),
+          ...cards.map(([entry, card]) => [entry.id, { ...card, text: textOf(entry) }]),
+        ]),
       })),
-    [measureKey],
+    [measureKey, textOf],
   )
 
-  const pages = useMemo(() => {
+  const cut = useMemo(() => {
     if (!shownIds) {
       return []
     }
@@ -120,6 +150,14 @@ const useWholeCardPages = ({
     stageSize.height,
     standsOut,
   ])
+
+  // The last pages cut with every card measured.
+  const [settled, setSettled] = useState(/** @type {typeof cut | null} */ (null))
+  const isMeasured = stageSize.height > 0 && unmeasured.length === 0
+  if (isMeasured && settled !== cut) {
+    setSettled(cut)
+  }
+  const pages = isMeasured || !settled ? cut : settled
 
   const measureProps = {
     entries: unmeasured,

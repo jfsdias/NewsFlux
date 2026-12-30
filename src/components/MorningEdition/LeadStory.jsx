@@ -84,7 +84,8 @@ const LeadStory = ({
         </div>
       )}
       <div className="mag-lead-body">
-        {!hasImage && entry.feed && (
+        {/* A picture that did not come leaves no mark: the card was measured with the picture. */}
+        {!entry.coverSource && entry.feed && (
           <span aria-hidden="true" className="mag-lead-mark">
             <FeedIcon monogramFallback className="mag-lead-mark-icon" feed={entry.feed} />
           </span>

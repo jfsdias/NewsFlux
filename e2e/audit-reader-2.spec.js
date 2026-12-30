@@ -12,6 +12,8 @@ import { expect, test } from "./support/fixtures.js"
  *  13. Settings › Sources follows the width of its own pane, not of the window.
  *  14. One icon for "Mark as read", one for "Mark as unread", one for "Mark all as read".
  *  15. The book means Catch up everywhere; the circled check does not.
+ *  16. Nothing but the screen and the text cuts Catch up's pages again: not the footer, not a new
+ *      measurement; and a headline that changed is measured again.
  */
 
 const AI_BUILD = process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED === "1"
@@ -286,6 +288,14 @@ for (const device of Object.keys(DEVICES)) {
       await shot(page, `B4-${device}-${language}-200`)
       await expectFoot(page, `${language} 200%`)
       expect(await scrollSheetText(page), "the text scrolls").toBe(true)
+      const text = sheet.locator(".summary-sheet__body")
+      await text.focus()
+      await page.keyboard.press("Home")
+      await expect.poll(() => text.evaluate((node) => node.scrollTop)).toBe(0)
+      await page.keyboard.press("End")
+      await expect
+        .poll(() => text.evaluate((node) => node.scrollTop + node.clientHeight + 2))
+        .toBeGreaterThanOrEqual(await text.evaluate((node) => node.scrollHeight))
       await expectFoot(page, `${language} 200%, scrolled to the end`)
       expect(errors).toEqual([])
     }
@@ -296,6 +306,17 @@ for (const device of Object.keys(DEVICES)) {
 // 12. Catch up pages
 
 const STORIES = 22
+
+// Catch up at 200%, from its first paint.
+const largeText = (page) =>
+  page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style")
+      style.textContent =
+        "html { font-size: 200% !important } .mag-headline, .mag-headline * { font-size: 34px !important; line-height: 42px !important } .mag-eyebrow, .mag-eyebrow *, .mag-lead-excerpt, .mag-lead-meta *, .mag-page-indicator, .morning-undo-toast * { font-size: 26px !important; line-height: 36px !important }"
+      document.head.append(style)
+    })
+  })
 
 // What the page on show holds, and whether each card is whole.
 const pageReport = (page) =>
@@ -318,6 +339,7 @@ const pageReport = (page) =>
           })
           .map((story) => Number(story.dataset.entryId)),
         scrolls: node.scrollHeight > node.clientHeight + 1,
+        height: stage.height,
         // Where the last card of the row ends short of the page's own edge.
         hole: stories.length > 1 && box.right - stories.at(-1).getBoundingClientRect().right > 1,
       }
@@ -350,6 +372,9 @@ const expectWholePages = (seen, label) => {
   const ids = seen.flatMap((report) => report.ids)
   expect(new Set(ids).size, `${label}: every story has one page`).toBe(STORIES)
   expect(ids, `${label}: no story twice`).toHaveLength(STORIES)
+  // Every page has the same height, whatever its footer says.
+  const heights = seen.map(({ height }) => Math.round(height))
+  expect(new Set(heights).size, `${label}: ${heights.join(" ")}`).toBe(1)
   for (const [index, report] of seen.entries()) {
     const where = `${label}, page ${index + 1} of ${seen.length} (${report.ids.join(" ")})`
     // Only a card taller than the page on its own makes a page scroll.
@@ -377,14 +402,7 @@ for (const device of Object.keys(DEVICES)) {
         settings: { language },
       })
       if (large) {
-        await page.addInitScript(() => {
-          document.addEventListener("DOMContentLoaded", () => {
-            const style = document.createElement("style")
-            style.textContent =
-              "html { font-size: 200% !important } .mag-headline, .mag-headline * { font-size: 34px !important; line-height: 42px !important } .mag-eyebrow, .mag-eyebrow *, .mag-lead-excerpt, .mag-lead-meta * { font-size: 26px !important; line-height: 34px !important }"
-            document.head.append(style)
-          })
-        })
+        await largeText(page)
       }
       await page.goto("/catch-up")
       await expect(page.getByTestId("magazine-lead").first()).toBeVisible()
@@ -412,6 +430,148 @@ test("AUDIT-READER-12-usual: with headlines of the usual length the open Fold's 
   // Three sections of 8, 7 and 7 stories, five to a page at most: two pages each at the very least.
   expect(total).toBeLessThanOrEqual(7)
   expect(seen.filter(({ hole }) => hole)).toEqual([])
+  expect(errors).toEqual([])
+})
+
+// ---------------------------------------------------------------------------------------------
+// 16. What cuts the pages again
+
+const LONG_FOLDER = "Shipping lanes, night ferries and coastal reconstruction works"
+
+const renamed = (category) => (category?.id === 12 ? { ...category, title: LONG_FOLDER } : category)
+
+// The second folder gets a name of several lines.
+const renameFolder = (page) =>
+  page.route(/\/v1\/(categories|feeds|entries)(\?.*)?$/u, async (route) => {
+    if (route.request().method() !== "GET") {
+      return route.fallback()
+    }
+    const response = await route.fetch()
+    const body = await response.json()
+    const json = Array.isArray(body)
+      ? body.map((item) =>
+          item.category ? { ...item, category: renamed(item.category) } : renamed(item),
+        )
+      : {
+          ...body,
+          entries: body.entries?.map((entry) => ({
+            ...entry,
+            feed: { ...entry.feed, category: renamed(entry.feed.category) },
+          })),
+        }
+    await route.fulfill({ response, json })
+  })
+
+const shownPage = (page) =>
+  page.evaluate(() => ({
+    index: document.querySelector(".mag-page").dataset.pageIndex,
+    ids: [...document.querySelectorAll(".mag-page .mag-story")].map(
+      (story) => story.dataset.entryId,
+    ),
+    height: document.querySelector(".mag-stage").getBoundingClientRect().height,
+  }))
+
+for (const device of ["duo-closed", "duo-open"]) {
+  test(`AUDIT-READER-16-footer-${device}: at 200% neither the undo message nor a longer folder name cuts the pages again`, async ({
+    mock,
+    openApp,
+  }) => {
+    const { page, errors } = await openCatchUp(openApp, mock, device)
+    await renameFolder(page)
+    await largeText(page)
+    await page.goto("/catch-up")
+    await expect(page.getByTestId("magazine-lead").first()).toBeVisible()
+    await settle(page)
+    const first = await shownPage(page)
+    // Straight to the folder with the long name (nothing is marked, so there is no message yet).
+    await page.locator(".morning-chip", { hasText: LONG_FOLDER }).click()
+    const indicator = page.getByTestId("magazine-indicator").first()
+    await expect(indicator).toContainText(LONG_FOLDER)
+    await settle(page)
+    const long = await shownPage(page)
+    expect(long.height).toBe(first.height)
+
+    // The undo message comes over the indicator, and goes again.
+    await page.keyboard.press("ArrowRight")
+    const toast = page.getByTestId("morning-undo-toast")
+    await expect(toast).toBeVisible()
+    await settle(page)
+    const covered = await shownPage(page)
+    expect(covered.height).toBe(first.height)
+    expect(covered.ids.filter((id) => long.ids.includes(id))).toEqual([])
+    await shot(page, `B7-${device}-footer-toast`)
+    await expect(toast).toBeHidden({ timeout: 8000 })
+    await settle(page)
+    expect(await shownPage(page)).toEqual(covered)
+
+    await page.locator(".morning-chip").first().click()
+    await expect(page.locator(".mag-page").first()).toHaveAttribute("data-page-index", first.index)
+    const { seen } = await walkPages(page)
+    expectWholePages(seen, "a long folder name")
+    expect(errors).toEqual([])
+  })
+}
+
+test("AUDIT-READER-16-fonts: a font that comes late leaves the page on show, its focus and scroll as they were", async ({
+  mock,
+  openApp,
+}) => {
+  const { page, errors } = await openCatchUp(openApp, mock, "duo-open", { long: true })
+  await page.goto("/catch-up")
+  await expect(page.getByTestId("magazine-lead").first()).toBeVisible()
+  await settle(page)
+  // The last pages: a cut with more stories on a page would have no page of this number.
+  const indicator = page.getByTestId("magazine-indicator").first()
+  const label = await indicator.textContent()
+  const total = Number(label.match(/\/ (\d+)/u)[1])
+  for (let left = 2; left < total; left += 2) {
+    await page.keyboard.press("ArrowRight")
+  }
+  await settle(page)
+  const before = await shownPage(page)
+  expect(Number(before.index)).toBeGreaterThanOrEqual(total - 2)
+
+  const link = page.locator(".mag-page .mag-story-link").first()
+  await link.focus()
+  const kept = await page.evaluate(async () => {
+    const story = document.activeElement
+    const gone = []
+    const observer = new MutationObserver((changes) => {
+      for (const { removedNodes } of changes) {
+        gone.push(...[...removedNodes].filter((node) => node.contains(story)))
+      }
+    })
+    observer.observe(document.querySelector(".morning-edition"), { childList: true, subtree: true })
+    document.fonts.dispatchEvent(new Event("loadingdone"))
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    observer.disconnect()
+    return { gone: gone.length, focused: document.activeElement === story && story.isConnected }
+  })
+  expect(kept).toEqual({ gone: 0, focused: true })
+  expect(await shownPage(page)).toEqual(before)
+  expect(errors).toEqual([])
+})
+
+test("AUDIT-READER-16-headline: a headline that a refresh made longer is measured again, and no card is cut", async ({
+  mock,
+  openApp,
+}) => {
+  const { page, errors } = await openCatchUp(openApp, mock, "iphone-air")
+  let grown = false
+  await changeTitles(page, ({ title }) => (grown ? `${title}${LONG_TAIL}` : title))
+  await page.goto("/catch-up")
+  await expect(page.getByTestId("magazine-lead").first()).toBeVisible()
+  await settle(page)
+  const [before] = await pageReport(page)
+  expect(before.ids.length).toBeGreaterThan(1)
+
+  grown = true
+  const answer = page.waitForResponse(/\/v1\/entries/u)
+  await page.keyboard.press("r")
+  await answer
+  await expect(page.getByTestId("magazine-lead").first()).toContainText("arguing about")
+  const { seen } = await walkPages(page)
+  expectWholePages(seen, "after the refresh")
   expect(errors).toEqual([])
 })
 

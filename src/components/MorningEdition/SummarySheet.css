@@ -60,6 +60,11 @@
   padding: 0 20px;
 }
 
+.summary-sheet__body:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: -2px;
+}
+
 .summary-sheet__provenance {
   display: inline-block;
   margin: 0 0 8px;

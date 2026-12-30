@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useId, useLayoutEffect, useRef, useState } from "react"
 
 import PhoneSummarySetup, { SummarySettingsButton } from "./PhoneSummarySetup"
 
@@ -37,11 +37,13 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
   const canRetry = (status === "error" || needsModel) && !accountFailed
   const canWriteAgain = status === "complete" && articleSummary.provenance === "device"
   const source = entry.feed?.title
+  const headlineId = useId()
 
   return (
     <>
-      {/* Only the text scrolls: the sheet's buttons stay whole at its foot. */}
-      <div className="summary-sheet__body">
+      {/* Only the text scrolls: the sheet's buttons stay whole at its foot. It takes the focus, so
+          that the keys can scroll it. */}
+      <div aria-labelledby={headlineId} className="summary-sheet__body" role="group" tabIndex={0}>
         {!needsSetup && (
           <p className="summary-sheet__provenance" data-engine={articleSummary.provenance}>
             {articleSummary.provenance === "shortcut"
@@ -56,7 +58,7 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
                 )}
           </p>
         )}
-        <h3 className="summary-sheet__headline">
+        <h3 className="summary-sheet__headline" id={headlineId}>
           {getEntryDisplayTitle(entry.title, polyglot.t("article_card.untitled_article"))}
         </h3>
         {source && <p className="summary-sheet__source">{source}</p>}

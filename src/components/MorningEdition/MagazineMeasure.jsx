@@ -36,8 +36,8 @@ const MagazineMeasure = ({ entries, layout, onMeasure, polyglot, probeRef, width
       byColumns[columns] = heightsOf(".mag-secondary")
     }
     onMeasure(
-      entries.map(({ id }, index) => [
-        id,
+      entries.map((entry, index) => [
+        entry,
         {
           lead: leads[index],
           tightLead: tightLeads[index],
