@@ -201,7 +201,8 @@ const ListControlRail = ({
         sortIcon={sortIcon}
         sortValue={sortLabel}
         sourceFeed={infoFrom === "feed" ? feed : undefined}
-        triggerRef={railMoreTriggerRef}
+        // Selecting starts here where the rail has no Select: the focus comes back here after it.
+        triggerRef={showRailButton("select") ? railMoreTriggerRef : selectionTriggerRef}
         dateValue={
           filterDate ? formatListDate(filterDate) : polyglot.t("article_list.menu_date_any")
         }

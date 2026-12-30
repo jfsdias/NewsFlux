@@ -24,12 +24,19 @@
 
 .mark-all-read-popconfirm .arco-popconfirm-btn {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--mobile-edge-spacing);
 }
 
+/* Large text or a long language: a button that is wider than the question breaks its words. */
 .mark-all-read-popconfirm .arco-popconfirm-btn > button {
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  margin: 0;
   border-radius: var(--nf-radius-control, 8px);
+  white-space: normal;
 }
 
 body[arco-theme="dark"] .mark-all-read-popconfirm .arco-popconfirm-content {
@@ -194,18 +201,13 @@ body[arco-theme="dark"]
     font-size: 14px;
     line-height: 22px;
   }
+}
 
-  .mark-all-read-popconfirm .arco-popconfirm-btn {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--mobile-edge-spacing);
-  }
-
+@media screen and (max-width: 768px), (pointer: coarse) {
   .mark-all-read-popconfirm .arco-popconfirm-btn > button {
     box-sizing: border-box;
     min-width: 80px;
-    height: var(--mobile-form-control-size);
-    margin: 0;
+    min-height: var(--mobile-form-control-size);
     font-size: var(--mobile-form-font-size);
   }
 }

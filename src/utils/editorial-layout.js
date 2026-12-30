@@ -331,7 +331,7 @@ function selectPageModules(entries, previous, dateField, prominence, rules, widt
  * @param {"narrow"|"wide"} [options.width] Width class of the list pane.
  * @param {string} [options.dateField] Entry field used for day sections (the active sort field).
  * @param {object|null} [options.previous] A previous result for the same scope; its decisions are
- *   kept for entries that are still displayed.
+ *   kept, also those of entries that are away now (muted): one that comes back is as it was.
  * @param {object} [options.rules] Thresholds, EDITORIAL_RULES by default.
  * @returns {{width: string, dateField: string, decisions: Map, rows: Array<object>,
  *   rowIndexByEntryId: Map}}
@@ -451,6 +451,12 @@ export const assignEditorialLayout = (
         closePendingPair()
         pushEntryRow(decision, entry, image)
       }
+    }
+  }
+
+  for (const [id, record] of previousDecisions ?? []) {
+    if (!decisions.has(id)) {
+      decisions.set(id, record)
     }
   }
 

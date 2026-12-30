@@ -629,7 +629,9 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
       const isEditorial = layout === "editorial"
       const [first, second] = await Promise.all(
         isEditorial
-          ? [0, 1].map((side) => boxOf(page.locator(".article-fold-page").nth(side)))
+          ? [0, 1].map((side) =>
+              boxOf(page.locator(".article-fold-page").nth(side).locator(":scope > *").first()),
+            )
           : [boxOf(cards(page).first()), boxOf(cards(page).nth(1))],
       )
       expect

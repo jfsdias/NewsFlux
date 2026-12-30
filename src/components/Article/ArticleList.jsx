@@ -162,6 +162,8 @@ const ArticleList = forwardRef(
       info: { from: listState.infoFrom, id: listState.infoId },
       sessionRevision: 0,
     })
+    // A refresh or any change of source, filter or sort starts a new layout.
+    const listScopeKey = `${continuitySnapshot}|${sessionRevision}|${listState.articleListRevision}`
     const {
       cardColumnCount,
       foldGrid,
@@ -180,8 +182,7 @@ const ArticleList = forwardRef(
       routeKind: listState.filterString?.trim() ? "search" : listState.infoFrom,
       revision: sessionRevision,
       layout: articleListLayout,
-      // A refresh or any change of source, filter or sort starts a new editorial scope.
-      scopeKey: `${continuitySnapshot}|${sessionRevision}|${listState.articleListRevision}`,
+      scopeKey: listScopeKey,
       scrollRootRef: cardsRef,
     })
 
@@ -535,6 +536,7 @@ const ArticleList = forwardRef(
             hideSource={hideSource}
             isSelecting={selectionMode}
             renderEntry={renderEditorialEntry}
+            scopeKey={listScopeKey}
           />
         )}
         {/* Also when every story here is set aside or hidden. */}

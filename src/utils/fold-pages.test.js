@@ -57,6 +57,12 @@ const makeRows = (count, { days = 9 } = {}) =>
     }
     return index % days ? [row] : [{ key: `section-${index}`, type: "section" }, row]
   })
+const indexOf = (/** @type {string} */ key) => Number(key.replace("entry-", ""))
+const thinOut = (/** @type {any[]} */ rows) =>
+  rows.filter(({ key }) => {
+    const index = indexOf(key)
+    return !(index > 24 && index < 40) || index % 5 === 0
+  })
 const keysOf = ({ items }) =>
   items.flatMap(({ columns }) => columns.flat().map(({ row }) => row.key))
 
@@ -246,15 +252,127 @@ test("other widths or another size of text lay the pages out again, and the firs
   }
 })
 
-test("new stories on top get pages of their own, or join the first page when they fill none", () => {
-  const first = layOutHeights([200, 200])
-  const page = layOutFoldUnits(unitsOf("a", "b", 0, 1), { pageHeight: 200, previous: first.places })
+test("new stories on top get pages of their own, and push only what they must", () => {
+  const first = layOutHeights([200, 200, 200, 200])
+  const options = { pageHeight: 200, previous: first.places }
+  const page = layOutFoldUnits(unitsOf("a", "b", 0, 1, 2, 3), options)
   assert.deepEqual(idsOf(page), [
     [["a"], ["b"]],
-    [[0], [1]],
+    [
+      [0, 1],
+      [2, 3],
+    ],
   ])
-  const one = layOutFoldUnits(unitsOf("a", 0, 1), { pageHeight: 200, previous: first.places })
-  assert.deepEqual(idsOf(one), [[["a", 0], [1]]])
+  // One alone cannot fill a page: the page under it is laid out again with it.
+  const pairs = layOutHeights([200, 200, 200, 200], { pageHeight: 200 })
+  const one = layOutFoldUnits(unitsOf("a", 0, 1, 2, 3), {
+    pageHeight: 200,
+    previous: pairs.places,
+  })
+  assert.deepEqual(idsOf(one), [
+    [["a"], [0]],
+    [[1], [2]],
+    [[3], []],
+  ])
+})
+
+test("stories that come back take their places again", () => {
+  const rows = makeRows(60)
+  const layOut = createFoldPagesSession(layOutFoldPages)
+  const options = { ...OPTIONS, scopeKey: "all" }
+  const before = layOut(rows, options)
+  // A source is muted, and restored: one time after the other, and from the top to the end.
+  for (const isMuted of [(index) => index % 3 === 1, (index) => index < 9, (index) => index > 50]) {
+    layOut(
+      rows.filter((_, index) => !isMuted(index)),
+      options,
+    )
+    assert.deepEqual(layOut(rows, options), before)
+  }
+})
+
+test("stories that arrive among the others leave no page uneven, and the rest where it was", () => {
+  const rows = makeRows(80)
+  // Four in a row, as "This is news" brings them back one by one.
+  const missing = new Set([20, 21, 22, 23].map((index) => `entry-${index}`))
+  const layOut = createFoldPagesSession(layOutFoldPages)
+  const options = { ...OPTIONS, scopeKey: "all" }
+  const before = layOut(
+    rows.filter(({ key }) => !missing.has(key)),
+    options,
+  )
+  let after = before
+  for (const key of missing) {
+    missing.delete(key)
+    after = layOut(
+      rows.filter((row) => !missing.has(row.key)),
+      options,
+    )
+    assert.ok(after.items.slice(0, -1).every(({ isEven }) => isEven))
+  }
+  assert.deepEqual(
+    keysOf(after),
+    rows.map(({ key }) => key),
+  )
+  const moved = [...before.places].filter(([id, { page, side }]) => {
+    const place = after.places.get(id)
+    return place.page !== page || place.side !== side
+  })
+  assert.ok(moved.length < 40, `${moved.length} stories moved`)
+  assert.ok(moved.every(([id]) => indexOf(id) > 10))
+})
+
+test("a last page that stories left is laid out again when others follow it", () => {
+  const rows = makeRows(40)
+  const layOut = createFoldPagesSession(layOutFoldPages)
+  const options = { ...OPTIONS, scopeKey: "all" }
+  layOut(rows, options)
+  // One story in five of the last pages is left, then more arrive.
+  const left = thinOut(rows)
+  layOut(left, options)
+  const more = layOut(thinOut(makeRows(90)), options)
+  const lastOld = more.indices[left.length - 1]
+  assert.ok(more.items.slice(lastOld, -1).every(({ isEven }) => isEven))
+})
+
+test("larger text allows larger differences, and leaves no hole", () => {
+  for (const rem of [20, 25.6, 32]) {
+    const { items } = layOutFoldPages(makeRows(100), { ...OPTIONS, rem })
+    assert.deepEqual(items.slice(0, -1).filter(({ isEven }) => !isEven).length, 0, `rem ${rem}`)
+  }
+})
+
+test("whatever comes and goes, no story is lost, doubled or out of order", () => {
+  // Always the same numbers.
+  let seed = 7
+  const draw = (count) => {
+    seed = (seed * 48_271) % 2_147_483_647
+    return seed % count
+  }
+  for (let list = 0; list < 200; list += 1) {
+    const all = Array.from({ length: 30 + draw(60) }, (_, id) => unit(id, 90 + draw(330)))
+    const present = new Set(all.filter(() => draw(4) > 0))
+    let places = null
+    for (let step = 0; step < 8; step += 1) {
+      const units = all.filter((one) => present.has(one))
+      const result = layOutFoldUnits(units, { pageHeight: 560, previous: places })
+      assert.deepEqual(
+        result.items.flatMap(({ columns }) => columns.flat().map((cell) => cell.unit.id)),
+        units.map(({ id }) => id),
+      )
+      assert.equal(new Set(result.items.map(({ key }) => key)).size, result.items.length)
+      ;({ places } = result)
+      const isRemoval = step % 2 === 0
+      for (let count = 1 + draw(6); count > 0; count -= 1) {
+        const one = all[draw(all.length)]
+        if (isRemoval) {
+          present.delete(one)
+        } else {
+          present.add(one)
+        }
+      }
+    }
+  }
 })
 
 test("another list, or another order, starts over", () => {

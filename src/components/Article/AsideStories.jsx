@@ -58,7 +58,7 @@ const FOLD_INSET = 12
 const CARD_GAP = 12
 
 /** Across a fold the row and its stories fill pages of two columns, as the list above them does. */
-const layOutColumns = (layOut, items, { breakdown, fold, hideSource }) => {
+const layOutColumns = (layOut, items, { breakdown, fold, hideSource, scopeKey }) => {
   const widths = [fold.left - FOLD_INSET, fold.right - FOLD_INSET]
   const toggle = {
     heights: widths.map(
@@ -77,6 +77,7 @@ const layOutColumns = (layOut, items, { breakdown, fold, hideSource }) => {
   const { items: pages } = layOut([toggle, ...cards], {
     pageHeight: getFoldPageHeight(fold),
     rem: fold.rem,
+    scopeKey,
     widths,
   })
   return pages.flatMap(({ columns, isEven, key }, page) =>
@@ -102,9 +103,11 @@ const layOutColumns = (layOut, items, { breakdown, fold, hideSource }) => {
  *   hideSource?: boolean,
  *   isSelecting: boolean,
  *   renderEntry: (entry: object, props: object) => import("react").ReactNode,
- * }} props `fold`: the vertical fold the list lies across, with the widths of its two pages.
+ *   scopeKey?: string | null,
+ * }} props `fold`: the vertical fold the list lies across, with the widths of its two pages;
+ *   `scopeKey`: the list it ends (source, filters, sort, refresh).
  */
-const AsideStories = ({ fold, hideSource = false, isSelecting, renderEntry }) => {
+const AsideStories = ({ fold, hideSource = false, isSelecting, renderEntry, scopeKey = null }) => {
   const { polyglot } = useStore(polyglotState)
   const items = useStore(asideItemsState)
   const isOpen = useStore(isAsideOpenState)
@@ -140,7 +143,7 @@ const AsideStories = ({ fold, hideSource = false, isSelecting, renderEntry }) =>
   const shown = items.slice(0, limit)
   const breakdown = getBreakdown(items, polyglot, showCounts)
   const columns =
-    fold && isOpen ? layOutColumns(layOut, shown, { breakdown, fold, hideSource }) : null
+    fold && isOpen ? layOutColumns(layOut, shown, { breakdown, fold, hideSource, scopeKey }) : null
 
   const renderStory = ({ entry, label, reasons }, grow) => (
     <div key={entry.id} className="aside-story" role="listitem" style={{ flexGrow: grow }}>

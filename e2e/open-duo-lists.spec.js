@@ -54,11 +54,12 @@ const readSpreads = (page) =>
   )
 
 /**
- * Goes down the whole list. Returns the ids in reading order, the side of each, and how far apart
+ * Goes down the whole list, of `count` stories or as many as its title says. Returns the ids in reading order, the side of each, and how far apart
  * the two columns of every spread end.
  */
-const readWholeList = async (page) => {
-  const total = Number.parseInt(await page.locator(".list-title-count").textContent(), 10)
+const readWholeList = async (page, count = null) => {
+  const total = count ?? Number.parseInt(await page.locator(".list-title-count").textContent(), 10)
+  await scrollBy(page, -100_000)
   const seen = new Map()
   await expect
     .poll(
@@ -90,6 +91,28 @@ const readWholeList = async (page) => {
   }
 }
 
+/** Down the list step by step: between two steps every story moves by the step, and by nothing else. */
+const expectNoJump = async (page) => {
+  const readTops = () =>
+    cards(page).evaluateAll((all) =>
+      all.map((card) => [card.dataset.entryId, card.getBoundingClientRect().top]),
+    )
+  let before = new Map(await readTops())
+  for (let step = 0; step < 12; step += 1) {
+    const { scrollTop } = await listScroller(page).evaluate(({ scrollTop: top }) => ({
+      scrollTop: top,
+    }))
+    await scrollBy(page, 220)
+    const moved = await listScroller(page).evaluate((node, top) => node.scrollTop - top, scrollTop)
+    const after = new Map(await readTops())
+    const jumps = [...after]
+      .filter(([id]) => before.has(id))
+      .map(([id, top]) => Math.abs(before.get(id) - top - moved))
+    expect(Math.max(0, ...jumps), `step ${step}`).toBeLessThanOrEqual(1)
+    before = after
+  }
+}
+
 for (const dataset of ["lists", "sidebar", "default"]) {
   test(`OPEN-DUO-BALANCE-${dataset}: the two pages of the list end together all the way down, and it does not jump`, async ({
     mock,
@@ -118,6 +141,8 @@ for (const dataset of ["lists", "sidebar", "default"]) {
         })
         .toBeLessThanOrEqual(1)
     }
+    // Further down too, where stories come into the page as the list goes by, estimated until then.
+    await expectNoJump(page)
 
     const { gaps, ids } = await readWholeList(page)
     expect(new Set(ids).size, "no story is in two spreads").toBe(ids.length)
@@ -166,13 +191,82 @@ test("OPEN-DUO-KEEP: a story read, saved or opened, and more stories loaded, lea
   expect([left.ids, right.ids]).toEqual(spread.map(({ ids }) => ids))
   expect(Math.abs(left.bottom - right.bottom)).toBeLessThanOrEqual(8)
 
-  // The whole list, loaded page by page on the way down, and the same places on the way up.
-  await scrollBy(page, -100_000)
+  // The whole list, loaded page by page on the way down, and the same places the next time.
   const down = await readWholeList(page)
-  await scrollBy(page, -100_000)
   const again = await readWholeList(page)
   expect(again.sides).toEqual(down.sides)
   expect(again.ids).toEqual(down.ids)
+})
+
+/** Hides the stories with this word in their headline, as another tab would; none brings them back. */
+const muteWord = (page, word) =>
+  page.evaluate((term) => {
+    const rule = {
+      createdAt: Date.now(),
+      expiresAt: null,
+      id: "m1",
+      kind: "word",
+      label: term,
+      term,
+    }
+    const newValue = JSON.stringify(term ? [rule] : [])
+    localStorage.setItem("mutes-v1", newValue)
+    globalThis.dispatchEvent(
+      new StorageEvent("storage", { key: "mutes-v1", newValue, storageArea: localStorage }),
+    )
+  }, word)
+
+test("OPEN-DUO-RETURN: stories that were muted come back to the places they had", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("lists")
+  await mock.inject(6, { age: 180, title: "Zeppelin notes" })
+  const page = await openDuo(openApp)
+  await expect(page.locator(spreads).first()).toBeVisible()
+  const before = await readWholeList(page)
+  await muteWord(page, "zeppelin")
+  const without = await readWholeList(page, before.ids.length - 6)
+  expect(before.ids.filter((id) => !without.ids.includes(id))).toHaveLength(6)
+  for (const [id, side] of Object.entries(without.sides)) {
+    expect(side, id).toBe(before.sides[id])
+  }
+  await muteWord(page, "")
+  expect(await readWholeList(page)).toEqual(before)
+})
+
+/** The stories of the list itself, without those of the row at its end. */
+const countNews = async (page) => {
+  const all = Number.parseInt(await page.locator(".list-title-count").textContent(), 10)
+  return all - (await page.locator(".aside-story").count())
+}
+
+const openAside = async (page) => {
+  await expect(async () => {
+    await scrollBy(page, 2000)
+    await expect(toggle(page)).toBeInViewport({ timeout: 200 })
+  }).toPass()
+  await toggle(page).tap()
+  await expect(page.locator(".aside-story").first()).toBeVisible()
+}
+
+test("OPEN-DUO-NEWS: stories given back to the list one by one leave no page uneven", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("not-news")
+  const page = await openDuo(openApp)
+  await openAside(page)
+  const count = (await countNews(page)) + 6
+  for (let left = 6; left > 0; left -= 1) {
+    const rows = page.locator(".aside-story")
+    const id = await rows.first().locator("a[data-entry-id]").getAttribute("data-entry-id")
+    await rows.first().getByTestId("this-is-news").tap()
+    await expect(page.locator(`.aside-story a[data-entry-id="${id}"]`)).toHaveCount(0)
+  }
+  const { gaps, ids } = await readWholeList(page, count)
+  expect(new Set(ids).size).toBe(count)
+  expect(Math.max(...gaps.slice(0, -1)), "all but the last end together").toBeLessThanOrEqual(8)
 })
 
 test("OPEN-DUO-ASIDE: the open row Outside the news fills both pages, with no hole beside it", async ({
@@ -182,12 +276,7 @@ test("OPEN-DUO-ASIDE: the open row Outside the news fills both pages, with no ho
   await mock.dataset("not-news")
   const page = await openDuo(openApp)
   const rows = page.locator(".aside-story")
-  await expect(async () => {
-    await scrollBy(page, 2000)
-    await expect(toggle(page)).toBeInViewport({ timeout: 200 })
-  }).toPass()
-  await toggle(page).tap()
-  await expect(rows.first()).toBeVisible()
+  await openAside(page)
   const heading = await box(toggle(page))
   const boxes = await rows.evaluateAll((all) =>
     all.map((row) => row.getBoundingClientRect().toJSON()),
@@ -209,6 +298,36 @@ test("OPEN-DUO-ASIDE: the open row Outside the news fills both pages, with no ho
   // The right page starts level with the row's own line, and both end together.
   expect(Math.abs(columns[1].top - heading.top)).toBeLessThanOrEqual(8)
   expect(Math.abs(columns[0].bottom - columns[1].bottom)).toBeLessThanOrEqual(8)
+})
+
+test("OPEN-DUO-ASIDE-refresh: a refresh with the row open lays its stories out again, new ones too", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("not-news")
+  const page = await openDuo(openApp)
+  await openAside(page)
+  const before = await page.locator(".aside-story").count()
+  await mock.inject(8, { feed: 43, title: "These lamps are 45% off today only" })
+  await inRail(page, "Refresh").tap()
+  // The new list starts with the row closed.
+  await expect(page.locator(".aside-story")).toHaveCount(0)
+  await openAside(page)
+  await expect(page.locator(".aside-story")).toHaveCount(before + 8)
+  const bottoms = await page.locator(".aside-stories-column").evaluateAll((all) =>
+    all.map((column) => {
+      const { bottom, left } = column.lastElementChild?.getBoundingClientRect() ?? {}
+      return { bottom, count: column.children.length, isLeft: left < 467 }
+    }),
+  )
+  expect(bottoms.length).toBeGreaterThanOrEqual(4)
+  for (const index of bottoms.slice(0, -2).keys()) {
+    if (index % 2 === 0) {
+      const [left, right] = bottoms.slice(index, index + 2)
+      expect([left.isLeft, right.isLeft, right.count > 0]).toEqual([true, false, true])
+      expect(Math.abs(left.bottom - right.bottom)).toBeLessThanOrEqual(8)
+    }
+  }
 })
 
 const MORE = "More list options"
@@ -237,7 +356,15 @@ test("OPEN-DUO-DOCK-TOOLS: beside a story the list takes its whole page and its 
   await mock.dataset("lists")
   const page = await openDuo(openApp, { settings: { listRailButtons: ["refresh", "mark-all"] } })
   await expect(inRail(page, "Refresh")).toBeVisible()
+  // One size of icon, in the rail and in the bar.
+  const readIcons = (tools) =>
+    tools
+      .getByRole("button")
+      .locator("svg")
+      .evaluateAll((all) => [...new Set(all.map((icon) => icon.getBoundingClientRect().width))])
+  expect(await readIcons(rail(page))).toEqual([20])
   await openStory(page)
+  expect(await readIcons(page.locator(".list-dock-tools"))).toEqual([20])
   await expect(rail(page)).toBeHidden()
 
   // The page ends at 475.5 and the list keeps 12px from it.
@@ -336,6 +463,8 @@ test("OPEN-DUO-DOCK-MENU: More has all the rail had, its dialog outlives the sto
   }
   await inBar(page, "Cancel").tap()
   await expect(inBar(page, MARK_ALL)).toBeVisible()
+  // Selecting started in More: the focus goes back there.
+  await expect(inBar(page, MORE)).toBeFocused()
 })
 
 test("OPEN-DUO-DOCK-FILTER: a search made from More keeps its chip beside the three buttons", async ({
@@ -393,6 +522,48 @@ test("OPEN-DUO-DOCK-BULK: Mark all asks inside the list's page, and the question
   await inRail(page, "Undo").tap()
   await expect.poll(() => mock.readIds()).toEqual(alreadyRead)
 })
+
+for (const [size, percent] of [
+  ["regular", 100],
+  ["large", 200],
+]) {
+  test(`OPEN-DUO-DOCK-ASK-${size}: the question fits the list's page in Portuguese, at ${percent}% text`, async ({
+    openApp,
+  }) => {
+    const page = await openDuo(openApp, {
+      settings: { language: "pt-BR", skipMarkAllReadConfirmation: false },
+    })
+    await page.addStyleTag({ content: `html { font-size: ${percent}% !important }` })
+    // The headline, clear of the story's own menu.
+    await cards(page)
+      .first()
+      .tap({ position: { x: 40, y: 40 } })
+    await expectSplit(page)
+    await page.locator(`${listBar} .mark-all-read-action`).tap()
+    const question = page.locator(".mark-all-read-popconfirm")
+    await expect(question).toBeVisible()
+    await expect
+      .poll(async () => {
+        const { left, right } = await box(question)
+        return left >= 80 && right <= CREASE[0]
+      })
+      .toBe(true)
+    for (const button of await question.getByRole("button").all()) {
+      // At its full size: the question grows into place.
+      await expect
+        .poll(async () => {
+          const { height } = await box(button)
+          return height
+        })
+        .toBeGreaterThanOrEqual(44)
+      const [{ bottom, left, right }, bounds] = await Promise.all([box(button), box(question)])
+      expect(left).toBeGreaterThanOrEqual(bounds.left)
+      expect(right).toBeLessThanOrEqual(bounds.right)
+      expect(bottom).toBeLessThanOrEqual(bounds.bottom)
+      expect(await button.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+    }
+  })
+}
 
 test("OPEN-DUO-DOCK-RUNNING: a bulk mark goes on while the story closes, and gives its Undo", async ({
   mock,

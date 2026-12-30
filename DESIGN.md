@@ -395,7 +395,10 @@ No red cross and no red tone for reading a story: it is not a destructive action
   is always the rail's last button and is not one of the choosable ones; nothing in the rail moves
   when an offer comes or goes. Under 520px of height the rail uses 44px buttons with 4px gaps.
   On an open book the rail is not drawn beside a story: More, Mark all as read and Undo stand at the
-  end of the pinned bar of the filters, and the list takes the whole width of its page.
+  end of the pinned bar of the filters, and the list takes the whole width of its page. On touch every
+  icon of the rail and the bar is 20px, at any size of text. The question of Mark all as read opens
+  over its button in the rail and under it in the bar, always inside the list's page, with 44px
+  answers that wrap when they must.
 - **Top header:** the current place's title (wrapping, never cut) plus at most two actions (filter,
   search). Home's in-flow header and the floating list headers are an accepted hierarchy (D10).
 - **The place is always named.** Where a list's header scrolls away (wide windows), its name joins the

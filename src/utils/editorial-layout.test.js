@@ -285,6 +285,14 @@ test("frozen scope: marking read or removing an entry does not reshuffle the oth
   )
   assert.deepEqual(shape(afterMute), ["section:2026-12-07", "row:2", "row:3", "row:4", "row:5"])
 
+  // Restored, it is what it was, whatever would be chosen now.
+  const restored = assignEditorialLayout(entries, {
+    prominence: ranked(4),
+    width: "narrow",
+    previous: afterMute,
+  })
+  assert.deepEqual(shape(restored), shape(first))
+
   // A fresh scope (no previous) reassigns from the current state.
   assert.deepEqual(
     shape(assignEditorialLayout(markedRead, { prominence: ranked(1), width: "narrow" })),
