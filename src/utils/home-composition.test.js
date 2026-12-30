@@ -157,6 +157,28 @@ test("Highlights left short by Essentials are refilled from Recent, which then d
   assert.deepEqual(result.readerRecentIds, [6])
 })
 
+test("a story that took a free place in Highlights keeps it once read", () => {
+  const input = {
+    projection: projection([1, 2, 3], [4, 5, 6]),
+    groups: [],
+    duplicateOption: "url",
+    essentialsIds: [1, 2],
+    editionEntryIds: [1, 2, 3, 4, 5, 6],
+  }
+  const entries = [1, 2, 3, 4, 5, 6].map((id) => entry(id))
+  const before = composeHomeSections({ ...input, entries })
+  assert.deepEqual(before.highlightIds, [3, 4, 5])
+
+  for (const read of [[4], [3, 4, 5], [1, 2, 3, 4, 5, 6]]) {
+    const after = composeHomeSections({
+      ...input,
+      entries: entries.map((item) => (read.includes(item.id) ? { ...item, status: "read" } : item)),
+    })
+    assert.deepEqual(after.highlightIds, before.highlightIds)
+    assert.deepEqual(after.readerRecentIds, before.readerRecentIds)
+  }
+})
+
 test("a story that came after the order was made refills no Highlight", () => {
   const entries = [1, 2, 3, 4, 5, 6].map((id) => entry(id))
   const input = { entries, groups: [], duplicateOption: "url", essentialsIds: [1, 2] }
