@@ -32,6 +32,11 @@ Dark theme is the primary target. All copy is time-neutral.
 - Where the lead lies across the page, long headlines cost as few stories as possible: the
   secondaries share the whole row, so fewer of them are wider and shorter and leave no hole, and the
   lead's excerpt gives way before a story does (`fitPage`, `columnsFor`).
+- Only the screen, the text and the stories cut the pages. The footer has the height of the longest
+  "Section · n / N" on every page, and the undo toast lies over it without a height of its own; a new
+  measurement (a late font, a rotation, a refresh) keeps the last whole pages until every card has a
+  height again, so the page on show keeps its focus and scroll. A story whose headline, excerpt,
+  picture or label changed is measured again (`AUDIT-READER-16`).
 - Lead = the first story on the page with an image, else the first story (a text lead with the feed
   mark). Order is stable for the session: stories read in it keep their place, dimmed, with a "Read"
   tag; a refresh only appends.

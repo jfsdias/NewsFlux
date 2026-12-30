@@ -290,12 +290,18 @@ for (const device of Object.keys(DEVICES)) {
       expect(await scrollSheetText(page), "the text scrolls").toBe(true)
       const text = sheet.locator(".summary-sheet__body")
       await text.focus()
-      await page.keyboard.press("Home")
-      await expect.poll(() => text.evaluate((node) => node.scrollTop)).toBe(0)
-      await page.keyboard.press("End")
-      await expect
-        .poll(() => text.evaluate((node) => node.scrollTop + node.clientHeight + 2))
-        .toBeGreaterThanOrEqual(await text.evaluate((node) => node.scrollHeight))
+      // A key pressed while the last scroll still glides is lost: press it until it has arrived.
+      for (const [key, end] of [
+        ["Home", 0],
+        ["End", await text.evaluate((node) => node.scrollHeight - node.clientHeight)],
+      ]) {
+        await expect(async () => {
+          await page.keyboard.press(key)
+          await expect
+            .poll(() => text.evaluate((node) => node.scrollTop), { timeout: 1000 })
+            .toBeCloseTo(end, -1)
+        }, `${key} scrolls the text`).toPass()
+      }
       await expectFoot(page, `${language} 200%, scrolled to the end`)
       expect(errors).toEqual([])
     }
