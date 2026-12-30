@@ -9,12 +9,14 @@ import MediaRecovery from "./MediaRecovery"
  */
 const ContentAudio = ({ node }) => {
   const [attempt, setAttempt] = useState(0)
-  const [failure, setFailure] = useState(null)
+  const [failure, setFailure] = useState(
+    /** @type {{ height: number, src: string } | null} */ (null),
+  )
   const source = node.children.find((child) => child.name === "source")
   const src = node.attribs.src || source?.attribs.src || ""
 
   // Another address in the same place is another audio.
-  if (failure?.src === src) {
+  if (failure && failure.src === src) {
     return (
       <div className="media-player-failed" style={{ minHeight: failure.height }}>
         <MediaRecovery
