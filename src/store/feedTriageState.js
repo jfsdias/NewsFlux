@@ -14,9 +14,9 @@ import { settingsState } from "./settingsState"
 import { getNearDuplicates, nearDuplicatesEndpoint } from "@/utils/feed-triage/api"
 import { getTriageReview, triageReviewEndpoint } from "@/utils/feed-triage/review"
 import {
-  applyReviewVerdicts,
   isLargeView,
   keepListed,
+  listConfirmedPairs,
   projectRepeatedGroups,
   triageView,
   uncertainReviewItems,
@@ -157,25 +157,16 @@ const runTriageInWorker = (payload, timeoutMs = 4000) =>
 
 let runtimeStarted = false
 
+const keyOfPair = ({ entryAId, entryBId }) => `${entryAId}:${entryBId}`
+
 // The server sends only the closest pairs of a list, so its word on a longer one adds to what it
 // said before, and does not replace it.
 const joinPairs = (pairs, before) => {
-  const byKey = new Map(
-    [...pairs, ...before].map((pair) => [
-      [pair.entryAId, pair.entryBId].toSorted((a, b) => a - b).join(":"),
-      pair,
-    ]),
-  )
-  return [...byKey.values()]
+  const answered = new Set(pairs.map((pair) => keyOfPair(pair)))
+  return [...pairs, ...before.filter((pair) => !answered.has(keyOfPair(pair)))]
 }
 
-const NOTHING_KNOWN = {
-  view: null,
-  pairs: [],
-  nearDupMinCosine: null,
-  verdicts: [],
-  pairById: new Map(),
-}
+const NOTHING_KNOWN = { view: null, confirmedPairs: [], nearDupMinCosine: null, pairs: [] }
 
 /**
  * Starts the feed-triage runtime once: watches the current view, publishes the L1 triage
@@ -251,45 +242,29 @@ export const startFeedTriageRuntime = ({
     if (known.view !== view) {
       known = { ...NOTHING_KNOWN, view }
     }
-    const list = `${view}:${content.articleListRevision}`
+    // The stories of the last source stay in the state until those of this one come: another list.
+    const list = `${view}:${content.articleListSnapshotRevision}`
 
     const publish = (result) => {
-      const { nearDupMinCosine, pairById, pairs, verdicts } = known
-      const reviewed = applyReviewVerdicts(result, windowEntries, verdicts, {
-        pairById,
-        nearDupPairs: pairs,
-        nearDupMinCosine,
-        nowMs: Date.now(),
-      })
       const { entries: before } = projectRepeatedGroups(
         last.list === list ? last.entries : [],
         feedTriageResultState.get().groups,
       )
       last = { list, entries: windowEntries }
       const listed = new Set(before.map(({ id }) => Number(id)))
-      const groups = keepListed(reviewed.groups, listed)
-      feedTriageResultState.set({ scope, ...reviewed, groups })
+      feedTriageResultState.set({ scope, ...result, groups: keepListed(result.groups, listed) })
     }
 
     const runAndPublish = async () => {
-      const { nearDupMinCosine, pairs } = known
+      const { confirmedPairs, nearDupMinCosine, pairs: nearDupPairs } = known
+      const options = { confirmedPairs, nearDupPairs, nearDupMinCosine, nowMs: Date.now() }
       let result = null
       try {
-        result = await runTriageInWorker({
-          requestId,
-          entries: windowEntries,
-          nearDupPairs: pairs,
-          nearDupMinCosine,
-          nowMs: Date.now(),
-        })
+        result = await runTriageInWorker({ requestId, entries: windowEntries, ...options })
       } catch {
         // Worker failure is fail-open too: keep L1 by running on this thread once.
         try {
-          result = triageView(windowEntries, {
-            nearDupPairs: pairs,
-            nearDupMinCosine,
-            nowMs: Date.now(),
-          })
+          result = triageView(windowEntries, options)
         } catch {
           return null
         }
@@ -303,7 +278,7 @@ export const startFeedTriageRuntime = ({
 
     // The LLM review of the uncertain band upgrades the published result later and never gates
     // anything: on any failure (or BUSY/DAILY_CAP) the groups stay as they are, silently.
-    const maybeReview = async (result) => {
+    const maybeReview = async () => {
       if (!triageReviewEnabled()) {
         return
       }
@@ -358,13 +333,14 @@ export const startFeedTriageRuntime = ({
         if (review.verdicts.length === 0) {
           return
         }
-        const answered = new Set(review.verdicts.map(({ id }) => id))
+        const confirmedPairs = listConfirmedPairs(review.verdicts, pairById)
         known = {
           ...known,
-          verdicts: [...known.verdicts.filter(({ id }) => !answered.has(id)), ...review.verdicts],
-          pairById: new Map([...known.pairById, ...pairById]),
+          confirmedPairs: [...new Set([...known.confirmedPairs, ...confirmedPairs])],
         }
-        publish(result)
+        if (confirmedPairs.length > 0) {
+          await runAndPublish()
+        }
         if (settings.triageReviewKeepCandidates) {
           keepReviewCandidatesLocally(items, review.verdicts)
         }
@@ -385,8 +361,7 @@ export const startFeedTriageRuntime = ({
     }
 
     // L1 publishes immediately; the L2 pairs only upgrade the result when they arrive.
-    const initial = await runAndPublish()
-    if (!initial || !stillCurrent()) {
+    if (!(await runAndPublish())) {
       return
     }
 
@@ -420,14 +395,13 @@ export const startFeedTriageRuntime = ({
       if (!stillCurrent()) {
         return
       }
-      const upgraded = await runAndPublish()
-      if (!upgraded) {
+      if (!(await runAndPublish())) {
         return
       }
-      void maybeReview(upgraded)
+      void maybeReview()
     } else {
       nearDupPairsState.set({ requestKey: scope, pairs: [], nearDupMinCosine: null })
-      void maybeReview(initial)
+      void maybeReview()
     }
   }
 

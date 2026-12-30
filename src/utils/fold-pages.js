@@ -37,7 +37,7 @@ const ONE_LEFT_OVER = 75
 /**
  * Where a story is. `page` puts the pages in order; it need not be a whole number. `late`: it came to
  * complete a page that was on screen. `away`: the story is not in the list now, and this was its
- * place. `taken`: others joined that page since.
+ * place. `taken`: others joined that page since, or followed it where it was the last.
  *
  * @typedef {{ away?: boolean, late?: boolean, page: number, side: number, taken?: boolean }} FoldPlace
  */
@@ -262,7 +262,7 @@ const arrange = (units, { folded, previous }, /** @type {Limits} */ limits) => {
   }
   if (first === -1) {
     addPages(units, (index) => index)
-    return { pages, redone: [] }
+    return { followed: Infinity, pages, redone: [] }
   }
   const numbers = Array.from(previous.values(), ({ page }) => page)
   const last = known.findLastIndex(Boolean)
@@ -312,7 +312,9 @@ const arrange = (units, { folded, previous }, /** @type {Limits} */ limits) => {
     const highest = Math.ceil(Math.max(...numbers))
     addPages(after.slice(completing), (index) => highest + 1 + index)
   }
-  return mend(pages, limits)
+  // The page that others now follow, if any.
+  const followed = completing < after.length ? tail.page : Infinity
+  return { followed, ...mend(pages, limits) }
 }
 
 /**
@@ -345,11 +347,10 @@ const shareGap = (/** @type {FoldUnit[]} */ column, late, side, gap) => {
 /**
  * Where every story is, and where those that left were, unless their page was laid out again.
  *
- * @param {FoldPage[]} pages
- * @param {number[][]} redone
+ * @param {{ followed: number, pages: FoldPage[], redone: number[][] }} arranged
  * @param {Map<any, FoldPlace> | null} previous
  */
-const listPlaces = (pages, redone, previous) => {
+const listPlaces = ({ followed, pages, redone }, previous) => {
   /** @type {Map<any, FoldPlace>} */
   const places = new Map()
   /** @type {Set<number>} */
@@ -366,7 +367,8 @@ const listPlaces = (pages, redone, previous) => {
   }
   for (const [id, place] of previous ?? []) {
     if (!places.has(id) && !redone.some(([from, to]) => place.page >= from && place.page < to)) {
-      places.set(id, { ...place, away: true, taken: place.taken || joinedPages.has(place.page) })
+      const taken = place.taken || joinedPages.has(place.page) || place.page >= followed
+      places.set(id, { ...place, away: true, taken })
     }
   }
   return places
@@ -385,8 +387,8 @@ export const layOutFoldUnits = (
   { folded = null, pageHeight, previous = null, rem = ROOT_SIZE },
 ) => {
   const most = MOST_GAP * Math.max(1, rem / ROOT_SIZE)
-  const { pages, redone } = arrange(units, { folded, previous }, { most, target: pageHeight })
-  const items = pages.map(({ columns, late, page }) => {
+  const arranged = arrange(units, { folded, previous }, { most, target: pageHeight })
+  const items = arranged.pages.map(({ columns, late, page }) => {
     const heights = getHeights(columns)
     const isEven = !isUneven(heights, most)
     return {
@@ -401,7 +403,7 @@ export const layOutFoldUnits = (
       }),
     }
   })
-  return { items, places: listPlaces(pages, redone, previous) }
+  return { items, places: listPlaces(arranged, previous) }
 }
 
 /** A day's label never ends a column: it goes with the story under it. */

@@ -435,6 +435,16 @@ test("a last page that stories left is laid out again when others follow it", ()
   assert.ok(more.items.slice(lastOld, -1).every(({ isEven }) => isEven))
 })
 
+test("the only story of the last page, back after others followed that page, does not stand alone", () => {
+  const { places } = layOutHeights([400, 400, 300])
+  assert.equal(places.get(2).page, 1)
+  const more = [0, 1, 3, 4, 5, 6].map((id) => unit(id, 300))
+  const away = layOutFoldUnits(more.slice(0, 2), { pageHeight: 560, previous: places })
+  const followed = layOutFoldUnits(more, { pageHeight: 560, previous: away.places })
+  const back = [...more.slice(0, 2), unit(2, 300), ...more.slice(2)]
+  assert.ok(isLevel(layOutFoldUnits(back, { pageHeight: 560, previous: followed.places })))
+})
+
 test("larger text allows larger differences, and leaves no hole", () => {
   for (const rem of [20, 25.6, 32]) {
     const { items } = layOutFoldPages(makeRows(100), { ...OPTIONS, rem })

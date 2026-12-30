@@ -48,7 +48,8 @@ Object.defineProperty(globalThis, "localStorage", {
 })
 
 const load = (file) => import(pathToFileURL(path.join(sourceRoot, file)).href)
-const { resetContent, setArticleListSource, setEntries } = await load("store/contentState.js")
+const { commitArticleListSnapshot, resetContent, setArticleListSource, setEntries } =
+  await load("store/contentState.js")
 const { resetData } = await load("store/dataState.js")
 const { updateSettings } = await load("store/settingsState.js")
 const {
@@ -352,10 +353,18 @@ test("a story in the list stays there when a longer version of it loads later", 
     assert.deepEqual(getGroup(300).memberIds, [1, 2, 300])
     assert.equal(getGroup(300).representativeId, 1)
     assert.equal(getGroup(302).representativeId, 301, "between new ones, the longest")
-    // Another list: nothing in it was there before.
-    setEntries([])
+    // Another list: nothing in it was there before, though the stories of this one stay in the state
+    // until those of the other come.
+    setEntries(list)
     setArticleListSource({ from: "feed", id: 9 })
-    setEntries([...list, { ...later, title: "Same story", url: url(300) }])
+    await waitFor(() => feedTriageResultState.get().scope.includes(":feed:9:"))
+    commitArticleListSnapshot({
+      entries: [...list, { ...later, title: "Same story", url: url(300) }],
+      loadMoreVisible: false,
+      snapshotIdentity: "feed-9",
+      temporalPaginationState: null,
+      total: 50,
+    })
     await waitFor(() => getGroup(300)?.representativeId === 300)
     assert.equal(getGroup(300).representativeId, 300)
   } finally {

@@ -18,11 +18,19 @@ if (globalThis.self !== undefined) {
       return
     }
 
-    const { requestId, entries = [], nearDupPairs = [], nearDupMinCosine = null, nowMs } = data
+    const {
+      requestId,
+      entries = [],
+      confirmedPairs = [],
+      nearDupPairs = [],
+      nearDupMinCosine = null,
+      nowMs,
+    } = data
 
     try {
       const t0 = performance.now()
       const result = triageView(entries, {
+        confirmedPairs,
         nearDupPairs,
         nearDupMinCosine,
         nowMs,
