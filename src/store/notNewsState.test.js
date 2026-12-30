@@ -85,7 +85,8 @@ const start = ({ entries = [NEWS, OFFER, DRAW, LAST], modes = {}, ...content } =
     ...contentState.get(),
     articleListUpdatedAt: loadedAt,
     infoFrom: "feed",
-    infoId: 1,
+    // A list of its own each time, so the row starts closed (as a list loaded again used to).
+    infoId: loadedAt,
     isArticleListReady: true,
     entries,
     total: entries.length,
@@ -102,8 +103,11 @@ test("what is not news waits in a closed row; open, it follows the list", () => 
   assert.equal(isAsideOpenState.get(), false)
   setAsideOpen(true)
   assert.deepEqual(shown(), [1, 4, 2, 3])
-  // Another list, or this one loaded again, starts closed.
+  // This list loaded again, as after an Undo of a bulk mark: the row stays open.
   contentState.setKey("articleListUpdatedAt", loadedAt + 1)
+  assert.equal(isAsideOpenState.get(), true)
+  // Another list starts closed.
+  contentState.setKey("infoId", 2)
   assert.equal(isAsideOpenState.get(), false)
 })
 

@@ -245,6 +245,7 @@
     "update_now": "Update now",
     "retry": "Retry",
     "undo": "Undo",
+    "undo_busy": "Another change is still being saved. Try again in a moment.",
     "bulk_undone": "Undone: %{message}",
     "copies_read_too": "%{smart_count} copy also read in another source |||| %{smart_count} copies also read in other sources",
     "close_dialog": "Close %{name}",

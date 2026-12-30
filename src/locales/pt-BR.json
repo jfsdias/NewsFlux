@@ -245,6 +245,7 @@
     "update_now": "Atualizar agora",
     "retry": "Tentar novamente",
     "undo": "Desfazer",
+    "undo_busy": "Outra alteração ainda está sendo salva. Tente de novo em instantes.",
     "bulk_undone": "Desfeito: %{message}",
     "copies_read_too": "%{smart_count} cópia também lida em outra fonte |||| %{smart_count} cópias também lidas em outras fontes",
     "close_dialog": "Fechar %{name}",

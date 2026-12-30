@@ -598,3 +598,41 @@ test("ON-DEVICE-6: the x-callback answer opens the sheet by itself, but only aft
   expect(requests).toEqual([])
   expect(errors).toEqual([])
 })
+
+// LEFTOVERS-AI-CIRCLES: the checkbox circles of Focus and Structure sit on the line of their first text.
+test("LEFTOVERS-AI-CIRCLES: each Focus and Structure circle is centred on the first line of its text", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("morning")
+  const { page, errors } = await openApp({ ...WIDE, path: null, provisionedApiKey: true })
+  await page.goto("/settings")
+  if (!AI_BUILD) {
+    // Without the AI build the tab is not registered (see ON-DEVICE-1).
+    await expect(page.locator('[data-settings-tab-key="ai-summaries"]')).toHaveCount(0)
+    expect(errors).toEqual([])
+    return
+  }
+  await page.locator('[data-settings-tab-key="ai-summaries"]').click()
+  const groups = page.locator(".ai-checkbox-list")
+  await expect(groups.first()).toBeVisible()
+  const count = await groups.count()
+  expect(count).toBeGreaterThanOrEqual(1)
+  for (let group = 0; group < count; group += 1) {
+    const rows = groups.nth(group).locator(".arco-checkbox")
+    for (let row = 0; row < (await rows.count()); row += 1) {
+      const centres = await rows.nth(row).evaluate((label) => {
+        const icon = label.querySelector(".arco-checkbox-mask")
+        const text = label.querySelector(".arco-checkbox-text")
+        const range = document.createRange()
+        range.selectNodeContents(text)
+        const [line] = [...range.getClientRects()]
+        const iconBox = icon.getBoundingClientRect()
+        return { icon: (iconBox.top + iconBox.bottom) / 2, line: (line.top + line.bottom) / 2 }
+      })
+      // One pixel at most between the circle and the middle of its first line.
+      expect(Math.abs(centres.icon - centres.line), `row ${group}.${row}`).toBeLessThanOrEqual(1)
+    }
+  }
+  expect(errors).toEqual([])
+})

@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 183
+export const E2E_SCENARIO_CONTRACT_VERSION = 187
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -1114,4 +1114,6 @@ export const EXPECTED_SCENARIOS = [
   { id: "OPEN-DUO-DOCK-HISTORY", state: "PASSED" },
   { id: "OPEN-DUO-DOCK-NAME-regular", state: "PASSED" },
   { id: "OPEN-DUO-DOCK-NAME-large", state: "PASSED" },
+  { id: "LEFTOVERS-SEARCH-DUO", state: "PASSED" },
+  { id: "LEFTOVERS-AI-CIRCLES", state: "PASSED" },
 ]

@@ -555,6 +555,25 @@ test("OPEN-DUO-DOCK-FILTER: a search made from More keeps its chip beside the th
   expect(await inBand(page, listBar, CREASE)).toEqual([])
 })
 
+test("LEFTOVERS-SEARCH-DUO: the search dialog on the open book stays clear of the rail and the crease", async ({
+  openApp,
+}) => {
+  const page = await openDuo(openApp)
+  await inRail(page, "Search").tap()
+  const dialog = page.locator(".search-modal")
+  await expect(dialog).toBeVisible()
+  // The dialog zooms in; its place is measured once it has settled.
+  await expect(dialog).toHaveClass(/zoomModal-appear-done/)
+  const rail = await box(page.locator(".medium-navigation-rail"))
+  const fold = await page.evaluate(() =>
+    Number.parseFloat(getComputedStyle(document.body).getPropertyValue("--nf-fold-left")),
+  )
+  const bounds = await box(dialog)
+  // Sixteen pixels at least from the rail, and nothing of the dialog over the crease.
+  expect(bounds.left).toBeGreaterThanOrEqual(rail.right + 16 - 0.5)
+  expect(bounds.right).toBeLessThanOrEqual(fold + 0.5)
+})
+
 test("OPEN-DUO-DOCK-BULK: Mark all asks inside the list's page, and the question and its Undo outlive the story", async ({
   mock,
   openApp,

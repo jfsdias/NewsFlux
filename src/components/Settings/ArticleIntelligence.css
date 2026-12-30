@@ -191,6 +191,11 @@
   line-height: 1.4;
 }
 
+/* Arco lifts the circle by 0.09em; with the text at 1.4 the circle must sit on the first line. */
+.ai-checkbox-list .arco-checkbox-mask-wrapper {
+  top: 0.2em;
+}
+
 .ai-model-option__title {
   display: block;
   font-weight: 600;
