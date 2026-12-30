@@ -7,6 +7,8 @@
 // Node's direct unit runner requires the extension; Vite resolves the same module.
 // eslint-disable-next-line import/extensions
 import { contrastRatio, hexToRgb, oklchToSrgb, rgbToHex } from "./card-tint.js"
+// eslint-disable-next-line import/extensions
+import { RAIL_CELL_HEIGHT } from "./rail-cell.js"
 
 /** Links need WCAG AA (4.5:1) on the page, like the rest of the text. */
 export const READER_MIN_CONTRAST = 4.5
@@ -151,4 +153,30 @@ export const fitReaderRail = (order, length, { bar = false, pillWidth = 0 } = {}
     return { ...splitRail(order, foldable, beside - 3), pill: true }
   }
   return { ...splitRail(order, foldable, slots - 4), pill: false }
+}
+
+// With words, the order in which actions leave the side rail for More, last first: Share or Open,
+// Fetch, Status, Summarize. Next, Save, Text and More stay.
+const WORDED_FOLDABLE = ["summarize", "status", "fetch", "share", "open"]
+// The least space between two cells.
+const WORDED_GAP = 4
+
+/**
+ * The side rail with a word under every button: which actions stay in this height, and the space
+ * between their cells (8px, or 4 where only that lets them in). Null where not even the four that
+ * never fold fit with their words: then no button has one, and fitReaderRail decides.
+ *
+ * @param {string[]} order
+ * @param {number} room
+ * @returns {{ visible: string[], overflow: string[], gap: number } | null}
+ */
+export const fitWordedRail = (order, room) => {
+  const slots = Math.floor((room + WORDED_GAP) / (RAIL_CELL_HEIGHT + WORDED_GAP))
+  const fixed = order.filter((key) => !WORDED_FOLDABLE.includes(key)).length
+  if (slots < fixed) {
+    return null
+  }
+  const { visible, overflow } = splitRail(order, WORDED_FOLDABLE, slots - fixed)
+  const loose = visible.length * (RAIL_CELL_HEIGHT + 8) - 8
+  return { visible, overflow, gap: loose <= room ? 8 : WORDED_GAP }
 }

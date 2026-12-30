@@ -263,6 +263,53 @@ body:not([arco-theme="dark"]) .imm-chrome {
 }
 
 /*
+ * The side rail with its words (fitWordedRail): 44px discs over their names. A name has its own
+ * small surface, as the bar has, for it floats over the hero and the tint. The cells reach 4px from
+ * the edge, so their discs stay in line with Full screen above them.
+ */
+.reader-rail {
+  /* The insets, for useRailRoom to read: nothing here scrolls. */
+  scroll-padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+}
+
+.imm-chrome .reader-rail[data-rail-words] {
+  --imm-rail-size: 44px;
+  --rail-word-ink: var(--imm-glass-ink);
+  --rail-word-surface: var(--imm-bar-solid);
+  gap: 8px;
+  inset-inline-end: calc(env(safe-area-inset-right, 0px) + 4px);
+}
+
+.imm-chrome .reader-rail[data-rail-tight] {
+  gap: 4px;
+}
+
+/* No word under the strip at the foot, where the plain rail lets its last disc reach. */
+@media (max-height: 480px) {
+  .imm-chrome .reader-rail[data-rail-words] {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 3px);
+  }
+}
+@media (vertical-viewport-segments: 2) {
+  .imm-chrome .reader-rail[data-rail-words] {
+    bottom: auto;
+  }
+}
+
+/* The word stands on the bar's fill, over whatever the story shows; the corners stay under it. */
+.reader-rail[data-rail-words] .rail-action-word {
+  padding-inline: 4px;
+  border-radius: 4px;
+  background-color: var(--imm-bar-fill);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .reader-rail[data-rail-words] .rail-action-word {
+    background-color: var(--imm-bar-solid);
+  }
+}
+
+/*
  * The bottom bar: readers up to 520px wide (phones, a page of the open Duo) in windows taller than
  * 480px, when the phone is not half-folded. isReaderBarLayout decides; this only follows the class.
  * One glass capsule within thumb reach, so the text keeps the full width of the screen. Its insets,

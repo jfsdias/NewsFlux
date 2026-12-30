@@ -15,9 +15,13 @@ import {
 import classNames from "classnames"
 import { useEffect, useId, useRef, useState } from "react"
 
+import { UpdatedLabel } from "./ListHeaderControls.jsx"
+
+import RailActionCell from "@/components/ui/RailActionCell"
 import useModalToggle, { openSettingsTab } from "@/hooks/useModalToggle"
 import { openSourceLook } from "@/store/sourceLookState"
 import { AGE_BASED_READ_PRESETS } from "@/utils/age-based-mark-read"
+import { spokenName } from "@/utils/rail-cell"
 import { SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
 
 const ListMenuItem = ({ icon, label, value }) => (
@@ -40,6 +44,7 @@ const ListOptionsMenu = ({
   keys,
   polyglot,
   railTrigger = false,
+  railWord = null,
   searchLabel,
   searchValue,
   selectionAvailable,
@@ -48,6 +53,7 @@ const ListOptionsMenu = ({
   sortValue,
   sourceFeed,
   triggerRef,
+  updatedAt,
   onEnterSelection,
   markAllAction,
   onMarkOlderRead,
@@ -210,6 +216,11 @@ const ListOptionsMenu = ({
             <ListMenuItem
               icon={<IconRefresh aria-hidden="true" />}
               label={polyglot.t("article_list.refresh_tooltip")}
+              value={
+                updatedAt ? (
+                  <UpdatedLabel compact menu polyglot={polyglot} updatedAt={updatedAt} />
+                ) : undefined
+              }
             />
           </Menu.Item>
         )
@@ -357,38 +368,40 @@ const ListOptionsMenu = ({
   ]
 
   return (
-    <Dropdown
-      popupVisible={visible}
-      position="br"
-      trigger="click"
-      droplist={
-        <Menu
-          className="mobile-action-menu list-options-menu"
-          id={menuId}
-          onClickMenuItem={handleClickItem}
-        >
-          {view === "older" ? olderItems : mainItems}
-        </Menu>
-      }
-      onVisibleChange={handleVisibleChange}
-    >
-      <Button
-        ref={triggerRef}
-        aria-controls={visible ? menuId : undefined}
-        aria-expanded={visible}
-        aria-haspopup="menu"
-        aria-label={menuLabel}
-        icon={<IconMore aria-hidden="true" />}
-        shape="circle"
-        size="small"
-        className={classNames(
-          railTrigger
-            ? "nf-glass-control list-rail-button list-options-trigger"
-            : "list-header-button list-options-trigger mark-older-read-trigger",
-          { "nf-glass-control-active": railTrigger && active },
-        )}
-      />
-    </Dropdown>
+    <RailActionCell word={railWord}>
+      <Dropdown
+        popupVisible={visible}
+        position="br"
+        trigger="click"
+        droplist={
+          <Menu
+            className="mobile-action-menu list-options-menu"
+            id={menuId}
+            onClickMenuItem={handleClickItem}
+          >
+            {view === "older" ? olderItems : mainItems}
+          </Menu>
+        }
+        onVisibleChange={handleVisibleChange}
+      >
+        <Button
+          ref={triggerRef}
+          aria-controls={visible ? menuId : undefined}
+          aria-expanded={visible}
+          aria-haspopup="menu"
+          aria-label={spokenName(menuLabel, railWord)}
+          icon={<IconMore aria-hidden="true" />}
+          shape="circle"
+          size="small"
+          className={classNames(
+            railTrigger
+              ? "nf-glass-control list-rail-button list-options-trigger"
+              : "list-header-button list-options-trigger mark-older-read-trigger",
+            { "nf-glass-control-active": railTrigger && active },
+          )}
+        />
+      </Dropdown>
+    </RailActionCell>
   )
 }
 

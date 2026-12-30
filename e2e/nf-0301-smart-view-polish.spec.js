@@ -1,5 +1,6 @@
 import { entryIds } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 /*
  * NF-0301 Smart View shortcuts/polish — synthetic E2E contract
@@ -112,14 +113,15 @@ test.describe("NF-0301 Smart View polish", () => {
     const { page } = await openApp({
       path: "/feed/1",
       ...DESKTOP,
-      settings: { showStatus: "unread", orderDirection: "asc" },
+      // Sort on the rail, as an owner who chose it has it.
+      settings: { showStatus: "unread", orderDirection: "asc", listTools: EVERY_LIST_TOOL },
     })
     await expect(page.locator("a.article-entry").first()).toBeVisible()
     await saveView(page, { name: "Oldest unread" })
 
     // The user's own preferences now differ from the saved view.
     await chooseStatus(page, "All")
-    await page.getByRole("button", { name: "Oldest first", exact: true }).click()
+    await page.getByRole("button", { name: "Sort: Oldest first", exact: true }).click()
     await expect
       .poll(() => storedSettings(page))
       .toMatchObject({ showStatus: "all", orderDirection: "desc" })

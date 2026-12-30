@@ -206,7 +206,8 @@
 .entry-col--rail {
   /* Round rail buttons: 44px for a fine pointer, 48px on touch UIs (UX-REACH-01 touch target). */
   --list-rail-size: 44px;
-  --list-gutter-end: calc(12px + var(--list-rail-size) + 12px);
+  /* Room for a cell of the rail with its word: 64px, 8px from the edge. */
+  --list-gutter-end: 72px;
   /* The list reaches the top edge, under the phone's clock. */
   --list-clock: env(safe-area-inset-top, 0px);
   position: relative;
@@ -255,6 +256,8 @@
   flex-direction: column;
   justify-content: center;
   pointer-events: none;
+  /* The insets, for useRailRoom to read: nothing here scrolls. */
+  scroll-padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
 }
 
 /* Keep the last button in flow even while Undo is unavailable. */
@@ -359,6 +362,36 @@
   .list-rail-group-end {
     padding-top: 4px;
   }
+}
+
+/*
+ * The rail with its words (useListRailFit): 44px discs, also on touch, each over its name, between
+ * the safe areas. Where the words do not fit the height, none of this applies.
+ */
+.list-control-rail[data-rail-words] {
+  --list-rail-size: 44px;
+  --list-rail-gap: 8px;
+  bottom: 0;
+  inset-inline-end: 8px;
+  padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+}
+
+.list-control-rail[data-rail-tight] {
+  --list-rail-gap: 4px;
+}
+
+.list-control-rail[data-rail-words] :is(.list-rail-stack, .list-rail-group) {
+  gap: var(--list-rail-gap);
+}
+
+.list-control-rail[data-rail-words] .list-rail-group-end {
+  padding-top: var(--list-rail-gap);
+}
+
+/* FooterPanel.css gives its buttons halos of their own, or none: here the target is the cell. */
+.list-control-rail[data-rail-words] .list-rail-stack .rail-action-cell button::after {
+  inset: -1px -11px -31px;
+  content: "";
 }
 
 .entry-panel.entry-panel-rail {

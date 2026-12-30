@@ -294,7 +294,7 @@ test("LIST-COVER-elsewhere: other lists have none; on a wide window the header s
     ...LANDSCAPE,
     touch: true,
     userAgent: IPHONE_UA,
-    settings: { listRailButtons: ["mark-all"] },
+    settings: { listTools: ["mark-all"] },
   })
   await expect(book.locator(".app")).toHaveAttribute("data-book-fold", "synthetic")
   const sheet = book.getByRole("dialog", { name: "Look" })

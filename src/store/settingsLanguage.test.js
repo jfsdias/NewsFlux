@@ -149,3 +149,18 @@ test("an imported backup's explicit languageChosen is respected", () => {
   const noLanguage = parseSettingsBackup(backupWithSettings({ themeMode: "dark" }))
   assert.equal(noLanguage.settings.languageChosen, false)
 })
+
+test("a backup from before the new rail keeps a chosen set and drops the old default", () => {
+  const seven = ["search", "date", "sort", "select", "older", "refresh", "mark-all"]
+  const read = (settings) => parseSettingsBackup(backupWithSettings(settings)).settings.listTools
+  assert.deepEqual(read({ listRailButtons: seven }), ["search", "mark-all"])
+  assert.deepEqual(read({ listRailButtons: ["sort", "search"] }), ["sort", "search"])
+  assert.deepEqual(read({ listRailButtons: [] }), [])
+  assert.deepEqual(read({}), ["search", "mark-all"])
+  assert.deepEqual(read({ listRailButtons: ["sort"], listTools: seven }), seven)
+
+  applySettingsBackup(parseSettingsBackup(backupWithSettings({ listRailButtons: ["sort"] })))
+  const { data } = JSON.parse(buildSettingsBackup())
+  assert.deepEqual(data.settings.listTools, ["sort"])
+  assert.equal("listRailButtons" in data.settings, false)
+})

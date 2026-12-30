@@ -1,4 +1,5 @@
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 /*
  * NF-E02 Smart Views MVP — synthetic E2E contract
@@ -155,7 +156,7 @@ test("NF-E02-4: restores a starred feed view from all without changing read stat
 })
 
 test("NF-E02-5: Today shortcut restores date and sort", async ({ openApp, mock }) => {
-  const { page } = await openApp({ path: "/all" })
+  const { page } = await openApp({ path: "/all", settings: { listTools: EVERY_LIST_TOOL } })
   await page.getByRole("button", { name: "Select date" }).click()
   await page.getByRole("button", { name: "Today", exact: true }).click()
   await saveView(page, "Today search", QUERY_B)

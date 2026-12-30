@@ -280,7 +280,18 @@
   },
   "reader": {
     "rail": {
-      "text": "Texto"
+      "text": "Texto",
+      "next": "Próxima",
+      "save": "Salvar",
+      "saved": "Salva",
+      "mark_unread": "Marcar não lida",
+      "mark_read": "Marcar lida",
+      "fetch": "Texto completo",
+      "summarize": "Resumo",
+      "share": "Enviar",
+      "share_name": "Enviar (compartilhar)",
+      "open": "Original",
+      "more": "Mais"
     },
     "footer": {
       "done": "Concluir",
@@ -436,6 +447,17 @@
     "fallback": "Entre as maiores pontuações deste grupo"
   },
   "article_list": {
+    "rail": {
+      "search": "Buscar",
+      "date": "Datas",
+      "sort": "Ordem",
+      "select": "Selecionar",
+      "older": "Marcar antigas",
+      "refresh": "Atualizar",
+      "more": "Mais",
+      "mark-all": "Marcar todas",
+      "undo": "Desfazer"
+    },
     "back_to_top": "Voltar ao início de %{title}",
     "sort_direction_desc": "Mais recentes primeiro",
     "sort_direction_asc": "Mais antigos primeiro",
@@ -484,8 +506,8 @@
     "menu_back": "Voltar",
     "menu_source_look": "Aparência da fonte",
     "menu_choose_buttons": "Escolher botões",
-    "header_count_unread": "Não lidos: %{count}",
-    "header_count_starred": "Salvos: %{count}",
+    "header_count_unread": "%{count} não lido |||| %{count} não lidos",
+    "header_count_starred": "%{count} salvo |||| %{count} salvos",
     "header_count_stories": "%{smart_count} história |||| %{smart_count} histórias",
     "updated_at": "Atualizado: %{time}",
     "pull_to_refresh_pull": "Puxe para baixo para atualizar",

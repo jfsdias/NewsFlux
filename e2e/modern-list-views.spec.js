@@ -1,4 +1,5 @@
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 /*
  * The modern list views (docs/design/list-views.md): Column rows as rounded cards with a trailing
@@ -11,12 +12,17 @@ const DUO_OPEN = { width: 951, height: 669 }
 const DUO_LANDSCAPE_OUTER = { width: 678, height: 466 }
 const DUO_CLOSED = { width: 466, height: 678 }
 
-const open = (openApp, { path = "/all", layout = "column", theme = "dark", ...viewport }) =>
+const open = (openApp, { path = "/all", layout = "column", theme = "dark", tools, ...viewport }) =>
   openApp({
     path,
     ...viewport,
     touch: true,
-    settings: { articleListLayout: layout, themeMode: theme, markReadBy: "manually" },
+    settings: {
+      articleListLayout: layout,
+      themeMode: theme,
+      markReadBy: "manually",
+      ...(tools && { listTools: tools }),
+    },
   })
 
 const ready = async (page) => {
@@ -147,8 +153,9 @@ const railOverlap = async (page) => {
 
 const RAIL_CONTROLS = [
   "Search",
-  "Select date",
-  /^(?:Newest|Oldest) first$/,
+  // Led by the word under the button where it does not say it: "Dates: Select date".
+  /Select date$/,
+  /(?:Newest|Oldest) first$/,
   "Select",
   "Mark older articles as read",
   "Refresh",
@@ -238,7 +245,8 @@ test.describe("MODERN-LIST column rows", () => {
       openApp,
     }) => {
       await mock.dataset("lists")
-      const { page } = await open(openApp, { ...viewport, theme })
+      // The rail with every tool in it: the owner's choice, not the two it starts with.
+      const { page } = await open(openApp, { ...viewport, theme, tools: EVERY_LIST_TOOL })
       await expectColumnLook(page, { columns, theme })
       expect(await fullyVisibleEntries(page)).toBeGreaterThanOrEqual(minVisible)
       if (viewport === DUO_CLOSED) {
@@ -264,7 +272,7 @@ test.describe("MODERN-LIST column rows", () => {
               articleListLayout: "column",
               themeMode: theme,
               markReadBy: "manually",
-              listRailButtons: ["search", "refresh", "mark-all"],
+              listTools: ["search", "refresh", "mark-all"],
             },
           })
           await ready(chosen)
@@ -316,9 +324,7 @@ test.describe("MODERN-LIST column rows", () => {
           // Unchecking Search moves it to More: the rail keeps Refresh and Mark all only.
           await chosen.getByTestId("list-buttons-pick-search").uncheck()
           expect(
-            await chosen.evaluate(
-              () => JSON.parse(localStorage.getItem("settings")).listRailButtons,
-            ),
+            await chosen.evaluate(() => JSON.parse(localStorage.getItem("settings")).listTools),
           ).toEqual(["refresh", "mark-all"])
           await chosen.keyboard.press("Escape")
           await chosen.keyboard.press("Escape")

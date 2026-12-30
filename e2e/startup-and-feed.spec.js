@@ -1,5 +1,6 @@
 import { cards, center, entriesRequests, entryIds } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -65,7 +66,10 @@ test.describe("F02 Feed loading and refresh", () => {
     openApp,
     mock,
   }) => {
-    const { page } = await openApp({ path: "/all" })
+    const { page } = await openApp({
+      path: "/all",
+      settings: { listTools: EVERY_LIST_TOOL },
+    })
     await expect(cards(page).first()).toBeVisible()
     const before = await entriesRequests(mock)
 
@@ -93,7 +97,10 @@ test.describe("F02 Feed loading and refresh", () => {
     openApp,
     mock,
   }) => {
-    const { page } = await openApp({ path: "/all/entry/10" })
+    const { page } = await openApp({
+      path: "/all/entry/10",
+      settings: { listTools: EVERY_LIST_TOOL },
+    })
     await expect(page.getByRole("button", { name: "Back to list" }).first()).toBeVisible()
     await mock.inject(3)
 

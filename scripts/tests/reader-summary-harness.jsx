@@ -373,7 +373,9 @@ const driveChecks = async () => {
     results.ORIGINAL_CONTENT_VISIBLE = originalVisible
     results.SUMMARY_ACTION_PRESENT = Boolean(action)
     results.SUMMARY_ACTION_ACCESSIBLE =
-      action?.tagName === "BUTTON" && action.getAttribute("aria-label") === "Summarize"
+      action?.tagName === "BUTTON" &&
+      // The side rail of a wide window writes "Summary" under the button and leads its name with it.
+      ["Summarize", "Summary: Summarize"].includes(action.getAttribute("aria-label"))
     results.NO_SUMMARY_BEFORE_ACTIVATION = articleSummaryLedger.length === 0
     results.NO_HORIZONTAL_OVERFLOW = document.documentElement.scrollWidth <= window.innerWidth
     results.READ_STAR_STATE_PRESERVED =

@@ -12,7 +12,7 @@ import { useStore } from "@nanostores/react"
 import PickRows from "./PickRows"
 
 import { polyglotState } from "@/hooks/useLanguage"
-import { listRailButtonsState, updateSettings } from "@/store/settingsState"
+import { listToolsState, updateSettings } from "@/store/settingsState"
 import { LIST_RAIL_BUTTONS, toggleListRailButton } from "@/utils/list-rail-buttons"
 
 import "./BottomBarPicker.css"
@@ -46,12 +46,12 @@ const RAIL_BUTTON_ROWS = [
 // chooses; an empty pick is valid (only More stays). No lock rule, unlike the bottom bar.
 const ListButtonsPicker = () => {
   const { polyglot } = useStore(polyglotState)
-  const buttons = useStore(listRailButtonsState)
+  const buttons = useStore(listToolsState)
 
   const handleToggle = (key) => {
     const next = toggleListRailButton(buttons, key)
     if (next) {
-      updateSettings({ listRailButtons: next })
+      updateSettings({ listTools: next })
     }
   }
 

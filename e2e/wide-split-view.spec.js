@@ -1,5 +1,6 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 /*
  * WIDE-SPLIT / WIDE-SOURCES: when the content beside the navigation is at least 1100px wide (a
@@ -326,7 +327,11 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
   test("WIDE-SPLIT-5: [touch] every visible control is at least 44px on the open Duo", async ({
     openApp,
   }) => {
-    const { page } = await openApp({ path: "/all", ...DUO_OPEN, settings: SETTINGS })
+    const { page } = await openApp({
+      path: "/all",
+      ...DUO_OPEN,
+      settings: { ...SETTINGS, listTools: EVERY_LIST_TOOL },
+    })
     await expect(cards(page).first()).toBeVisible()
     await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible()
     expect(await smallTargets(page)).toEqual([])

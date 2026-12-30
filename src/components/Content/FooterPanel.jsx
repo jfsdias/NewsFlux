@@ -1,13 +1,13 @@
-import { Button, Dropdown, Menu, Modal, Notification } from "@arco-design/web-react"
-import { IconClockCircle, IconRefresh } from "@arco-design/web-react/icon"
+import { Menu, Modal, Notification } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 
+import ListFooterTools from "./ListFooterTools"
+
 import { markEntriesAsReadInBatches, updateEntriesStatusInBatches } from "@/apis"
 import ArticleStatusFilter from "@/components/Article/ArticleStatusFilter"
 import AccessibleModal from "@/components/ui/AccessibleModal"
-import CustomTooltip from "@/components/ui/CustomTooltip"
 import useBulkMarkRunning from "@/hooks/useBulkMarkRunning"
 import { polyglotState } from "@/hooks/useLanguage"
 import useRefreshCounts from "@/hooks/useRefreshCounts"
@@ -27,7 +27,7 @@ import {
   visibleCategoriesState,
   visibleFeedsState,
 } from "@/store/dataState"
-import { listRailButtonsState, settingsState, updateSettings } from "@/store/settingsState"
+import { settingsState, updateSettings } from "@/store/settingsState"
 import {
   AGE_BASED_READ_PRESETS,
   getAgeReadConfirmationBoundaries,
@@ -40,7 +40,6 @@ import { showBulkReadUndo } from "@/utils/bulk-read-undo-notice"
 import { confirmDialogProps } from "@/utils/confirm-dialog"
 import { get24HoursAgoTimestamp } from "@/utils/date"
 import { runEntryMutation } from "@/utils/entry-mutation-state"
-import { resolveListRailVisibleButtons } from "@/utils/list-rail-buttons"
 import { markAllReadOperationCoordinator } from "@/utils/mark-all-read-undo"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 import { getNextUnreadSource } from "@/utils/source-navigation"
@@ -125,7 +124,6 @@ const FooterPanel = ({
   const feeds = useStore(visibleFeedsState)
   const refreshCounts = useRefreshCounts()
   const navigate = useNavigate()
-  const refreshLabel = polyglot.t("article_list.refresh_tooltip")
   const getCurrentListIdentity = () => {
     const { from, id } = listScopeRef.current
     const content = { ...contentState.get(), infoFrom: from, infoId: id }
@@ -522,56 +520,26 @@ const FooterPanel = ({
   useEffect(() => () => confirmDialogRef.current?.close(), [source, sourceId])
 
   const isRail = rail
-  // Rail windows: the owner chooses which buttons stay (Settings > Appearance > List buttons);
-  // the hidden ones move to the rail's More (rendered by SearchAndSortBar). A button that does
-  // not apply today (older / mark all on History) appears neither in the rail nor in More.
-  const listRailButtons = useStore(listRailButtonsState)
-  const chosenRailButtons = isRail ? new Set(resolveListRailVisibleButtons(listRailButtons)) : null
-  const showRailOlder = !isRail || chosenRailButtons.has("older")
-  const showRailRefresh = !isRail || chosenRailButtons.has("refresh")
   const isOlderReadDisabled =
     !isArticleListReady || markingAllRead || markingOlderRead || bulkOperationsDisabled
   return (
     <div className={isRail ? "entry-panel entry-panel-rail" : "entry-panel"}>
-      {!isCompact && source !== "history" && showRailOlder && (
-        <Dropdown
-          disabled={isOlderReadDisabled}
-          droplist={agePresetMenu}
-          popupVisible={ageMenuVisible}
-          position={isRail ? "left" : undefined}
-          trigger="click"
-          onVisibleChange={setAgeMenuVisible}
-        >
-          <CustomTooltip mini content={markOlderReadLabel}>
-            <span className="footer-button-slot">
-              <Button
-                ref={ageMenuTriggerRef}
-                aria-expanded={ageMenuVisible}
-                aria-haspopup="menu"
-                aria-label={markOlderReadLabel}
-                className={`nf-glass-control mark-older-read-trigger${isRail ? " list-rail-button" : ""}`}
-                disabled={isOlderReadDisabled}
-                icon={<IconClockCircle aria-hidden="true" />}
-                loading={markingOlderRead}
-                shape="circle"
-                size="small"
-              />
-            </span>
-          </CustomTooltip>
-        </Dropdown>
-      )}
-      {!isRail && !isCompact && <ArticleStatusFilter source={source} />}
-      {!isCompact && showRailRefresh && (
-        <CustomTooltip mini content={refreshLabel}>
-          <Button
-            aria-label={refreshLabel}
-            className={`nf-glass-control${isRail ? " list-rail-button" : ""}`}
-            icon={<IconRefresh aria-hidden="true" />}
-            loading={!isArticleListReady}
-            shape="circle"
-            onClick={refreshArticleList}
-          />
-        </CustomTooltip>
+      {!isCompact && (
+        <ListFooterTools
+          ageMenuTriggerRef={ageMenuTriggerRef}
+          ageMenuVisible={ageMenuVisible}
+          agePresetMenu={agePresetMenu}
+          isArticleListReady={isArticleListReady}
+          isOlderReadDisabled={isOlderReadDisabled}
+          isRail={isRail}
+          markOlderReadLabel={markOlderReadLabel}
+          markingOlderRead={markingOlderRead}
+          polyglot={polyglot}
+          refreshArticleList={refreshArticleList}
+          setAgeMenuVisible={setAgeMenuVisible}
+          source={source}
+          statusFilter={!isRail && <ArticleStatusFilter source={source} />}
+        />
       )}
       <AccessibleModal
         className="mark-older-read-modal"

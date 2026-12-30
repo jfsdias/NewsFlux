@@ -106,10 +106,7 @@ export const compactNavDestinationsState = selectStore(
 )
 
 // The list rail's picked buttons (wide windows). Same identity rule as the bottom bar's pick.
-export const listRailButtonsState = selectStore(
-  settingsState,
-  ({ listRailButtons }) => listRailButtons,
-)
+export const listToolsState = selectStore(settingsState, ({ listTools }) => listTools)
 
 // The folders marked for the Home panorama band. Same identity rule.
 export const panoramaScopesState = selectStore(

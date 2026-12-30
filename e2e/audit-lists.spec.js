@@ -1,7 +1,8 @@
 import { cards, horizontalOverflow } from "./support/app.js"
 import { box, inBand, IPHONE_UA } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
-import { dispatchDrag } from "./support/touch.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
+import { dispatchDrag, scrollStandsStill } from "./support/touch.js"
 
 /*
  * AUDIT-LISTS — the defects of the blind audit of 2026-12-29 in Home's header and in the lists: text
@@ -82,7 +83,9 @@ const headerFaults = (page, selector, room) =>
     while (walker.nextNode()) {
       const { currentNode: node } = walker
       const owner = node.parentElement
-      if (!node.data.trim() || !owner.checkVisibility() || owner.closest(".a11y-visually-hidden")) {
+      // The forms of the age that wait to be measured are laid out, but not drawn.
+      const isDrawn = owner.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      if (!node.data.trim() || !isDrawn || owner.closest(".a11y-visually-hidden")) {
         continue
       }
       const { overflow, position } = getComputedStyle(owner)
@@ -134,19 +137,13 @@ const headerFaults = (page, selector, room) =>
     return faults
   }, room)
 
-/** The count of a list's header as it is drawn: whole ("22 unread"), or its number by `::after`. */
+/** The digits as painted, whether the word is beside them, below them or hidden. */
 const shownCount = (page) =>
-  page.locator(".list-header-count").evaluate((node) => {
-    const label = node.querySelector(".list-header-count-full")
-    const { content, fontSize } = getComputedStyle(node, "::after")
-    const isWhole = getComputedStyle(label).position !== "absolute"
-    return {
-      fontSize: Number.parseFloat(isWhole ? getComputedStyle(label).fontSize : fontSize),
-      text: isWhole ? label.textContent : content.split("/", 1)[0].replaceAll('"', "").trim(),
-      width: node.getBoundingClientRect().width,
-    }
-  })
-
+  page.locator(".list-header-count-number").evaluate((node) => ({
+    fontSize: Number.parseFloat(getComputedStyle(node).fontSize),
+    text: node.textContent.replaceAll(/[,.]/gu, ""),
+    width: node.getBoundingClientRect().width,
+  }))
 const roomOf = ({ insets, width }) => width - (insets.right ?? 0)
 
 /* ---------- B1: text at 200% ---------- */
@@ -355,7 +352,9 @@ for (const [name, device] of Object.entries({ ...PHONES, ...OPEN })) {
     openApp,
   }) => {
     await mock.dataset("morning")
-    const { page } = await open(openApp, device)
+    const { page } = await open(openApp, device, {
+      settings: { listTools: EVERY_LIST_TOOL },
+    })
     const query = "city OR harbour OR lantern OR orbit OR moths OR kettles OR couriers OR timetable"
     await expect(cards(page).first()).toBeVisible()
     if (name in OPEN) {
@@ -405,6 +404,7 @@ test("AUDIT-LISTS-5: the chip folds away with the date's on a phone, and an open
   await dispatchDrag(page, { from: { x: 200, y: 300 }, stepMs: 16, to: { x: 200, y: 700 } })
   await expect(words(page)).toBeVisible()
 
+  await scrollStandsStill(page)
   await words(page).tap()
   await page.getByRole("button", { name: "My views", exact: true }).tap()
   await page.getByLabel("View name").fill("News")
@@ -556,7 +556,11 @@ test("AUDIT-LISTS-11: the question of Mark all as read closes with the list it w
 }) => {
   await mock.dataset("morning")
   const { page } = await open(openApp, DUO_OPEN, {
-    settings: { showStatus: "unread", skipMarkAllReadConfirmation: false },
+    settings: {
+      listTools: EVERY_LIST_TOOL,
+      showStatus: "unread",
+      skipMarkAllReadConfirmation: false,
+    },
   })
   const markAll = page.locator(".list-control-rail .mark-all-read-action")
   const question = page.locator(".mark-all-read-popconfirm")

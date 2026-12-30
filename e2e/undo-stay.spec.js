@@ -7,6 +7,7 @@
 import { cards } from "./support/app.js"
 import { expectSplit, IPHONE_UA } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 const COPY = {
   "en-US": {
@@ -167,7 +168,7 @@ test("UNDO-STAY-1: the rail's Undo is always there and keeps the last Mark all f
   const page = await openFeed(openApp, {
     width: 951,
     height: 669,
-    settings: { listRailButtons: [] },
+    settings: { listTools: [] },
   })
   await expectDim(page)
 })
@@ -239,14 +240,17 @@ test("UNDO-STAY-2: on phones the Undo closes the pill row and nothing in it move
     const [bare] = await page.locator(`${row} .list-header-count`).evaluateAll((elements) =>
       elements
         .filter((element) => element.closest(".list-header-status").clientWidth < 80)
-        .map((element) => ({
-          number: element.dataset.count,
-          shown: getComputedStyle(element, "::after").content,
-          width: element.getBoundingClientRect().width,
-        })),
+        .map((element) => {
+          const digits = element.querySelector(".list-header-count-number")
+          return {
+            number: element.dataset.count,
+            shown: digits.checkVisibility({ visibilityProperty: true }) ? digits.textContent : "",
+            width: digits.getBoundingClientRect().width,
+          }
+        }),
     )
     if (bare) {
-      expect(bare.shown, where).toContain(`"${bare.number}"`)
+      expect(bare.shown, where).toBe(bare.number)
       expect(bare.width, where).toBeGreaterThan(0)
       bareCounts += 1
     }
@@ -352,7 +356,12 @@ test("UNDO-STAY-5: selected stories keep their Undo when only the counts could n
   openApp,
   mock,
 }) => {
-  const page = await openFeed(openApp, { width: 933, height: 704 })
+  // Select on the rail, as an owner who chose it has it.
+  const page = await openFeed(openApp, {
+    width: 933,
+    height: 704,
+    settings: { listTools: EVERY_LIST_TOOL },
+  })
   await page.getByRole("button", { name: "Select", exact: true }).click()
   const checkboxes = page.locator("input[data-bulk-entry-checkbox]")
   await checkboxes.nth(0).check()

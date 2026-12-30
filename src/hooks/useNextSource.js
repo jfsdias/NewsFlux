@@ -29,7 +29,10 @@ const useNextSource = () => {
     return null
   }
   const name = polyglot.t("article_list.next_source", { title: next.title })
-  const count = polyglot.t("article_list.header_count_unread", { count: next.unreadCount })
+  const count = polyglot.t("article_list.header_count_unread", {
+    count: next.unreadCount,
+    smart_count: next.unreadCount,
+  })
   return {
     id: "next-source",
     label: showCounts ? `${name} · ${count}` : name,

@@ -280,7 +280,18 @@
   },
   "reader": {
     "rail": {
-      "text": "Text"
+      "text": "Text",
+      "next": "Next",
+      "save": "Save",
+      "saved": "Saved",
+      "mark_unread": "Mark unread",
+      "mark_read": "Mark read",
+      "fetch": "Full text",
+      "summarize": "Summary",
+      "share": "Share",
+      "share_name": "Share",
+      "open": "Original",
+      "more": "More"
     },
     "footer": {
       "done": "Done",
@@ -436,6 +447,17 @@
     "fallback": "Among the highest eligible scores in this group"
   },
   "article_list": {
+    "rail": {
+      "search": "Search",
+      "date": "Dates",
+      "sort": "Sort",
+      "select": "Select",
+      "older": "Mark older",
+      "refresh": "Refresh",
+      "more": "More",
+      "mark-all": "Mark all",
+      "undo": "Undo"
+    },
     "back_to_top": "Back to the top of %{title}",
     "sort_direction_desc": "Newest first",
     "sort_direction_asc": "Oldest first",
@@ -484,8 +506,8 @@
     "menu_back": "Back",
     "menu_source_look": "Look of this source",
     "menu_choose_buttons": "Choose buttons",
-    "header_count_unread": "%{count} unread",
-    "header_count_starred": "%{count} saved",
+    "header_count_unread": "%{count} unread |||| %{count} unread",
+    "header_count_starred": "%{count} saved |||| %{count} saved",
     "header_count_stories": "%{smart_count} story |||| %{smart_count} stories",
     "updated_at": "Updated %{time}",
     "pull_to_refresh_pull": "Pull down to refresh",

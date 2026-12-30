@@ -5,17 +5,48 @@ const {
   DEFAULT_LIST_RAIL_BUTTONS,
   LIST_RAIL_BUTTON_ORDER,
   LIST_RAIL_BUTTONS,
+  migrateListRailButtons,
+  resolveListRailTools,
   resolveListRailVisibleButtons,
   sanitizeListRailButtons,
   toggleListRailButton,
 } = await import(new URL("list-rail-buttons.js", import.meta.url))
 
-test("the default is all seven buttons in canonical order", () => {
+test("the default is Search and Mark all; the canonical order has all seven", () => {
+  assert.deepEqual([...DEFAULT_LIST_RAIL_BUTTONS], ["search", "mark-all"])
   assert.deepEqual(
-    [...DEFAULT_LIST_RAIL_BUTTONS],
+    [...LIST_RAIL_BUTTON_ORDER],
     ["search", "date", "sort", "select", "older", "refresh", "mark-all"],
   )
-  assert.deepEqual([...LIST_RAIL_BUTTON_ORDER], [...DEFAULT_LIST_RAIL_BUTTONS])
+})
+
+test("the old key: the full set was nobody's choice, a smaller one stays", () => {
+  assert.deepEqual(migrateListRailButtons([...LIST_RAIL_BUTTON_ORDER]), ["search", "mark-all"])
+  assert.deepEqual(migrateListRailButtons([...LIST_RAIL_BUTTON_ORDER].toReversed()), [
+    "search",
+    "mark-all",
+  ])
+  assert.deepEqual(migrateListRailButtons(["sort", "older"]), ["sort", "older"])
+  assert.deepEqual(migrateListRailButtons([]), [])
+  assert.equal(migrateListRailButtons(), undefined)
+  assert.equal(migrateListRailButtons("search"), undefined)
+})
+
+test("the rail draws the picks that apply to the list; More holds the rest", () => {
+  const list = { source: "all", date: true, select: true }
+  assert.deepEqual(resolveListRailTools(["mark-all", "search"], list), {
+    visible: ["search", "mark-all"],
+    menu: ["date", "sort", "select", "older", "refresh"],
+  })
+  assert.deepEqual(
+    resolveListRailTools(["search", "mark-all"], { ...list, source: "history", select: false }),
+    { visible: ["search"], menu: ["date", "sort", "refresh"] },
+  )
+  assert.deepEqual(resolveListRailTools([...LIST_RAIL_BUTTON_ORDER], list).menu, [])
+  assert.deepEqual(resolveListRailTools(["mark-all"], { ...list, docked: true }), {
+    visible: [],
+    menu: ["search", "date", "sort", "select", "older", "refresh"],
+  })
 })
 
 test("decoding drops unknown keys and duplicates, keeps the pick order", () => {
@@ -45,7 +76,7 @@ test("the rail renders the picks in canonical order, not pick order", () => {
 })
 
 test("toggling adds and removes, and rejects unknown keys", () => {
-  const all = [...DEFAULT_LIST_RAIL_BUTTONS]
+  const all = [...LIST_RAIL_BUTTON_ORDER]
   assert.deepEqual(toggleListRailButton(all, LIST_RAIL_BUTTONS.MARK_ALL), [
     "search",
     "date",
@@ -60,10 +91,7 @@ test("toggling adds and removes, and rejects unknown keys", () => {
   // A corrupted stored value toggles against the default, never against garbage.
   assert.deepEqual(toggleListRailButton("junk", LIST_RAIL_BUTTONS.DATE), [
     "search",
-    "sort",
-    "select",
-    "older",
-    "refresh",
     "mark-all",
+    "date",
   ])
 })

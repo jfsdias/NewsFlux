@@ -4,6 +4,7 @@ import test from "node:test"
 const {
   resolveBodyLinkColor,
   fitReaderRail,
+  fitWordedRail,
   getReaderBarRoom,
   isReaderBarLayout,
   PULL_TO_NEXT_THRESHOLD,
@@ -234,4 +235,20 @@ test("Save is a round button where its label would push out a button that never 
   assert.deepEqual(narrow.visible, ["next", "text", "more", "star"])
   // Unmeasured, it is round too.
   assert.equal(fitReaderRail(order, getReaderBarRoom(420), { bar: true }).pill, false)
+})
+
+test("a rail with words folds by cell height, and drops them when four cells do not fit", () => {
+  const order = resolveReaderRailOrder({ canShare: true, canSummarize: true })
+  // Eight cells of 74px, 8px apart, are 648px; 4px apart, 620px.
+  assert.deepEqual(fitWordedRail(order, 648), { visible: order, overflow: [], gap: 8 })
+  assert.deepEqual(fitWordedRail(order, 620), { visible: order, overflow: [], gap: 4 })
+  assert.deepEqual(fitWordedRail(order, 619).overflow, ["share"])
+  assert.deepEqual(fitWordedRail(order, 500).overflow, ["fetch", "share"])
+  assert.deepEqual(fitWordedRail(order, 430).overflow, ["status", "fetch", "share"])
+  assert.deepEqual(fitWordedRail(order, 310), {
+    visible: ["next", "star", "text", "more"],
+    overflow: ["summarize", "status", "fetch", "share"],
+    gap: 4,
+  })
+  assert.equal(fitWordedRail(order, 307), null)
 })

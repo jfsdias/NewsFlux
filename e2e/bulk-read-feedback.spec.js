@@ -1,5 +1,6 @@
 import { cards, entryIds } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 const footerMarkAllButton = (page) =>
   page.getByRole("button", { name: "Mark all as read", exact: true })
@@ -419,7 +420,7 @@ test("BULK-01C-3: selected read reports the selected count and category scope", 
 }) => {
   const { page } = await openApp({
     path: "/category/1",
-    settings: { articleListLayout: "card", showStatus: "all" },
+    settings: { articleListLayout: "card", listTools: EVERY_LIST_TOOL, showStatus: "all" },
   })
   await expect(cards(page).first()).toBeVisible()
   const renderedIds = await entryIds(page)
@@ -497,7 +498,7 @@ test("BULK-01C-6: mark older read includes the category scope in feedback", asyn
 }) => {
   const { page } = await openApp({
     path: "/category/1",
-    settings: { articleListLayout: "card", showStatus: "all" },
+    settings: { articleListLayout: "card", listTools: EVERY_LIST_TOOL, showStatus: "all" },
   })
   await expect(cards(page).first()).toBeVisible()
   await page.getByRole("button", { name: "Mark older articles as read" }).click()

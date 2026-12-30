@@ -79,10 +79,9 @@ test.describe("F08 Sorting and persistence", () => {
     await expect(cards(page).first()).toBeVisible()
     const initial = await first()
 
-    await page
-      .getByRole("button", { name: /Newest first|Oldest first/ })
-      .first()
-      .click()
+    // Sort is in More until the owner puts it on the rail.
+    await page.getByRole("button", { name: "More list options" }).first().click()
+    await page.getByRole("menuitem", { name: /Newest first|Oldest first/ }).click()
     await expect.poll(first).not.toBe(initial)
     const reversed = await first()
 

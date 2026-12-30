@@ -24,7 +24,7 @@ const { default: DesktopSidebarContext } = await dom.load(
 )
 const { contentState } = await dom.load("/src/store/contentState.js")
 const { settingsState, updateSettings } = await dom.load("/src/store/settingsState.js")
-const { DEFAULT_LIST_RAIL_BUTTONS } = await dom.load("/src/utils/list-rail-buttons.js")
+const { LIST_RAIL_BUTTON_ORDER } = await dom.load("/src/utils/list-rail-buttons.js")
 
 // The rail renders on MEDIUM and DESKTOP windows; the harness page is 420 px wide (COMPACT),
 // so the window is widened to a MEDIUM width before anything mounts.
@@ -111,20 +111,25 @@ afterEach(async () => {
   }
 })
 beforeEach(() => {
-  updateSettings({ listRailButtons: [...DEFAULT_LIST_RAIL_BUTTONS] })
+  updateSettings({ listTools: [...LIST_RAIL_BUTTON_ORDER] })
   contentState.set({ ...contentState.get(), infoFrom: "all", isArticleListReady: true })
 })
 
 test("with the full set picked, the four first-group buttons are in the rail and there is no More", async () => {
   await mount()
-  assert.deepEqual(railButtonNames(), ["Search", "Select date", sortLabel(), "Select"])
+  assert.deepEqual(railButtonNames(), [
+    "Search",
+    "Dates: Select date",
+    `Sort: ${sortLabel()}`,
+    "Select",
+  ])
   assert.equal(moreTrigger(), null, "nothing is hidden, so no More button")
 })
 
 test("with one button picked, it is in the rail and the others are in More", async () => {
-  updateSettings({ listRailButtons: ["sort"] })
+  updateSettings({ listTools: ["sort"] })
   await mount()
-  assert.deepEqual(railButtonNames(), [sortLabel()])
+  assert.deepEqual(railButtonNames(), [`Sort: ${sortLabel()}`])
   assert.ok(moreTrigger(), "the hidden buttons moved to More")
 
   await openMore()
@@ -140,7 +145,7 @@ test("with one button picked, it is in the rail and the others are in More", asy
 })
 
 test("with none picked, the rail is empty and More holds every action plus Choose buttons", async () => {
-  updateSettings({ listRailButtons: [] })
+  updateSettings({ listTools: [] })
   await mount()
   assert.deepEqual(railButtonNames(), [])
   assert.ok(moreTrigger())

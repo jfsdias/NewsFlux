@@ -11,7 +11,7 @@ import ActiveSmartView from "./ActiveSmartView.jsx"
 import ArticleSelectionControls from "./ArticleSelectionControls.jsx"
 import ArticleStatusFilter from "./ArticleStatusFilter.jsx"
 import DateFilter from "./ListDateFilter.jsx"
-import { ActiveButton, COMPACT_TITLE_WRAP_CLASS, UpdatedLabel } from "./ListHeaderControls.jsx"
+import { ActiveButton, COMPACT_TITLE_WRAP_CLASS, CompactListStatus } from "./ListHeaderControls.jsx"
 import ListOptionsMenu from "./ListOptionsMenu.jsx"
 import { CompactSearchPanel } from "./ListSearch.jsx"
 import ListTitlePicker from "./ListTitlePicker.jsx"
@@ -29,6 +29,7 @@ const CompactListHeader = ({
   compactTitleRef,
   compactTitleWraps,
   count,
+  countNumber,
   entryListRef,
   feed,
   filterDate,
@@ -82,7 +83,7 @@ const CompactListHeader = ({
       <IconSortAscending aria-hidden="true" />
     )
 
-  const shownCount = count > 9999 ? `${Math.floor(count / 1000)}k` : String(count)
+  const shownCount = count > 9999 ? `${Math.floor(count / 1000)}k` : countNumber
 
   return (
     <div
@@ -145,6 +146,7 @@ const CompactListHeader = ({
               sortValue={sortLabel}
               sourceFeed={infoFrom === "feed" ? feed : null}
               triggerRef={selectionTriggerRef}
+              updatedAt={articleListUpdatedAt}
               dateValue={
                 filterDate ? formatListDate(filterDate) : polyglot.t("article_list.menu_date_any")
               }
@@ -191,14 +193,12 @@ const CompactListHeader = ({
               >
                 <ArticleStatusFilter source={infoFrom} variant="pills" />
                 {isArticleListReady && !articleListError && (
-                  <div className="list-header-status">
-                    {count >= 0 && (
-                      <span className="list-header-meta list-header-count" data-count={shownCount}>
-                        <span className="list-header-count-full">{getCountLabel()}</span>
-                      </span>
-                    )}
-                    <UpdatedLabel compact polyglot={polyglot} updatedAt={articleListUpdatedAt} />
-                  </div>
+                  <CompactListStatus
+                    countLabel={count >= 0 ? getCountLabel(shownCount) : null}
+                    number={shownCount}
+                    polyglot={polyglot}
+                    updatedAt={articleListUpdatedAt}
+                  />
                 )}
                 {/* Under Search and More, one below the other. Neither ever moves: a second tap
                     on Mark all must not land on Undo. */}
