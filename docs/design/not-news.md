@@ -30,7 +30,8 @@ and keeps nothing. When in doubt a story is news: precision comes before reach
 Each kind has one of three places (Settings › Reading › Outside the news, `notNewsModes`):
 
 - **Gather at the end** (default): one row after the last story, "Outside the news · 6", with how many
-  of each kind. It is closed until the reader opens it, and closed again when another list or filter is shown or the reader refreshes; an Undo of a bulk mark reloads the same list and leaves it as it was. It
+  of each kind. It is closed until the reader opens it. Another list or filter starts with it closed,
+  and so does a refresh; an Undo of a bulk mark, which loads the same list again, leaves it open. It
   appears when no more pages are to load, so it never moves under the reader's eyes.
 - **Keep in place, with a label.**
 - **Hide**: out of the list and of its count. When nothing else is left, the list says how many are
