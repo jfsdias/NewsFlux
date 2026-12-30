@@ -1,110 +1,272 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-// eslint-disable-next-line import/extensions -- Native ESM tests need the extension.
-import layOutFoldPages from "./fold-pages.js"
+import layOutFoldPages, {
+  createFoldPagesSession,
+  getFoldPageHeight,
+  layOutFoldUnits,
+  // eslint-disable-next-line import/extensions -- Native ESM tests need the extension.
+} from "./fold-pages.js"
 
-const row = (type, key, image = "strong") => ({ type, key, image })
-const keysOf = ({ items }) =>
-  items.map((spread) => spread.map((page) => page.map(({ key }) => key)))
-const layOut = (...rows) => keysOf(layOutFoldPages(rows))
+const OPTIONS = { pageHeight: 560, widths: [380, 316] }
+const MOST_GAP = 160
 
-test("a lead has rows beside it until its height is filled", () => {
-  assert.deepEqual(
-    layOut(
-      row("section", "today"),
-      row("lead", 1),
-      row("medium", 2),
-      row("row", 3),
-      row("row", 4),
-      row("row", 5),
-      row("row", 6),
-    ),
-    [[["today"]], [[1], [2, 3, 4]], [[5], [6]]],
+const unit = (id, height, growth = {}) => ({ heights: [height, height], id, ...growth })
+const unitsOf = (...ids) => ids.map((id) => unit(id, 200))
+const layOutHeights = (heights, options) =>
+  layOutFoldUnits(
+    heights.map((height, id) => unit(id, height)),
+    { pageHeight: 560, ...options },
   )
+const idsOf = ({ items }) =>
+  items.map(({ columns }) => columns.map((column) => column.map((cell) => cell.unit.id)))
+const heightsOf = ({ columns }) =>
+  columns.map((column, side) => column.reduce((total, cell) => total + cell.unit.heights[side], 0))
+const growthOf = ({ columns }) => columns.map((column) => column.map(({ grow }) => grow))
+
+// The kinds of row and the lengths of headline of an ordinary list, always the same ones.
+const TITLES = [
+  "Rain",
+  "A night market returns to the square after a long winter",
+  "Seabirds that nest on rooftops are changing their timetable, and nobody in town knows why yet",
+]
+const TYPES = [
+  "lead",
+  "row",
+  "row",
+  "medium",
+  "row",
+  "brief",
+  "row",
+  "medium",
+  "row",
+  "row",
+  "brief",
+]
+const makeRows = (count, { days = 9 } = {}) =>
+  Array.from({ length: count }, (_, index) => index).flatMap((index) => {
+    const row = {
+      entry: {
+        feed: { title: index % 5 ? "Quiet Orbit" : "A source with a name of quite some length" },
+        id: index,
+        title: TITLES[(index * 7) % 3],
+      },
+      image: index % 4 ? "strong" : "none",
+      key: `entry-${index}`,
+      type: TYPES[(index * 5) % TYPES.length],
+    }
+    return index % days ? [row] : [{ key: `section-${index}`, type: "section" }, row]
+  })
+const keysOf = ({ items }) =>
+  items.flatMap(({ columns }) => columns.flat().map(({ row }) => row.key))
+
+test("a page is about one screen high, read down the left column and then the right one", () => {
+  const result = layOutHeights(Array.from({ length: 20 }, () => 140))
+  assert.deepEqual(idsOf(result).slice(0, 2), [
+    [
+      [0, 1, 2, 3],
+      [4, 5, 6, 7],
+    ],
+    [
+      [8, 9, 10, 11],
+      [12, 13, 14, 15],
+    ],
+  ])
+  assert.equal(getFoldPageHeight({ height: 669 }), 605)
+  assert.equal(getFoldPageHeight({ height: 200 }), 300)
 })
 
-test("a row goes on the right page when it leaves the two pages closer in height", () => {
-  assert.deepEqual(layOut(row("lead", 1), row("medium", 2), row("row", 3), row("medium", 4)), [
-    [[1], [2, 3, 4]],
-  ])
-  assert.deepEqual(layOut(row("lead", 1), row("medium", 2), row("medium", 3), row("medium", 4)), [
-    [[1], [2, 3]],
-    [[4]],
+test("the order never changes, and every page but the last can end level", () => {
+  for (const count of [2, 7, 31, 100]) {
+    const rows = makeRows(count)
+    const { indices, items } = layOutFoldPages(rows, OPTIONS)
+    assert.deepEqual(
+      keysOf({ items }),
+      rows.map(({ key }) => key),
+    )
+    assert.ok(items.slice(0, -1).every(({ isEven }) => isEven))
+    assert.equal(indices.length, rows.length)
+    for (const [index, row] of rows.entries()) {
+      assert.ok(items[indices[index]].columns.flat().some((cell) => cell.row === row))
+    }
+  }
+})
+
+test("a day's label goes with the story under it, and never ends a column", () => {
+  const { items } = layOutFoldPages(makeRows(60, { days: 2 }), OPTIONS)
+  const columns = items.flatMap((item) => item.columns).filter((column) => column.length > 0)
+  assert.ok(columns.every((column) => column.at(-1).row.type !== "section"))
+  // Some start the right column, some stand in the middle of one.
+  assert.ok(items.some((item) => item.columns[1][0]?.row.type === "section"))
+  assert.ok(columns.some((column) => column.slice(1).some(({ row }) => row.type === "section")))
+  // The label itself never takes the room.
+  const labels = columns.flat().filter(({ row }) => row.type === "section")
+  assert.ok(labels.every(({ grow }) => grow === 0))
+})
+
+test("the height of a story is that of the column it goes to", () => {
+  // Four of 140 on the left are level with three on the narrower right page, not with four.
+  const units = Array.from({ length: 14 }, (_, id) => ({ heights: [140, 187], id }))
+  assert.deepEqual(idsOf(layOutFoldUnits(units, { pageHeight: 560 }))[0], [
+    [0, 1, 2, 3],
+    [4, 5, 6],
   ])
 })
 
-test("rows of about the same height stand side by side, and briefs fill what is left", () => {
-  assert.deepEqual(layOut(row("row", 1), row("row", 2), row("medium", 3), row("medium", 4)), [
-    [[1], [2]],
+test("lead photos take what a column lacks, then the others, then the room under the stories", () => {
+  const previous = new Map([
+    ["tall", { page: 0, side: 0 }],
+    ["lead", { page: 0, side: 1 }],
+    ["medium", { page: 0, side: 1 }],
+    ["row", { page: 0, side: 1 }],
+  ])
+  const share = (tall) => {
+    const units = [
+      unit("tall", tall),
+      unit("lead", 100, { leadGrowth: [60, 60] }),
+      unit("medium", 100, { photoGrowth: [40, 40] }),
+      unit("row", 100),
+    ]
+    return growthOf(layOutFoldUnits(units, { pageHeight: 400, previous }).items[0])[1]
+  }
+  assert.deepEqual(share(350), [50, 0, 0])
+  assert.deepEqual(share(380), [60, 20, 0])
+  assert.deepEqual(share(430), [70, 50, 10])
+  // Level by the estimate: whatever it missed still goes to the photo.
+  assert.deepEqual(share(300), [1, 0, 0])
+})
+
+test("a difference too large for that is left alone", () => {
+  const previous = new Map([
+    [0, { page: 0, side: 0 }],
+    [1, { page: 0, side: 1 }],
+  ])
+  const [even] = layOutHeights([300, 300 - MOST_GAP], { previous }).items
+  assert.equal(even.isEven, true)
+  const [uneven] = layOutHeights([300, 299 - MOST_GAP], { previous }).items
+  assert.equal(uneven.isEven, false)
+  assert.deepEqual(growthOf(uneven), [[0], [0]])
+})
+
+test("the last page stops short on the right", () => {
+  assert.deepEqual(idsOf(layOutHeights([100])), [[[0], []]])
+  assert.deepEqual(idsOf(layOutHeights([100, 100, 100])), [[[0, 1], [2]]])
+  // Beside the short one, the tall one would leave the hole on the left for good.
+  assert.deepEqual(idsOf(layOutHeights([100, 430])), [[[0, 1], []]])
+})
+
+test("stories that arrive never move those already there", () => {
+  const layOut = createFoldPagesSession(layOutFoldPages)
+  let before = layOut(makeRows(9), { ...OPTIONS, scopeKey: "all" })
+  for (let count = 10; count <= 120; count += 7) {
+    const rows = makeRows(count)
+    const after = layOut(rows, { ...OPTIONS, scopeKey: "all" })
+    for (const [id, { page, side }] of before.places) {
+      const place = after.places.get(id)
+      assert.deepEqual([place.page, place.side], [page, side])
+    }
+    assert.deepEqual(
+      keysOf(after),
+      rows.map(({ key }) => key),
+    )
+    before = after
+  }
+})
+
+test("stories that arrive complete a last page that stopped short, and take what it still lacks", () => {
+  const heights = [200, 200, 200, 100]
+  const first = layOutHeights(heights)
+  assert.deepEqual(idsOf(first), [
+    [
+      [0, 1],
+      [2, 3],
+    ],
+  ])
+  const short = layOutHeights([300, 200, 100])
+  assert.deepEqual(idsOf(short), [[[0], [1, 2]]])
+
+  const alone = layOutHeights([500])
+  const more = layOutHeights([500, 200, 180, 300, 300], { previous: alone.places })
+  assert.deepEqual(idsOf(more), [
+    [[0], [1, 2]],
     [[3], [4]],
   ])
-  assert.deepEqual(layOut(row("medium", 1), row("brief", 2), row("brief", 3), row("brief", 4)), [
-    [[1], [2, 3]],
-    [[4]],
+  assert.deepEqual(growthOf(more.items[0])[1], [60, 60])
+
+  const previous = new Map([
+    [0, { page: 0, side: 0 }],
+    [1, { page: 0, side: 1 }],
   ])
+  const completed = layOutHeights([500, 100, 200, 180], { previous })
+  assert.deepEqual(idsOf(completed), [[[0], [1, 2, 3]]])
+  assert.deepEqual(growthOf(completed.items[0])[1], [0, 10, 10])
 })
 
-test("a lead after a short row goes under it, and the right page fills beside both", () => {
+test("a last page that ended level is left as it is", () => {
+  const first = layOutHeights([200, 200])
+  const more = layOutHeights([200, 200, 200, 200], { previous: first.places })
+  assert.deepEqual(idsOf(more), [
+    [[0], [1]],
+    [[2], [3]],
+  ])
+  assert.deepEqual(growthOf(more.items[0]), growthOf(first.items[0]))
+})
+
+test("a story that leaves takes nobody with it", () => {
+  const rows = makeRows(60)
+  const layOut = createFoldPagesSession(layOutFoldPages)
+  const before = layOut(rows, { ...OPTIONS, scopeKey: "all" })
+  const left = rows.filter((_, index) => index % 3 !== 1)
+  const after = layOut(left, { ...OPTIONS, scopeKey: "all" })
+  for (const [id, { page, side }] of after.places) {
+    assert.deepEqual([page, side], [before.places.get(id).page, before.places.get(id).side])
+  }
+  const restored = layOut(rows, { ...OPTIONS, scopeKey: "all" })
   assert.deepEqual(
-    layOut(
-      row("row", 1),
-      row("lead", 2),
-      row("medium", 3),
-      row("medium", 4),
-      row("medium", 5),
-      row("row", 6),
-    ),
-    [
-      [
-        [1, 2],
-        [3, 4, 5],
-      ],
-      [[6]],
-    ],
-  )
-})
-
-test("a lead after a short row stands beside it when nothing follows to fill the right page", () => {
-  assert.deepEqual(layOut(row("row", 1), row("lead", 2)), [[[1], [2]]])
-  assert.deepEqual(layOut(row("row", 1), row("lead", 2), row("section", "yesterday")), [
-    [[1], [2]],
-    [["yesterday"]],
-  ])
-})
-
-test("a lead without a photo is not tall: one row beside it is enough", () => {
-  assert.deepEqual(layOut(row("lead", 1, "none"), row("medium", 2), row("row", 3)), [
-    [[1], [2]],
-    [[3]],
-  ])
-})
-
-test("a day label stands alone and what follows starts on the left page", () => {
-  const { indices, items } = layOutFoldPages([
-    row("section", "today"),
-    row("row", 1),
-    row("section", "yesterday"),
-    row("row", 2),
-    row("row", 3),
-  ])
-  assert.deepEqual(keysOf({ items }), [[["today"]], [[1]], [["yesterday"]], [[2], [3]]])
-  assert.deepEqual(indices, [0, 1, 2, 3, 3])
-})
-
-test("order is kept, and more rows never move the ones before the last spread", () => {
-  const types = ["section", "lead", "row", "brief", "medium", "row", "lead", "row", "brief", "row"]
-  const rows = Array.from({ length: 60 }, (_, index) =>
-    row(types[(index * 7 + (index >> 2)) % types.length], index),
-  )
-  const all = layOutFoldPages(rows)
-  assert.deepEqual(
-    all.items.flatMap((spread) => spread.flat()).map(({ key }) => key),
+    keysOf(restored),
     rows.map(({ key }) => key),
   )
-  for (let count = 1; count < rows.length; count += 1) {
-    const part = layOutFoldPages(rows.slice(0, count))
-    assert.deepEqual(part.indices, all.indices.slice(0, count))
-    assert.deepEqual(part.items.slice(0, -1), all.items.slice(0, part.items.length - 1))
+})
+
+test("other widths or another size of text lay the pages out again, and the first ones come back", () => {
+  const rows = makeRows(40)
+  const layOut = createFoldPagesSession(layOutFoldPages)
+  const options = { ...OPTIONS, rem: 16, scopeKey: "all" }
+  // The safe area arrives a moment after the list: the right page gets narrower.
+  const wide = layOut(rows, { ...options, widths: [380, 393] })
+  for (const change of [{}, { rem: 24 }, { widths: [360, 360] }]) {
+    const after = layOut(rows, { ...options, ...change })
+    assert.deepEqual(after, layOutFoldPages(rows, { ...options, ...change }))
+    assert.ok(after.items.slice(0, -1).every(({ isEven }) => isEven))
   }
+  // Stories arrived meanwhile: the ones there were keep their places.
+  const back = layOut(makeRows(60), { ...options, widths: [380, 393] })
+  for (const [id, { page, side }] of wide.places) {
+    assert.deepEqual([back.places.get(id).page, back.places.get(id).side], [page, side])
+  }
+})
+
+test("new stories on top get pages of their own, or join the first page when they fill none", () => {
+  const first = layOutHeights([200, 200])
+  const page = layOutFoldUnits(unitsOf("a", "b", 0, 1), { pageHeight: 200, previous: first.places })
+  assert.deepEqual(idsOf(page), [
+    [["a"], ["b"]],
+    [[0], [1]],
+  ])
+  const one = layOutFoldUnits(unitsOf("a", 0, 1), { pageHeight: 200, previous: first.places })
+  assert.deepEqual(idsOf(one), [[["a", 0], [1]]])
+})
+
+test("another list, or another order, starts over", () => {
+  const rows = makeRows(30)
+  const layOut = createFoldPagesSession(layOutFoldPages)
+  const all = layOut(rows, { ...OPTIONS, scopeKey: "all" })
+  const later = rows.slice(4)
+  const today = layOut(later, { ...OPTIONS, scopeKey: "today" })
+  assert.deepEqual(today.items, layOutFoldPages(later, OPTIONS).items)
+  const oldestFirst = rows.filter(({ type }) => type !== "section").toReversed()
+  assert.deepEqual(
+    keysOf(layOutFoldPages(oldestFirst, { ...OPTIONS, previous: all.places })),
+    oldestFirst.map(({ key }) => key),
+  )
 })

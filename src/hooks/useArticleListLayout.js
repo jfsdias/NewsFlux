@@ -13,7 +13,7 @@ import { readWindowSegments } from "@/utils/book-fold"
 import { detectVerticalFold } from "@/utils/desk-posture"
 import { createEditorialLayoutSession, getEditorialWidth } from "@/utils/editorial-layout"
 import { createMagazineSession } from "@/utils/feed-magazine"
-import layOutFoldPages from "@/utils/fold-pages"
+import layOutPages, { createFoldPagesSession, getFoldPageHeight } from "@/utils/fold-pages"
 import { getListColumns } from "@/utils/list-views"
 import { announcePageScroll } from "@/utils/page-scroll"
 
@@ -88,6 +88,8 @@ const getFoldGrid = ({ contentLeft, contentRight, hinge }) => {
     : null
 }
 
+const FOLD_MEASURES = ["gap", "height", "left", "rem", "right"]
+
 const getLayoutMetrics = (layoutElement, layout) => {
   if (!layoutElement) {
     return { columns: 1, fold: null, width: null }
@@ -99,22 +101,29 @@ const getLayoutMetrics = (layoutElement, layout) => {
   const box = layoutElement.getBoundingClientRect()
   const availableWidth = Math.max(0, box.width - left - right)
   // Every layout reads the fold: no row, line of text or touch target may sit on the crease.
-  const fold = getFoldGrid({
+  const grid = getFoldGrid({
     contentLeft: box.left + left,
     contentRight: box.right - right,
     hinge: detectVerticalFold(readWindowSegments(globalThis)?.segments),
   })
+  const rem =
+    Number.parseFloat(globalThis.getComputedStyle(document.documentElement).fontSize) || 16
+  const fold = grid && {
+    ...grid,
+    height: layoutElement.clientHeight,
+    rem,
+    right: availableWidth - grid.left - grid.gap,
+  }
   const spansFold = Boolean(fold)
   if (layout === MAGAZINE) {
     const columns = spansFold || availableWidth >= MAGAZINE_TWO_COLUMNS_MIN_WIDTH ? 2 : 1
-    const rem = Number.parseFloat(globalThis.getComputedStyle(document.documentElement).fontSize)
     const narrowest = fold
       ? Math.min(fold.left, availableWidth - fold.left)
       : availableWidth / columns
     return {
       columns,
       fold,
-      tiles: narrowest >= MAGAZINE_TILES_MIN_REM * (rem || 16),
+      tiles: narrowest >= MAGAZINE_TILES_MIN_REM * rem,
       width: box.width,
     }
   }
@@ -173,6 +182,7 @@ const useArticleListLayout = ({
   const isFoldPaired = !isGrid && !isMagazine && Boolean(foldGrid)
   const [assignEditorialLayout] = useState(createEditorialLayoutSession)
   const [layOutMagazine] = useState(createMagazineSession)
+  const [layOutFoldPages] = useState(() => createFoldPagesSession(layOutPages))
   const isEditorial = listLayout === "editorial"
   // The magazine makes its own pairs, so a story keeps its size when the phone opens or closes.
   const editorialWidth = getEditorialWidth(isMagazine ? 1 : cardColumnCount)
@@ -225,8 +235,16 @@ const useArticleListLayout = ({
     [cardColumnCount, editorialLayout, fitsTiles, isMagazine, layOutMagazine, layoutScopeKey],
   )
   const folded = useMemo(
-    () => (isFoldPaired && editorialLayout ? layOutFoldPages(editorialLayout.rows) : null),
-    [editorialLayout, isFoldPaired],
+    () =>
+      isFoldPaired && editorialLayout
+        ? layOutFoldPages(editorialLayout.rows, {
+            pageHeight: getFoldPageHeight(foldGrid),
+            rem: foldGrid.rem,
+            scopeKey: layoutScopeKey,
+            widths: [foldGrid.left, foldGrid.right],
+          })
+        : null,
+    [editorialLayout, foldGrid, isFoldPaired, layOutFoldPages, layoutScopeKey],
   )
   const toVirtualIndex = useCallback(
     (entryIndex) => {
@@ -362,7 +380,7 @@ const useArticleListLayout = ({
       } = getLayoutMetrics(layoutElement, layout)
       setFitsTiles(tiles)
       setFoldGrid((current) =>
-        current?.left === fold?.left && current?.gap === fold?.gap ? current : fold,
+        FOLD_MEASURES.every((measure) => current?.[measure] === fold?.[measure]) ? current : fold,
       )
       // Rows regroup into other columns, or pair up across the fold and part again.
       const isPaired = Boolean(fold) && !GRID_LAYOUTS.has(layout) && layout !== MAGAZINE

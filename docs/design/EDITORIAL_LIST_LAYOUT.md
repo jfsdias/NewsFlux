@@ -77,13 +77,6 @@ fails, the best two become mediums. Text alone can lead. Other unread stories
 remain rows and read stories become briefs. Search and history supply no scores.
 Wide panes pair adjacent mediums within a block.
 
-Across the open iPhone Duo every row is as wide as a phone's, and the rows fill two pages
-(`src/utils/fold-pages.js`): down the left one, then down the right one, as long as one more story
-there brings the two pages closer in height. A lead therefore has as many stories beside it as fit,
-if the day has them, and a tall story at the end can reach some 200 px below it. The order never
-changes, a day label starts a new pair of pages, and rows loaded later change at most the last pair
-of pages.
-
 Constants live in `EDITORIAL_RULES` in `src/utils/editorial-layout.js`; changing them is an owner
 decision, not a refactor.
 
@@ -102,6 +95,31 @@ decision, not a refactor.
   load never changes height. If every candidate of a lead or tile fails to load, the media frame
   stays as a neutral surface (no collapse). A row whose thumbnail fails drops the thumbnail (same
   as the column layout); the row keeps its module.
+
+## The open iPhone Duo
+
+Across the crease every row is as wide as a phone's, and the list is laid out in pages of two columns,
+each about one screen high (`src/utils/fold-pages.js`): down the left one, then down the right one.
+The order never changes. A day label goes with the story under it, in the column where that falls, and
+never ends a column.
+
+- **Both columns end together.** A row's height is estimated before it is drawn
+  (`src/utils/fold-heights.js`): its kind, whether it has a photo, the length of its headline and of
+  its source's name, the width of the column (the right one is narrower) and the size of the text.
+  Nothing is measured first. The page turns where the two columns come closest.
+- **What is left, up to 160 px, goes to the photos.** First to the leads (up to a square), then to
+  the mediums (up to 2:3), and the rest evenly under the stories. The picture stays `cover`; text is
+  never stretched. CSS deals out what is really missing, so an estimate one line off does not show.
+- **The last page may end uneven**, shorter on the right.
+- **Stories keep page and side** while the list is open: read, saved, a late photo, more stories
+  loaded. New ones complete the right column of a short last page, without moving the ones there, or
+  start other pages. A story that leaves (muted, filtered) leaves the others in their column. A new
+  scope, other page widths or another text size lay the list out again; back at the same widths (a
+  story closes, the phone opens again) the stories are where they were.
+- **"Outside the news"**, once open, follows the same rule under its own row, so nothing beside it
+  stays empty.
+
+The magazine of one source has pages of its own (`FEED_MAGAZINE.md`).
 
 ## Width classes and breakpoints
 

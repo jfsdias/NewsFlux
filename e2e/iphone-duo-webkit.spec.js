@@ -625,10 +625,13 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
       await expect(page.locator(`.entry-list-layout-${layout}`)).toBeVisible()
       await expect(cards(page).first()).toBeVisible()
 
-      const [first, second] = await Promise.all([
-        boxOf(cards(page).first()),
-        boxOf(cards(page).nth(1)),
-      ])
+      // Editorial fills the left page before the right one; the others put two stories side by side.
+      const isEditorial = layout === "editorial"
+      const [first, second] = await Promise.all(
+        isEditorial
+          ? [0, 1].map((side) => boxOf(page.locator(".article-fold-page").nth(side)))
+          : [boxOf(cards(page).first()), boxOf(cards(page).nth(1))],
+      )
       expect
         .soft([first.right <= 467, second.left >= 483, Math.abs(first.top - second.top) < 2])
         .toEqual([true, true, true])
@@ -657,7 +660,7 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
       await page.waitForTimeout(200)
       expect(await targetsInBand(page)).toEqual([])
       expect(await textAcrossFold(page, ".entry-list")).toEqual([])
-      if (layout === "editorial") {
+      if (isEditorial) {
         for (const path of ["/today", "/starred", "/feed/1"]) {
           const { page: list } = await openApp({
             path,
@@ -667,11 +670,13 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
           await expect(cards(list).nth(1)).toBeVisible()
           // One source is a magazine: its cover says the day, and the right page starts beside it.
           const isMagazine = path === "/feed/1"
-          const left = await boxOf(cards(list).first())
-          const right = await boxOf(
+          const [left, right] = await Promise.all(
             isMagazine
-              ? list.locator(".feedmag-column:nth-child(2) a.article-entry").first()
-              : cards(list).nth(1),
+              ? [
+                  boxOf(cards(list).first()),
+                  boxOf(list.locator(".feedmag-column:nth-child(2) a.article-entry").first()),
+                ]
+              : [0, 1].map((side) => boxOf(list.locator(".article-fold-page").nth(side))),
           )
           if (!isMagazine) {
             const heading = await boxOf(list.locator(".editorial-section").first())

@@ -13,6 +13,8 @@ import useSetStoriesKind from "@/hooks/useSetStoriesKind"
 import { activeContentIdState } from "@/store/contentState"
 import { asideItemsState, isAsideOpenState, setAsideOpen } from "@/store/notNewsState"
 import { showCountsState } from "@/store/settingsState"
+import { estimateAsideHeight, estimateAsideToggleHeight } from "@/utils/fold-heights"
+import { createFoldPagesSession, getFoldPageHeight, layOutFoldUnits } from "@/utils/fold-pages"
 import { describeReason } from "@/utils/not-news/describe"
 
 import "./NotNews.css"
@@ -50,17 +52,59 @@ const getBreakdown = (items, polyglot, showCounts) => {
     .join(`${NBSP}· `)
 }
 
+const TOGGLE = "toggle"
+// The margin of the editorial list's cards, and the space between two of them (NotNews.css).
+const FOLD_INSET = 12
+const CARD_GAP = 12
+
+/** Across a fold the row and its stories fill pages of two columns, as the list above them does. */
+const layOutColumns = (layOut, items, { breakdown, fold, hideSource }) => {
+  const widths = [fold.left - FOLD_INSET, fold.right - FOLD_INSET]
+  const toggle = {
+    heights: widths.map(
+      (width) => estimateAsideToggleHeight(breakdown, { rem: fold.rem, width }) + CARD_GAP,
+    ),
+    id: TOGGLE,
+    isFixed: true,
+  }
+  const cards = items.map((item) => ({
+    heights: widths.map(
+      (width) => estimateAsideHeight(item.entry, { hideSource, rem: fold.rem, width }) + CARD_GAP,
+    ),
+    id: item.entry.id,
+    item,
+  }))
+  const { items: pages } = layOut([toggle, ...cards], {
+    pageHeight: getFoldPageHeight(fold),
+    rem: fold.rem,
+    widths,
+  })
+  return pages.flatMap(({ columns, isEven, key }, page) =>
+    columns.map((column, side) => ({
+      cards: column.filter(({ unit }) => unit.id !== TOGGLE),
+      key: `${key}-${side}`,
+      style: {
+        alignSelf: isEven ? undefined : "start",
+        gridColumn: side + 1,
+        // The first page's left column starts under the row; its right one, level with it.
+        gridRow: page > 0 ? page + 2 : side === 0 ? 2 : "1 / span 2",
+      },
+    })),
+  )
+}
+
 /**
  * The end of a list: one row that holds what is not news, closed until the reader opens it. Each
  * story in it says why it is there, and one tap takes it back to the list.
  *
  * @param {{
- *   foldStyle: import("react").CSSProperties | null,
+ *   fold: { gap: number, height: number, left: number, rem: number, right: number } | null,
+ *   hideSource?: boolean,
  *   isSelecting: boolean,
  *   renderEntry: (entry: object, props: object) => import("react").ReactNode,
- * }} props `foldStyle` places the two columns on either side of a vertical fold.
+ * }} props `fold`: the vertical fold the list lies across, with the widths of its two pages.
  */
-const AsideStories = ({ foldStyle, isSelecting, renderEntry }) => {
+const AsideStories = ({ fold, hideSource = false, isSelecting, renderEntry }) => {
   const { polyglot } = useStore(polyglotState)
   const items = useStore(asideItemsState)
   const isOpen = useStore(isAsideOpenState)
@@ -69,6 +113,7 @@ const AsideStories = ({ foldStyle, isSelecting, renderEntry }) => {
   const setStoriesKind = useSetStoriesKind()
   const markIdsRead = useMarkIdsRead()
   const [limit, setLimit] = useState(ROWS_AT_A_TIME)
+  const [layOut] = useState(() => createFoldPagesSession(layOutFoldUnits))
   const rowsId = useId()
 
   // The reader may go on to a story past the rows on screen; its row must be there on the way back.
@@ -92,13 +137,41 @@ const AsideStories = ({ foldStyle, isSelecting, renderEntry }) => {
     .filter(({ entry }) => entry.status === "unread")
     .map(({ entry }) => entry.id)
   const left = items.length - limit
+  const shown = items.slice(0, limit)
+  const breakdown = getBreakdown(items, polyglot, showCounts)
+  const columns =
+    fold && isOpen ? layOutColumns(layOut, shown, { breakdown, fold, hideSource }) : null
+
+  const renderStory = ({ entry, label, reasons }, grow) => (
+    <div key={entry.id} className="aside-story" role="listitem" style={{ flexGrow: grow }}>
+      {renderEntry(entry, ROW_PROPS)}
+      <div className="aside-story-note">
+        <NotNewsBadge entry={entry} isStatic={isSelecting} label={label} />
+        <span className="aside-story-reason">{describeReason(reasons[0], entry, polyglot)}</span>
+        {!isSelecting && (
+          <Button
+            data-testid="this-is-news"
+            size="small"
+            type="text"
+            onClick={() => setStoriesKind([entry], null)}
+          >
+            {polyglot.t("not_news.this_is_news")}
+          </Button>
+        )}
+      </div>
+    </div>
+  )
 
   return (
     <section
       aria-label={polyglot.t("not_news.title")}
-      className={classNames("aside-stories", { "aside-stories-fold": foldStyle })}
+      className={classNames("aside-stories", { "aside-stories-fold": fold })}
       data-testid="aside-stories"
-      style={foldStyle ?? undefined}
+      style={
+        fold
+          ? { "--list-fold-gap": `${fold.gap}px`, "--list-fold-left": `${fold.left}px` }
+          : undefined
+      }
     >
       <button
         aria-controls={isOpen ? rowsId : undefined}
@@ -114,34 +187,20 @@ const AsideStories = ({ foldStyle, isSelecting, renderEntry }) => {
               ? polyglot.t("not_news.title_count", { count: items.length })
               : polyglot.t("not_news.title")}
           </strong>
-          <span>{getBreakdown(items, polyglot, showCounts)}</span>
+          <span>{breakdown}</span>
         </span>
         <IconDown aria-hidden="true" />
       </button>
       {isOpen && (
         <>
           <div className="aside-stories-rows" id={rowsId} role="list">
-            {items.slice(0, limit).map(({ entry, label, reasons }) => (
-              <div key={entry.id} className="aside-story" role="listitem">
-                {renderEntry(entry, ROW_PROPS)}
-                <div className="aside-story-note">
-                  <NotNewsBadge entry={entry} isStatic={isSelecting} label={label} />
-                  <span className="aside-story-reason">
-                    {describeReason(reasons[0], entry, polyglot)}
-                  </span>
-                  {!isSelecting && (
-                    <Button
-                      data-testid="this-is-news"
-                      size="small"
-                      type="text"
-                      onClick={() => setStoriesKind([entry], null)}
-                    >
-                      {polyglot.t("not_news.this_is_news")}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ))}
+            {columns
+              ? columns.map(({ cards, key, style }) => (
+                  <div key={key} className="aside-stories-column" role="presentation" style={style}>
+                    {cards.map(({ grow, unit }) => renderStory(unit.item, grow))}
+                  </div>
+                ))
+              : shown.map((item) => renderStory(item))}
           </div>
           {!isSelecting && (left > 0 || unreadIds.length > 0) && (
             <div className="aside-stories-actions">
