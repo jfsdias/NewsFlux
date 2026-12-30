@@ -184,8 +184,17 @@ for (const posture of holdThemes) {
     await touch.up()
     await touch.detach()
 
-    await expect(sheet(page)).toContainText("Summary · NewsFlux")
-    await expect(sheet(page)).toContainText("Canal boats carry the early shift")
+    await expect(sheet(page).locator(".summary-sheet__summary")).toHaveAttribute(
+      "data-engine",
+      "server",
+    )
+    await expect(sheet(page).getByText("Summary · NewsFlux", { exact: true })).toHaveCount(0)
+    await expect(
+      sheet(page).getByRole("group", { name: "Canal boats carry the early shift" }),
+    ).toBeVisible()
+    const headline = sheet(page).locator(".summary-sheet__headline")
+    await expect(headline).toContainText("Canal boats carry the early shift")
+    await expect(headline).toHaveClass(/visually-hidden/)
     await expect(sheet(page)).not.toContainText(/Apple Intelligence|on-device/i)
     // The hold was the tap: the request went out at once and the sheet shows its outcome (the
     // refused request's error, with Try again), never a second Summarize to tap.

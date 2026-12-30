@@ -26,9 +26,12 @@ const ArticleSummaryStates = ({ articleSummary, polyglot }) => (
       <ShortcutSummaryResult
         polyglot={polyglot}
         result={articleSummary.shortcutResult}
-        provenance={polyglot.t("article_intelligence.shortcut_provenance", {
-          name: articleSummary.shortcutName,
-        })}
+        provenance={polyglot.t(
+          articleSummary.shortcutDevice === "ipad"
+            ? "article_intelligence.shortcut_provenance_ipad"
+            : "article_intelligence.shortcut_provenance",
+          { name: articleSummary.shortcutName },
+        )}
       />
     )}
     {articleSummary.deviceResult && (
@@ -89,12 +92,6 @@ const ArticleSummaryStates = ({ articleSummary, polyglot }) => (
     {articleSummary.summary &&
       (articleSummary.status === "partial" || articleSummary.status === "complete") && (
         <>
-          {articleSummary.fromShortVersion && (
-            <AiShortVersionSource
-              polyglot={polyglot}
-              onRedo={() => void articleSummary.redoWithFullText()}
-            />
-          )}
           <ArticleSummaryResult
             accountFailure={articleSummary.accountFailure}
             modelLabel={articleSummary.modelLabel}
@@ -102,6 +99,12 @@ const ArticleSummaryStates = ({ articleSummary, polyglot }) => (
             polyglot={polyglot}
             summary={articleSummary.summary}
           />
+          {articleSummary.fromShortVersion && (
+            <AiShortVersionSource
+              polyglot={polyglot}
+              onRedo={() => void articleSummary.redoWithFullText()}
+            />
+          )}
         </>
       )}
   </>

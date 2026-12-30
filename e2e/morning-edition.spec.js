@@ -592,7 +592,7 @@ test("MAGAZINE-9: a story opens in the reader; back returns to the same page, th
   expect(after.slice(before).map(({ entryIds }) => entryIds)).toEqual([[505]])
 })
 
-test("MAGAZINE-10: hold a story for its summary (Summary · NewsFlux); S summarizes the lead; without AI the card's hold does nothing", async ({
+test("MAGAZINE-10: hold a story for its summary; S summarizes the lead; without AI the card's hold does nothing", async ({
   mock,
   openApp,
 }) => {
@@ -634,7 +634,8 @@ test("MAGAZINE-10: hold a story for its summary (Summary · NewsFlux); S summari
   }
   await expect(sheet).toBeVisible()
   await expect(sheet).toContainText("The ferry timetable that nobody has changed in forty years")
-  await expect(sheet).toContainText("Summary · NewsFlux")
+  await expect(sheet.locator(".summary-sheet__summary")).toHaveAttribute("data-engine", "server")
+  await expect(sheet.getByText("Summary · NewsFlux", { exact: true })).toHaveCount(0)
   await expect(sheet).not.toContainText(/Apple Intelligence|on-device/i)
   // The hold was the tap: the request went out at once.
   await expect.poll(() => aiRequests.length).toBeGreaterThan(0)
@@ -656,7 +657,8 @@ test("MAGAZINE-10: hold a story for its summary (Summary · NewsFlux); S summari
   // The lead's Summarize button opens the same sheet.
   await lead(page).getByRole("button", { name: "Summarize" }).click()
   await expect(sheet).toBeVisible()
-  await expect(sheet).toContainText("Summary · NewsFlux")
+  await expect(sheet.locator(".summary-sheet__summary")).toHaveAttribute("data-engine", "server")
+  await expect(sheet.getByText("Summary · NewsFlux", { exact: true })).toHaveCount(0)
   expect(errors).toEqual([])
 })
 

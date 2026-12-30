@@ -449,7 +449,7 @@ const ArticleDetail = forwardRef((_, ref) => {
         {!immersive && actionButtons}
         <FadeTransition className={immersive ? "imm-stage" : undefined}>
           {immersive ? (
-            <ImmersiveHero alt={displayTitle} src={coverSource}>
+            <ImmersiveHero alt={displayTitle} src={coverSource} storyId={activeContent.id}>
               {articleHeader}
             </ImmersiveHero>
           ) : (
@@ -532,6 +532,7 @@ const ArticleDetail = forwardRef((_, ref) => {
           </div>
           {!isArticleBodyPending && (
             <ArticleEnd
+              entry={activeContent}
               pull={immersive ? pull : null}
               sourceName={readerSourceIdentity.displayName}
               sourceUrl={sourceUrl}

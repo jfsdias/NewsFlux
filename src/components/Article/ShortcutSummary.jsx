@@ -103,7 +103,6 @@ export const ShortcutSummaryResult = ({ result, provenance, polyglot }) => (
     className="article-intelligence-summary__result shortcut-summary"
     data-testid="shortcut-summary-result"
   >
-    <h2>{polyglot.t("article_intelligence.summary")}</h2>
     <p className="shortcut-summary__text">{result.summary}</p>
     {result.truncated && (
       <p className="article-intelligence-summary__status" role="status">

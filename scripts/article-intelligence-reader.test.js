@@ -31,8 +31,8 @@ test("Reader summary has one surface, the sheet, and starts only from a tap", as
   assert.doesNotMatch(states, /articleSummary\.summarize\(/u)
   const result = await read("src/components/Article/ArticleSummaryResult.jsx")
   assert.match(result, /summary\.limitations\.map/u)
-  assert.match(result, /section_not_supported/u)
-  assert.match(result, /origin_original_miniflux/u)
+  assert.match(result, /points\.length > 0/u)
+  assert.match(result, /article_intelligence\.provenance_line/u)
 })
 
 test("summary API keeps requests same-origin, bounded by server identity, and content-minimal", async () => {
@@ -68,7 +68,6 @@ test("summary action copy and safe states exist in every shipped locale", async 
       "transfer_notice",
       "model_unavailable_error",
       "provenance_line",
-      "section_not_supported",
       "settings_section",
       "model_label",
       "length_label",

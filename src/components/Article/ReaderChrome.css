@@ -200,6 +200,7 @@
 
 .article-end__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -225,6 +226,37 @@
   text-decoration: none;
 }
 
+.article-end__source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-inline-start: auto;
+}
+
+.article-end__save,
+.article-end__done {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  min-width: 44px;
+  padding: 4px 16px;
+  border: 1px solid currentColor;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--imm-text, var(--nf-reader-text));
+  font: inherit;
+  cursor: pointer;
+}
+
+.article-end__save svg {
+  color: var(--nf-favorite);
+}
+
+.article-end__save:focus-visible,
+.article-end__done:focus-visible,
 .article-end__original:focus-visible,
 .article-end__block:focus-visible {
   outline: 2px solid var(--nf-focus-ring);

@@ -200,9 +200,23 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   pointer-events: none;
 }
 
-/* No image (or one that failed): a glow in the feed's colour, never a flat block. */
-.imm-hero[data-image="none"] {
-  --imm-hero-h: clamp(200px, 36vh, 320px);
+/* No image (or one that failed): the story opens right under Back, and a glow in the feed's colour,
+   never a flat block, lies behind the headline and fades out before its end. A photo that failed late
+   keeps its room (data-reserved), so none of these rules apply to it. */
+.imm-hero[data-image="none"]:not([data-reserved]) .imm-hero__media {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  mask-image: linear-gradient(#000, transparent 65%);
+}
+
+.imm-hero[data-image="none"]:not([data-reserved]) .imm-hero__copy {
+  margin-top: 0;
+  padding-block-start: calc(env(safe-area-inset-top, 0px) + 72px);
+}
+
+:root[data-story-opening] .imm-hero[data-image="none"]:not([data-reserved])::before {
+  height: 100%;
 }
 
 /* Short phone windows (a phone in Split View, the iPhone Duo's half screen): a lower hero, so the
@@ -210,10 +224,6 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
 @media (max-height: 719px) {
   .app[data-window-class="COMPACT"] .article-content.article-content--immersive {
     --imm-hero-h: clamp(160px, 34vh, 240px);
-  }
-
-  .app[data-window-class="COMPACT"] .imm-hero[data-image="none"] {
-    --imm-hero-h: clamp(128px, 22vh, 180px);
   }
 }
 
@@ -248,10 +258,6 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   );
   margin: calc(var(--imm-hero-h) * -0.36) auto 0;
   padding-inline: var(--imm-pad-start) calc(var(--imm-pad-end) + var(--imm-safe-end));
-}
-
-.imm-hero[data-image="none"] .imm-hero__copy {
-  margin-top: calc(var(--imm-hero-h) * -0.42);
 }
 
 .article-content--immersive .imm-hero .article-header {
@@ -625,14 +631,9 @@ body:not([arco-theme="dark"]) .imm-backdrop__image {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.imm-footer .article-end__done {
-  min-height: 44px;
-  min-width: 44px;
-  padding-inline: 16px;
-  border: 1px solid currentColor;
-  border-radius: 24px;
-  background: transparent;
-  color: var(--imm-text);
-  font: inherit;
-  cursor: pointer;
+/* Save and Done: two equal buttons from 280px of room, one above the other below that. */
+.imm-footer .article-end__primary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 134px), 1fr));
+  gap: 12px;
 }

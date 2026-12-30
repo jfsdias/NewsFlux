@@ -1,10 +1,16 @@
 .background {
-  background-image: url("./images/background.jpg");
+  --login-picture: url("./images/background.jpg");
+  background-image: var(--login-picture);
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
   width: 50%;
   height: 100%;
+  clip-path: inset(0 env(safe-area-inset-right, 0px) 0 0);
+}
+
+body[arco-theme="dark"] .page-layout .background {
+  background-image: linear-gradient(rgb(0 0 0 / 55%), rgb(0 0 0 / 55%)), var(--login-picture);
 }
 
 .form-panel {

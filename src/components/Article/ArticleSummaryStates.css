@@ -11,22 +11,36 @@
 
 .article-intelligence-summary__result {
   color: var(--color-text-1);
-  margin-top: 12px;
+  font-size: 1.125rem;
+  line-height: 1.5;
 }
 
-.article-intelligence-summary__result h2,
+.article-intelligence-summary__result :is(p, ul) {
+  margin-block: 0;
+}
+
+/* Paragraphs, points and groups sit half a line apart; a heading keeps its own points close. */
+.article-intelligence-summary__result > * + * {
+  margin-block-start: 0.5em;
+}
+
 .article-intelligence-summary__result h3 {
+  margin-block: 20px 6px;
   color: var(--color-text-1);
-  font-family: var(--reader-family);
+  font-family: var(--reader-family, inherit);
+  font-size: 1em;
 }
 
-.article-intelligence-summary__meta {
+.article-intelligence-summary__result h3 + * {
+  margin-block-start: 0;
+}
+
+.article-intelligence-summary__result ul {
+  padding-inline-start: 1.1em;
+}
+
+.article-intelligence-summary__result .article-intelligence-summary__meta {
+  margin: 8px 0 0;
   color: var(--color-text-3);
   font-size: 0.8125rem;
-  margin: 8px 0 0;
-}
-
-.article-intelligence-summary__empty {
-  color: var(--color-text-3);
-  font-style: italic;
 }

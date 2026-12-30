@@ -115,6 +115,8 @@ for (const { id, width, height, immersive } of [
     const body = page.locator(".article-body")
     const player = body.locator("iframe")
     await player.scrollIntoViewIfNeeded()
+    // The video's own controls are there: they stay in the column too.
+    await expect(body.locator(".plyr__controls")).toBeAttached()
     await bodyPhoto(page, "large").scrollIntoViewIfNeeded()
     // The column is as wide as a paragraph: the body's own box also holds the side margins.
     const paragraph = page.getByText("End of the story.")

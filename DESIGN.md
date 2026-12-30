@@ -157,7 +157,7 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
 │ 60–70 characters        │
 │ …                       │
 │                         │  footer: the same page
-│ [Done]        [Next ›]  │  thumb-reach end actions
+│ [Save]          [Done]  │  thumb-reach end actions
 └─────────────────────────┘
 ```
 
@@ -168,6 +168,7 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
 - **What keeps the story's colour:** the photo, the links (below) and, in a story without an image, a
   soft glow at the top. Its source is the lead image; without one, the source tint (2.3, honouring its
   override and "off"); with the source tint off, the feed-id fallback (`fallbackTint`) [lead].
+- **Without a photo** the headline starts within 24px below Back, on every screen. A photo that fails in the first 300ms gives the same page; one that fails later keeps its space, so the text stays still.
 - **The palette** is the reader theme's own (dark, Black, light, sepia, warm night), unchanged; links
   in the body and the footer take the story hue at the theme's link lightness and must pass 4.5:1
   against that surface, else they fall back to the theme's link colour. In Light, Dark and
@@ -199,12 +200,13 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
 - **Fade behind the bar** [owner, 2026-12-25]. With the bottom bar, the text fades into the reading
   theme's surface over the last 96 px of the story's pane (plus the safe area). It comes and goes
   with the bar, never takes a tap, and is off in forced colours and print.
-- **End of story:** "Done" (goes back) and "Next" (the next item as displayed in the list it came
+- **End of story:** Save and Done share a row of equal 48px targets from 280px of room and stack below that. The classic footer offers Save beside Open original where the reader's bar is at the bottom (phones), since that bar is away at the end of the text; elsewhere the top bar already holds it. "Next" (the next item as displayed in the list it came
   from, with its headline when that entry is already loaded; without it, a plain "Next" with no
-  headline, since nothing is prefetched; hidden only when there is no next item) sit in the footer
+  headline, since nothing is prefetched; hidden only when there is no next item) sits in the footer
   band, within thumb reach [lead, 2026-12-21].
   Read state follows the existing setting (opening a story is an explicit tap and marks it read by
   default; mark-on-scroll stays a user opt-in); nothing new marks read.
+- **Sign-in at night:** the picture alongside the form has a 55% black overlay in dark mode and clears the right system strip.
 - **Images in dark themes** are dimmed slightly (brightness about 0.92) and shown at full brightness
   when opened full screen.
 - **Fold:** on the Duo open, list and story sit on opposite sides of the hinge; on a horizontal fold,

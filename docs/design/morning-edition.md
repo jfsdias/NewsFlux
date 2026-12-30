@@ -73,7 +73,10 @@ Dark theme is the primary target. All copy is time-neutral.
 - Tap / Enter opens the reader (and marks that story read); back returns to the same page.
 - Save toggle labelled "Save" (saved stories are never marked by a turn).
 - Long-press (500 ms) or the lead's Summarize button (`S`) opens the SummarySheet, labelled
-  "Summary · NewsFlux".
+  "Summary". A card keeps its headline and source in the sheet. In the reader they are hidden visually,
+  and the headline still names the group for assistive technology.
+- The result starts with the text at the default reading size. Empty sections are omitted and the
+  engine is credited at the end. The loading message says whether the phone or server is writing.
 - The sheet's buttons ("Read the article", "Save") stay whole at its foot on every screen, side by
   side where both labels fit; only the text above them scrolls.
 
@@ -221,7 +224,8 @@ Buttons are the contract; gestures and keys are accelerators. Every action annou
   SummarySheet (bottom sheet, `role="dialog"`, close button, "Read the article"/"Save"). Release early →
   cancel silently. Must not break text selection, link taps, scroll, or the existing reader gestures.
   Keyboard/a11y path: the existing Summarize command remains.
-- Provenance label: "Summary · NewsFlux" (server summary). Never say "Apple Intelligence"/"on-device".
+- Provenance: one quiet line at the end of the summary, naming who wrote it: the model that answered
+  "through your server" (it may run elsewhere), the phone's model or the reader's Shortcut. A server summary never says "Apple Intelligence"/"on-device".
 
 ## Copy (en-US locale keys under `morning_edition.*`)
 
