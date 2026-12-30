@@ -45,8 +45,7 @@ storage are in [HIGHLIGHTS_STORAGE](../HIGHLIGHTS_STORAGE.md); the code is in `s
 
 **No image:** the hero is a soft glow (two radial gradients in the source's own colour, DESIGN.md
 §2.3, or without one `fallbackTint` by feed id, over the page), never a flat grey block.
-On phones and in a reader beside a list, the headline starts within 24px below Back, and the glow
-fades through the headline. A photo that fails in the first 300ms gives the same page; one that fails later keeps its space, so the text stays still.
+On every screen the headline starts within 24px below Back, and the glow fades through the headline. A photo that fails in the first 300ms gives the same page; one that fails later keeps its space, so the text stays still.
 
 ## Text sheet ("Aa")
 

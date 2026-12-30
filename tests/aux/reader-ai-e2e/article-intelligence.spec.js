@@ -43,6 +43,12 @@ test("one tap on Summarize sends and the sheet shows grounded output, the articl
 
   await summaryButton(page).click()
   await expect(sheet(page).getByText("Synthetic AI summary for the current article.")).toBeVisible()
+  // The summary starts with the summary, at the size of a story's text; over the story itself the
+  // headline is for assistive technology only.
+  const summaryText = page.locator(".article-intelligence-summary__result > :first-child")
+  await expect(summaryText).toHaveText("Synthetic AI summary for the current article.")
+  await expect(summaryText).toHaveCSS("font-size", "18px")
+  await expect(sheet(page).locator(".summary-sheet__headline")).toHaveClass(/visually-hidden/u)
   await expect(sheet(page).getByRole("button", { name: "Summarize with AI" })).toHaveCount(0)
   await expect(page.getByText("Synthetic grounded key point.")).toBeVisible()
   await expect(page.getByText("Synthetic open question.")).toBeVisible()

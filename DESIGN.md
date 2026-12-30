@@ -168,7 +168,7 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
 - **What keeps the story's colour:** the photo, the links (below) and, in a story without an image, a
   soft glow at the top. Its source is the lead image; without one, the source tint (2.3, honouring its
   override and "off"); with the source tint off, the feed-id fallback (`fallbackTint`) [lead].
-- **Without a photo** the headline starts within 24px below Back on phones and in a reader beside a list. A photo that fails in the first 300ms gives the same page; one that fails later keeps its space, so the text stays still.
+- **Without a photo** the headline starts within 24px below Back, on every screen. A photo that fails in the first 300ms gives the same page; one that fails later keeps its space, so the text stays still.
 - **The palette** is the reader theme's own (dark, Black, light, sepia, warm night), unchanged; links
   in the body and the footer take the story hue at the theme's link lightness and must pass 4.5:1
   against that surface, else they fall back to the theme's link colour. In Light, Dark and

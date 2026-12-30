@@ -59,7 +59,23 @@
     order: -1;
   }
 
+  /* Back, Play and Forward together at the start; the rest at the end. */
+  .plyr--video .plyr__controls > .plyr__control:first-child {
+    margin-inline-end: 0;
+  }
+
+  .plyr--video .plyr__controls > [data-plyr="fast-forward"] {
+    margin-inline-end: auto;
+  }
+
   .plyr--video .plyr__control--overlaid {
     top: calc(50% - 48px);
+  }
+}
+
+/* Too narrow for one row of buttons (the text split in a small window): the row's own Play is enough. */
+@container reader (max-width: 339.98px) {
+  .plyr--video .plyr__control--overlaid {
+    display: none;
   }
 }

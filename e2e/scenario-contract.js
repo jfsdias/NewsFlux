@@ -1064,6 +1064,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "STORY-PAGE-C-zfold8-open", state: "PASSED" },
   { id: "STORY-PAGE-C-image-missing", state: "PASSED" },
   { id: "STORY-PAGE-C-beside-a-wide-list", state: "PASSED" },
+  { id: "STORY-PAGE-C-full-page", state: "PASSED" },
   { id: "STORY-PAGE-C-image-error", state: "PASSED" },
   { id: "STORY-PAGE-E", state: "PASSED" },
   { id: "STORY-PAGE-A-empty-sections", state: "PASSED" },

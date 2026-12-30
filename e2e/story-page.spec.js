@@ -232,6 +232,27 @@ test("STORY-PAGE-C-image-missing: a photo that fails at once opens like a story 
   expect(title.top - back.bottom).toBeLessThanOrEqual(24)
 })
 
+test("STORY-PAGE-C-full-page: a story over the whole open Fold opens right under Back too", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("immersive")
+  // Without the fold's two segments, as the Fold's WebView reports it: the story takes the page.
+  const page = await openDevice(openApp, { ...DEVICES[4], fold: undefined })
+  await page.goto("/all/entry/603")
+  const headline = page.getByTestId("immersive-hero").getByRole("heading", { level: 1 })
+  await expect(headline).toBeVisible()
+  const [title, back, reader] = await Promise.all([
+    box(headline),
+    box(page.locator(".imm-chrome__back")),
+    box(page.locator(".article-container")),
+  ])
+  console.log(`Full page: ${reader.width}px, gap ${title.top - back.bottom}px`)
+  expect(reader.width).toBeGreaterThan(900)
+  expect(title.top - back.bottom).toBeGreaterThanOrEqual(0)
+  expect(title.top - back.bottom).toBeLessThanOrEqual(24)
+})
+
 test("STORY-PAGE-C-beside-a-wide-list: the reader beside a list opens right under Back", async ({
   mock,
   openApp,
@@ -806,6 +827,14 @@ for (const device of DEVICES) {
     const row = menu.getByRole("menuitem").first()
     const [rowBox, menuBox] = await Promise.all([box(row), box(menu)])
     expect(rowBox.width).toBeGreaterThan(menuBox.width * 0.8)
+    // Back, Play and Forward are one group, whatever the player's width.
+    const [rewind, playSmall, forward] = await Promise.all(
+      ["rewind", "play", "fast-forward"].map((name) =>
+        box(player.locator(`.plyr__controls > button[data-plyr="${name}"]`)),
+      ),
+    )
+    expect(playSmall.left - rewind.right).toBeLessThanOrEqual(12)
+    expect(forward.left - playSmall.right).toBeLessThanOrEqual(12)
     // What this player cannot do (no captions, no AirPlay here) stays hidden.
     await expect(player.locator('button[data-plyr="captions"]')).toBeHidden()
     await expect(player.locator('button[data-plyr="airplay"]')).toBeHidden()
