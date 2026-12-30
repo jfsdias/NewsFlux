@@ -1096,6 +1096,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "OPEN-DUO-BALANCE-default", state: "PASSED" },
   { id: "OPEN-DUO-KEEP", state: "PASSED" },
   { id: "OPEN-DUO-RETURN", state: "PASSED" },
+  { id: "OPEN-DUO-REPEATED", state: "PASSED" },
   { id: "OPEN-DUO-NEWS", state: "PASSED" },
   { id: "OPEN-DUO-ASIDE", state: "PASSED" },
   { id: "OPEN-DUO-ASIDE-refresh", state: "PASSED" },

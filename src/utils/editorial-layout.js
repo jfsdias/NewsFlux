@@ -17,6 +17,9 @@ export const EDITORIAL_MODULES = Object.freeze({
   SECTION: "section",
 })
 
+/** The key of the row of a story, by the story's id. */
+export const getRowKey = (/** @type {string | number} */ id) => `entry-${id}`
+
 const EDITORIAL_WIDTHS = Object.freeze({ NARROW: "narrow", WIDE: "wide" })
 
 export const EDITORIAL_IMAGE_CLASSES = Object.freeze({
@@ -377,7 +380,7 @@ export const assignEditorialLayout = (
     rowIndexByEntryId.set(entry.id, rows.length)
     rows.push({
       type,
-      key: `entry-${entry.id}`,
+      key: getRowKey(entry.id),
       entry,
       image,
       prominence: decisions.get(entry.id).prominence,

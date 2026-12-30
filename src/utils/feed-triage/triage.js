@@ -413,7 +413,11 @@ export const projectRepeatedGroups = (entries, groups) => {
       }
     }
   }
-  return { entries: entries.filter((entry) => !hidden.has(Number(entry.id))), membersByRep }
+  return {
+    entries: entries.filter((entry) => !hidden.has(Number(entry.id))),
+    hiddenIds: hidden,
+    membersByRep,
+  }
 }
 
 /**

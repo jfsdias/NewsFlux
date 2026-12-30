@@ -53,12 +53,15 @@ const readSpreads = (page) =>
     ),
   )
 
+const countInTitle = async (page) =>
+  Number.parseInt(await page.locator(".list-title-count").textContent(), 10)
+
 /**
  * Goes down the whole list, of `count` stories or as many as its title says. Returns the ids in reading order, the side of each, and how far apart
  * the two columns of every spread end.
  */
 const readWholeList = async (page, count = null) => {
-  const total = count ?? Number.parseInt(await page.locator(".list-title-count").textContent(), 10)
+  const total = count ?? (await countInTitle(page))
   await scrollBy(page, -100_000)
   const seen = new Map()
   await expect
@@ -191,8 +194,16 @@ test("OPEN-DUO-KEEP: a story read, saved or opened, and more stories loaded, lea
   expect([left.ids, right.ids]).toEqual(spread.map(({ ids }) => ids))
   expect(Math.abs(left.bottom - right.bottom)).toBeLessThanOrEqual(8)
 
-  // The whole list, loaded page by page on the way down, and the same places the next time.
+  // The whole list, loaded page by page on the way down: the same places as before the rest came, and
+  // the next time.
+  await scrollBy(page, -100_000)
+  const first = await readSpreads(page)
   const down = await readWholeList(page)
+  for (const [side, column] of first.flatMap((columns) => [...columns.entries()])) {
+    for (const story of column.ids) {
+      expect(down.sides[story], story).toBe(["left", "right"][side])
+    }
+  }
   const again = await readWholeList(page)
   expect(again.sides).toEqual(down.sides)
   expect(again.ids).toEqual(down.ids)
@@ -216,28 +227,71 @@ const muteWord = (page, word) =>
     )
   }, word)
 
-test("OPEN-DUO-RETURN: stories that were muted come back to the places they had", async ({
+/** Stories of one topic here and there among the others, with headlines of one to four lines. */
+const scatter = async (mock, word, count) => {
+  const tail =
+    "the harbour keeps its lamps lit for the boats that come home late from the long strait"
+  for (let index = 0; index < count; index += 1) {
+    const words = tail.split(" ").slice(0, 2 + ((index * 5) % 15))
+    await mock.inject(1, {
+      age: 20 + index * 37,
+      feed: 1 + (index % 6),
+      title: `${word} ${index + 1}: ${words.join(" ")}`,
+    })
+  }
+}
+
+test("OPEN-DUO-RETURN: stories that were muted, a few on every page, come back to the places they had", async ({
   mock,
   openApp,
 }) => {
   await mock.dataset("lists")
-  await mock.inject(6, { age: 180, title: "Zeppelin notes" })
-  const page = await openDuo(openApp)
+  await scatter(mock, "Zeppelin", 9)
+  await scatter(mock, "Lighthouse", 7)
+  // Without the folding of repeated stories, which has its own scenario.
+  const page = await openDuo(openApp, { settings: { feedTriage: false } })
   await expect(page.locator(spreads).first()).toBeVisible()
   const before = await readWholeList(page)
   await muteWord(page, "zeppelin")
-  const without = await readWholeList(page, before.ids.length - 6)
-  expect(before.ids.filter((id) => !without.ids.includes(id))).toHaveLength(6)
+  const without = await readWholeList(page, before.ids.length - 9)
+  expect(before.ids.filter((id) => !without.ids.includes(id))).toHaveLength(9)
   for (const [id, side] of Object.entries(without.sides)) {
     expect(side, id).toBe(before.sides[id])
   }
+  // Another word instead of the first one: some come back while others go.
+  await muteWord(page, "lighthouse")
+  await readWholeList(page, before.ids.length - 7)
   await muteWord(page, "")
   expect(await readWholeList(page)).toEqual(before)
 })
 
+test("OPEN-DUO-REPEATED: repeated stories, folded a moment after the list opens, leave no hole", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("lists")
+  await scatter(mock, "Harbour", 16)
+  // The same headline from four sources within minutes, as when an agency sends it: one stays.
+  const titles = [
+    "Government announces a sweeping reform of public transport funding in every region",
+    "Night ferries return to the bay after nine years ashore",
+    "The museum opens its cellar and finds a second one under it",
+  ]
+  for (const [group, title] of titles.entries()) {
+    for (let copy = 0; copy < 4; copy += 1) {
+      await mock.inject(1, { age: 30 + group * 200 + copy, feed: 1 + copy, title })
+    }
+  }
+  const page = await openDuo(openApp)
+  await expect(page.locator(spreads).first()).toBeVisible()
+  const { gaps, ids } = await readWholeList(page, (await countInTitle(page)) - 9)
+  expect(new Set(ids).size, "no story is in two spreads").toBe(ids.length)
+  expect(Math.max(...gaps.slice(0, -1)), "all but the last end together").toBeLessThanOrEqual(8)
+})
+
 /** The stories of the list itself, without those of the row at its end. */
 const countNews = async (page) => {
-  const all = Number.parseInt(await page.locator(".list-title-count").textContent(), 10)
+  const all = await countInTitle(page)
   return all - (await page.locator(".aside-story").count())
 }
 

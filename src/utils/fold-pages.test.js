@@ -22,6 +22,7 @@ const idsOf = ({ items }) =>
   items.map(({ columns }) => columns.map((column) => column.map((cell) => cell.unit.id)))
 const heightsOf = ({ columns }) =>
   columns.map((column, side) => column.reduce((total, cell) => total + cell.unit.heights[side], 0))
+const isLevel = ({ items }) => items.slice(0, -1).every(({ isEven }) => isEven)
 const growthOf = ({ columns }) => columns.map((column) => column.map(({ grow }) => grow))
 
 // The kinds of row and the lengths of headline of an ordinary list, always the same ones.
@@ -57,6 +58,19 @@ const makeRows = (count, { days = 9 } = {}) =>
     }
     return index % days ? [row] : [{ key: `section-${index}`, type: "section" }, row]
   })
+// Always the same numbers.
+const createDraw = () => {
+  let seed = 7
+  return (/** @type {number} */ count) => {
+    seed = (seed * 48_271) % 2_147_483_647
+    return seed % count
+  }
+}
+// Stories of all heights, a few of them so tall that no page of theirs is a screen high.
+const drawUnits = (draw, /** @type {number} */ rem) =>
+  Array.from({ length: 30 + draw(70) }, (_, id) =>
+    unit(id, ((90 + draw(330) + (draw(9) ? 0 : 300)) * rem) / 16),
+  )
 const indexOf = (/** @type {string} */ key) => Number(key.replace("entry-", ""))
 const thinOut = (/** @type {any[]} */ rows) =>
   rows.filter(({ key }) => {
@@ -291,6 +305,68 @@ test("stories that come back take their places again", () => {
   }
 })
 
+test("whatever is muted, one thing after the other, comes back to where it was", () => {
+  const draw = createDraw()
+  for (let list = 0; list < 200; list += 1) {
+    const rem = [16, 20, 32][list % 3]
+    const all = drawUnits(draw, rem)
+    const options = { pageHeight: 560, rem }
+    const before = layOutFoldUnits(all, options)
+    const mutes = [1, 2, 3].map(() => {
+      const [every, one] = [2 + draw(9), draw(9)]
+      return (/** @type {{ id: number }} */ { id }) => id % every === one
+    })
+    let { places } = before
+    // Muted one by one, then restored in the same order: other stories are away meanwhile.
+    for (let step = 1; step < 2 * mutes.length; step += 1) {
+      const active = mutes.slice(Math.max(0, step - mutes.length), step)
+      const shown = all.filter((one) => !active.some((isMuted) => isMuted(one)))
+      ;({ places } = layOutFoldUnits(shown, { ...options, previous: places }))
+    }
+    assert.deepEqual(layOutFoldUnits(all, { ...options, previous: places }), before)
+  }
+})
+
+test("repeated stories that the app folds away leave no hole; those the reader mutes do", () => {
+  const draw = createDraw()
+  let holes = 0
+  for (let list = 0; list < 200; list += 1) {
+    const all = drawUnits(draw, 16).map((one) => ({ ...one, heights: [160, 160] }))
+    const before = layOutFoldUnits(all, { pageHeight: 560 })
+    const folded = new Set(all.filter(() => draw(5) === 0).map(({ id }) => id))
+    const shown = all.filter(({ id }) => !folded.has(id))
+    const options = { pageHeight: 560, previous: before.places }
+    assert.ok(isLevel(layOutFoldUnits(shown, { ...options, folded })))
+    holes += Number(!isLevel(layOutFoldUnits(shown, options)))
+  }
+  assert.ok(holes > 100, `${holes} lists with a hole`)
+})
+
+test("only the pages that lost a repeated story, and the few it takes to end level, change", () => {
+  const all = Array.from({ length: 60 }, (_, id) => unit(id, 160))
+  const before = layOutFoldUnits(all, { pageHeight: 560 })
+  const folded = new Set([20, 21])
+  const options = { folded, pageHeight: 560, previous: before.places }
+  const shown = all.filter(({ id }) => !folded.has(id))
+  const after = layOutFoldUnits(shown, options)
+  const page = before.places.get(20)?.page
+  for (const [id, place] of before.places) {
+    if (place.page < page) {
+      assert.deepEqual(after.places.get(id), place)
+    }
+  }
+  // Once is enough: what the reader takes later leaves the pages alone.
+  const again = layOutFoldUnits(shown.slice(0, -1), { ...options, previous: after.places })
+  assert.deepEqual(idsOf(again).slice(0, -1), idsOf(after).slice(0, -1))
+})
+
+test("a last page that ends level stays as it is, however tall, when others follow it", () => {
+  const before = layOutHeights([415, 333, 625])
+  assert.deepEqual(idsOf(before), [[[0, 1], [2]]])
+  const after = layOutHeights([415, 333, 625, 323, 357, 160, 251], { previous: before.places })
+  assert.deepEqual(idsOf(after)[0], [[0, 1], [2]])
+})
+
 test("stories that arrive among the others leave no page uneven, and the rest where it was", () => {
   const rows = makeRows(80)
   // Four in a row, as "This is news" brings them back one by one.
@@ -343,12 +419,7 @@ test("larger text allows larger differences, and leaves no hole", () => {
 })
 
 test("whatever comes and goes, no story is lost, doubled or out of order", () => {
-  // Always the same numbers.
-  let seed = 7
-  const draw = (count) => {
-    seed = (seed * 48_271) % 2_147_483_647
-    return seed % count
-  }
+  const draw = createDraw()
   for (let list = 0; list < 200; list += 1) {
     const all = Array.from({ length: 30 + draw(60) }, (_, id) => unit(id, 90 + draw(330)))
     const present = new Set(all.filter(() => draw(4) > 0))

@@ -396,6 +396,9 @@ export const startFeedTriageRuntime = ({
   }
 }
 
+/** @type {Set<number>} */
+const NO_IDS = new Set()
+
 // View-only projection: repeated groups collapsed under their representative, canonical order
 // untouched.
 export const feedTriageProjectionState = computed(
@@ -406,6 +409,7 @@ export const feedTriageProjectionState = computed(
     return {
       scope: result.scope,
       entries: projected ? projected.entries : entries,
+      hiddenIds: projected ? projected.hiddenIds : NO_IDS,
       membersByRep: projected ? projected.membersByRep : new Map(),
     }
   },

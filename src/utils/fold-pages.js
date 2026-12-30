@@ -36,15 +36,21 @@ const ONE_LEFT_OVER = 75
  */
 /**
  * Where a story is. `page` puts the pages in order; it need not be a whole number. `late`: it came to
- * complete a page that was on screen. `away`: the story is not in the list now, and this was its place.
+ * complete a page that was on screen. `joined`: it came after its page was laid out, there or among
+ * the others. `away`: the story is not in the list now, and this was its place.
  *
- * @typedef {{ away?: boolean, late?: boolean, page: number, side: number }} FoldPlace
+ * @typedef {{ away?: boolean, joined?: boolean, late?: boolean, page: number, side: number }} FoldPlace
  */
 /** @typedef {{ most: number, target: number }} Limits The largest gap, and the height of a page. */
 /** @typedef {FoldUnit[][]} Columns The left column and the right one. */
 /**
- * @typedef {{ columns: Columns, late: Set<FoldUnit>, page: number, takesNew: boolean }} FoldPage
- *   `takesNew`: stories arrived in it or came back, or it has to end level because others now follow it.
+ * @typedef {object} FoldPage
+ * @property {Columns} columns
+ * @property {Set<FoldUnit>} joined
+ * @property {Set<FoldUnit>} late
+ * @property {boolean} mustFit It has to be about a screen high too: stories arrived in it.
+ * @property {boolean} mustLevel Its columns have to end together: it changed, or others now follow it.
+ * @property {number} page
  */
 
 const sum = (/** @type {number[]} */ values) => values.reduce((total, value) => total + value, 0)
@@ -53,6 +59,16 @@ const sumSide = (/** @type {FoldUnit[]} */ units, /** @type {number} */ side) =>
   sum(units.map(({ heights }) => heights[side]))
 
 const getLast = (/** @type {any[]} */ list) => list.at(-1)
+
+/** @returns {FoldPage} */
+const makePage = (/** @type {number} */ page, /** @type {Columns} */ columns = [[], []]) => ({
+  columns,
+  joined: new Set(),
+  late: new Set(),
+  mustFit: false,
+  mustLevel: false,
+  page,
+})
 
 const getHeights = (/** @type {Columns} */ columns) =>
   columns.map((column, side) => sumSide(column, side))
@@ -171,20 +187,18 @@ const getKnownPlaces = (units, previous) => {
   return isInOrder(stayed) ? stayed : []
 }
 
-/** Its columns end together, about a screen high; the last page may stop short on the right. */
-const isSound = (
-  /** @type {Columns} */ columns,
-  isLast,
-  /** @type {Limits} */ { most, target },
-) => {
+/** Its columns end together; the last page may stop short on the right. */
+const isLevel = (/** @type {Columns} */ columns, isLast, /** @type {Limits} */ { most }) => {
   const [left, right] = getHeights(columns)
-  const isLevel = isLast ? right <= left + most : !isUneven([left, right], most)
-  return isLevel && Math.max(left, right) <= target + most
+  return isLast ? right <= left + most : !isUneven([left, right], most)
 }
 
+const isFitting = (/** @type {Columns} */ columns, /** @type {Limits} */ { most, target }) =>
+  Math.max(...getHeights(columns)) <= target + most
+
 /**
- * Lays out again a page that new stories left uneven or too tall, with as few of the pages after it
- * as it takes to end level again. The rest of the list stays as it was.
+ * Lays out again a page that a change left uneven or too tall, with as few of the pages after it as
+ * it takes to end level again. The rest of the list stays as it was.
  */
 const mend = (/** @type {FoldPage[]} */ pages, /** @type {Limits} */ limits) => {
   /** @type {FoldPage[]} */
@@ -192,8 +206,11 @@ const mend = (/** @type {FoldPage[]} */ pages, /** @type {Limits} */ limits) => 
   /** @type {number[][]} */
   const redone = []
   for (let index = 0; index < pages.length; index += 1) {
-    const { columns, page, takesNew } = pages[index]
-    if (!takesNew || isSound(columns, index === pages.length - 1, limits)) {
+    const { columns, mustFit, mustLevel, page } = pages[index]
+    if (
+      (!mustLevel || isLevel(columns, index === pages.length - 1, limits)) &&
+      (!mustFit || isFitting(columns, limits))
+    ) {
       mended.push(pages[index])
       continue
     }
@@ -206,11 +223,11 @@ const mend = (/** @type {FoldPage[]} */ pages, /** @type {Limits} */ limits) => 
         pages.slice(index, end).flatMap((one) => one.columns.flat()),
         limits,
       )
-    } while (end < pages.length && !isSound(getLast(fresh), false, limits))
+    } while (end < pages.length && !isLevel(getLast(fresh), false, limits))
     const next = pages[end]?.page ?? page + fresh.length
     const step = (next - page) / fresh.length
     for (const [count, one] of fresh.entries()) {
-      mended.push({ columns: one, late: new Set(), page: page + step * count, takesNew: false })
+      mended.push(makePage(page + step * count, one))
     }
     redone.push([page, pages[end]?.page ?? Infinity])
     index = end - 1
@@ -218,13 +235,24 @@ const mend = (/** @type {FoldPage[]} */ pages, /** @type {Limits} */ limits) => 
   return { pages: mended, redone }
 }
 
+/** The pages with a story that the app itself took off the list since they were laid out. */
+const listThinned = (previous, /** @type {Set<any> | null} */ folded) =>
+  new Set(
+    [...(folded ?? [])]
+      .map((id) => previous?.get(id))
+      .filter((place) => place && !place.away)
+      .map(({ page }) => page),
+  )
+
 /**
  * The pages of the units, in display order. Those already placed stay where they are, and one that
  * comes back (a muted story restored) takes its place again. New ones after them complete the last
  * page or start others; new ones before them get pages of their own; new ones among them join the
- * column of the story before them. A page that this leaves uneven is laid out again (`mend`).
+ * column of the story before them. A page that this leaves uneven is laid out again (`mend`), and so
+ * is one the app took a repeated story from. Where the reader took a story, the room stays empty.
  */
-const arrange = (units, previous, /** @type {Limits} */ limits) => {
+const arrange = (units, { folded, previous }, /** @type {Limits} */ limits) => {
+  const thinned = listThinned(previous, folded)
   const known = getKnownPlaces(units, previous)
   const first = known.findIndex(Boolean)
   /** @type {FoldPage[]} */
@@ -232,8 +260,7 @@ const arrange = (units, previous, /** @type {Limits} */ limits) => {
   const addPages = (/** @type {FoldUnit[]} */ fresh, getPage) => {
     const paginated = paginate(fresh, limits)
     for (const [index, columns] of paginated.entries()) {
-      const page = getPage(index, paginated.length)
-      pages.push({ columns, late: new Set(), page, takesNew: false })
+      pages.push(makePage(getPage(index, paginated.length), columns))
     }
   }
   if (first === -1) {
@@ -246,21 +273,36 @@ const arrange = (units, previous, /** @type {Limits} */ limits) => {
     const lowest = Math.floor(Math.min(...numbers))
     addPages(units.slice(0, first), (index, count) => lowest - count + index)
     // Unlike the end of a list, it has stories under it.
-    getLast(pages).takesNew = true
+    getLast(pages).mustLevel = true
   }
+  /** @type {Set<FoldPage>} */
+  const returned = new Set()
   let place = known[first]
   for (const [index, unit] of units.slice(first, last + 1).entries()) {
     const own = known[first + index]
     place = own ?? place
     if (getLast(pages)?.page !== place.page) {
-      pages.push({ columns: [[], []], late: new Set(), page: place.page, takesNew: false })
+      pages.push(makePage(place.page))
+      getLast(pages).mustLevel = thinned.has(place.page)
     }
     const current = getLast(pages)
     current.columns[place.side].push(unit)
-    current.takesNew ||= !own || Boolean(own.away)
+    if (!own || own.joined) {
+      current.joined.add(unit)
+    }
     if (own?.late) {
       current.late.add(unit)
     }
+    if (!own) {
+      current.mustFit = true
+    } else if (own.away) {
+      returned.add(current)
+    }
+  }
+  // Back in a page that only lost stories, it completes it; not in one that took others meanwhile.
+  for (const page of pages) {
+    page.mustFit ||= returned.has(page) && page.joined.size > 0
+    page.mustLevel ||= page.mustFit
   }
 
   const after = units.slice(last + 1)
@@ -269,10 +311,11 @@ const arrange = (units, previous, /** @type {Limits} */ limits) => {
   const completing = isUneven(heights, limits.most) ? countCompleting(after, heights) : 0
   for (const unit of after.slice(0, completing)) {
     tail.columns[1].push(unit)
+    tail.joined.add(unit)
     tail.late.add(unit)
   }
   if (completing < after.length) {
-    tail.takesNew = true
+    tail.mustLevel = true
     const highest = Math.ceil(Math.max(...numbers))
     addPages(after.slice(completing), (index) => highest + 1 + index)
   }
@@ -316,10 +359,10 @@ const shareGap = (/** @type {FoldUnit[]} */ column, late, side, gap) => {
 const listPlaces = (pages, redone, previous) => {
   /** @type {Map<any, FoldPlace>} */
   const places = new Map()
-  for (const { columns, late, page } of pages) {
+  for (const { columns, joined, late, page } of pages) {
     for (const [side, column] of columns.entries()) {
       for (const unit of column) {
-        places.set(unit.id, { late: late.has(unit), page, side })
+        places.set(unit.id, { joined: joined.has(unit), late: late.has(unit), page, side })
       }
     }
   }
@@ -335,12 +378,16 @@ const listPlaces = (pages, redone, previous) => {
  * Lays units out in pages of two columns.
  *
  * @param {FoldUnit[]} units
- * @param {{ pageHeight: number, previous?: Map<any, FoldPlace> | null, rem?: number }} options
+ * @param {{ folded?: Set<any> | null, pageHeight: number, previous?: Map<any, FoldPlace> | null,
+ *   rem?: number }} options `folded`: the units that the app itself leaves out (repeated stories);
  *   `previous`: the `places` of the last result for the same list.
  */
-export const layOutFoldUnits = (units, { pageHeight, previous = null, rem = ROOT_SIZE }) => {
+export const layOutFoldUnits = (
+  units,
+  { folded = null, pageHeight, previous = null, rem = ROOT_SIZE },
+) => {
   const most = MOST_GAP * Math.max(1, rem / ROOT_SIZE)
-  const { pages, redone } = arrange(units, previous, { most, target: pageHeight })
+  const { pages, redone } = arrange(units, { folded, previous }, { most, target: pageHeight })
   const items = pages.map(({ columns, late, page }) => {
     const heights = getHeights(columns)
     const isEven = !isUneven(heights, most)
@@ -386,13 +433,15 @@ const toUnits = (rows, { rem, widths }) => {
  * Lays the rows of the editorial list out in pages.
  *
  * @param {any[]} rows - Rows of assignEditorialLayout, narrow width.
- * @param {{ pageHeight: number, previous?: Map<any, FoldPlace> | null, rem?: number,
- *   widths: number[] }} options `widths`: of the left page and of the right one.
+ * @param {{ folded?: Set<string> | null, pageHeight: number,
+ *   previous?: Map<any, FoldPlace> | null, rem?: number, widths: number[] }} options `folded`: the
+ *   keys of the rows that the app itself leaves out; `widths`: of the left page and the right one.
  * @returns `items`: the pages, each with two columns of `{ grow, row }`; `indices`: the page of each
  *   row; `places`: to give back as `previous`.
  */
-const layOutFoldPages = (rows, { pageHeight, previous = null, rem, widths }) => {
+const layOutFoldPages = (rows, { folded = null, pageHeight, previous = null, rem, widths }) => {
   const { items, places } = layOutFoldUnits(toUnits(rows, { rem, widths }), {
+    folded,
     pageHeight,
     previous,
     rem,

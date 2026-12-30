@@ -11,7 +11,11 @@ import { openCardIdState } from "@/store/storyCopiesState"
 import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
 import { readWindowSegments } from "@/utils/book-fold"
 import { detectVerticalFold } from "@/utils/desk-posture"
-import { createEditorialLayoutSession, getEditorialWidth } from "@/utils/editorial-layout"
+import {
+  createEditorialLayoutSession,
+  getEditorialWidth,
+  getRowKey,
+} from "@/utils/editorial-layout"
 import { createMagazineSession } from "@/utils/feed-magazine"
 import layOutPages, { createFoldPagesSession, getFoldPageHeight } from "@/utils/fold-pages"
 import { getListColumns } from "@/utils/list-views"
@@ -166,10 +170,12 @@ const groupEntriesIntoRows = (entries, columnCount) => {
 }
 
 // `scopeKey` identifies one list snapshot (source, filters, sort, refresh). Within a scope the
-// editorial layout keeps each entry's module; `dateField` is the active sort field.
+// editorial layout keeps each entry's module; `dateField` is the active sort field; `hiddenIds` are
+// the repeated stories the app itself folded into another one.
 const useArticleListLayout = ({
   dateField = "published_at",
   entries,
+  hiddenIds = null,
   layout: listLayout,
   scopeKey = null,
   routeKind,
@@ -241,13 +247,14 @@ const useArticleListLayout = ({
     () =>
       isFoldPaired && editorialLayout
         ? layOutFoldPages(editorialLayout.rows, {
+            folded: hiddenIds && new Set(Array.from(hiddenIds, getRowKey)),
             pageHeight: getFoldPageHeight(foldGrid),
             rem: foldGrid.rem,
             scopeKey: layoutScopeKey,
             widths: [foldGrid.left, foldGrid.right],
           })
         : null,
-    [editorialLayout, foldGrid, isFoldPaired, layOutFoldPages, layoutScopeKey],
+    [editorialLayout, foldGrid, hiddenIds, isFoldPaired, layOutFoldPages, layoutScopeKey],
   )
   const toVirtualIndex = useCallback(
     (entryIndex) => {

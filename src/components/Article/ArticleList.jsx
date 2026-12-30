@@ -179,6 +179,7 @@ const ArticleList = forwardRef(
     } = useArticleListLayout({
       dateField: requestSettings.orderBy,
       entries: triage.entries,
+      hiddenIds: triage.hiddenIds,
       routeKind: listState.filterString?.trim() ? "search" : listState.infoFrom,
       revision: sessionRevision,
       layout: articleListLayout,
