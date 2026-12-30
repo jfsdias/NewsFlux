@@ -31,6 +31,17 @@ const DEVICES = {
 const LONG_TAIL =
   ", and the neighbours who have watched it happen for forty years explain why the whole town is now arguing about what comes next"
 
+// Headlines as long as most of the owner's sources write them.
+const USUAL_TITLES = [
+  "The government announces a new set of measures to hold food prices and promises results by March",
+  "Heavy rain floods streets by the harbour and leaves whole districts without power for a second night",
+  "The central bank keeps its rate and says that cuts should only come back in the second half",
+  "A study of 40 thousand people links irregular sleep to a higher risk of heart disease",
+  "Prices fall for a fifth day",
+  "What is known about the crash between a coach and a lorry that closed the coast road overnight",
+  "The town's club comes from behind to win the derby and leads the league with three rounds to go",
+]
+
 const settle = (page) =>
   page.evaluate(async () => {
     await document.fonts.ready
@@ -71,7 +82,7 @@ const enlarge = (page) =>
     }
   })
 
-const lengthenTitles = async (page) => {
+const changeTitles = async (page, titleOf) => {
   await page.route(/\/v1\/entries/u, async (route) => {
     if (route.request().method() !== "GET") {
       return route.continue()
@@ -79,7 +90,7 @@ const lengthenTitles = async (page) => {
     const response = await route.fetch()
     const body = await response.json()
     for (const entry of body.entries ?? []) {
-      entry.title = `${entry.title}${LONG_TAIL}`
+      entry.title = titleOf(entry)
     }
     await route.fulfill({ response, json: body })
   })
@@ -97,7 +108,7 @@ const openCatchUp = async (openApp, mock, device, { settings = {}, long = false 
   })
   await setInsets(app.page, insets)
   if (long) {
-    await lengthenTitles(app.page)
+    await changeTitles(app.page, ({ title }) => `${title}${LONG_TAIL}`)
   }
   return app
 }
@@ -307,6 +318,8 @@ const pageReport = (page) =>
           })
           .map((story) => Number(story.dataset.entryId)),
         scrolls: node.scrollHeight > node.clientHeight + 1,
+        // Where the last card of the row ends short of the page's own edge.
+        hole: stories.length > 1 && box.right - stories.at(-1).getBoundingClientRect().right > 1,
       }
     }),
   )
@@ -384,6 +397,23 @@ for (const device of Object.keys(DEVICES)) {
     }
   })
 }
+
+test("AUDIT-READER-12-usual: with headlines of the usual length the open Fold's pages stay full, no hole", async ({
+  mock,
+  openApp,
+}) => {
+  const { page, errors } = await openCatchUp(openApp, mock, "fold-open")
+  await changeTitles(page, ({ id }) => USUAL_TITLES[id % USUAL_TITLES.length])
+  await page.goto("/catch-up")
+  await expect(page.getByTestId("magazine-lead").first()).toBeVisible()
+  await settle(page)
+  const { seen, total } = await walkPages(page)
+  expectWholePages(seen, "usual")
+  // Three sections of 8, 7 and 7 stories, five to a page at most: two pages each at the very least.
+  expect(total).toBeLessThanOrEqual(7)
+  expect(seen.filter(({ hole }) => hole)).toEqual([])
+  expect(errors).toEqual([])
+})
 
 // ---------------------------------------------------------------------------------------------
 // 13. Settings › Sources

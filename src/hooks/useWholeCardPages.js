@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 
 import useMeasuredSize from "@/hooks/useMeasuredSize"
-import { hasThumbnails, pageHeightOf } from "@/utils/magazine-layout"
+import { columnsFor, fitPage, hasThumbnails } from "@/utils/magazine-layout"
 import { buildMagazinePages } from "@/utils/magazine-pages"
 
 const NOTHING_MEASURED = new Map()
@@ -93,19 +93,23 @@ const useWholeCardPages = ({
         isNews: standsOut(entry),
       }))
     // A story not measured yet counts as fitting, until it is measured (before the paint).
-    const fits = (ids, leadId) =>
-      !ids.every((id) => heights.has(id)) ||
-      pageHeightOf(
-        layout.kind,
-        heights.get(leadId).lead,
-        ids.filter((id) => id !== leadId).map((id) => heights.get(id).secondary),
-      ) <=
-        stageSize.height + 0.5
+    const fitOf = (ids, leadId) => {
+      if (!ids.every((id) => heights.has(id))) {
+        return "full"
+      }
+      const secondaryIds = ids.filter((id) => id !== leadId)
+      const columns = columnsFor(layout.kind, secondaryIds.length)
+      return fitPage(
+        { kind: layout.kind, pageHeight: stageSize.height },
+        heights.get(leadId),
+        secondaryIds.map((id) => heights.get(id).secondary[columns]),
+      )
+    }
     return buildMagazinePages(stories, {
-      fits,
+      fits: (ids, leadId) => fitOf(ids, leadId) !== null,
       sectionOrder: categories.map((category) => String(category.id)),
       slotsPerPage: layout.slots,
-    })
+    }).map((page) => ({ ...page, isTight: fitOf(page.ids, page.leadId) === "tight" }))
   }, [
     categories,
     entryOf,

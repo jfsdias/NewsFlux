@@ -23,13 +23,15 @@ const SECTION_OF = new Map(
   Object.entries(SECTIONS).flatMap(([section, ids]) => ids.map((id) => [id, section])),
 )
 // The pages of the inner screen. A page holds only whole cards, and Science Desk has two very long
-// headlines that fit beside no other story, so it runs to five pages there.
+// headlines, one of which fits beside no other story, so it runs to three pages there.
 const SECTION_NAMES = [
   "Cities",
   "Cities",
   "Kitchen",
   "Kitchen",
-  ...Array.from({ length: 5 }, () => "Science Desk"),
+  "Science Desk",
+  "Science Desk",
+  "Science Desk",
 ]
 // Set MORNING_SCREENSHOTS=1 to keep a picture of each posture under test-results/magazine.
 const SCREENSHOTS = process.env.MORNING_SCREENSHOTS === "1"
@@ -269,9 +271,9 @@ const settle = (page) =>
   })
 
 const postures = [
-  { id: "951-light", viewport: INNER_LANDSCAPE, theme: "light", kind: "wide", slots: 5, total: 9 },
-  { id: "951-dark", viewport: INNER_LANDSCAPE, theme: "dark", kind: "wide", slots: 5, total: 9 },
-  { id: "678-dark", viewport: OUTER_LANDSCAPE, theme: "dark", kind: "short", slots: 4, total: 9 },
+  { id: "951-light", viewport: INNER_LANDSCAPE, theme: "light", kind: "wide", slots: 5, total: 7 },
+  { id: "951-dark", viewport: INNER_LANDSCAPE, theme: "dark", kind: "wide", slots: 5, total: 7 },
+  { id: "678-dark", viewport: OUTER_LANDSCAPE, theme: "dark", kind: "short", slots: 4, total: 8 },
   { id: "466-dark", viewport: OUTER_PORTRAIT, theme: "dark", kind: "portrait", slots: 4, total: 7 },
 ]
 
@@ -350,25 +352,27 @@ test("MAGAZINE-2: the section chips are a table of contents; pages never mix sec
   await expect(chip(page, "Cities")).toHaveAttribute("aria-pressed", "true")
 
   await chip(page, "Kitchen").click()
-  await expectPage(page, "Page 3 of 9, Kitchen")
+  await expectPage(page, "Page 3 of 7, Kitchen")
   await expect(chip(page, "Kitchen")).toHaveAttribute("aria-pressed", "true")
   expect(await pageIds(page)).toEqual([502, 505, 509, 512, 515])
 
   await chip(page, "Science Desk").click()
-  await expectPage(page, "Page 5 of 9, Science Desk")
-  // 506's long headline does not fit beside 503: a page holds only whole cards, so 503 is alone.
-  expect(await pageIds(page)).toEqual([503])
+  await expectPage(page, "Page 5 of 7, Science Desk")
+  // 503 is first but has no image: 506 leads. Its headline is long, so the page holds two more
+  // stories and not four.
+  await expect(lead(page)).toHaveAttribute("data-entry-id", "506")
+  expect(await pageIds(page)).toEqual([506, 503, 510])
 
   // Every page holds one section only (walking back never marks anything).
-  for (let index = 6; index <= 9; index += 1) {
+  for (let index = 6; index <= 7; index += 1) {
     await page.keyboard.press("j")
-    await expectPage(page, `Page ${index} of 9, Science Desk`)
+    await expectPage(page, `Page ${index} of 7, Science Desk`)
   }
   // 516 is first but has no image: 519 leads, 516 follows as a secondary.
   await expect(lead(page)).toHaveAttribute("data-entry-id", "519")
   expect(await pageIds(page)).toEqual([519, 516, 522])
-  for (let index = 9; index >= 1; index -= 1) {
-    await expectPage(page, `Page ${index} of 9, ${SECTION_NAMES[index - 1]}`)
+  for (let index = 7; index >= 1; index -= 1) {
+    await expectPage(page, `Page ${index} of 7, ${SECTION_NAMES[index - 1]}`)
     const ids = await pageIds(page)
     expect(new Set(ids.map((id) => SECTION_OF.get(id))).size, `page ${index}`).toBe(1)
     if (index > 1) {
@@ -377,12 +381,12 @@ test("MAGAZINE-2: the section chips are a table of contents; pages never mix sec
   }
   await chip(page, "Kitchen").click()
   await chip(page, "All").click()
-  await expectPage(page, "Page 1 of 9, Cities")
-  // Jumping is not turning: only the turns forward (page 5 → 9) marked anything.
-  await expect.poll(() => countOf(mock, "read")).toBe(4)
+  await expectPage(page, "Page 1 of 7, Cities")
+  // Jumping is not turning: only the turns forward (page 5 → 7) marked anything.
+  await expect.poll(() => countOf(mock, "read")).toBe(2)
   await page.waitForTimeout(300)
   const marked = await readMutations(mock)
-  expect(marked).toHaveLength(4)
+  expect(marked).toHaveLength(2)
   expect(marked.flatMap(({ entryIds }) => entryIds).toSorted()).toEqual([503, 506, 510, 513])
 })
 
@@ -398,12 +402,12 @@ test("MAGAZINE-3: turning forward sends ONE PUT with the page's unread, unstarre
   await expect.poll(() => starredIds(mock)).toContain(504)
 
   await nextButton(page).click()
-  await expectPage(page, "Page 2 of 9, Cities")
+  await expectPage(page, "Page 2 of 7, Cities")
   await expect.poll(() => countOf(mock, "read")).toBe(1)
   const [mutation] = await readMutations(mock)
   expect(mutation.entryIds.toSorted()).toEqual([501, 508, 511, 514])
   await expect(toast(page)).toContainText("4 marked read")
-  await expect(announcer(page)).toHaveText("Page 2 of 9, Cities. 4 marked read.")
+  await expect(announcer(page)).toHaveText("Page 2 of 7, Cities. 4 marked read.")
   if (SCREENSHOTS) {
     await settle(page)
     await page.screenshot({ path: "test-results/magazine/magazine-undo-toast-dark.png" })
@@ -411,8 +415,8 @@ test("MAGAZINE-3: turning forward sends ONE PUT with the page's unread, unstarre
 
   // Back: nothing is marked; the read stories keep their place, dimmed, and 504 is still unread.
   await previousButton(page).click()
-  await expectPage(page, "Page 1 of 9, Cities")
-  await expect(announcer(page)).toHaveText("Page 1 of 9, Cities.")
+  await expectPage(page, "Page 1 of 7, Cities")
+  await expect(announcer(page)).toHaveText("Page 1 of 7, Cities.")
   expect(await pageIds(page)).toEqual([501, 504, 508, 511, 514])
   for (const id of [501, 508, 511, 514]) {
     await expect(story(page, id)).toHaveAttribute("data-read", "true")
@@ -430,19 +434,19 @@ test("MAGAZINE-4: Undo restores the turn in one PUT and returns to that page", a
 }) => {
   const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE)
   await nextButton(page).click()
-  await expectPage(page, "Page 2 of 9, Cities")
+  await expectPage(page, "Page 2 of 7, Cities")
   await nextButton(page).click()
-  await expectPage(page, "Page 3 of 9, Kitchen")
+  await expectPage(page, "Page 3 of 7, Kitchen")
   await expect.poll(() => countOf(mock, "read")).toBe(2)
   await expect(toast(page)).toContainText("3 marked read")
 
   await toast(page).getByRole("button", { name: "Undo" }).click()
-  await expectPage(page, "Page 2 of 9, Cities")
+  await expectPage(page, "Page 2 of 7, Cities")
   await expect(toast(page)).toBeHidden()
   await expect.poll(() => countOf(mock, "unread")).toBe(1)
   expect(await idsOf(mock, "unread")).toEqual([517, 520, 523])
   await expect.poll(() => sessionReadIds(mock)).toEqual([501, 504, 508, 511, 514])
-  await expect(announcer(page)).toHaveText("Page 2 of 9, Cities. 3 stories back to unread.")
+  await expect(announcer(page)).toHaveText("Page 2 of 7, Cities. 3 stories back to unread.")
   for (const id of [517, 520, 523]) {
     await expect(story(page, id)).not.toHaveAttribute("data-read", "true")
   }
@@ -459,7 +463,7 @@ test("MAGAZINE-5: when Miniflux refuses the turn, the stories stay unread and th
   const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE)
   await mock.fault("status-mutation", "500")
   await nextButton(page).click()
-  await expectPage(page, "Page 2 of 9, Cities")
+  await expectPage(page, "Page 2 of 7, Cities")
   await expect
     .poll(async () => {
       const mutations = await mock.mutations()
@@ -468,7 +472,7 @@ test("MAGAZINE-5: when Miniflux refuses the turn, the stories stay unread and th
     .toBe("rejected")
   await expect(page.locator(".arco-message")).toContainText("Couldn't mark this page as read")
   await expect(toast(page)).toBeHidden()
-  await expectPage(page, "Page 2 of 9, Cities")
+  await expectPage(page, "Page 2 of 7, Cities")
   expect(await sessionReadIds(mock)).toEqual([])
   await previousButton(page).click()
   for (const id of SECTIONS[11].slice(0, 5)) {
@@ -484,13 +488,13 @@ test("MAGAZINE-6: keys, swipes and the aria-live announcement; reduced motion cr
   const turn = page.locator(".mag-turn").first()
   for (const [index, key] of ["ArrowRight", "j", "PageDown"].entries()) {
     await page.keyboard.press(key)
-    await expectPage(page, `Page ${index + 2} of 9, ${SECTION_NAMES[index + 1]}`)
+    await expectPage(page, `Page ${index + 2} of 7, ${SECTION_NAMES[index + 1]}`)
   }
   await expect(turn).toHaveAttribute("data-turn", "forward")
-  await expect(announcer(page)).toHaveText("Page 4 of 9, Kitchen. 5 marked read.")
+  await expect(announcer(page)).toHaveText("Page 4 of 7, Kitchen. 5 marked read.")
   for (const [index, key] of ["ArrowLeft", "k", "PageUp"].entries()) {
     await page.keyboard.press(key)
-    await expectPage(page, `Page ${3 - index} of 9, ${SECTION_NAMES[2 - index]}`)
+    await expectPage(page, `Page ${3 - index} of 7, ${SECTION_NAMES[2 - index]}`)
   }
   await expect(turn).toHaveAttribute("data-turn", "back")
   await expect.poll(() => countOf(mock, "read")).toBe(3)
@@ -507,14 +511,14 @@ test("MAGAZINE-6: keys, swipes and the aria-live announcement; reduced motion cr
     await page.mouse.up()
   }
   await drag(-200)
-  await expectPage(page, "Page 2 of 9, Cities")
+  await expectPage(page, "Page 2 of 7, Cities")
   await drag(200)
-  await expectPage(page, "Page 1 of 9, Cities")
+  await expectPage(page, "Page 1 of 7, Cities")
   await expect(page).toHaveURL(/\/catch-up$/)
 
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.keyboard.press("ArrowRight")
-  await expectPage(page, "Page 2 of 9, Cities")
+  await expectPage(page, "Page 2 of 7, Cities")
   await expect(turn).toHaveAttribute("data-turn", "fade")
   expect(await turn.evaluate((node) => getComputedStyle(node).animationName)).toBe("mag-fade")
 })
@@ -526,8 +530,8 @@ test("MAGAZINE-7: the last page is followed by the caught-up page with the sessi
   const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE, { themeMode: "dark" })
   await story(page, 501).getByRole("button", { name: "Save" }).click()
   await expect.poll(() => starredIds(mock)).toContain(501)
-  for (let index = 1; index <= 9; index += 1) {
-    await expectPage(page, `Page ${index} of 9, ${SECTION_NAMES[index - 1]}`)
+  for (let index = 1; index <= 7; index += 1) {
+    await expectPage(page, `Page ${index} of 7, ${SECTION_NAMES[index - 1]}`)
     await nextButton(page).click()
   }
   const caughtUp = page.getByTestId("morning-caught-up")
@@ -536,7 +540,7 @@ test("MAGAZINE-7: the last page is followed by the caught-up page with the sessi
   await expect(nextButton(page)).toBeDisabled()
   await expect(announcer(page)).toHaveText("You're caught up. 3 marked read.")
   // One PUT per turn, and the saved story was never in one.
-  await expect.poll(() => countOf(mock, "read")).toBe(9)
+  await expect.poll(() => countOf(mock, "read")).toBe(7)
   const turns = await readMutations(mock)
   expect(turns.flatMap(({ entryIds }) => entryIds)).not.toContain(501)
   if (SCREENSHOTS) {

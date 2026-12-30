@@ -26,9 +26,12 @@ Dark theme is the primary target. All copy is time-neutral.
   function (`src/utils/magazine-layout.js`, `computePageLayout`) turns the measured page area and
   posture into a composition and a slot count, the most a page holds. The cards are then measured,
   unseen, at the page's own width (`MagazineMeasure`, `useWholeCardPages`), and
-  `src/utils/magazine-pages.js` cuts the sections into pages of those that fit; the rest go to the
+  `src/utils/magazine-pages.js` cuts the sections into pages of the most that fit; the rest go to the
   next page and the page count follows. On the open book the narrower page decides. Only a card taller
   than the page on its own (very large text) scrolls.
+- Where the lead lies across the page, long headlines cost as few stories as possible: the
+  secondaries share the whole row, so fewer of them are wider and shorter and leave no hole, and the
+  lead's excerpt gives way before a story does (`fitPage`, `columnsFor`).
 - Lead = the first story on the page with an image, else the first story (a text lead with the feed
   mark). Order is stable for the session: stories read in it keep their place, dimmed, with a "Read"
   tag; a refresh only appends.

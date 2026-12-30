@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-const { computePageLayout, PAGE_GAP, PAGE_LAYOUTS, pageHeightOf } = await import(
+const { columnsFor, computePageLayout, fitPage, PAGE_GAP, PAGE_LAYOUTS } = await import(
   new URL("magazine-layout.js", import.meta.url)
 )
 
@@ -121,11 +121,35 @@ test("MAG-LAYOUT-6: one pixel less than a composition needs falls back to a smal
   assert.ok(unmeasured.slots >= 1)
 })
 
-test("MAG-LAYOUT-FIT: the height a page takes follows its composition", () => {
+test("MAG-LAYOUT-FIT-1: what a page holds follows its composition", () => {
   const { rowGap } = PAGE_LAYOUTS.portrait
-  assert.equal(pageHeightOf("portrait", 200, [70, 90]), 200 + PAGE_GAP + 70 + rowGap + 90)
-  assert.equal(pageHeightOf("wide", 200, [70, 90]), 200 + PAGE_GAP + 90)
-  assert.equal(pageHeightOf("short", 160, [120]), 160 + PAGE_GAP + 120)
-  assert.equal(pageHeightOf("band", 160, [120, 180]), 180)
-  assert.equal(pageHeightOf("portrait", 200, []), 200)
+  const lead = { lead: 200, tightLead: 200 }
+  // The least height each composition needs: exactly that fits, a pixel less does not.
+  for (const [kind, secondaries, least] of [
+    ["portrait", [70, 90], 200 + PAGE_GAP + 70 + rowGap + 90],
+    ["wide", [70, 90], 200 + PAGE_GAP + 90],
+    ["short", [120], 200 + PAGE_GAP + 120],
+    ["band", [120, 180], 200],
+    ["band", [120, 280], 280],
+    ["portrait", [], 200],
+  ]) {
+    assert.equal(fitPage({ kind, pageHeight: least }, lead, secondaries), "full", kind)
+    assert.equal(fitPage({ kind, pageHeight: least - 1 }, lead, secondaries), null, kind)
+  }
+})
+
+test("MAG-LAYOUT-FIT-2: across the page the lead's excerpt gives way before a story; portrait keeps it", () => {
+  const lead = { lead: 260, tightLead: 200 }
+  const pageHeight = 200 + PAGE_GAP + 90
+  assert.equal(fitPage({ kind: "wide", pageHeight }, lead, [70, 90]), "tight")
+  assert.equal(fitPage({ kind: "wide", pageHeight: pageHeight + 60 }, lead, [70, 90]), "full")
+  assert.equal(fitPage({ kind: "portrait", pageHeight }, lead, [90]), null)
+})
+
+test("MAG-LAYOUT-FIT-3: the cards share the row between them, however many they are", () => {
+  assert.deepEqual(
+    [0, 1, 2, 4].map((count) => columnsFor("wide", count)),
+    [1, 1, 2, 4],
+  )
+  assert.equal(columnsFor("portrait", 4), 1)
 })

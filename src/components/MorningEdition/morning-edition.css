@@ -593,6 +593,11 @@ body[arco-theme="dark"] {
   line-clamp: 2;
 }
 
+/* Without it the page holds one more story whole (utils/magazine-layout.js, fitPage). */
+[data-tight] .mag-lead-excerpt {
+  display: none;
+}
+
 .mag-lead-meta {
   display: flex;
   align-items: center;

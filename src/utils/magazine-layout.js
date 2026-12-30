@@ -55,28 +55,40 @@ const pickKind = ({ desk, height, portrait, width }) => {
   return "band"
 }
 
+/** The columns `count` secondary cards stand in: as many as there are, so that no page has a hole. */
+export const columnsFor = (kind, count) => (kind === "portrait" ? 1 : Math.max(1, count))
+
 /**
- * The height a page takes, from the heights its cards have at this width: the lead above a row of
- * cards (wide, short), above a column of them (portrait) or beside them (band).
+ * How a page holds its cards whole, from the heights they have at this width: the lead above a row
+ * of cards (wide, short), above a column of them (portrait) or beside them (band). Where the lead
+ * lies across the page its excerpt gives way before a story does ("tight").
  *
- * @param {string} kind the composition, as computePageLayout names it
- * @param {number} leadHeight
- * @param {number[]} secondaryHeights
+ * @param {{ kind: string, pageHeight: number }} layout as computePageLayout gives it
+ * @param {{ lead: number, tightLead: number }} leadHeights with its excerpt and without
+ * @param {number[]} secondaryHeights each at the columns `columnsFor` gives them
+ * @returns {"full" | "tight" | null} null when the cards do not fit
  */
-export const pageHeightOf = (kind, leadHeight, secondaryHeights) => {
-  if (secondaryHeights.length === 0) {
-    return leadHeight
+export const fitPage = ({ kind, pageHeight }, { lead, tightLead }, secondaryHeights) => {
+  const tallest = Math.max(0, ...secondaryHeights)
+  // Half a pixel for the fractions the browser rounds away.
+  const fits = (leadHeight) => {
+    if (kind === "band") {
+      return Math.max(leadHeight, tallest) <= pageHeight + 0.5
+    }
+    if (secondaryHeights.length === 0) {
+      return leadHeight <= pageHeight + 0.5
+    }
+    const rowGaps = (secondaryHeights.length - 1) * PAGE_LAYOUTS.portrait.rowGap
+    const cards =
+      kind === "portrait"
+        ? secondaryHeights.reduce((sum, height) => sum + height, rowGaps)
+        : tallest
+    return leadHeight + PAGE_GAP + cards <= pageHeight + 0.5
   }
-  const tallest = Math.max(...secondaryHeights)
-  if (kind === "band") {
-    return Math.max(leadHeight, tallest)
+  if (fits(lead)) {
+    return "full"
   }
-  if (kind !== "portrait") {
-    return leadHeight + PAGE_GAP + tallest
-  }
-  const column = secondaryHeights.reduce((sum, height) => sum + height, 0)
-  const gaps = (secondaryHeights.length - 1) * PAGE_LAYOUTS.portrait.rowGap
-  return leadHeight + PAGE_GAP + column + gaps
+  return kind !== "portrait" && fits(tightLead) ? "tight" : null
 }
 
 /**

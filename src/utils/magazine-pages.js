@@ -61,24 +61,17 @@ const pickLead = (stories) => {
   return (candidates.find((story) => story.hasImage) ?? candidates[0]).id
 }
 
-// The stories of the page that starts at `from`: as many as fit, up to `slots`, and one at least
+// The stories of the page that starts at `from`: the most that fit, up to `slots`, and one at least
 // (a story taller than the page has a page of its own, which scrolls).
 const cutPage = (stories, from, slots, fits) => {
-  let page = stories.slice(from, from + 1)
-  const end = Math.min(stories.length, from + slots)
-  for (let next = from + 2; next <= end; next += 1) {
-    const longer = stories.slice(from, next)
-    if (
-      !fits(
-        longer.map(({ id }) => id),
-        pickLead(longer),
-      )
-    ) {
-      break
+  for (let count = Math.min(slots, stories.length - from); count > 1; count -= 1) {
+    const page = stories.slice(from, from + count)
+    const ids = page.map(({ id }) => id)
+    if (fits(ids, pickLead(page))) {
+      return page
     }
-    page = longer
   }
-  return page
+  return stories.slice(from, from + 1)
 }
 
 const cutSection = (stories, slots, fits) => {

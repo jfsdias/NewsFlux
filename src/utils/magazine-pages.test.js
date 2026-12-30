@@ -185,6 +185,6 @@ test("MAG-PAGES-FIT-2: the slot count stays the most a page holds, and the fit s
   }
   const pages = buildMagazinePages(QUEUE, { fits, sectionOrder: ["11"], slotsPerPage: 3 })
   assert.ok(pages.every(({ ids }) => ids.length <= 3))
-  // The lead of a longer page is the first story with an image, as the page will have it.
-  assert.ok(seen.some(([ids, leadId]) => ids === "1,3" && leadId === 3))
+  // The lead is the first story with an image, as the page will have it.
+  assert.ok(seen.some(([ids, leadId]) => ids === "1,3,5" && leadId === 3))
 })
