@@ -4,8 +4,6 @@ import { useStore } from "@nanostores/react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 
-import MarkAllReadButton from "./MarkAllReadButton"
-
 import { markEntriesAsReadInBatches, updateEntriesStatusInBatches } from "@/apis"
 import ArticleStatusFilter from "@/components/Article/ArticleStatusFilter"
 import AccessibleModal from "@/components/ui/AccessibleModal"
@@ -72,6 +70,8 @@ const FooterPanel = ({
   rail = false,
   onAgePresetDaysChange: setAgePresetDays,
   onMarkAllActionChange,
+  // What the rail's Mark all as read shows and runs; Content places that button (ListMarkTools).
+  onMarkAllButtonChange,
   onMarkAllReadJumpPendingChange,
 }) => {
   const { from: source, id: sourceId } = info
@@ -507,6 +507,17 @@ const FooterPanel = ({
     onMarkAllActionChange?.(markAllUnavailable ? null : { run: () => markAllActionRef.current?.() })
     return () => onMarkAllActionChange?.(null)
   }, [markAllUnavailable, onMarkAllActionChange])
+  const markAllRunRef = useRef(null)
+  useLayoutEffect(() => {
+    markAllRunRef.current = handleMarkAllAsRead
+  })
+  useLayoutEffect(() => {
+    onMarkAllButtonChange?.({
+      isRunning: markingAllRead,
+      isUnavailable: markAllUnavailable,
+      run: () => void markAllRunRef.current?.(),
+    })
+  }, [markAllUnavailable, markingAllRead, onMarkAllButtonChange])
   // The question belongs to one list: it goes when the reader leaves that list.
   useEffect(() => () => confirmDialogRef.current?.close(), [source, sourceId])
 
@@ -518,17 +529,16 @@ const FooterPanel = ({
   const chosenRailButtons = isRail ? new Set(resolveListRailVisibleButtons(listRailButtons)) : null
   const showRailOlder = !isRail || chosenRailButtons.has("older")
   const showRailRefresh = !isRail || chosenRailButtons.has("refresh")
-  const showRailMarkAll = !isRail || chosenRailButtons.has("mark-all")
   const isOlderReadDisabled =
     !isArticleListReady || markingAllRead || markingOlderRead || bulkOperationsDisabled
-  const controls = (
-    <>
+  return (
+    <div className={isRail ? "entry-panel entry-panel-rail" : "entry-panel"}>
       {!isCompact && source !== "history" && showRailOlder && (
         <Dropdown
           disabled={isOlderReadDisabled}
           droplist={agePresetMenu}
           popupVisible={ageMenuVisible}
-          position={isRail ? "left" : "bottom"}
+          position={isRail ? "left" : undefined}
           trigger="click"
           onVisibleChange={setAgeMenuVisible}
         >
@@ -539,66 +549,7 @@ const FooterPanel = ({
                 aria-expanded={ageMenuVisible}
                 aria-haspopup="menu"
                 aria-label={markOlderReadLabel}
-                className="nf-glass-control mark-older-read-trigger list-rail-button"
-                disabled={isOlderReadDisabled}
-                icon={<IconClockCircle aria-hidden="true" />}
-                loading={markingOlderRead}
-                shape="circle"
-                size="small"
-              />
-            </span>
-          </CustomTooltip>
-        </Dropdown>
-      )}
-      {!isCompact && showRailRefresh && (
-        <CustomTooltip mini content={refreshLabel}>
-          <Button
-            aria-label={refreshLabel}
-            className="nf-glass-control list-rail-button"
-            icon={<IconRefresh aria-hidden="true" />}
-            loading={!isArticleListReady}
-            shape="circle"
-            onClick={refreshArticleList}
-          />
-        </CustomTooltip>
-      )}
-      <MarkAllReadButton
-        hidden={!showRailMarkAll || source === "history"}
-        loading={markingAllRead}
-        unavailable={markAllUnavailable}
-        onConfirm={handleMarkAllAsRead}
-      />
-    </>
-  )
-  // A rail group with no button at all disappears (no separator line above an empty group).
-  const railHasAnyButton =
-    (source !== "history" && showRailOlder) ||
-    showRailRefresh ||
-    (source !== "history" && showRailMarkAll)
-
-  if (isRail && !railHasAnyButton) {
-    return null
-  }
-
-  return (
-    <div className={isRail ? "entry-panel entry-panel-rail" : "entry-panel"}>
-      {isRail && controls}
-      {!isRail && !isCompact && source !== "history" && (
-        <Dropdown
-          disabled={isOlderReadDisabled}
-          droplist={agePresetMenu}
-          popupVisible={ageMenuVisible}
-          trigger="click"
-          onVisibleChange={setAgeMenuVisible}
-        >
-          <CustomTooltip mini content={markOlderReadLabel}>
-            <span className="footer-button-slot">
-              <Button
-                ref={ageMenuTriggerRef}
-                aria-expanded={ageMenuVisible}
-                aria-haspopup="menu"
-                aria-label={markOlderReadLabel}
-                className="nf-glass-control mark-older-read-trigger"
+                className={`nf-glass-control mark-older-read-trigger${isRail ? " list-rail-button" : ""}`}
                 disabled={isOlderReadDisabled}
                 icon={<IconClockCircle aria-hidden="true" />}
                 loading={markingOlderRead}
@@ -610,11 +561,11 @@ const FooterPanel = ({
         </Dropdown>
       )}
       {!isRail && !isCompact && <ArticleStatusFilter source={source} />}
-      {!isRail && !isCompact && (
+      {!isCompact && showRailRefresh && (
         <CustomTooltip mini content={refreshLabel}>
           <Button
             aria-label={refreshLabel}
-            className="nf-glass-control"
+            className={`nf-glass-control${isRail ? " list-rail-button" : ""}`}
             icon={<IconRefresh aria-hidden="true" />}
             loading={!isArticleListReady}
             shape="circle"

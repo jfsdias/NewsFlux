@@ -1,6 +1,7 @@
 import process from "node:process"
 
 import { cards, entryIds } from "./support/app.js"
+import { LANDSCAPE } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
 
 /**
@@ -91,6 +92,64 @@ const noTriageL2Request = async (mock) => {
     expect(requests).toEqual([])
   }
 }
+
+/**
+ * Goes down the whole list by itself, in steps of `step`, and stops until it is at rest where more
+ * stories load: the most that a story on screen moved from one frame to the next, the steps apart.
+ */
+const measureJumps = (page, step) =>
+  page
+    .locator(".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper")
+    .first()
+    .evaluate(async (node, distance) => {
+      // Frames without a change of the list's height: the server's word comes a moment after.
+      const REST = 40
+      // eslint-disable-next-line unicorn/consistent-function-scoping -- Runs inside the page.
+      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+      const readTops = () =>
+        new Map(
+          Array.from(node.querySelectorAll("a.article-entry[data-entry-id]"), (card) => [
+            card.dataset.entryId,
+            card.getBoundingClientRect(),
+          ])
+            .filter(([, { bottom, top }]) => bottom > 0 && top < innerHeight)
+            .map(([id, { top }]) => [id, top]),
+        )
+      let height = node.scrollHeight
+      let tops = readTops()
+      const watch = async (moved, frames) => {
+        let expected = moved
+        let least = frames
+        let most = 0
+        for (let still = 0; still < least;) {
+          await nextFrame()
+          const now = readTops()
+          for (const [id, top] of now) {
+            most = Math.max(most, Math.abs((tops.get(id) ?? top + expected) - top - expected))
+          }
+          tops = now
+          expected = 0
+          if (node.scrollHeight - height > innerHeight) {
+            least = REST
+          }
+          still = node.scrollHeight === height ? still + 1 : 0
+          height = node.scrollHeight
+        }
+        return most
+      }
+
+      await watch(0, REST)
+      let most = 0
+      for (let atEnd = 0; atEnd < 4;) {
+        const before = height
+        const moved = Math.min(distance, height - node.clientHeight - node.scrollTop)
+        node.scrollBy(0, moved)
+        most = Math.max(most, await watch(moved, 4))
+        atEnd = moved < 1 && height === before ? atEnd + 1 : 0
+      }
+      node.scrollTo(0, 0)
+      return Math.round(most)
+    }, step)
 
 test.describe("Feed Triage (FEED-TRIAGE)", () => {
   test("FEED-TRIAGE-1: repeated articles collapse under the representative with every version reachable in the menu", async ({
@@ -548,4 +607,41 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
       }
     }
   })
+
+  for (const [name, size, step] of [
+    ["phone", { width: 420, height: 912 }, 400],
+    ["open-duo", LANDSCAPE, 240],
+  ]) {
+    test(`FEED-TRIAGE-STAY-${name}: versions that load later fold into the stories already in the list, and move nothing`, async ({
+      openApp,
+      mock,
+    }) => {
+      await mock.dataset("sidebar")
+      // Among the first hundred stories, and again, older, further back than those.
+      const titles = [
+        "Night ferries return",
+        "The museum opens its cellar",
+        "Rain over the plateau",
+      ]
+      for (const [index, title] of titles.entries()) {
+        await mock.inject(1, { title, age: 10 + index * 200 })
+        await mock.inject(1, { title, age: 5000 + index * 200 })
+      }
+      const { page } = await openApp({ path: "/all", touch: true, ...size, settings: SETTINGS })
+      const [title] = titles
+      const story = page.getByRole("link", { name: title })
+      await expect(story).toBeVisible()
+      await expect(story).not.toHaveAttribute("data-story-copies")
+      if (RANKING_BUILD) {
+        // The server's word on the first hundred comes a moment later, and joins some of them.
+        await expect
+          .poll(() => mock.triageReviewRequests().then(({ length }) => length))
+          .toBeGreaterThan(0)
+      }
+      expect(await measureJumps(page, step)).toBeLessThanOrEqual(1)
+      await expect(story).toHaveCount(1)
+      await expect(story).toBeInViewport()
+      await expect(story).toHaveAttribute("data-story-copies")
+    })
+  }
 })

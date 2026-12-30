@@ -625,6 +625,40 @@ body[arco-theme="dark"]
   max-width: calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px) - 28px);
 }
 
+/* An open book beside its story: the rail's tools stand at the end of this bar. They keep to its
+   first line; the filters wrap beside them, and a long name takes the line under them. */
+.list-pill-bar[data-dock-tools] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  padding-inline-end: var(--list-gutter-end);
+}
+
+.list-pill-bar[data-dock-tools] > .list-pill-filters {
+  grid-column: 1;
+  grid-row: 1;
+  max-width: max(44px, calc(100cqi - 3 * var(--list-rail-size) - 60px));
+}
+
+.list-dock-tools:not([hidden]) {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  align-self: start;
+  grid-column: 3;
+  grid-row: 1;
+  gap: 8px;
+}
+
+.list-dock-tools .list-rail-more-wrap {
+  flex: none;
+}
+
+.list-pill-bar[data-dock-tools] .active-search-filter__words > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- rail windows: the header scrolls away, the pills stay ---------- */
 .list-title-row {
   display: flex;

@@ -68,7 +68,9 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   without moving them. On an open book with the list on both pages it heads the right page. In a list
   up to 460px wide the selected pill gives its word to the name. Over a cover photo the name has its
   own card surface. A tap goes back to the top ("Back to the top of %{title}"). Phones keep the name
-  in their floating header.
+  in their floating header. A story opened from two pages stands 8px under the bar as it is once the
+  name is in it (`src/utils/pinned-bar.js`), never behind it; the first story of the list keeps the
+  top of the list, with the header whole.
 - **Control rail (MEDIUM and DESKTOP window classes, list column only).** Round 44px glass
   buttons, 8px apart, vertically centred on the trailing edge of the list column, never over the
   navigation rail: search, date filter, sort, select; a hairline; mark older as read, refresh, and
@@ -85,8 +87,16 @@ List and Editorial appearances only take the shared chrome; their rows are descr
     buttons", which opens Settings on Appearance. An active search or date filter whose button is
     hidden keeps More's active look. A button that does not apply to the list today (date, older,
     mark all on History) appears neither in the rail nor in More.
-  - **Beside an open story.** The rail stays whole: mark all as read acts on the list and leaves the
-    story open.
+  - **Beside an open story.** In a desktop split the rail stays whole. On an open book it is not
+    drawn: the list has its normal 12px gutter, and More, Mark all as read and Undo stand at the end
+    of the pinned bar of the filters, 8px apart, whatever the owner chose for the rail. They keep the
+    first line; the selected filter gives its word to the list's name, and a name that does not fit
+    beside them takes a line of its own. More has everything else the rail would have. Mark all as
+    read is dim with nothing to mark, Undo with nothing to undo, and neither moves. Selection takes
+    the bar over. Closing the story brings the rail back with the focus on the same button (or on the
+    rail's first, if the owner keeps that one in More). A bulk mark that is running, its question and
+    the "older than" dialog go on. In both, mark all as read acts on the list and leaves the story
+    open.
   - **Undo.** The last button, directly under mark all as read, in every list (History and an empty
     pick included), dim and `aria-disabled` when there is nothing to undo (DESIGN.md §5.3). Under
     520px of height the rail takes 44px buttons with 4px gaps; under 400px Undo is not mounted and a

@@ -397,6 +397,21 @@ export const findRepeatedGroups = (
   return groups.toSorted((left, right) => left.representativeId - right.representativeId)
 }
 
+/**
+ * Once a list is on the screen, the first of its versions of a story stays in it and the others fold
+ * into that one, however long they are: those that load later, and those the server joins a moment
+ * after. Otherwise stories would leave from above what the reader is looking at.
+ *
+ * @param {any[]} groups
+ * @param {Set<number>} listed - The stories in the list until now, in its order.
+ */
+export const keepListed = (groups, listed) =>
+  groups.map((group) => {
+    const members = new Set(group.memberIds)
+    const first = [...listed].find((id) => members.has(id))
+    return first === undefined ? group : { ...group, representativeId: first }
+  })
+
 // Worker results can outlive a filter change. Never hide a member if its representative left.
 export const projectRepeatedGroups = (entries, groups) => {
   const present = new Set(entries.map((entry) => Number(entry.id)))
@@ -413,16 +428,21 @@ export const projectRepeatedGroups = (entries, groups) => {
       }
     }
   }
-  return { entries: entries.filter((entry) => !hidden.has(Number(entry.id))), membersByRep }
+  return {
+    entries: entries.filter((entry) => !hidden.has(Number(entry.id))),
+    hiddenIds: hidden,
+    membersByRep,
+  }
 }
 
 /**
  * The whole triage of one view: large-view gate and repeated groups. Pure.
- * `entries` are the loaded entries of the current view (feed/category/All/Today).
+ * `entries` are the loaded entries of the current view (feed/category/All/Today); `confirmedPairs`
+ * those of `listConfirmedPairs`.
  */
 export const triageView = (
   entries,
-  { nearDupPairs = [], nearDupMinCosine = null, nowMs = Date.now() } = {},
+  { confirmedPairs = [], nearDupPairs = [], nearDupMinCosine = null, nowMs = Date.now() } = {},
 ) => {
   const list = Array.isArray(entries) ? entries : []
   if (!isLargeView(list, nowMs)) {
@@ -437,7 +457,12 @@ export const triageView = (
     Number.isFinite(nearDupMinCosine) && nearDupMinCosine >= 0 && nearDupMinCosine <= 1
       ? nearDupMinCosine
       : NEAR_DUP_COSINE_MIN
-  const groups = findRepeatedGroups(prepared, { nearDupPairs, minCosine, nowMs })
+  const groups = findRepeatedGroups(prepared, {
+    confirmedPairs: new Set(confirmedPairs),
+    nearDupPairs,
+    minCosine,
+    nowMs,
+  })
   return { largeView: true, groups }
 }
 
@@ -516,49 +541,15 @@ export const uncertainReviewItems = (
 }
 
 /**
- * Merge LLM verdicts into a triage result. The LLM may only confirm or clear pairs inside the
- * uncertain band; it never overrides a heuristic hit (same canonical URL / identical normalized
- * title — those already group) or the number/negation vetoes (applied in findRepeatedGroups
- * before any confirmed pair).
+ * The pairs that the review confirmed, for `triageView`. It only confirms: a pair it clears stays as
+ * the other rules had it, and the vetoes of numbers and negations win over it.
+ *
+ * @param {any[]} verdicts
+ * @param {Map<any, number[]>} pairById - From `uncertainReviewItems`.
  */
-export const applyReviewVerdicts = (
-  result,
-  entries,
-  verdicts,
-  { pairById = new Map(), nearDupPairs = [], nearDupMinCosine = null, nowMs = Date.now() } = {},
-) => {
-  if (!result?.largeView || !Array.isArray(verdicts) || verdicts.length === 0) {
-    return result
-  }
-  const threshold = reviewThreshold(nearDupMinCosine)
-  const list = Array.isArray(entries) ? entries : []
-  const prepared = list
-    .map((entry) => prepareEntry(entry))
-    .filter((item) => Number.isFinite(item.id))
-
-  const confirmedPairs = new Set()
-  for (const verdict of verdicts) {
-    if (verdict?.kind === "dup_pair" && verdict?.verdict === "confirm") {
-      // The pair item id is the deterministic `pair:<min>:<max>` string (older callers may still
-      // key the map by the numeric entry id).
-      const rawId = verdict?.id
-      const pair = pairById.get(rawId) ?? pairById.get(Number(rawId))
-      if (!pair) {
-        continue
-      }
-      const [a, b] = pair
-      if (!prepared.some((item) => item.id === a) || !prepared.some((item) => item.id === b)) {
-        continue
-      }
-      confirmedPairs.add(pairKeyOf(a, b))
-    }
-  }
-
-  const groups = findRepeatedGroups(prepared, {
-    nearDupPairs,
-    minCosine: threshold,
-    confirmedPairs,
-    nowMs,
-  })
-  return { ...result, groups }
-}
+export const listConfirmedPairs = (verdicts, pairById) =>
+  verdicts
+    .filter(({ kind, verdict }) => kind === "dup_pair" && verdict === "confirm")
+    .map(({ id }) => pairById.get(id))
+    .filter(Boolean)
+    .map(([a, b]) => pairKeyOf(a, b))

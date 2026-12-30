@@ -6,17 +6,21 @@ import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import { polyglotState } from "@/hooks/useLanguage"
 import bookFoldState from "@/store/bookFoldState"
 import { getCrease } from "@/utils/book-fold"
+import { setPinnedBarMeasure } from "@/utils/pinned-bar"
 
 import "./PinnedListName.css"
 
 const CREASE_MARGIN = 8
+// Between the parts of the bar (ListChrome.css).
+const DOCK_GAP = 8
 
 /**
  * The name of the list, in the pinned pills' bar, for as long as its header is scrolled away
  * (`data-pinned` on the bar). It is never cut: a long name takes the lines it needs, and the bar
  * grows over the stories without moving them. On an open book with the list on both pages it heads the
- * right one, clear of the crease. The state is set straight on the elements: scrolling never
- * re-renders React. A tap goes back to the top.
+ * right one, clear of the crease; beside a story it shares the bar with the rail's tools
+ * (`data-dock-tools`), or has the line under them (`data-dock-name-line`). The state is set straight
+ * on the elements: scrolling never re-renders React. A tap goes back to the top.
  */
 const PinnedListName = ({ feed, isFolder, title, onBackToTop }) => {
   const { polyglot } = useStore(polyglotState)
@@ -34,6 +38,19 @@ const PinnedListName = ({ feed, isFolder, title, onBackToTop }) => {
     const placeName = () => {
       name.style.removeProperty("margin-inline-start")
       name.style.removeProperty("min-width")
+      delete bar.dataset.dockNameLine
+      if (bar.dataset.dockTools !== undefined) {
+        // Beside the pills only in one line, with the rail's tools after it.
+        name.style.whiteSpace = "nowrap"
+        const { width } = name.getBoundingClientRect()
+        name.style.removeProperty("white-space")
+        const filters = bar.querySelector(".list-pill-filters")?.getBoundingClientRect()
+        const tools = bar.querySelector(".list-dock-tools")?.getBoundingClientRect()
+        if (filters && tools && filters.right + width + 2 * DOCK_GAP > tools.left) {
+          bar.dataset.dockNameLine = ""
+        }
+        return
+      }
       if (!bookFold) {
         return
       }
@@ -52,6 +69,7 @@ const PinnedListName = ({ feed, isFolder, title, onBackToTop }) => {
 
     const unpin = () => {
       delete bar.dataset.pinned
+      delete bar.dataset.dockNameLine
       bar.style.removeProperty("--pinned-name-growth")
     }
 
@@ -69,6 +87,16 @@ const PinnedListName = ({ feed, isFolder, title, onBackToTop }) => {
       placeName()
       bar.style.setProperty("--pinned-name-growth", `${bar.offsetHeight - restHeight}px`)
     }
+
+    const forgetMeasure = setPinnedBarMeasure(bar, () => {
+      const isPinned = bar.dataset.pinned !== undefined
+      fit()
+      const height = bar.offsetHeight
+      if (!isPinned) {
+        unpin()
+      }
+      return height
+    })
 
     const update = () => {
       // The bar follows its header in the flow; a gap between them is the scroll past the header.
@@ -124,6 +152,7 @@ const PinnedListName = ({ feed, isFolder, title, onBackToTop }) => {
       column.removeEventListener("scroll", update, { capture: true })
       sizes.disconnect()
       chips.disconnect()
+      forgetMeasure()
       unpin()
     }
   }, [bookFold, feed?.id, isFolder, title])

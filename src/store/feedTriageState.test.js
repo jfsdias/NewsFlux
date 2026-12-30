@@ -48,7 +48,8 @@ Object.defineProperty(globalThis, "localStorage", {
 })
 
 const load = (file) => import(pathToFileURL(path.join(sourceRoot, file)).href)
-const { resetContent, setArticleListSource, setEntries } = await load("store/contentState.js")
+const { commitArticleListSnapshot, resetContent, setArticleListSource, setEntries } =
+  await load("store/contentState.js")
 const { resetData } = await load("store/dataState.js")
 const { updateSettings } = await load("store/settingsState.js")
 const {
@@ -245,6 +246,127 @@ test("a BUSY/DAILY_CAP review answer is treated like unavailable and not retried
     assert.equal(reviewCalls, 1, "no retry storm: at most one review call per view per session")
     // The groups stay exactly as L1 left them.
     assert.ok(feedTriageResultState.get().groups.length > 0)
+  } finally {
+    dispose()
+  }
+})
+
+const isFolded = () =>
+  [101, 103].every((id) =>
+    feedTriageResultState
+      .get()
+      .groups.some(
+        ({ memberIds, representativeId }) => memberIds.includes(id) && representativeId !== id,
+      ),
+  )
+
+test("more stories never bring back the repeated ones already folded", async () => {
+  start()
+  const titles = [
+    "Council approves the riverside park",
+    "Green light for gardens by the water",
+    "Library opens on Sundays",
+    "Readers get one more day among the shelves",
+  ]
+  // The second of each pair is the longer one: chosen first, it would stay.
+  const list = bigEntries().map((entry, index) => ({
+    ...entry,
+    content: `<p>${"texto ".repeat(index % 2 === 0 ? 1 : 30)}</p>`,
+    title: titles[index] ?? entry.title,
+  }))
+  setEntries(list)
+  const pairs = [
+    { entryAId: 100, entryBId: 101, cosine: 0.95 },
+    { entryAId: 102, entryBId: 103, cosine: 0.89 },
+  ]
+  const answers = [pairs, new Error("the server is away"), []]
+  let reviews = 0
+  const dispose = startFeedTriageRuntime({
+    nearDuplicatesEnabled: () => true,
+    triageReviewEnabled: () => true,
+    getPairs: async () => {
+      const answer = answers.shift()
+      if (answer instanceof Error) {
+        throw answer
+      }
+      return { pairs: answer, nearDupMinCosine: 0.92 }
+    },
+    getReview: async (items) => {
+      reviews += 1
+      return reviews > 1
+        ? { available: false, reasonCode: "BUSY", verdicts: [] }
+        : {
+            available: true,
+            verdicts: items.map(({ id, kind }) => ({ id, kind, verdict: "confirm" })),
+          }
+    },
+  })
+  let unlisten
+  try {
+    assert.equal(await waitFor(isFolded), true, "by the server's word, and by the review's")
+    const published = []
+    unlisten = feedTriageResultState.listen(() => published.push(isFolded()))
+    const more = Array.from({ length: 10 }, (_, index) => ({
+      ...list[0],
+      id: 200 + index,
+      title: `Later ${index}`,
+      url: `https://portal.example.invalid/news/${200 + index}`,
+    }))
+    setEntries([...list, ...more.slice(0, 5)])
+    await waitFor(() => reviews > 1)
+    // The server sends only the closest pairs of a list: a longer one may leave out these.
+    setEntries([...list, ...more])
+    await waitFor(() => reviews > 2)
+    assert.ok(published.length > 2)
+    assert.ok(published.every(Boolean), "not before the server answers, nor when it does not")
+
+    // Another list starts from nothing.
+    setArticleListSource({ from: "feed", id: 8 })
+    setEntries([...list, ...more])
+    await waitFor(() => !isFolded())
+    assert.equal(isFolded(), false)
+  } finally {
+    unlisten?.()
+    dispose()
+  }
+})
+
+const getGroup = (id) =>
+  feedTriageResultState.get().groups.find(({ memberIds }) => memberIds.includes(id))
+
+test("a story in the list stays there when a longer version of it loads later", async () => {
+  start()
+  const list = bigEntries()
+  setEntries(list)
+  const dispose = startFeedTriageRuntime({ nearDuplicatesEnabled: () => false })
+  try {
+    await waitFor(() => getGroup(1))
+    const later = { ...list[0], id: 300, content: `<p>${"texto ".repeat(90)}</p>` }
+    const url = (id) => `https://portal.example.invalid/news/${id}`
+    setEntries([
+      ...list,
+      { ...later, title: "Same story", url: url(300) },
+      { ...later, id: 301, title: "Filler twenty", url: url(301) },
+      { ...later, id: 302, title: "Filler twenty", content: "<p>texto</p>", url: url(302) },
+    ])
+    await waitFor(() => getGroup(300))
+    assert.deepEqual(getGroup(300).memberIds, [1, 2, 300])
+    assert.equal(getGroup(300).representativeId, 1)
+    assert.equal(getGroup(302).representativeId, 301, "between new ones, the longest")
+    // Another list: nothing in it was there before, though the stories of this one stay in the state
+    // until those of the other come.
+    setEntries(list)
+    setArticleListSource({ from: "feed", id: 9 })
+    await waitFor(() => feedTriageResultState.get().scope.includes(":feed:9:"))
+    commitArticleListSnapshot({
+      entries: [...list, { ...later, title: "Same story", url: url(300) }],
+      loadMoreVisible: false,
+      snapshotIdentity: "feed-9",
+      temporalPaginationState: null,
+      total: 50,
+    })
+    await waitFor(() => getGroup(300)?.representativeId === 300)
+    assert.equal(getGroup(300).representativeId, 300)
   } finally {
     dispose()
   }

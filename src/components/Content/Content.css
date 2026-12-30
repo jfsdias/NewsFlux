@@ -225,6 +225,24 @@
   padding-inline-end: var(--list-gutter-end);
 }
 
+.entry-col--dock-tools {
+  --list-gutter-end: 12px;
+}
+
+.list-control-rail-hidden {
+  display: none;
+}
+
+.list-action-host,
+.list-rail-mark-tools,
+.list-dock-mark-tools {
+  display: contents;
+}
+
+.list-rail-more-wrap:empty {
+  display: none;
+}
+
 .list-control-rail {
   position: absolute;
   z-index: 6;
@@ -248,7 +266,7 @@
   gap: 8px;
 }
 
-.list-control-rail .nf-undo-slot {
+:is(.list-control-rail, .list-dock-tools) .nf-undo-slot {
   width: var(--list-rail-size);
   height: var(--list-rail-size);
   pointer-events: auto;
@@ -261,7 +279,9 @@
   gap: 8px;
 }
 
-.list-rail-group:empty {
+.list-rail-group:not(:has(button:not([hidden] > *))),
+.list-dock-tools[hidden],
+.footer-button-slot[hidden] {
   display: none;
 }
 
@@ -269,7 +289,7 @@
   pointer-events: auto;
 }
 
-.list-control-rail .arco-btn.list-rail-button {
+:is(.list-control-rail, .list-dock-tools) .arco-btn.list-rail-button {
   box-sizing: border-box;
   width: var(--list-rail-size);
   min-width: var(--list-rail-size);
@@ -283,19 +303,33 @@
   --list-rail-size: 48px;
 }
 
+/* One size of button and one of icon for the whole rail, also for the buttons of FooterPanel, which
+   has sizes of its own (FooterPanel.css). The icon is the bottom bar's, at any size of text. */
+.app[data-touch-ui]
+  :is(.list-control-rail, .list-dock-tools)
+  :is(.arco-btn.list-rail-button, .nf-undo-slot) {
+  flex-basis: var(--list-rail-size);
+  width: var(--list-rail-size);
+  height: var(--list-rail-size);
+  font-size: var(--mobile-navigation-icon-size);
+  line-height: 0;
+}
+
 /* Mark all as read is the one filled (accent) button, while there is something to mark. */
-.list-control-rail .mark-all-read-action.arco-btn:not([aria-disabled="true"]) {
+:is(.list-control-rail, .list-dock-tools)
+  .mark-all-read-action.arco-btn:not([aria-disabled="true"]) {
   border-color: transparent;
   background-color: var(--nf-accent);
   color: var(--nf-on-accent);
 }
 
-.list-control-rail .mark-all-read-action.arco-btn:not([aria-disabled="true"]):hover {
+:is(.list-control-rail, .list-dock-tools)
+  .mark-all-read-action.arco-btn:not([aria-disabled="true"]):hover {
   background-color: var(--nf-accent-focus);
 }
 
 /* Nothing to mark: the look of the Undo under it, and of the same button on phones. */
-.list-control-rail .mark-all-read-action.arco-btn[aria-disabled="true"] {
+:is(.list-control-rail, .list-dock-tools) .mark-all-read-action.arco-btn[aria-disabled="true"] {
   border-color: var(--nf-glass-border);
   background-color: var(--nf-glass-fill);
   color: var(--nf-text-primary);

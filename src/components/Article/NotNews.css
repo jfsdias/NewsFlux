@@ -187,28 +187,49 @@ button.not-news-badge::after {
   }
 }
 
-/* A vertical fold: one column on each half and nothing on the crease; what is alone keeps left. */
+/* A vertical fold: pages of two columns, one on each half and nothing on the crease. The row stands
+   over the left column of the first page, and the right one starts level with it. */
 .aside-stories-fold {
+  display: grid;
+  grid-template-columns: minmax(0, var(--list-fold-left)) minmax(0, 1fr);
+  gap: 12px var(--list-fold-gap);
   max-width: none;
   padding-inline: 0;
 }
 
-.aside-stories-fold .aside-stories-rows {
-  grid-template-columns: minmax(0, var(--list-fold-left)) minmax(0, 1fr);
-  column-gap: var(--list-fold-gap);
+.aside-stories-fold:has(> .aside-stories-rows) {
+  grid-template-rows: auto 1fr;
 }
 
-.aside-stories-fold :is(.aside-stories-toggle, .aside-stories-actions) {
-  width: calc(var(--list-fold-left) - var(--aside-inset));
+.aside-stories-fold > .aside-stories-rows {
+  display: contents;
+}
+
+.aside-stories-fold > :is(.aside-stories-toggle, .aside-stories-actions) {
+  grid-column: 1;
+  width: auto;
   margin-inline-start: var(--aside-inset);
 }
 
-.aside-stories-fold .aside-story:nth-child(odd) {
+.aside-stories-fold > .aside-stories-actions {
+  padding-top: 2px;
+}
+
+.aside-stories-column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
   margin-inline-start: var(--aside-inset);
 }
 
-.aside-stories-fold .aside-story:nth-child(even) {
-  margin-inline-end: var(--aside-inset);
+.aside-stories-column:nth-child(even) {
+  margin-inline: 0 var(--aside-inset);
+}
+
+/* Nothing under the row on its page: it reaches the foot of the other column. */
+.aside-stories-fold:has(.aside-stories-column:first-child:empty) > .aside-stories-toggle {
+  grid-row: 1 / span 2;
 }
 
 /* ---------- the sheet ---------- */

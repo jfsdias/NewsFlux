@@ -7,6 +7,7 @@ import { useLocation, useNavigate, useParams } from "react-router"
 import { useSwipeable } from "react-swipeable"
 
 import FooterPanel from "./FooterPanel"
+import ListMarkTools from "./ListMarkTools"
 import SplitScrollKeeper from "./SplitScrollKeeper"
 
 import { getEntry } from "@/apis"
@@ -17,7 +18,6 @@ import MutedNotice from "@/components/Mutes/MutedNotice"
 import MuteSourceDialog from "@/components/Mutes/MuteSourceDialog"
 import FadeTransition from "@/components/ui/FadeTransition"
 import StateNotice from "@/components/ui/StateNotice"
-import UndoSlot from "@/components/ui/UndoSlot"
 import ReaderCommandsContext from "@/contexts/reader-commands-context"
 import useAppData from "@/hooks/useAppData"
 import useArticleList from "@/hooks/useArticleList"
@@ -38,6 +38,7 @@ import useSetSelectedKind from "@/hooks/useSetSelectedKind"
 import useShareSelected from "@/hooks/useShareSelected"
 import useSidewaysTouchClaim from "@/hooks/useSidewaysTouchClaim"
 import useWindowClass from "@/hooks/useWindowClass"
+import bookFoldState from "@/store/bookFoldState"
 import {
   contentState,
   setActiveContent,
@@ -152,6 +153,8 @@ const Content = ({
   // What More's "Mark all as read" runs; null while the list cannot be marked.
   const [markAllAction, setMarkAllAction] = useState(null)
   const [railTop, setRailTop] = useState(null)
+  const [dockToolsTarget, setDockToolsTarget] = useState(null)
+  const [markAllButton, setMarkAllButton] = useState(null)
   // Home below desktop shows its own visible h1 (HomeHeader) and article lists show theirs (the
   // list title), so the page keeps exactly one h1.
   const hasVisiblePageHeading = ListContent ? !isDesktop : true
@@ -407,6 +410,8 @@ const Content = ({
     isOpen: isDetailLayerActive,
     split: listContentSplit ?? (ListContent ? "never" : "always"),
   })
+  const bookFold = useStore(bookFoldState)
+  const isListDocked = Boolean(bookFold && isRailLayout && isDetailLayerActive && isReaderDocked)
   const isListCovered = isDetailLayerActive && !isReaderDocked
   const isEntryColFullWidth = isSplit
     ? !isDetailLayerActive
@@ -428,6 +433,8 @@ const Content = ({
     <>
       <SearchAndSortBar
         railMode
+        dockToolsRef={setDockToolsTarget}
+        docked={isListDocked}
         fullWidth={isEntryColFullWidth || isSplit}
         markAllAction={markAllAction}
         railTarget={railTop}
@@ -474,6 +481,7 @@ const Content = ({
             "entry-col-split": isSplit && isDetailLayerActive,
             "entry-col-covered": isSplit && isListCovered,
             "entry-col--rail": isRailLayout,
+            "entry-col--dock-tools": isListDocked,
           })}
           style={{
             opacity: isBelowMedium && isArticleLoading ? 0 : 1,
@@ -548,7 +556,7 @@ const Content = ({
               {isRailLayout ? (
                 <div
                   aria-label={polyglot.t("article_list.controls_label")}
-                  className="list-control-rail"
+                  className={isListDocked ? "list-control-rail-hidden" : "list-control-rail"}
                   role="group"
                 >
                   <div className="list-rail-stack">
@@ -563,9 +571,16 @@ const Content = ({
                         refreshArticleList={fetchArticleListWithRelatedData}
                         onAgePresetDaysChange={setAgePresetDays}
                         onMarkAllActionChange={setMarkAllAction}
+                        onMarkAllButtonChange={setMarkAllButton}
                         onMarkAllReadJumpPendingChange={setMarkAllReadJumpRequestKey}
                       />
-                      {!isShortWindow && <UndoSlot permanent />}
+                      <ListMarkTools
+                        dockTarget={dockToolsTarget}
+                        docked={isListDocked}
+                        markAll={markAllButton}
+                        showRailUndo={!isShortWindow}
+                        source={info.from}
+                      />
                     </div>
                   </div>
                 </div>

@@ -297,7 +297,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("AUDIT-LISTS-") &&
         !id.startsWith("OPEN-AT-ONCE-") &&
         !id.startsWith("SOURCES-FIRST-") &&
-        !id.startsWith("STORY-PAGE-"),
+        !id.startsWith("STORY-PAGE-") &&
+        !id.startsWith("OPEN-DUO-"),
     ).length,
     69,
   )
@@ -311,7 +312,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 182)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 183)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("STORY-PAGE-")).length, 38)
   assert.equal(
@@ -392,7 +393,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-STRIP-")).length, 12)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("CLOCK-BAND-")).length, 11)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-COVER-")).length, 13)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FEED-MAG-")).length, 27)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FEED-MAG-")).length, 28)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-HOLD-")).length, 17)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-SUMMARIZE-")).length, 9)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("CATCH-UP-")).length, 1)
@@ -417,7 +418,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SETTINGS-PANES-")).length, 8)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-META-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-NAV-")).length, 18)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FEED-TRIAGE-")).length, 12)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FEED-TRIAGE-")).length, 14)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0601-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("BAR-PILL-")).length, 9)
   for (const id of [

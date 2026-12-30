@@ -92,9 +92,12 @@ const openFeed = async (openApp, { width, height, language = "en-US", settings, 
 
 const RAIL_BUTTONS = ".list-control-rail button"
 
-const markAllFromRail = async (page) => {
+// Beside a story on the open Duo the rail's buttons stand at the end of the bar of the filters.
+const DOCK_BUTTONS = ".list-dock-tools button"
+
+const markAllFromRail = async (page, buttons = RAIL_BUTTONS) => {
   await page
-    .locator(RAIL_BUTTONS)
+    .locator(buttons)
     .and(page.getByRole("button", { name: COPY["en-US"].markAll }))
     .click()
 }
@@ -143,7 +146,7 @@ test("UNDO-STAY-1: the rail's Undo is always there and keeps the last Mark all f
     await moveTo(page, "/feed/2")
     await expectUsable(page)
 
-    // On the Duo a story open beside the list keeps the rail and its Undo, which works from there.
+    // On the Duo a story open beside the list takes Undo to the bar of the filters, and it works there.
     if (viewport.userAgent) {
       await cards(page).first().click()
       await expectSplit(page)
@@ -336,7 +339,7 @@ test("UNDO-STAY-4: Undo also reaches the story open beside the list", async ({ o
   const reader = page.locator(".article-container")
   await expect(reader.getByRole("button", { name: "Mark as read", exact: true })).toBeVisible()
 
-  await markAllFromRail(page)
+  await markAllFromRail(page, DOCK_BUTTONS)
   await expectUsable(page)
   await expect(reader.getByRole("button", { name: "Mark as unread", exact: true })).toBeVisible()
 

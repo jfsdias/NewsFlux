@@ -1,36 +1,53 @@
 import { Button, Popconfirm } from "@arco-design/web-react"
 import { IconCheck } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import { polyglotState } from "@/hooks/useLanguage"
 import { settingsState } from "@/store/settingsState"
 
+const MARGIN = 8
+const WIDEST = 350
+
+/** The room under the button for its question, up to its right edge: only the list's own page. */
+const getRoomInPage = (/** @type {HTMLElement | null} */ slot) => {
+  const page = slot?.closest(".entry-col")
+  return slot && page
+    ? Math.floor(slot.getBoundingClientRect().right - page.getBoundingClientRect().left) - MARGIN
+    : WIDEST
+}
+
 /**
- * Mark all as read in the control rail, with its question beside it. With nothing to mark
- * (`unavailable`) it is dim and keeps its place and the focus, as the phone header's does.
+ * Mark all as read, in the control rail or (`docked`) in the bar of the filters beside a story, with
+ * its question over or under it. With nothing to mark (`unavailable`) it is dim and keeps its place
+ * and the focus, as the phone header's does.
  */
-const MarkAllReadButton = ({ hidden, loading, unavailable, onConfirm }) => {
+const MarkAllReadButton = ({ docked, hidden, loading, unavailable, onConfirm }) => {
   const { polyglot } = useStore(polyglotState)
   const { skipMarkAllReadConfirmation } = useStore(settingsState, {
     keys: ["skipMarkAllReadConfirmation"],
   })
   const [confirmVisible, setConfirmVisible] = useState(false)
-  const canAsk = !hidden && !unavailable
+  const slotRef = useRef(/** @type {HTMLSpanElement | null} */ (null))
+  const [room, setRoom] = useState(WIDEST)
+  const askOrClose = (/** @type {boolean} */ isVisible) => {
+    if (isVisible) {
+      setRoom(getRoomInPage(slotRef.current))
+    }
+    setConfirmVisible(isVisible)
+  }
+  const canAsk = !unavailable && (!hidden || confirmVisible)
   const isAsking = confirmVisible && canAsk
   if (confirmVisible && !canAsk) {
     // Forgotten, not only covered: the question must not come back by itself with the list.
     setConfirmVisible(false)
   }
-  if (hidden) {
-    return null
-  }
-
   const label = polyglot.t("article_list.mark_all_as_read_tooltip")
   const button = (
     <CustomTooltip mini content={label}>
-      <span className="footer-button-slot">
+      {/* Hidden, not gone: it gives the focus away before it leaves the screen. */}
+      <span ref={slotRef} className="footer-button-slot" hidden={hidden && !isAsking}>
         <Button
           aria-busy={loading}
           aria-disabled={unavailable || undefined}
@@ -58,12 +75,14 @@ const MarkAllReadButton = ({ hidden, loading, unavailable, onConfirm }) => {
       disabled={unavailable}
       okText={polyglot.t("sidebar.context_menu.mark_all_as_read")}
       popupVisible={isAsking}
+      position={docked ? "br" : "tr"}
+      style={docked ? { maxWidth: Math.min(WIDEST, room) } : undefined}
       title={polyglot.t("article_list.mark_all_as_read_confirm")}
       triggerProps={{
-        boundaryDistance: { bottom: 8, left: 8, right: 8, top: 8 },
+        boundaryDistance: { bottom: MARGIN, left: MARGIN, right: MARGIN, top: MARGIN },
       }}
       onOk={onConfirm}
-      onVisibleChange={setConfirmVisible}
+      onVisibleChange={askOrClose}
     >
       {button}
     </Popconfirm>

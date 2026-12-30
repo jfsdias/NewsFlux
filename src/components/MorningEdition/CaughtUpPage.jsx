@@ -43,7 +43,7 @@ const CaughtUpPage = ({ getScrollTop, onOpen, onRowUsed, onScrolled, ...card }) 
     >
       <CaughtUpCard {...card} />
       <AsideStories
-        foldStyle={null}
+        fold={null}
         isSelecting={false}
         renderEntry={(
           /** @type {{ id: number }} */ entry,

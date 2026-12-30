@@ -643,7 +643,7 @@ const HomeEditorial = ({
           {projection && (
             <AsideStories
               key={requestKey}
-              foldStyle={null}
+              fold={null}
               isSelecting={false}
               renderEntry={(entry, props) => (
                 <ArticleEntry {...props} articleActivation={articleActivation} entry={entry} />

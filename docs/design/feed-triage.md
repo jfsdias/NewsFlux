@@ -48,6 +48,14 @@ rules, in five kinds ([not-news.md](not-news.md)).
 Cross-feed pairs with cosine between the existing story grouper's threshold and 0.92 are **not**
 "repeats": they stay with the existing "same story" grouping.
 
+## Which one stays
+
+The version with the most words, then the oldest. But once the list is on the screen, the first of the
+versions in it stays, whatever its length, and the others fold into that one: those that load later,
+and those the server joins a moment after (`keepListed`). What the server and the review said of a list
+also holds while they answer again for the longer one. So loading more never takes a story from above
+the screen, nor gives one back.
+
 ## Privacy
 
 Nothing new leaves the device: the server receives only `id, feed_id, published_at, title` — the

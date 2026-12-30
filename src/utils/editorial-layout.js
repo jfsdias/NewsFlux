@@ -17,6 +17,9 @@ export const EDITORIAL_MODULES = Object.freeze({
   SECTION: "section",
 })
 
+/** The key of the row of a story, by the story's id. */
+export const getRowKey = (/** @type {string | number} */ id) => `entry-${id}`
+
 const EDITORIAL_WIDTHS = Object.freeze({ NARROW: "narrow", WIDE: "wide" })
 
 export const EDITORIAL_IMAGE_CLASSES = Object.freeze({
@@ -331,7 +334,7 @@ function selectPageModules(entries, previous, dateField, prominence, rules, widt
  * @param {"narrow"|"wide"} [options.width] Width class of the list pane.
  * @param {string} [options.dateField] Entry field used for day sections (the active sort field).
  * @param {object|null} [options.previous] A previous result for the same scope; its decisions are
- *   kept for entries that are still displayed.
+ *   kept, also those of entries that are away now (muted): one that comes back is as it was.
  * @param {object} [options.rules] Thresholds, EDITORIAL_RULES by default.
  * @returns {{width: string, dateField: string, decisions: Map, rows: Array<object>,
  *   rowIndexByEntryId: Map}}
@@ -377,7 +380,7 @@ export const assignEditorialLayout = (
     rowIndexByEntryId.set(entry.id, rows.length)
     rows.push({
       type,
-      key: `entry-${entry.id}`,
+      key: getRowKey(entry.id),
       entry,
       image,
       prominence: decisions.get(entry.id).prominence,
@@ -451,6 +454,12 @@ export const assignEditorialLayout = (
         closePendingPair()
         pushEntryRow(decision, entry, image)
       }
+    }
+  }
+
+  for (const [id, record] of previousDecisions ?? []) {
+    if (!decisions.has(id)) {
+      decisions.set(id, record)
     }
   }
 

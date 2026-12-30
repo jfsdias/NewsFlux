@@ -8,7 +8,7 @@ import {
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { useRef } from "react"
+import { useRef, useState } from "react"
 import { createPortal } from "react-dom"
 
 import ActiveDateFilter from "./ActiveDateFilter.jsx"
@@ -27,6 +27,7 @@ import SidebarTrigger from "./SidebarTrigger.jsx"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import SourceHeaderMark from "@/components/ui/SourceHeaderMark"
 import useDateLabels from "@/hooks/useDateLabels"
+import useListActionHost from "@/hooks/useListActionHost"
 import { setActiveContent } from "@/store/contentState"
 import { articleListLayoutState } from "@/store/settingsState"
 import { openSourceLook } from "@/store/sourceLookState"
@@ -39,6 +40,8 @@ const ListControlRail = ({
   articleListUpdatedAt,
   closeSearchModal,
   count,
+  docked,
+  dockToolsRef,
   entryListRef,
   feed,
   filterDate,
@@ -110,9 +113,10 @@ const ListControlRail = ({
     select: selectApplicable,
     sort: true,
   }
-  const showRailButton = (key) => railButtonApplicable[key] && chosenRailButtons.has(key)
+  const showRailButton = (key) => !docked && railButtonApplicable[key] && chosenRailButtons.has(key)
   const hiddenRailKeys = LIST_RAIL_BUTTON_ORDER.filter(
-    (key) => railButtonApplicable[key] && !chosenRailButtons.has(key),
+    (key) =>
+      railButtonApplicable[key] && (docked ? key !== "mark-all" : !chosenRailButtons.has(key)),
   )
   const showRailMore = hiddenRailKeys.length > 0
   // An active search or date filter whose button is hidden stays noticeable on More.
@@ -120,6 +124,13 @@ const ListControlRail = ({
     (!showRailButton("search") && !!filterString) ||
     (!showRailButton("date") && isArticleListDateFilterActive({ from: infoFrom, filterDate }))
   const railMoreKeys = [...hiddenRailKeys, "look", "choose-buttons"]
+  const [railMoreTarget, setRailMoreTarget] = useState(null)
+  const [dockMoreTarget, setDockMoreTarget] = useState(null)
+  // Beside a story on an open book, More stands in the bar of the filters with the rest of the rail.
+  const moreHost = useListActionHost(
+    showRailMore ? (docked ? dockMoreTarget : railMoreTarget) : null,
+    () => railTarget?.querySelector("button:not(:disabled)"),
+  )
   const railButtons = (
     <>
       {showRailButton("search") && (
@@ -169,46 +180,48 @@ const ListControlRail = ({
           </span>
         </CustomTooltip>
       )}
-      {showRailMore && (
-        <span className="list-rail-more-wrap">
-          <ListOptionsMenu
-            railTrigger
-            active={railMoreActive}
-            canMarkOlder={infoFrom !== "history"}
-            canOpenHistory={false}
-            disabled={!isArticleListReady || Boolean(articleListError)}
-            keys={railMoreKeys}
-            markAllAction={markAllAction}
-            polyglot={polyglot}
-            searchLabel={searchLabel}
-            searchValue={filterString || undefined}
-            selectionAvailable={selectionAvailable}
-            showDateFilter={showDateFilter}
-            sortIcon={sortIcon}
-            sortValue={sortLabel}
-            sourceFeed={infoFrom === "feed" ? feed : undefined}
-            triggerRef={railMoreTriggerRef}
-            dateValue={
-              filterDate ? formatListDate(filterDate) : polyglot.t("article_list.menu_date_any")
-            }
-            onEnterSelection={onEnterSelectionMode}
-            onMarkOlderRead={onMarkOlderRead}
-            onOpenDate={() => setRailCalendarVisible(true)}
-            onOpenSearch={openSearchModal}
-            onRefresh={() => void onRefresh?.()}
-            onToggleSort={toggleOrderDirection}
-          />
-          {showDateFilter && !showRailButton("date") && (
-            <DateFilter
-              anchored
-              filterDate={filterDate}
-              from={infoFrom}
-              polyglot={polyglot}
-              visible={railCalendarVisible}
-              onVisibleChange={setRailCalendarVisible}
-            />
-          )}
-        </span>
+      <span ref={setRailMoreTarget} className="list-rail-more-wrap" />
+    </>
+  )
+  const more = (
+    <>
+      <ListOptionsMenu
+        railTrigger
+        active={railMoreActive}
+        canMarkOlder={infoFrom !== "history"}
+        canOpenHistory={false}
+        disabled={!isArticleListReady || Boolean(articleListError)}
+        keys={railMoreKeys}
+        markAllAction={markAllAction}
+        polyglot={polyglot}
+        searchLabel={searchLabel}
+        searchValue={filterString || undefined}
+        selectionAvailable={selectionAvailable}
+        showDateFilter={showDateFilter}
+        sortIcon={sortIcon}
+        sortValue={sortLabel}
+        sourceFeed={infoFrom === "feed" ? feed : undefined}
+        // Selecting starts here where the rail has no Select: the focus comes back here after it.
+        triggerRef={showRailButton("select") ? railMoreTriggerRef : selectionTriggerRef}
+        dateValue={
+          filterDate ? formatListDate(filterDate) : polyglot.t("article_list.menu_date_any")
+        }
+        onEnterSelection={onEnterSelectionMode}
+        onMarkOlderRead={onMarkOlderRead}
+        onOpenDate={() => setRailCalendarVisible(true)}
+        onOpenSearch={openSearchModal}
+        onRefresh={() => void onRefresh?.()}
+        onToggleSort={toggleOrderDirection}
+      />
+      {showDateFilter && !showRailButton("date") && (
+        <DateFilter
+          anchored
+          filterDate={filterDate}
+          from={infoFrom}
+          polyglot={polyglot}
+          visible={railCalendarVisible}
+          onVisibleChange={setRailCalendarVisible}
+        />
       )}
     </>
   )
@@ -260,7 +273,7 @@ const ListControlRail = ({
           <div className="list-title-block">{titleLine}</div>
         </div>
       )}
-      <div className="list-pill-bar">
+      <div className="list-pill-bar" data-dock-tools={docked && !selectionMode ? "" : undefined}>
         {selectionMode ? (
           <ArticleSelectionControls
             available={selectionAvailable}
@@ -294,8 +307,18 @@ const ListControlRail = ({
             />
           </>
         )}
+        <div
+          aria-label={polyglot.t("article_list.controls_label")}
+          className="list-dock-tools"
+          hidden={!docked || selectionMode}
+          role="group"
+        >
+          <span ref={setDockMoreTarget} className="list-rail-more-wrap" />
+          <span ref={dockToolsRef} className="list-dock-mark-tools" />
+        </div>
       </div>
       <ActiveSmartView />
+      {createPortal(more, moreHost)}
       {railTarget && createPortal(railButtons, railTarget)}
       <SearchModal
         filterDate={filterDate}

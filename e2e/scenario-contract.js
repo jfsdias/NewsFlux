@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 182
+export const E2E_SCENARIO_CONTRACT_VERSION = 183
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -663,6 +663,8 @@ export const EXPECTED_SCENARIOS = [
   { id: "FEED-TRIAGE-13", state: "PASSED" },
   { id: "FEED-TRIAGE-14", state: "PASSED" },
   { id: "FEED-TRIAGE-15", state: "PASSED" },
+  { id: "FEED-TRIAGE-STAY-phone", state: "PASSED" },
+  { id: "FEED-TRIAGE-STAY-open-duo", state: "PASSED" },
   { id: "NF-0601-BRIEFING-DUO-CLOSED", state: "PASSED" },
   { id: "NF-0601-AI-OFF", state: "PASSED" },
   { id: "NF-0601-MODEL-UNAVAILABLE", state: "PASSED" },
@@ -796,6 +798,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "FEED-MAG-elsewhere", state: "PASSED" },
   { id: "FEED-MAG-duo-cover", state: "PASSED" },
   { id: "FEED-MAG-beside", state: "PASSED" },
+  { id: "FEED-MAG-beside-top", state: "PASSED" },
   { id: "FEED-MAG-beside-magazine", state: "PASSED" },
   { id: "FEED-MAG-beside-editorial", state: "PASSED" },
   { id: "FEED-MAG-beside-list", state: "PASSED" },
@@ -1091,4 +1094,24 @@ export const EXPECTED_SCENARIOS = [
   { id: "STORY-PAGE-D-video-widths", state: "PASSED" },
   { id: "STORY-PAGE-A-shortcut-en-US", state: "PASSED" },
   { id: "STORY-PAGE-A-shortcut-pt-BR", state: "PASSED" },
+  { id: "OPEN-DUO-BALANCE-lists", state: "PASSED" },
+  { id: "OPEN-DUO-BALANCE-sidebar", state: "PASSED" },
+  { id: "OPEN-DUO-BALANCE-default", state: "PASSED" },
+  { id: "OPEN-DUO-KEEP", state: "PASSED" },
+  { id: "OPEN-DUO-RETURN", state: "PASSED" },
+  { id: "OPEN-DUO-REPEATED", state: "PASSED" },
+  { id: "OPEN-DUO-NEWS", state: "PASSED" },
+  { id: "OPEN-DUO-ASIDE", state: "PASSED" },
+  { id: "OPEN-DUO-ASIDE-refresh", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-TOOLS", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-FOCUS", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-MENU", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-FILTER", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-BULK", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-ASK-regular", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-ASK-large", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-RUNNING", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-HISTORY", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-NAME-regular", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-NAME-large", state: "PASSED" },
 ]

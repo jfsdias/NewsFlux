@@ -209,6 +209,47 @@
   padding-bottom: 0;
 }
 
+/* The two columns end together. The shorter one deals out what it lacks among its stories, in the
+   proportions of utils/fold-pages.js: the frame of a photo grows (a lead's up to 4:3, a smaller
+   one up to 2:3, the limits of utils/fold-heights.js), elsewhere there is room under the text. */
+.article-card-grid-row.article-fold-pair-even {
+  align-items: stretch;
+}
+
+.article-fold-pair-even > .article-fold-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.article-fold-pair-even .editorial-item {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+}
+
+.article-fold-pair-even .editorial-item > .grid-card-wrapper {
+  flex: 1 0 auto;
+  height: auto;
+}
+
+.article-fold-pair-even .editorial-lead .grid-card-media {
+  flex: 1 0 auto;
+  max-height: calc((100cqi - 32px) * 0.75);
+}
+
+.article-fold-pair-even .editorial-lead .grid-card-media + .grid-card-copy {
+  flex: none;
+}
+
+.article-fold-pair-even .editorial-medium-row .grid-card-content {
+  align-items: flex-start;
+}
+
+.article-fold-pair-even .editorial-medium-row .grid-card-media {
+  align-self: stretch;
+  max-height: calc(1.5 * min(32cqi - 10px, 144px));
+}
+
 /* Each page is the container its rows size from (a list row takes its phone arrangement there). */
 .article-fold-page {
   min-width: 0;

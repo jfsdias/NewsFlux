@@ -11,11 +11,16 @@ import { openCardIdState } from "@/store/storyCopiesState"
 import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
 import { readWindowSegments } from "@/utils/book-fold"
 import { detectVerticalFold } from "@/utils/desk-posture"
-import { createEditorialLayoutSession, getEditorialWidth } from "@/utils/editorial-layout"
+import {
+  createEditorialLayoutSession,
+  getEditorialWidth,
+  getRowKey,
+} from "@/utils/editorial-layout"
 import { createMagazineSession } from "@/utils/feed-magazine"
-import layOutFoldPages from "@/utils/fold-pages"
+import layOutPages, { createFoldPagesSession, getFoldPageHeight } from "@/utils/fold-pages"
 import { getListColumns } from "@/utils/list-views"
 import { announcePageScroll } from "@/utils/page-scroll"
+import { getPinnedBarHeight } from "@/utils/pinned-bar"
 
 // Column and Card lay their entries out in rows of one to three cards.
 const GRID_LAYOUTS = new Set(["card", "column"])
@@ -67,10 +72,12 @@ const getOpenedAnchor = (scrollRoot, offsets) => {
   if (offset === undefined) {
     return null
   }
-  const header = scrollRoot.closest(".entry-col")?.querySelector(".list-pill-bar")
-  const top = (header?.offsetHeight ?? 0) + OPENED_GAP
-  return { entryId, offset: Math.max(top, Math.min(offset, scrollRoot.clientHeight / 3)) }
+  return { entryId, isOpened: true, offset: Math.min(offset, scrollRoot.clientHeight / 3) }
 }
+
+const getHeaderRoom = (scrollRoot) =>
+  getPinnedBarHeight(scrollRoot?.closest(".entry-col")?.querySelector(".list-pill-bar")) +
+  OPENED_GAP
 
 // A vertical hinge (two side-by-side segments, real or the synthetic open book) the list's content
 // crosses: { left, gap } puts a two-up grid's gap over it, or null. Only when the list itself crosses
@@ -88,6 +95,8 @@ const getFoldGrid = ({ contentLeft, contentRight, hinge }) => {
     : null
 }
 
+const FOLD_MEASURES = ["gap", "height", "left", "rem", "right"]
+
 const getLayoutMetrics = (layoutElement, layout) => {
   if (!layoutElement) {
     return { columns: 1, fold: null, width: null }
@@ -99,22 +108,29 @@ const getLayoutMetrics = (layoutElement, layout) => {
   const box = layoutElement.getBoundingClientRect()
   const availableWidth = Math.max(0, box.width - left - right)
   // Every layout reads the fold: no row, line of text or touch target may sit on the crease.
-  const fold = getFoldGrid({
+  const grid = getFoldGrid({
     contentLeft: box.left + left,
     contentRight: box.right - right,
     hinge: detectVerticalFold(readWindowSegments(globalThis)?.segments),
   })
+  const rem =
+    Number.parseFloat(globalThis.getComputedStyle(document.documentElement).fontSize) || 16
+  const fold = grid && {
+    ...grid,
+    height: layoutElement.clientHeight,
+    rem,
+    right: availableWidth - grid.left - grid.gap,
+  }
   const spansFold = Boolean(fold)
   if (layout === MAGAZINE) {
     const columns = spansFold || availableWidth >= MAGAZINE_TWO_COLUMNS_MIN_WIDTH ? 2 : 1
-    const rem = Number.parseFloat(globalThis.getComputedStyle(document.documentElement).fontSize)
     const narrowest = fold
       ? Math.min(fold.left, availableWidth - fold.left)
       : availableWidth / columns
     return {
       columns,
       fold,
-      tiles: narrowest >= MAGAZINE_TILES_MIN_REM * (rem || 16),
+      tiles: narrowest >= MAGAZINE_TILES_MIN_REM * rem,
       width: box.width,
     }
   }
@@ -154,10 +170,12 @@ const groupEntriesIntoRows = (entries, columnCount) => {
 }
 
 // `scopeKey` identifies one list snapshot (source, filters, sort, refresh). Within a scope the
-// editorial layout keeps each entry's module; `dateField` is the active sort field.
+// editorial layout keeps each entry's module; `dateField` is the active sort field; `hiddenIds` are
+// the repeated stories the app itself folded into another one.
 const useArticleListLayout = ({
   dateField = "published_at",
   entries,
+  hiddenIds = null,
   layout: listLayout,
   scopeKey = null,
   routeKind,
@@ -173,6 +191,7 @@ const useArticleListLayout = ({
   const isFoldPaired = !isGrid && !isMagazine && Boolean(foldGrid)
   const [assignEditorialLayout] = useState(createEditorialLayoutSession)
   const [layOutMagazine] = useState(createMagazineSession)
+  const [layOutFoldPages] = useState(() => createFoldPagesSession(layOutPages))
   const isEditorial = listLayout === "editorial"
   // The magazine makes its own pairs, so a story keeps its size when the phone opens or closes.
   const editorialWidth = getEditorialWidth(isMagazine ? 1 : cardColumnCount)
@@ -225,8 +244,17 @@ const useArticleListLayout = ({
     [cardColumnCount, editorialLayout, fitsTiles, isMagazine, layOutMagazine, layoutScopeKey],
   )
   const folded = useMemo(
-    () => (isFoldPaired && editorialLayout ? layOutFoldPages(editorialLayout.rows) : null),
-    [editorialLayout, isFoldPaired],
+    () =>
+      isFoldPaired && editorialLayout
+        ? layOutFoldPages(editorialLayout.rows, {
+            folded: hiddenIds && new Set(Array.from(hiddenIds, getRowKey)),
+            pageHeight: getFoldPageHeight(foldGrid),
+            rem: foldGrid.rem,
+            scopeKey: layoutScopeKey,
+            widths: [foldGrid.left, foldGrid.right],
+          })
+        : null,
+    [editorialLayout, foldGrid, hiddenIds, isFoldPaired, layOutFoldPages, layoutScopeKey],
   )
   const toVirtualIndex = useCallback(
     (entryIndex) => {
@@ -362,7 +390,7 @@ const useArticleListLayout = ({
       } = getLayoutMetrics(layoutElement, layout)
       setFitsTiles(tiles)
       setFoldGrid((current) =>
-        current?.left === fold?.left && current?.gap === fold?.gap ? current : fold,
+        FOLD_MEASURES.every((measure) => current?.[measure] === fold?.[measure]) ? current : fold,
       )
       // Rows regroup into other columns, or pair up across the fold and part again.
       const isPaired = Boolean(fold) && !GRID_LAYOUTS.has(layout) && layout !== MAGAZINE
@@ -492,7 +520,19 @@ const useArticleListLayout = ({
       }
       restoreFrameRef.current = null
       announcePageScroll(scrollRootElementRef.current)
-      virtualizerRef.current?.scrollToIndex(virtualIndex, { align: "start", offset })
+      if (anchor.isOpened && virtualIndex === 0) {
+        // The first story stands under the whole header, or behind it as its cover.
+        virtualizerRef.current?.scrollTo(0)
+        scheduleAnchorCapture()
+        return
+      }
+      // The bar's height only now: in the narrower list its pills can wrap, and the name take a line
+      // of its own.
+      const room = anchor.isOpened ? getHeaderRoom(scrollRootElementRef.current) : 0
+      virtualizerRef.current?.scrollToIndex(virtualIndex, {
+        align: "start",
+        offset: room ? Math.min(offset, -room) : offset,
+      })
       scheduleAnchorCapture()
     })
   }, [

@@ -145,7 +145,8 @@ function mediumModule(image, prominence, tile) {
   }
 }
 
-const EditorialListRow = ({ renderEntry, row }) => {
+// `grow`: across the fold, the story's share of what its column lacks beside the other one.
+const EditorialListRow = ({ grow, renderEntry, row }) => {
   const [, rerender] = useReducer((count) => count + 1, 0)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const leadId = row.type === EDITORIAL_MODULES.LEAD ? row.entry.id : null
@@ -227,7 +228,10 @@ const EditorialListRow = ({ renderEntry, row }) => {
       className={`editorial-item editorial-item-${type}`}
       data-editorial-module={type}
       role="listitem"
-      style={leadId !== null || medium ? tintStyle(row.entry) : undefined}
+      style={{
+        ...(leadId !== null || medium ? tintStyle(row.entry) : {}),
+        ...(grow ? { flexGrow: grow } : {}),
+      }}
     >
       {renderEntry(
         row.entry,

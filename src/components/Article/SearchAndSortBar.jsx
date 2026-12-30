@@ -56,6 +56,8 @@ const SearchAndSortBar = ({
   homeRefresh = null,
   // Rail windows: the header scrolls with the list and its buttons go to the control rail.
   railTarget = null,
+  docked = false,
+  dockToolsRef = null,
   railMode = false,
   selectionAvailable = false,
   selectionMode = false,
@@ -325,6 +327,8 @@ const SearchAndSortBar = ({
         articleListUpdatedAt={articleListUpdatedAt}
         closeSearchModal={closeSearchModal}
         count={count}
+        dockToolsRef={dockToolsRef}
+        docked={docked}
         entryListRef={entryListRef}
         feed={feed}
         filterDate={filterDate}

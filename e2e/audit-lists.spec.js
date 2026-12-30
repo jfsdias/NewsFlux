@@ -488,7 +488,8 @@ test("AUDIT-LISTS-7: beside an open story, and from Home, the search keeps to th
   }
   await cards(page).first().tap()
   await expect(page.locator(".article-container")).toHaveClass(/article-container-docked/u)
-  await page.getByRole("button", { name: "Search", exact: true }).first().tap()
+  await page.locator(".list-pill-bar").getByRole("button", { name: "More list options" }).tap()
+  await page.getByRole("menuitem", { name: "Search", exact: true }).tap()
   expect(await right()).toBeLessThanOrEqual(CREASE[0])
   await page.goto("/")
   await page.getByRole("button", { name: "Search", exact: true }).first().tap()

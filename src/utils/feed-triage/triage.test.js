@@ -4,9 +4,9 @@ import test from "node:test"
 
 import { simhash64, SIMHASH_MIN_DISTINCT_TOKENS, simhashNear } from "./simhash.js"
 import {
-  applyReviewVerdicts,
   findRepeatedGroups,
   isLargeView,
+  listConfirmedPairs,
   prepareEntry,
   projectRepeatedGroups,
   SIMHASH_GROUP_MAX_ITEMS,
@@ -539,16 +539,19 @@ test("uncertainReviewItems gives each dup pair a unique deterministic id and ded
   assert.equal(new Set(items.map((item) => `${item.kind}:${item.id}`)).size, items.length)
 
   // Both pairs merge back correctly when the review confirms them.
-  const result = triageView(entries, { nowMs: NOW, nearDupPairs, nearDupMinCosine: 0.92 })
-  const merged = applyReviewVerdicts(
-    result,
-    entries,
+  const confirmedPairs = listConfirmedPairs(
     [
       { id: "pair:1:2", kind: "dup_pair", verdict: "confirm", signals: [] },
       { id: "pair:1:3", kind: "dup_pair", verdict: "confirm", signals: [] },
     ],
-    { pairById, nearDupPairs, nearDupMinCosine: 0.92 },
+    pairById,
   )
+  const merged = triageView(entries, {
+    confirmedPairs,
+    nowMs: NOW,
+    nearDupPairs,
+    nearDupMinCosine: 0.92,
+  })
   assert.deepEqual(
     merged.groups.map((group) => group.memberIds),
     [[1, 2, 3]],
@@ -576,7 +579,7 @@ test("uncertainReviewItems uses the server-echoed near_dup_min_cosine for the ba
   assert.equal(looser.items.length, 0, "0.9 is above the 0.88 grouping threshold")
 })
 
-test("applyReviewVerdicts confirms an uncertain dup pair into a group but never a vetoed one", () => {
+test("the review confirms an uncertain dup pair into a group but never a vetoed one", () => {
   const entries = Array.from({ length: TRIAGE_MIN_ENTRIES }, (_, i) => entry(i + 1))
   entries.push(
     entry(600, { title: "Chuva causa 3 mortes em Petrópolis" }),
@@ -588,7 +591,6 @@ test("applyReviewVerdicts confirms an uncertain dup pair into a group but never 
     { entryAId: 600, entryBId: 601, cosine: 0.9 }, // vetoed: different numbers
     { entryAId: 602, entryBId: 603, cosine: 0.9 }, // identical title: heuristic hit anyway
   ]
-  const result = triageView(entries, { nowMs: NOW, nearDupPairs, nearDupMinCosine: 0.92 })
   const { pairById } = uncertainReviewItems(entries, {
     nearDupPairs,
     nearDupMinCosine: 0.92,
@@ -598,8 +600,9 @@ test("applyReviewVerdicts confirms an uncertain dup pair into a group but never 
     { id: "pair:602:603", kind: "dup_pair", verdict: "confirm", signals: [] },
     { id: 1, kind: "other", verdict: "confirm", signals: [] },
   ]
-  const merged = applyReviewVerdicts(result, entries, verdicts, {
-    pairById,
+  const merged = triageView(entries, {
+    confirmedPairs: listConfirmedPairs(verdicts, pairById),
+    nowMs: NOW,
     nearDupPairs,
     nearDupMinCosine: 0.92,
   })
@@ -631,29 +634,16 @@ test("applyReviewVerdicts confirms an uncertain dup pair into a group but never 
     ![...band.pairById.keys()].includes("pair:610:611"),
     "the L2 pair is not in the review band",
   )
-  const mergedL2 = applyReviewVerdicts(
-    withL2,
-    entries,
-    [{ id: 610, kind: "dup_pair", verdict: "clear", signals: [] }],
-    {
-      pairById: new Map([[610, [610, 611]]]),
-      nearDupPairs: [...nearDupPairs, l2Pair],
-      nearDupMinCosine: 0.92,
-    },
-  )
+  const cleared = [{ id: "pair:610:611", kind: "dup_pair", verdict: "clear", signals: [] }]
+  const mergedL2 = triageView(entries, {
+    confirmedPairs: listConfirmedPairs(cleared, new Map([["pair:610:611", [610, 611]]])),
+    nowMs: NOW,
+    nearDupPairs: [...nearDupPairs, l2Pair],
+    nearDupMinCosine: 0.92,
+  })
   assert.ok(
     mergedL2.groups.some((group) => group.memberIds.includes(610) && group.memberIds.includes(611)),
     "the LLM never overrides an L2 hit",
-  )
-  // a non-large-view result is returned untouched
-  assert.deepEqual(
-    applyReviewVerdicts(
-      { largeView: false, groups: [] },
-      entries,
-      [{ id: "pair:602:603", kind: "dup_pair", verdict: "confirm" }],
-      { pairById },
-    ),
-    { largeView: false, groups: [] },
   )
 })
 

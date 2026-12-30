@@ -162,6 +162,8 @@ const ArticleList = forwardRef(
       info: { from: listState.infoFrom, id: listState.infoId },
       sessionRevision: 0,
     })
+    // A refresh or any change of source, filter or sort starts a new layout.
+    const listScopeKey = `${continuitySnapshot}|${sessionRevision}|${listState.articleListRevision}`
     const {
       cardColumnCount,
       foldGrid,
@@ -177,11 +179,11 @@ const ArticleList = forwardRef(
     } = useArticleListLayout({
       dateField: requestSettings.orderBy,
       entries: triage.entries,
+      hiddenIds: triage.hiddenIds,
       routeKind: listState.filterString?.trim() ? "search" : listState.infoFrom,
       revision: sessionRevision,
       layout: articleListLayout,
-      // A refresh or any change of source, filter or sort starts a new editorial scope.
-      scopeKey: `${continuitySnapshot}|${sessionRevision}|${listState.articleListRevision}`,
+      scopeKey: listScopeKey,
       scrollRootRef: cardsRef,
     })
 
@@ -434,20 +436,29 @@ const ArticleList = forwardRef(
                 // List and Editorial across a vertical fold: two pages side by side, the gap over
                 // the crease. A page is one entry of the list, or a stack of editorial rows.
                 if (isFoldPaired) {
-                  const pairKey = isEditorialLayout ? item[0][0].key : item[0].id
+                  const pairKey = isEditorialLayout ? item.key : item[0].id
+                  const columns = isEditorialLayout ? item.columns : item
                   return (
                     <div
                       key={`${articleListLayout}-fold-${pairKey}`}
-                      className="article-card-grid-row article-card-grid-row-fold article-fold-pair"
                       role="presentation"
                       style={foldStyle}
+                      className={classNames(
+                        "article-card-grid-row article-card-grid-row-fold article-fold-pair",
+                        { "article-fold-pair-even": isEditorialLayout && item.isEven },
+                      )}
                     >
-                      {item.map((page) =>
+                      {columns.map((page, side) =>
                         isEditorialLayout ? (
-                          <div key={page[0].key} className="article-fold-page" role="presentation">
-                            {page.map((row) => (
+                          <div
+                            key={side === 0 ? "left" : "right"}
+                            className="article-fold-page"
+                            role="presentation"
+                          >
+                            {page.map(({ grow, row }) => (
                               <EditorialListRow
                                 key={row.key}
+                                grow={grow}
                                 renderEntry={renderEditorialEntry}
                                 row={row}
                               />
@@ -522,9 +533,11 @@ const ArticleList = forwardRef(
         {canRenderResults && (
           <AsideStories
             key={continuitySnapshot}
-            foldStyle={foldGrid && foldStyle}
+            fold={foldGrid}
+            hideSource={hideSource}
             isSelecting={selectionMode}
             renderEntry={renderEditorialEntry}
+            scopeKey={listScopeKey}
           />
         )}
         {/* Also when every story here is set aside or hidden. */}

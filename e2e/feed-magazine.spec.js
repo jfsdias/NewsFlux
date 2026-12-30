@@ -484,6 +484,53 @@ test("FEED-MAG-beside: a story opened from two columns stays in view, marked, in
   await expect(card).toBeInViewport()
 })
 
+test("FEED-MAG-beside-top: a story opened near the top of the list is whole under the name it gets", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openMagazine({ mock, openApp }, DUO_REAL, { prepare: withFold })
+  const list = page.locator(SCROLLER).first()
+  const bar = page.locator(".entry-col .list-pill-bar")
+  const cardOf = (index) =>
+    page.locator(`.feedmag-cell:has(a.article-entry[data-entry-id="${IDS[index]}"])`)
+  const open = async (index) => {
+    await cardOf(index)
+      .locator("a.article-entry")
+      .tap({ position: { x: 100, y: 200 } })
+    await expect(page.locator(".article-container")).toHaveClass(/article-container-docked/)
+    await expect(page.locator(".feedmag-page")).toHaveCount(0)
+  }
+  const close = async () => {
+    await page
+      .locator(".article-container")
+      .getByRole("button", { name: "Back to list" })
+      .first()
+      .tap()
+    await expect(page.locator(".feedmag-page").first()).toBeVisible()
+  }
+  /** What the bar leaves between itself and the story. */
+  const readGap = async (index) => {
+    const [story, pills] = [await boxOf(cardOf(index)), await boxOf(bar)]
+    return Math.round(story.top - pills.bottom)
+  }
+
+  // Beside the cover, with the whole header still in sight: the bar has no name in it yet.
+  await expect(bar).not.toHaveAttribute("data-pinned")
+  await open(1)
+  await expect(bar).toHaveAttribute("data-pinned")
+  await expect.poll(() => readGap(1)).toBe(8)
+  await page.waitForTimeout(400)
+  expect(await readGap(1)).toBe(8)
+  await close()
+
+  // The cover itself stays the top of the page, behind the header.
+  await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBe(0)
+  await open(0)
+  await page.waitForTimeout(400)
+  expect(await list.evaluate((node) => node.scrollTop)).toBe(0)
+  await expect(bar).not.toHaveAttribute("data-pinned")
+})
+
 // Each with a headline of its own: the same one twice is shown once.
 const LONG_LIST = Array.from({ length: 60 }, (_, index) => {
   const [title, photo] = STORIES[index % STORIES.length]

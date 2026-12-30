@@ -14,8 +14,9 @@ import { settingsState } from "./settingsState"
 import { getNearDuplicates, nearDuplicatesEndpoint } from "@/utils/feed-triage/api"
 import { getTriageReview, triageReviewEndpoint } from "@/utils/feed-triage/review"
 import {
-  applyReviewVerdicts,
   isLargeView,
+  keepListed,
+  listConfirmedPairs,
   projectRepeatedGroups,
   triageView,
   uncertainReviewItems,
@@ -156,6 +157,17 @@ const runTriageInWorker = (payload, timeoutMs = 4000) =>
 
 let runtimeStarted = false
 
+const keyOfPair = ({ entryAId, entryBId }) => `${entryAId}:${entryBId}`
+
+// The server sends only the closest pairs of a list, so its word on a longer one adds to what it
+// said before, and does not replace it.
+const joinPairs = (pairs, before) => {
+  const answered = new Set(pairs.map((pair) => keyOfPair(pair)))
+  return [...pairs, ...before.filter((pair) => !answered.has(keyOfPair(pair)))]
+}
+
+const NOTHING_KNOWN = { view: null, confirmedPairs: [], nearDupMinCosine: null, pairs: [] }
+
 /**
  * Starts the feed-triage runtime once: watches the current view, publishes the L1 triage
  * immediately, then upgrades with the L2 pairs (bounded, fail-open) and finally with the LLM
@@ -178,6 +190,11 @@ export const startFeedTriageRuntime = ({
   let reviewAbortController = null
   // The scope of the newest refresh: async continuations of an older refresh must not publish.
   let latestScope = null
+  // What the server and the review have said so far about the stories of this view. A refresh starts
+  // from it: when more stories load, those already folded must not come back until it answers again.
+  let known = NOTHING_KNOWN
+  // The stories of the last published result, and the list they were in.
+  let last = { list: null, entries: [] }
 
   const refresh = async () => {
     if (disposed) {
@@ -221,25 +238,33 @@ export const startFeedTriageRuntime = ({
 
     const requestId = `feed-triage-${generation}`
     const largeView = isLargeView(windowEntries)
+    const view = `${data.sessionRevision}:${content.infoFrom}:${content.infoId}:${profileId}`
+    if (known.view !== view) {
+      known = { ...NOTHING_KNOWN, view }
+    }
+    // The stories of the last source stay in the state until those of this one come: another list.
+    const list = `${view}:${content.articleListSnapshotRevision}`
 
-    const runAndPublish = async (pairs, nearDupMinCosine) => {
+    const publish = (result) => {
+      const { entries: before } = projectRepeatedGroups(
+        last.list === list ? last.entries : [],
+        feedTriageResultState.get().groups,
+      )
+      last = { list, entries: windowEntries }
+      const listed = new Set(before.map(({ id }) => Number(id)))
+      feedTriageResultState.set({ scope, ...result, groups: keepListed(result.groups, listed) })
+    }
+
+    const runAndPublish = async () => {
+      const { confirmedPairs, nearDupMinCosine, pairs: nearDupPairs } = known
+      const options = { confirmedPairs, nearDupPairs, nearDupMinCosine, nowMs: Date.now() }
       let result = null
       try {
-        result = await runTriageInWorker({
-          requestId,
-          entries: windowEntries,
-          nearDupPairs: pairs,
-          nearDupMinCosine,
-          nowMs: Date.now(),
-        })
+        result = await runTriageInWorker({ requestId, entries: windowEntries, ...options })
       } catch {
         // Worker failure is fail-open too: keep L1 by running on this thread once.
         try {
-          result = triageView(windowEntries, {
-            nearDupPairs: pairs,
-            nearDupMinCosine,
-            nowMs: Date.now(),
-          })
+          result = triageView(windowEntries, options)
         } catch {
           return null
         }
@@ -247,13 +272,13 @@ export const startFeedTriageRuntime = ({
       if (!stillCurrent()) {
         return null
       }
-      feedTriageResultState.set({ scope, ...result })
+      publish(result)
       return result
     }
 
     // The LLM review of the uncertain band upgrades the published result later and never gates
     // anything: on any failure (or BUSY/DAILY_CAP) the groups stay as they are, silently.
-    const maybeReview = async (result, pairs, nearDupMinCosine) => {
+    const maybeReview = async () => {
       if (!triageReviewEnabled()) {
         return
       }
@@ -264,8 +289,8 @@ export const startFeedTriageRuntime = ({
         return
       }
       const { items, pairById } = uncertainReviewItems(windowEntries, {
-        nearDupPairs: pairs,
-        nearDupMinCosine,
+        nearDupPairs: known.pairs,
+        nearDupMinCosine: known.nearDupMinCosine,
       })
       if (items.length === 0) {
         if (stillCurrent()) {
@@ -308,13 +333,14 @@ export const startFeedTriageRuntime = ({
         if (review.verdicts.length === 0) {
           return
         }
-        const merged = applyReviewVerdicts(result, windowEntries, review.verdicts, {
-          pairById,
-          nearDupPairs: pairs,
-          nearDupMinCosine,
-          nowMs: Date.now(),
-        })
-        feedTriageResultState.set({ scope, ...merged })
+        const confirmedPairs = listConfirmedPairs(review.verdicts, pairById)
+        known = {
+          ...known,
+          confirmedPairs: [...new Set([...known.confirmedPairs, ...confirmedPairs])],
+        }
+        if (confirmedPairs.length > 0) {
+          await runAndPublish()
+        }
         if (settings.triageReviewKeepCandidates) {
           keepReviewCandidatesLocally(items, review.verdicts)
         }
@@ -335,17 +361,14 @@ export const startFeedTriageRuntime = ({
     }
 
     // L1 publishes immediately; the L2 pairs only upgrade the result when they arrive.
-    const initial = await runAndPublish([], null)
-    if (!initial || !stillCurrent()) {
+    if (!(await runAndPublish())) {
       return
     }
 
-    // L2 (fail-open): flag off, no auth or any error -> empty pairs, the L1 result stays. The
+    // L2 (fail-open): flag off, no auth or any error -> no new pairs, the L1 result stays. The
     // selected similarity profile travels with the request, so the sidecar reads
     // near_dup_min_cosine from it. Bounded by its own AbortController timeout: a hung
     // near-duplicates request never keeps the local groups from appearing.
-    let pairs = []
-    let nearDupMinCosine = null
     if (largeView && nearDuplicatesEnabled()) {
       abortController?.abort()
       const { controller, clear } = boundedAbortController(L2_UPGRADE_TIMEOUT_MS)
@@ -357,12 +380,12 @@ export const startFeedTriageRuntime = ({
           profile: settings.similarityProfile ?? null,
         })
         if (stillCurrent()) {
-          pairs = response.pairs
-          nearDupMinCosine = response.nearDupMinCosine ?? null
+          const pairs = joinPairs(response.pairs, known.pairs)
+          const nearDupMinCosine = response.nearDupMinCosine ?? null
+          known = { ...known, pairs, nearDupMinCosine }
           nearDupPairsState.set({ requestKey: scope, pairs, nearDupMinCosine })
         }
       } catch {
-        pairs = []
         if (!disposed) {
           nearDupPairsState.set({ requestKey: scope, pairs: [], nearDupMinCosine: null })
         }
@@ -372,14 +395,13 @@ export const startFeedTriageRuntime = ({
       if (!stillCurrent()) {
         return
       }
-      const upgraded = await runAndPublish(pairs, nearDupMinCosine)
-      if (!upgraded) {
+      if (!(await runAndPublish())) {
         return
       }
-      void maybeReview(upgraded, pairs, nearDupMinCosine)
+      void maybeReview()
     } else {
       nearDupPairsState.set({ requestKey: scope, pairs: [], nearDupMinCosine: null })
-      void maybeReview(initial, [], null)
+      void maybeReview()
     }
   }
 
@@ -396,6 +418,9 @@ export const startFeedTriageRuntime = ({
   }
 }
 
+/** @type {Set<number>} */
+const NO_IDS = new Set()
+
 // View-only projection: repeated groups collapsed under their representative, canonical order
 // untouched.
 export const feedTriageProjectionState = computed(
@@ -406,6 +431,7 @@ export const feedTriageProjectionState = computed(
     return {
       scope: result.scope,
       entries: projected ? projected.entries : entries,
+      hiddenIds: projected ? projected.hiddenIds : NO_IDS,
       membersByRep: projected ? projected.membersByRep : new Map(),
     }
   },
