@@ -6,8 +6,11 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* The whole width: the player's own auto margins would shrink it, and its height with it. */
 .media-player-failed > * {
   grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
 }
 

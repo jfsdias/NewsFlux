@@ -217,8 +217,11 @@ for (const immersiveReader of [true, false]) {
 const mediaURL = "https://media.invalid/audit.mp4"
 const audioURL = "https://media.invalid/audit.wav"
 const clipPath = path.join(import.meta.dirname, "support", "stream.mp4")
-const POSTER =
-  "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='9'><rect width='16' height='9' fill='white'/></svg>"
+const posterURL = "https://media.invalid/poster.svg"
+const poster = {
+  contentType: "image/svg+xml",
+  body: "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='9'><rect width='16' height='9' fill='white'/></svg>",
+}
 
 // A tenth of a second of silence.
 const silence = () => {
@@ -287,7 +290,7 @@ for (const device of [air, duoClosed, duo, foldClosed, fold]) {
   }) => {
     for (const themeMode of themes) {
       const { page, cdp } = await deviceApp(openApp, device, { themeMode })
-      await storyWith(page, mock, `<video src="${mediaURL}" poster="${POSTER}"></video>`)
+      await storyWith(page, mock, `<video src="${mediaURL}" poster="${posterURL}"></video>`)
       let fail
       const failing = new Promise((resolve) => {
         fail = resolve
@@ -298,6 +301,7 @@ for (const device of [air, duoClosed, duo, foldClosed, fold]) {
         await failing
         await route.fulfill(file.broken ? { status: 404, body: "" } : clip)
       })
+      await page.route(posterURL, (route) => route.fulfill(poster))
       await page.goto("/all/entry/3")
       const player = page.locator(".article-body .plyr--video")
       await player.scrollIntoViewIfNeeded()
@@ -309,6 +313,12 @@ for (const device of [air, duoClosed, duo, foldClosed, fold]) {
       await expect(message).toBeVisible()
       await expect(page.locator(".article-body [data-plyr=play]").first()).toBeHidden()
       const recovery = page.locator(".media-recovery")
+      // White, the worst the words can lie on.
+      await expect
+        .poll(() =>
+          recovery.locator(".media-recovery__poster").evaluate(({ naturalWidth }) => naturalWidth),
+        )
+        .toBeGreaterThan(0)
       const after = await placeInStory(following)
       report(`C-${device.name}-${themeMode}`, { before, after })
       expect(Math.abs(after - before)).toBeLessThanOrEqual(1)
