@@ -11,7 +11,7 @@ import "./ReaderRail.css"
  * aria-pressed. It follows the reader chrome's scroll-hide state. An item with `text` is a pill with
  * that visible label; `otherText` holds its room, so the bar does not move when the label changes.
  *
- * @param {{ isVisible: boolean, items: Array<{ key: string, label: string, icon: import("react").ReactNode, text?: string, otherText?: string, tone?: "later" | "dismiss" | "summarize", busy?: boolean, disabled?: boolean, pressed?: boolean, popup?: string, expanded?: boolean, triggerAttr?: Record<string, string | boolean>, onClick: () => void }>, label: string, visibilityState: string }} props
+ * @param {{ isVisible: boolean, items: Array<{ key: string, label: string, icon: import("react").ReactNode, text?: string, otherText?: string, tone?: "later" | "summarize", busy?: boolean, disabled?: boolean, pressed?: boolean, popup?: string, expanded?: boolean, triggerAttr?: Record<string, string | boolean>, onClick: () => void }>, label: string, visibilityState: string }} props
  */
 const ReaderRail = ({ isVisible, items, label, tooltipPosition = "left", visibilityState }) => (
   <nav

@@ -30,6 +30,9 @@ export const PAGE_LAYOUTS = Object.freeze({
   band: Object.freeze({ leadShare: 0.4, leadMinWidth: 280, cardMinWidth: 150, min: 1, max: 3 }),
 })
 
+// Compositions whose secondary stories have room for a thumbnail.
+export const hasThumbnails = (kind) => kind === "wide" || kind === "portrait"
+
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 
 const fitColumns = (width, cardMinWidth) =>
@@ -50,6 +53,42 @@ const pickKind = ({ desk, height, portrait, width }) => {
     return "short"
   }
   return "band"
+}
+
+/** The columns `count` secondary cards stand in: as many as there are, so that no page has a hole. */
+export const columnsFor = (kind, count) => (kind === "portrait" ? 1 : Math.max(1, count))
+
+/**
+ * How a page holds its cards whole, from the heights they have at this width: the lead above a row
+ * of cards (wide, short), above a column of them (portrait) or beside them (band). Where the lead
+ * lies across the page its excerpt gives way before a story does ("tight").
+ *
+ * @param {{ kind: string, pageHeight: number }} layout as computePageLayout gives it
+ * @param {{ lead: number, tightLead: number }} leadHeights with its excerpt and without
+ * @param {number[]} secondaryHeights each at the columns `columnsFor` gives them
+ * @returns {"full" | "tight" | null} null when the cards do not fit
+ */
+export const fitPage = ({ kind, pageHeight }, { lead, tightLead }, secondaryHeights) => {
+  const tallest = Math.max(0, ...secondaryHeights)
+  // Half a pixel for the fractions the browser rounds away.
+  const fits = (leadHeight) => {
+    if (kind === "band") {
+      return Math.max(leadHeight, tallest) <= pageHeight + 0.5
+    }
+    if (secondaryHeights.length === 0) {
+      return leadHeight <= pageHeight + 0.5
+    }
+    const rowGaps = (secondaryHeights.length - 1) * PAGE_LAYOUTS.portrait.rowGap
+    const cards =
+      kind === "portrait"
+        ? secondaryHeights.reduce((sum, height) => sum + height, rowGaps)
+        : tallest
+    return leadHeight + PAGE_GAP + cards <= pageHeight + 0.5
+  }
+  if (fits(lead)) {
+    return "full"
+  }
+  return kind !== "portrait" && fits(tightLead) ? "tight" : null
 }
 
 /**

@@ -463,6 +463,7 @@ const FeedList = () => {
   const allColumns = [
     {
       title: polyglot.t("feed_table.table_title"),
+      className: "feed-col-name",
       dataIndex: "title",
       sorter: (a, b) => a.title.localeCompare(b.title, "en"),
       render: (title, feed) => {
@@ -510,6 +511,7 @@ const FeedList = () => {
 
     {
       title: polyglot.t("feed_table.table_url"),
+      className: "feed-col-url",
       dataIndex: "feed_url",
       sorter: (a, b) => a.feed_url.localeCompare(b.feed_url, "en"),
       render: (feedUrl) => (
@@ -521,6 +523,7 @@ const FeedList = () => {
 
     {
       title: polyglot.t("feed_table.table_category"),
+      className: "feed-col-folder",
       dataIndex: "category.title",
       sorter: (a, b) => a.category.title.localeCompare(b.category.title, "en"),
       render: (category, feed) => (
@@ -536,6 +539,7 @@ const FeedList = () => {
 
     {
       title: polyglot.t("feed_table.table_checked_at"),
+      className: "feed-col-checked",
       dataIndex: "checked_at",
       sorter: (a, b) => (feedCheckTime(a) ?? 0) - (feedCheckTime(b) ?? 0),
       render: (checkedAt, feed) => (
@@ -552,6 +556,7 @@ const FeedList = () => {
 
     {
       title: polyglot.t("feed_table.table_actions"),
+      className: "feed-col-actions",
       dataIndex: "op",
       fixed: "right",
       width: 100,
@@ -587,7 +592,7 @@ const FeedList = () => {
   }
 
   return (
-    <>
+    <div className="feed-list">
       {catalogLoadState.hasSnapshot && (
         <section aria-labelledby="feed-health-title" className="feed-health-dashboard">
           <h2 id="feed-health-title">{polyglot.t("feed_table.health_title")}</h2>
@@ -733,7 +738,7 @@ const FeedList = () => {
           visible={editFeedModalVisible}
         />
       )}
-    </>
+    </div>
   )
 }
 

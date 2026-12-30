@@ -2,7 +2,7 @@ import {
   IconArrowDown,
   IconArrowLeft,
   IconArrowRight,
-  IconClose,
+  IconCheckCircle,
   IconCloudDownload,
   IconCopy,
   IconExport,
@@ -12,7 +12,6 @@ import {
   IconLeft,
   IconLoading,
   IconMessage,
-  IconMinusCircle,
   IconMore,
   IconRecord,
   IconSave,
@@ -284,7 +283,7 @@ export const buildReaderSheetGroups = ({
             ]
           : []),
         {
-          Icon: isUnread ? IconRecord : IconMinusCircle,
+          Icon: isUnread ? IconCheckCircle : IconRecord,
           key: "toggle-status",
           label: actionLabels.status,
           onClick: () => handleToggleStatus(activeContent),
@@ -382,11 +381,10 @@ export const buildReaderRailItems = ({
       tone: "later",
     },
     status: {
-      icon: isUnread ? <IconClose /> : <IconRecord />,
+      icon: isUnread ? <IconCheckCircle /> : <IconRecord />,
       key: "status",
       label: actionLabels.status,
       onClick: () => handleToggleStatus(activeContent),
-      tone: isUnread ? "dismiss" : undefined,
     },
     fetch: {
       busy: isOriginalContentLoading,

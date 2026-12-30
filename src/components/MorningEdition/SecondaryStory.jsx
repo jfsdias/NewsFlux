@@ -13,19 +13,21 @@ import getEntryDisplayTitle from "@/utils/entry-display-title"
 /**
  * A secondary story: a small thumbnail when the story has an image and the page has room for one
  * (`withThumb`), otherwise text on its own tint (from the image when it has one, else the feed's);
- * the full serif headline, source · age, and the Later star.
+ * the full serif headline, source · age, and the Later star. With `isSizing` it is only there to be
+ * measured (MagazineMeasure): the same boxes, no picture and no tint.
  */
 const SecondaryStory = ({
   entry,
   isOpen,
   isRead,
+  isSizing = false,
   onOpen,
   onSummarize,
   onToggleStar,
   polyglot,
   withThumb,
 }) => {
-  const tint = useCardTint(entry)
+  const tint = useCardTint(isSizing ? null : entry)
   const [imageFailed, setImageFailed] = useState(false)
   // The card's hold follows the reader's rule: it exists while the server can write, and always in
   // the phone app, whose sheet says what is missing; otherwise a held finger does nothing.
@@ -41,29 +43,31 @@ const SecondaryStory = ({
       data-entry-id={entry.id}
       data-read={isRead || undefined}
       data-testid="magazine-secondary"
-      data-tint-source={tint.source}
+      data-tint-source={tint?.source}
       className={classNames("mag-story mag-secondary", {
         "mag-secondary--thumb": hasThumb,
         "mag-story--open": isOpen,
         "mag-story--read": isRead,
       })}
       style={{
-        "--card-tint": tint.tint,
-        "--card-on-tint": tint.onTint,
-        "--card-accent": tint.accent,
+        "--card-tint": tint?.tint,
+        "--card-on-tint": tint?.onTint,
+        "--card-accent": tint?.accent,
       }}
       {...hold}
     >
       {hasThumb && (
         <div className="mag-secondary-thumb">
-          <img
-            alt=""
-            decoding="async"
-            draggable={false}
-            loading="lazy"
-            src={entry.coverSource}
-            onError={() => setImageFailed(true)}
-          />
+          {!isSizing && (
+            <img
+              alt=""
+              decoding="async"
+              draggable={false}
+              loading="lazy"
+              src={entry.coverSource}
+              onError={() => setImageFailed(true)}
+            />
+          )}
         </div>
       )}
       <h3 className="mag-headline mag-secondary-headline" id={`mag-title-${entry.id}`}>

@@ -22,15 +22,27 @@ Dark theme is the primary target. All copy is time-neutral.
 - The section chips (`All` + one per section with its unread count) are a table of contents: a chip
   jumps to the section's first page; `All` jumps to page 1. Jumping never marks anything. The outer
   screen shows the same list as a pill (`<select>`).
-- Pages can scroll vertically to fit full headlines. A pure layout function (`src/utils/magazine-layout.js`,
-  `computePageLayout`) turns the measured page area and posture into a composition and a slot count;
-  `src/utils/magazine-pages.js` cuts the sections into pages of that many stories.
+- A page holds only whole cards: nothing is cut above the pager and no headline is cut. A pure layout
+  function (`src/utils/magazine-layout.js`, `computePageLayout`) turns the measured page area and
+  posture into a composition and a slot count, the most a page holds. The cards are then measured,
+  unseen, at the page's own width (`MagazineMeasure`, `useWholeCardPages`), and
+  `src/utils/magazine-pages.js` cuts the sections into pages of the most that fit; the rest go to the
+  next page and the page count follows. On the open book the narrower page decides. Only a card taller
+  than the page on its own (very large text) scrolls.
+- Where the lead lies across the page, long headlines cost as few stories as possible: the
+  secondaries share the whole row, so fewer of them are wider and shorter and leave no hole, and the
+  lead's excerpt gives way before a story does (`fitPage`, `columnsFor`).
+- Only the screen, the text and the stories cut the pages. The footer has the height of the longest
+  "Section · n / N" on every page, and the undo toast lies over it without a height of its own; a new
+  measurement (a late font, a rotation, a refresh) keeps the last whole pages until every card has a
+  height again, so the page on show keeps its focus and scroll. A story whose headline, excerpt,
+  picture or label changed is measured again (`AUDIT-READER-16`).
 - Lead = the first story on the page with an image, else the first story (a text lead with the feed
   mark). Order is stable for the session: stories read in it keep their place, dimmed, with a "Read"
   tag; a refresh only appends.
 - Headlines wrap in full. The wide lead uses `line-height: 1.2` because `1.14` caused 2px of vertical overflow in the 1280×800 Chromium regression test.
 
-| Posture (window)                     | Composition                                             | Stories per page |
+| Posture (window)                     | Composition                                             | Stories, at most |
 | ------------------------------------ | ------------------------------------------------------- | ---------------- |
 | Inner landscape 951×669              | `wide`: lead with image beside, tinted card, 4 cards    | 5                |
 | Outer landscape 678×466              | `short`: smaller lead, 3 cards                          | 4                |
@@ -62,6 +74,8 @@ Dark theme is the primary target. All copy is time-neutral.
 - Save toggle labelled "Save" (saved stories are never marked by a turn).
 - Long-press (500 ms) or the lead's Summarize button (`S`) opens the SummarySheet, labelled
   "Summary · NewsFlux".
+- The sheet's buttons ("Read the article", "Save") stay whole at its foot on every screen, side by
+  side where both labels fit; only the text above them scrolls.
 
 ### Desk mode
 
@@ -95,7 +109,7 @@ The owner reads NewsFlux mostly at night; the morning was only the first example
 
 - Name: sidebar/rail label and view title "Catch up" (`sidebar.morning`, `morning_edition.title`).
   Internal identifiers (components, files, i18n keys, store keys) keep the `morning` names. Rail and
-  sidebar icon: a check circle instead of the sun.
+  sidebar icon: a book (the check circle means "Mark as read").
 - Route: `/catch-up` is canonical. `/morning` and `/morning/*` redirect to the same path under
   `/catch-up` in place (history replace), keeping the query and hash (`src/pages/CatchUpRedirect.jsx`).
 - Copy: "{n} new"; Caught-up "{n} stories triaged · {m} saved"; empty "Nothing new right

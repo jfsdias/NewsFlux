@@ -1,12 +1,13 @@
 import LeadStory from "./LeadStory"
 import SecondaryStory from "./SecondaryStory"
 
-// Compositions whose secondary stories have room for a thumbnail.
-const THUMB_KINDS = new Set(["wide", "portrait"])
+import { columnsFor, hasThumbnails } from "@/utils/magazine-layout"
 
 /**
  * One magazine page: the lead and its secondary stories, laid out by `layout.kind` (see
- * utils/magazine-layout). `openId` is the story open beside the page. Row heights are minimums. Long headlines can extend the page.
+ * utils/magazine-layout). `openId` is the story open beside the page. Row heights are minimums: the
+ * pages are cut so that their cards fit whole (magazine-pages), and only a card taller than the page
+ * on its own makes it scroll. A `isTight` page gives its lead's excerpt up for one more story.
  */
 const MagazinePage = ({ entryOf, handlers, label, layout, openId, page, polyglot, side }) => {
   const lead = entryOf(page.leadId)
@@ -30,9 +31,10 @@ const MagazinePage = ({ entryOf, handlers, label, layout, openId, page, polyglot
       data-section-id={page.sectionId}
       data-side={side}
       data-testid="magazine-page"
+      data-tight={page.isTight || undefined}
       style={{
         "--mag-row-h": `${layout.rowHeight}px`,
-        "--mag-cols": layout.secondaries,
+        "--mag-cols": columnsFor(layout.kind, secondaries.length),
       }}
     >
       {lead && <LeadStory {...storyProps(lead)} />}
@@ -42,7 +44,7 @@ const MagazinePage = ({ entryOf, handlers, label, layout, openId, page, polyglot
             <SecondaryStory
               key={entry.id}
               {...storyProps(entry)}
-              withThumb={THUMB_KINDS.has(layout.kind)}
+              withThumb={hasThumbnails(layout.kind)}
             />
           ))}
         </div>

@@ -1,4 +1,4 @@
-import { IconCheckCircle, IconCompass, IconUser } from "@arco-design/web-react/icon"
+import { IconBook, IconCompass, IconUser } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useRef } from "react"
 import { Link } from "react-router"
@@ -51,7 +51,7 @@ const HomeHeader = ({ polyglot, refresh, search }) => {
             to="/catch-up"
             onClick={() => setActiveContent(null)}
           >
-            <IconCheckCircle aria-hidden="true" />
+            <IconBook aria-hidden="true" />
           </Link>
         )}
         {discoverAvailable && isCompact && (

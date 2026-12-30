@@ -192,11 +192,12 @@ test("MORNING-DESK-2: the deck turns, marks, undoes and summarizes exactly as th
   await expectLead(page, 501)
   await deskToggle(page).click()
   await expect(deck(page)).toBeVisible()
-  // Inner screen, band page: the lead and three secondaries.
-  await expectPage(page, "Page 1 of 6, Cities")
+  // Inner screen, band page: the lead and three secondaries. Science Desk's long headlines take
+  // pages of their own (a page holds only whole cards), so there are eight pages.
+  await expectPage(page, "Page 1 of 8, Cities")
 
   await action(page, "Next page").click()
-  await expectPage(page, "Page 2 of 6, Cities")
+  await expectPage(page, "Page 2 of 8, Cities")
   await expect.poll(() => countOf(mock, "read")).toBe(1)
   expect(await idsOf(mock, "read")).toEqual([501, 504, 508, 511])
   const toast = page.getByTestId("morning-undo-toast")
@@ -206,18 +207,18 @@ test("MORNING-DESK-2: the deck turns, marks, undoes and summarizes exactly as th
   expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(groupBox.y)
   await expect(action(page, "Undo")).toBeEnabled()
   await action(page, "Undo").click()
-  await expectPage(page, "Page 1 of 6, Cities")
+  await expectPage(page, "Page 1 of 8, Cities")
   await expect.poll(() => countOf(mock, "unread")).toBe(1)
   expect(await idsOf(mock, "unread")).toEqual([501, 504, 508, 511])
   await expect(action(page, "Undo")).toBeDisabled()
 
   // The same keys: →/J turns (and marks), ←/K goes back (and marks nothing), Z undoes the turn.
   await page.keyboard.press("ArrowRight")
-  await expectPage(page, "Page 2 of 6, Cities")
+  await expectPage(page, "Page 2 of 8, Cities")
   await page.keyboard.press("k")
-  await expectPage(page, "Page 1 of 6, Cities")
+  await expectPage(page, "Page 1 of 8, Cities")
   await page.keyboard.press("z")
-  await expectPage(page, "Page 1 of 6, Cities")
+  await expectPage(page, "Page 1 of 8, Cities")
   await expect.poll(() => countOf(mock, "unread")).toBe(2)
   // A back turn never marks: two forward turns, two read PUTs.
   await page.waitForTimeout(300)

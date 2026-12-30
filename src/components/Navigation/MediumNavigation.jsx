@@ -1,6 +1,6 @@
 import {
+  IconBook,
   IconCalendar,
-  IconCheckCircle,
   IconCompass,
   IconFolder,
   IconHome,
@@ -98,7 +98,7 @@ const MediumNavigation = () => {
     {
       key: "morning",
       label: polyglot.t("sidebar.morning"),
-      Icon: IconCheckCircle,
+      Icon: IconBook,
       to: "/catch-up",
       isActive: isMorningRoute(location.pathname),
       count: 0,

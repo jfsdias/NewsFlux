@@ -17,8 +17,6 @@
   --imm-glass-shadow: 0 6px 18px rgb(0 0 0 / 28%);
   --imm-tone-later-bg: color-mix(in srgb, var(--nf-favorite) 18%, transparent);
   --imm-tone-later-bg-on: color-mix(in srgb, var(--nf-favorite) 36%, transparent);
-  --imm-tone-dismiss-bg: rgb(255 92 92 / 24%);
-  --imm-tone-dismiss-ink: #ffb3ad;
   --imm-tone-summarize-bg: rgb(164 120 255 / 26%);
   --imm-tone-summarize-ink: #d6c4ff;
   position: absolute;
@@ -36,8 +34,6 @@ body:not([arco-theme="dark"]) .imm-chrome {
   --imm-glass-shadow: 0 6px 18px rgb(40 30 20 / 16%);
   --imm-tone-later-bg: color-mix(in srgb, var(--nf-favorite) 12%, transparent);
   --imm-tone-later-bg-on: color-mix(in srgb, var(--nf-favorite) 24%, transparent);
-  --imm-tone-dismiss-bg: rgb(210 40 40 / 12%);
-  --imm-tone-dismiss-ink: #b3261e;
   --imm-tone-summarize-bg: rgb(120 70 220 / 13%);
   --imm-tone-summarize-ink: #6a3fc8;
 }
@@ -53,8 +49,6 @@ body:not([arco-theme="dark"]) .imm-chrome {
   --imm-glass-shadow: 0 6px 18px rgb(0 0 0 / 28%);
   --imm-tone-later-bg: color-mix(in srgb, var(--nf-favorite) 18%, transparent);
   --imm-tone-later-bg-on: color-mix(in srgb, var(--nf-favorite) 36%, transparent);
-  --imm-tone-dismiss-bg: rgb(255 92 92 / 24%);
-  --imm-tone-dismiss-ink: #ffb3ad;
   --imm-tone-summarize-bg: rgb(164 120 255 / 26%);
   --imm-tone-summarize-ink: #d6c4ff;
 }
@@ -69,8 +63,6 @@ body:not([arco-theme="dark"]) .imm-chrome {
   --imm-glass-shadow: 0 6px 18px rgb(40 30 20 / 16%);
   --imm-tone-later-bg: color-mix(in srgb, var(--nf-favorite) 12%, transparent);
   --imm-tone-later-bg-on: color-mix(in srgb, var(--nf-favorite) 24%, transparent);
-  --imm-tone-dismiss-bg: rgb(210 40 40 / 12%);
-  --imm-tone-dismiss-ink: #b3261e;
   --imm-tone-summarize-bg: rgb(120 70 220 / 13%);
   --imm-tone-summarize-ink: #6a3fc8;
 }
@@ -194,11 +186,6 @@ body:not([arco-theme="dark"]) .imm-chrome {
 .reader-rail__button[data-tone="later"] .reader-rail__icon {
   background-color: var(--imm-tone-later-bg);
   color: var(--nf-favorite);
-}
-
-.reader-rail__button[data-tone="dismiss"] .reader-rail__icon {
-  background-color: var(--imm-tone-dismiss-bg);
-  color: var(--imm-tone-dismiss-ink);
 }
 
 .reader-rail__button[data-tone="summarize"] .reader-rail__icon {

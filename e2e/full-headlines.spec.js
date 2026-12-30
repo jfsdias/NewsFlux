@@ -161,21 +161,7 @@ const checkLargeText = async (openApp, width, height) => {
   }
 }
 
-const checkCatchUp = async ({ mock, openApp, width, height, touch = false }) => {
-  await mock.dataset("morning")
-  const { page } = await openApp({ path: "", width, height, touch })
-  await page.route("**/v1/entries?*", async (route) => {
-    const response = await route.fetch()
-    const data = await response.json()
-    for (const entry of data.entries) {
-      entry.title = `${entry.id} ${title}`
-    }
-    await route.fulfill({ response, json: data })
-  })
-  await page.goto("/catch-up")
-  await expect(page.locator(".mag-lead-headline").first()).toContainText(title)
-  await expect(page.locator(".mag-secondary-headline").first()).toContainText(title)
-  await page.evaluate(() => document.fonts.ready)
+const checkCatchUpPage = async (page) => {
   for (const headline of await page.locator(".mag-headline").all()) {
     await headline.scrollIntoViewIfNeeded()
     expect(
@@ -192,6 +178,56 @@ const checkCatchUp = async ({ mock, openApp, width, height, touch = false }) => 
     ).toEqual([true, true, true, true])
   }
   await checkHeadlines(page)
+}
+
+// A headline with an unbroken word, short enough for two cards on one page: a wide page's columns
+// are narrow, so its word is shorter there (still wider than a column).
+const shortTitle = (width) => `Harbor authority ${"waterfront".repeat(width < 600 ? 6 : 3)}`
+
+// Catch up with every headline replaced by `headline`.
+const openCatchUp = async ({ mock, openApp, width, height, touch }, headline) => {
+  await mock.dataset("morning")
+  const { page } = await openApp({ path: "", width, height, touch })
+  await page.route("**/v1/entries?*", async (route) => {
+    const response = await route.fetch()
+    const data = await response.json()
+    for (const entry of data.entries) {
+      entry.title = `${entry.id} ${headline}`
+    }
+    await route.fulfill({ response, json: data })
+  })
+  await page.goto("/catch-up")
+  // No page-turn animation: a page is measured where it rests.
+  await page.addStyleTag({ content: ".mag-turn { animation: none !important }" })
+  await expect(page.locator(".mag-lead-headline").first()).toContainText(headline)
+  await page.evaluate(() => document.fonts.ready)
+  return page
+}
+
+const checkCatchUp = async ({ mock, openApp, width, height, touch = false }) => {
+  const options = { mock, openApp, width, height, touch }
+  // The longest headline, on the lead: two of these cards need not fit on one page.
+  const long = await openCatchUp(options, title)
+  await checkCatchUpPage(long)
+  await long.unrouteAll({ behavior: "wait" })
+
+  // A page holds only whole cards, so a second story is checked with the shorter headline; pages
+  // are turned up to the first that has one.
+  const headline = shortTitle(width)
+  const page = await openCatchUp(options, headline)
+  const secondary = page.locator(".mag-secondary-headline").first()
+  for (let index = 0; ; index += 1) {
+    await expect(page.locator(".mag-page").first()).toHaveAttribute(
+      "data-page-index",
+      String(index),
+    )
+    await checkCatchUpPage(page)
+    if ((await secondary.count()) > 0) {
+      break
+    }
+    await page.getByRole("button", { name: "Next page", exact: true }).first().click()
+  }
+  await expect(secondary).toContainText(headline)
   await page.unrouteAll({ behavior: "wait" })
 }
 

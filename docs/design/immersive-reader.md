@@ -108,8 +108,9 @@ height. Width and fold changes still take effect immediately.
 `resolveReaderRailOrder`: Next, Save (star icon), Mark read / unread, Fetch original content, Summarize
 (only with AI on), Share (or Open original without Web Share), More. Round glass buttons, 48px (44px
 on compact screens and folds), each with an accessible name and a tooltip; state is said in the name
-and `aria-pressed`, not by colour alone. Accents are small tinted circles: Save blue, dismiss red,
-Summarize violet.
+and `aria-pressed`, not by colour alone. Accents are small tinted circles: Save gold,
+Summarize violet. Mark read / unread has no tint: a check circle while the story is unread, a record
+dot once it is read (`DESIGN.md` section 5.3).
 
 - It hides while reading down and returns on the way up (the existing `useReaderChromeVisibility`
   thresholds); focus inside keeps it shown.

@@ -9,8 +9,10 @@ import { useNavigate } from "react-router"
 import CaughtUpPage from "./CaughtUpPage"
 import { FolderChips, FolderPill } from "./FolderChipRow"
 import IconLaptop from "./IconLaptop"
+import MagazineMeasure from "./MagazineMeasure"
 import MagazinePage from "./MagazinePage"
 import MorningDeck from "./MorningDeck"
+import PageFooterCentre from "./PageFooterCentre"
 import SummarySheet from "./SummarySheet"
 import UndoToast from "./UndoToast"
 
@@ -23,6 +25,7 @@ import useMeasuredSize from "@/hooks/useMeasuredSize"
 import usePageSwipe from "@/hooks/usePageSwipe"
 import { prefersReducedMotionState } from "@/hooks/useScreenWidth"
 import useSidewaysTouchClaim from "@/hooks/useSidewaysTouchClaim"
+import useWholeCardPages from "@/hooks/useWholeCardPages"
 import useWindowClass from "@/hooks/useWindowClass"
 import {
   contentState,
@@ -40,7 +43,6 @@ import listErrorMessage from "@/utils/list-error-message"
 import { normalizeEventKey, resolveTurnKeyAction } from "@/utils/magazine-keys"
 import { computePageLayout } from "@/utils/magazine-layout"
 import {
-  buildMagazinePages,
   findPageOf,
   findSectionStart,
   isStoryOnPage,
@@ -213,24 +215,16 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
     () => new Map(categories.map((category) => [String(category.id), category])),
     [categories],
   )
-  const pages = useMemo(() => {
-    if (!shownIds) {
-      return []
-    }
-    const stories = shownIds
-      .map((id) => entryOf(id))
-      .filter(Boolean)
-      .map((entry) => ({
-        id: entry.id,
-        sectionId: String(entry.feed?.category?.id ?? 0),
-        hasImage: Boolean(entry.coverSource),
-        isNews: standsOut(entry),
-      }))
-    return buildMagazinePages(stories, {
-      sectionOrder: categories.map((category) => String(category.id)),
-      slotsPerPage: layout.slots,
-    })
-  }, [categories, entryOf, layout.slots, shownIds, standsOut])
+  const { measureProps, pages, rightPageRef } = useWholeCardPages({
+    categories,
+    entryOf,
+    layout,
+    polyglot,
+    shownIds,
+    spread,
+    stageSize,
+    standsOut,
+  })
 
   const sectionName = useCallback(
     (sectionId) => {
@@ -281,13 +275,16 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
       }),
     [pages, polyglot, sectionName],
   )
-  const pageIndicator = useCallback(
-    (pageIndex) =>
-      polyglot.t("morning_edition.page_indicator", {
-        section: sectionName(pages[pageIndex].sectionId),
-        page: pageIndex + 1,
-        total: pages.length,
-      }),
+  // The footer's "Cities · 1 / 7", for each page.
+  const indicators = useMemo(
+    () =>
+      pages.map(({ sectionId }, pageIndex) =>
+        polyglot.t("morning_edition.page_indicator", {
+          section: sectionName(sectionId),
+          page: pageIndex + 1,
+          total: pages.length,
+        }),
+      ),
     [pages, polyglot, sectionName],
   )
 
@@ -450,7 +447,10 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
 
   // A tap right after a flick that turns the page is a tap (see `claimSidewaysTouches`).
   const stageClaimRef = useSidewaysTouchClaim({ canClaim: canClaimStageTouch, ref: stageRef })
-  const rightStageClaimRef = useSidewaysTouchClaim({ canClaim: canClaimStageTouch })
+  const rightStageClaimRef = useSidewaysTouchClaim({
+    canClaim: canClaimStageTouch,
+    ref: rightPageRef,
+  })
   const swipeHandlers = usePageSwipe({ contentBrowsingDirection, next, previous })
 
   const dismissToast = useCallback(() => setToast(null), [])
@@ -575,6 +575,7 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
       <div key={turnKey} className="mag-turn" data-turn={turnDirection}>
         {stageContent}
       </div>
+      <MagazineMeasure {...measureProps} />
     </div>
   )
 
@@ -599,11 +600,6 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
       </button>
     )
   }
-  const indicator = (pageIndex) => (
-    <p className="mag-page-indicator" data-testid="magazine-indicator">
-      {isReading && pageIndex < pages.length ? pageIndicator(pageIndex) : ""}
-    </p>
-  )
   const undoToast = (
     <UndoToast
       message={toast?.message ?? null}
@@ -613,13 +609,15 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
       onUndo={undo}
     />
   )
-  // The undo toast takes the indicator's place in the footer while it shows, so it never covers
-  // a story.
-  const footerCentre = (pageIndex) => (toast ? undoToast : indicator(pageIndex))
+  const footerCentre = (
+    <PageFooterCentre index={index} texts={indicators}>
+      {toast && undoToast}
+    </PageFooterCentre>
+  )
   const footer = (
     <nav aria-label={polyglot.t("morning_edition.pages")} className="mag-footer">
       {turnButton(leftTurnAction, "left")}
-      {footerCentre(index)}
+      {footerCentre}
       {turnButton(rightTurnAction, "right")}
     </nav>
   )
@@ -710,7 +708,9 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
           )}
           <div className="morning-desk-footer">
             <div className="morning-desk-progress">
-              {indicator(index)}
+              <p className="mag-page-indicator" data-testid="magazine-indicator">
+                {indicators[index]}
+              </p>
               <div aria-hidden="true" className="morning-desk-progress-bar">
                 <span style={{ transform: `scaleX(${progressRatio})` }} />
               </div>
@@ -772,7 +772,7 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
           className="mag-footer mag-footer--left"
         >
           {turnButton(leftTurnAction, "left")}
-          {footerCentre(index)}
+          {footerCentre}
         </nav>
         <div aria-hidden="true" className="mag-spread-hinge" />
         <div ref={rightStageClaimRef} className="mag-stage mag-stage--right" {...swipeHandlers}>
@@ -784,7 +784,7 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
           aria-label={polyglot.t("morning_edition.pages")}
           className="mag-footer mag-footer--right"
         >
-          {indicator(index + 1)}
+          <PageFooterCentre index={index + 1} texts={indicators} />
           {turnButton(rightTurnAction, "right")}
         </nav>
         {announcer}

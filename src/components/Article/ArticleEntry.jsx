@@ -2,11 +2,11 @@ import { Divider, Dropdown, Menu } from "@arco-design/web-react/es"
 import {
   IconArrowDown,
   IconArrowUp,
-  IconBook,
+  IconCheckCircle,
   IconExclamationCircle,
   IconEyeInvisible,
+  IconFile,
   IconLaunch,
-  IconMinusCircle,
   IconMore,
   IconRecord,
   IconSave,
@@ -185,7 +185,7 @@ const ArticleEntry = ({
   )
   const menuOpenAction = opensSourceOnCardClick
     ? {
-        icon: <IconBook aria-hidden="true" />,
+        icon: <IconFile aria-hidden="true" />,
         key: "open-in-reactflux",
         label: polyglot.t("article_card.open_in_reactflux_tooltip"),
         onClick: () => openInReactFlux(entry),
@@ -282,7 +282,7 @@ const ArticleEntry = ({
             <IconStarFill />
           )
         ) : isUnread ? (
-          <IconMinusCircle />
+          <IconCheckCircle />
         ) : (
           <IconRecord />
         )}
@@ -438,7 +438,7 @@ const ArticleEntry = ({
                     : polyglot.t("article_card.mark_as_unread_tooltip")}
                 </span>
                 {isUnread ? (
-                  <IconMinusCircle aria-hidden="true" />
+                  <IconCheckCircle aria-hidden="true" />
                 ) : (
                   <IconRecord aria-hidden="true" />
                 )}

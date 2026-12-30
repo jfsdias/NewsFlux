@@ -2,6 +2,11 @@
   width: 400px;
 }
 
+/* What the page holds is decided by the width of this pane, not of the window. */
+.feed-list {
+  container: feed-list / inline-size;
+}
+
 .feed-table {
   width: 100%;
 }
@@ -195,4 +200,135 @@
   min-width: 0;
   max-width: 100%;
   overflow-wrap: break-word;
+}
+
+/* Narrower than the table needs: search and buttons on lines of their own, and every source a row
+   with its name, folder, last check and actions. The address is left to "Edit", which shows it
+   whole. */
+@container feed-list (max-width: 640px) {
+  .feed-table-action-bar {
+    --feed-action-control-size: var(--mobile-form-control-size);
+    --feed-action-icon-size: var(--mobile-form-icon-size);
+
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .feed-table-action-bar .search-input {
+    margin-bottom: 8px;
+    width: 100%;
+  }
+
+  .feed-table-action-bar .button-group {
+    padding-left: 0;
+  }
+
+  .feed-list .feed-table :is(table, thead, tbody) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .feed-list .feed-table :is(colgroup, .feed-col-url, thead .feed-col-actions) {
+    display: none;
+  }
+
+  .feed-list .feed-table thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 8px;
+    padding: 0 8px;
+  }
+
+  .feed-list .feed-table tbody tr:not(.arco-table-empty-row) {
+    display: grid;
+    grid-template-columns: var(--mobile-form-control-size) minmax(0, 1fr) auto;
+    grid-template-areas:
+      "check name name"
+      "check folder folder"
+      "check checked actions";
+    column-gap: 8px;
+    border-bottom: 1px solid var(--color-border-2);
+    padding: 8px;
+  }
+
+  .feed-list .feed-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .feed-list .feed-table tbody .arco-table-empty-row,
+  .feed-list .feed-table tbody .arco-table-empty-row td {
+    display: block;
+  }
+
+  /* Positioned, not static: Arco's hover layer on the actions column then stays inside its cell
+     instead of lying over the whole table and taking the taps. */
+  .feed-list .feed-table .arco-table-tr > :is(.arco-table-th, .arco-table-td) {
+    position: relative;
+    border: 0;
+    padding: 4px 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  .feed-list .feed-table .arco-table-tr > :is(.arco-table-th, .arco-table-td)::before {
+    content: none !important;
+  }
+
+  .feed-list .feed-table .arco-table-th-item {
+    display: flex;
+    align-items: center;
+    min-height: var(--mobile-form-control-size);
+    padding: 0 4px;
+  }
+
+  .feed-list .feed-table .arco-table-checkbox {
+    grid-area: check;
+  }
+
+  .feed-list .feed-table .arco-table-checkbox .arco-checkbox {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--mobile-form-control-size);
+    height: var(--mobile-form-control-size);
+    padding: 0;
+  }
+
+  .feed-list .feed-table tbody .feed-col-name {
+    grid-area: name;
+    font-weight: 600;
+  }
+
+  .feed-list .feed-table tbody .feed-col-folder {
+    grid-area: folder;
+  }
+
+  .feed-list .feed-table tbody .feed-col-checked {
+    grid-area: checked;
+    align-self: center;
+  }
+
+  .feed-list .feed-table tbody .feed-col-actions {
+    grid-area: actions;
+    align-self: center;
+  }
+
+  .feed-list .feed-table .arco-pagination {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 8px;
+    padding: 0 8px 8px;
+  }
+
+  .feed-list .feed-table .arco-pagination-item {
+    min-width: var(--mobile-form-control-size);
+    height: var(--mobile-form-control-size);
+    line-height: var(--mobile-form-control-size);
+  }
+
+  .feed-list .feed-table .arco-pagination-jumper-input {
+    height: var(--mobile-form-control-size);
+  }
 }
