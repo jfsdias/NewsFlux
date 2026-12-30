@@ -14,7 +14,7 @@ import android.view.WindowManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.graphics.toColorInt
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
@@ -24,6 +24,7 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
+import io.github.jfsdias.newsflux.MainActivity
 import io.github.jfsdias.newsflux.core.Addresses
 import io.github.jfsdias.newsflux.core.Credentials
 import io.github.jfsdias.newsflux.core.MinifluxClient
@@ -617,13 +618,8 @@ class NewsFluxNative : Plugin() {
     @PluginMethod
     fun setAppearance(call: PluginCall) {
         val dark = call.getBoolean("dark", true) ?: true
-        bridge?.activity?.runOnUiThread {
-            val view = bridge?.webView ?: return@runOnUiThread
-            WindowInsetsControllerCompat(bridge?.activity?.window!!, view).apply {
-                isAppearanceLightStatusBars = !dark
-                isAppearanceLightNavigationBars = !dark
-            }
-        }
+        val background = call.getString("background")?.let { runCatching { it.toColorInt() }.getOrNull() }
+        (bridge?.activity as? MainActivity)?.run { runOnUiThread { wearPage(dark, background) } }
         call.resolve()
     }
 

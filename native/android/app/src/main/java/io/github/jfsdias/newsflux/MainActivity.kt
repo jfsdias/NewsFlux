@@ -1,11 +1,17 @@
 package io.github.jfsdias.newsflux
 
 import android.app.assist.AssistContent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
+import androidx.core.graphics.Insets
+import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.FoldingFeature
@@ -14,6 +20,8 @@ import io.github.jfsdias.newsflux.bridge.BridgeEvents
 import io.github.jfsdias.newsflux.bridge.NewsFluxNative
 import io.github.jfsdias.newsflux.core.Posture
 import io.github.jfsdias.newsflux.core.Store
+import io.github.jfsdias.newsflux.core.SystemButtons
+import io.github.jfsdias.newsflux.core.SystemButtons.Edges
 import io.github.jfsdias.newsflux.fold.FoldTracker
 import io.github.jfsdias.newsflux.notify.RefreshWorker
 import java.net.CookieHandler
@@ -29,6 +37,9 @@ import com.getcapacitor.JSObject
  */
 class MainActivity : BridgeActivity() {
 
+    private var isPageDark: Boolean? = null
+    private var pageColor: Int? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(NewsFluxNative::class.java)
         super.onCreate(savedInstanceState)
@@ -39,7 +50,57 @@ class MainActivity : BridgeActivity() {
             window.attributes.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
+        keepClearOfButtons()
         observeFold()
+    }
+
+    /**
+     * The page ends above the system's buttons: drawn under them, a story's text and a list's
+     * controls could be neither read nor touched. The strip takes the page's color (wearPage).
+     * Capacitor's own listener, on the window, runs before this one.
+     */
+    private fun keepClearOfButtons() {
+        val page = bridge?.webView?.parent as? View ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+        // Until the page says its own, the color it loads over.
+        bridge.config.backgroundColor?.let { page.setBackgroundColor(it.toColorInt()) }
+        ViewCompat.setOnApplyWindowInsetsListener(page) { view, insets ->
+            val types = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            val bars = insets.getInsets(types)
+            val tappable = insets.getInsets(WindowInsetsCompat.Type.tappableElement())
+            val strip = SystemButtons.strip(
+                Edges(bars.left, bars.right, bars.bottom),
+                Edges(tappable.left, tappable.right, tappable.bottom),
+            )
+            view.setPadding(strip.left, 0, strip.right, strip.bottom)
+            // Set to what is left, never consumed: the web view would stop following later changes.
+            val left = Insets.of(bars.left - strip.left, bars.top, bars.right - strip.right, bars.bottom - strip.bottom)
+            WindowInsetsCompat.Builder(insets).setInsets(types, left).build()
+        }
+        ViewCompat.requestApplyInsets(page)
+    }
+
+    /**
+     * The bars follow the page: light icons over a [dark] one, its color behind the buttons. An older
+     * web view (before 140) has the strip on the window itself, where Capacitor pads for it.
+     */
+    fun wearPage(dark: Boolean, background: Int?) {
+        isPageDark = dark
+        pageColor = background ?: pageColor
+        pageColor?.let {
+            (bridge?.webView?.parent as? View)?.setBackgroundColor(it)
+            window.decorView.setBackgroundColor(it)
+        }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // A turn or a fold: Capacitor queued the system's own look for the bars. The page's comes after.
+        window.decorView.post { isPageDark?.let { wearPage(it, null) } }
     }
 
     override fun onStart() {
