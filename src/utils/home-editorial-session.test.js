@@ -209,6 +209,17 @@ test("HOME_CATEGORY_LANE_CAP_SENDS_OTHER_INITIAL_ARTICLES_TO_LATEST", () => {
   assert.deepEqual(projection(session, entries).readerRecentIds, [1, 2, 3, 4])
 })
 
+test("HOME_EDITION_IS_WHAT_WAS_UNREAD_WHEN_IT_WAS_MADE", () => {
+  const entries = [entry(1, 12), entry(2, 11, 2, "read"), entry(3, 10)]
+  const session = start(entries, { highlightIds: [1], recentIds: [2, 3] })
+  assert.deepEqual(session.editionEntryIds, [1, 3])
+  assert.deepEqual(session.observedEntryIds, [1, 2, 3])
+
+  const more = appendHomeSessionEntries(session, [...entries, entry(4, 9)])
+  assert.deepEqual(more.editionEntryIds, [1, 3])
+  assert.deepEqual(more.observedEntryIds, [1, 2, 3, 4])
+})
+
 test("HOME_CATEGORY_LANES_DO_NOT_REORDER_AFTER_EXISTING_ENTRY_METADATA_REFRESH", () => {
   const categoryEntries = [
     { ...entry(1, 12), feed: { id: 1, category: { id: 10, title: "World" } } },

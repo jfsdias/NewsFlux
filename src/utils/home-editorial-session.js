@@ -195,11 +195,12 @@ export const createHomeEditorialSession = ({
 }) => {
   const highlightIds = initialProjection?.highlightIds ?? selectInitialHighlightIds(entries)
   const highlighted = new Set(highlightIds)
-  const editionEntryIds = deduplicateHomeEntriesById(entries).map(({ id }) => id)
+  const pageEntries = deduplicateHomeEntriesById(entries)
+  const unreadEntries = pageEntries.filter(({ status }) => status === "unread")
   const recentIds =
     initialProjection?.recentIds ??
-    deduplicateHomeEntriesById(entries)
-      .filter((entry) => entry.status === "unread" && !highlighted.has(entry.id))
+    unreadEntries
+      .filter((entry) => !highlighted.has(entry.id))
       .toSorted(byPublishedAt)
       .map((entry) => entry.id)
 
@@ -216,10 +217,11 @@ export const createHomeEditorialSession = ({
         recentIds,
         maxEntriesPerCategory: HOME_CATEGORY_LANE_MAX_ENTRIES,
       }),
-    // What there was to choose from when the order was made: later entries only go to its end.
-    editionEntryIds,
+    // What there was to choose from when the order was made: later entries only go to its end, and
+    // reading one takes no place from it.
+    editionEntryIds: unreadEntries.map(({ id }) => id),
     // IDs in the initial canonical page cannot be inserted later by status settlement.
-    observedEntryIds: editionEntryIds,
+    observedEntryIds: pageEntries.map(({ id }) => id),
     pendingStatusById: {},
     projectionApplied: Boolean(projectionApplied),
     disclosureVisible: Boolean(projectionApplied && disclosureVisible),

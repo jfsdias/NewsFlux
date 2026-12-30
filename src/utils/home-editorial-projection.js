@@ -77,11 +77,11 @@ const representedBy = (entries) => ({
 
 // Highlights rank stories, so a headline that names no event (a digest, a newsletter, a live page;
 // see home-headline-substance.js) is left to Latest.
-const eligibleUnreadEntries = (entries) =>
-  uniqueById(entries.filter((entry) => entry?.status === "unread" && !isThinHeadline(entry.title)))
+const withNews = (entries) =>
+  uniqueById(entries.filter((entry) => entry && !isThinHeadline(entry.title)))
 
 export const selectInitialHighlightIds = (entries, { maxHighlights = 3 } = {}) => {
-  const candidates = eligibleUnreadEntries(entries)
+  const candidates = withNews(entries.filter((entry) => entry?.status === "unread"))
   const maximum = Number.isFinite(maxHighlights) ? Math.max(0, Math.floor(maxHighlights)) : 3
   if (maximum === 0 || candidates.length === 0) {
     return []
@@ -103,9 +103,13 @@ export const selectInitialHighlightIds = (entries, { maxHighlights = 3 } = {}) =
   return selected.map(({ id }) => id)
 }
 
+/**
+ * The Recent story that takes a free place in Highlights. The caller says which are eligible: the
+ * read state plays no part here.
+ */
 export const selectBackfillCandidate = (recentEntries, survivingHighlights) => {
   const survivingIds = new Set(survivingHighlights.map(({ id }) => id))
-  const candidates = eligibleUnreadEntries(recentEntries).filter(({ id }) => !survivingIds.has(id))
+  const candidates = withNews(recentEntries).filter(({ id }) => !survivingIds.has(id))
   if (candidates.length === 0) {
     return null
   }

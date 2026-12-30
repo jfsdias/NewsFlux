@@ -427,6 +427,29 @@ test.describe("with Essentials", () => {
     await expect.poll(() => top(page, 8)).toEqual(expect.arrayContaining(fresh))
     expect(await scrollTop(page)).toBe(0)
   })
+
+  test("HOME-REFRESH-16: a story of Highlights keeps its place once it is read, one that filled in for Essentials too", async ({
+    mock,
+    openApp,
+  }) => {
+    const { page } = await openHome({ mock, openApp }, { settings: { markReadBy: "view" } })
+    const highlights = page.locator(".home-highlights a.article-entry")
+    await expect(highlights).toHaveCount(3)
+    const idsOf = () =>
+      highlights.evaluateAll((links) => links.map(({ dataset }) => Number(dataset.entryId)))
+    const ids = await idsOf()
+    const before = await order(page)
+
+    for (const id of ids) {
+      await page.locator(`.home-highlights a[data-entry-id="${id}"]`).tap()
+      await expect(page).toHaveURL(new RegExp(`/entry/${id}$`, "u"))
+      await expect.poll(() => mock.readIds()).toContain(id)
+      await page.goBack()
+      await expect(highlights.first()).toBeVisible()
+      expect(await idsOf()).toEqual(ids)
+      expect(await order(page)).toEqual(before)
+    }
+  })
 })
 
 test("HOME-REFRESH-11: a refresh is over with its list, whatever else is still on its way", async ({
