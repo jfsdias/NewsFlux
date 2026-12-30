@@ -608,7 +608,12 @@
     "unknown_type": "Tipo desconhecido",
     "unsupported_url": "Link não suportado",
     "preview_image": "Visualizar %{name}",
-    "media_error": "Esta mídia não pode ser reproduzida aqui. Use o link do anexo abaixo."
+    "video_error": "Este vídeo não pode ser reproduzido aqui.",
+    "audio_error": "Este áudio não pode ser reproduzido aqui.",
+    "video_offline": "Você está offline. Este vídeo será reproduzido quando você se reconectar.",
+    "audio_offline": "Você está offline. Este áudio será reproduzido quando você se reconectar.",
+    "open_media": "Abrir o arquivo",
+    "retry_media": "Tentar novamente"
   },
   "ai_tasks": {
     "translate": "Traduzir com IA",

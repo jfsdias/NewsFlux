@@ -608,7 +608,12 @@
     "unknown_type": "Unknown type",
     "unsupported_url": "Unsupported link",
     "preview_image": "Preview %{name}",
-    "media_error": "This media cannot be played here. Use the attachment link below."
+    "video_error": "This video can't play here.",
+    "audio_error": "This audio can't play here.",
+    "video_offline": "You're offline. This video plays when you're back.",
+    "audio_offline": "You're offline. This audio plays when you're back.",
+    "open_media": "Open the file",
+    "retry_media": "Try again"
   },
   "ai_tasks": {
     "translate": "Translate with AI",

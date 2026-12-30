@@ -5,6 +5,7 @@ import DeferredCodeBlock from "./DeferredCodeBlock"
 import ImageLinkTag from "./ImageLinkTag"
 import ImageOverlayButton from "./ImageOverlayButton"
 
+import ContentAudio from "@/components/ui/ContentAudio"
 import PlyrPlayer from "@/components/ui/LazyPlyrPlayer"
 import extractCodeContent from "@/utils/code-content"
 import { getCodeLanguage } from "@/utils/code-languages"
@@ -305,6 +306,9 @@ const getHtmlParserOptions = (getImageIndex, togglePhotoSlider, heroSource = nul
         }
         case "figure": {
           return handleFigure(node, getImageIndex, togglePhotoSlider, options, heroSource)
+        }
+        case "audio": {
+          return <ContentAudio node={node} />
         }
         case "video": {
           return handleVideo(node)

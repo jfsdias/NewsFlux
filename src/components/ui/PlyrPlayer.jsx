@@ -1,6 +1,7 @@
 import { useStore } from "@nanostores/react"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
+import MediaRecovery from "./MediaRecovery"
 import addPlayerIcons from "./player-icons"
 
 import { saveEnclosureProgression } from "@/apis"
@@ -113,7 +114,7 @@ const initHls = async (mediaElement, src, onError, isCancelled) => {
   return hls
 }
 
-const PlyrPlayer = ({
+const PlyrSession = ({
   src,
   sourceType,
   elementType = "video",
@@ -122,7 +123,8 @@ const PlyrPlayer = ({
   style = {},
   enclosure = null,
   onPlayerInit = NOOP,
-  onError = NOOP,
+  onError,
+  recovery,
 }) => {
   const { server } = useStore(authState)
   const mediaRef = useRef(null)
@@ -153,7 +155,10 @@ const PlyrPlayer = ({
     let isCancelled = false
 
     const handleMediaError = () => {
-      onError({ type: "media", error: mediaElement.error })
+      const { error } = mediaElement
+      if (error && error.code !== MediaError.MEDIA_ERR_ABORTED) {
+        onError()
+      }
     }
     mediaElement.addEventListener("error", handleMediaError)
 
@@ -227,9 +232,9 @@ const PlyrPlayer = ({
         }
 
         onPlayerInit(player)
-      } catch (error) {
+      } catch {
         if (!isCancelled) {
-          onError({ type: "init", error })
+          onError()
         }
       }
     }
@@ -273,11 +278,56 @@ const PlyrPlayer = ({
   }
 
   return (
-    <div style={{ ...style, margin: "0 auto" }}>
+    <div
+      className={recovery ? "media-player-failed" : undefined}
+      style={{ ...style, ...(recovery ? { marginInline: "auto" } : { margin: "0 auto" }) }}
+    >
       <MediaElement {...mediaProps}>
         <source {...sourceProps} />
       </MediaElement>
+      {recovery}
     </div>
+  )
+}
+
+// A media that cannot be played says so where the player was; "Try again" builds a new player for
+// the same address. The connection coming back is a try of its own.
+const PlyrPlayer = (props) => {
+  const { elementType, enclosure, poster, sourceType, src } = props
+  const mediaType = getMediaType(src, sourceType || enclosure?.mime_type, elementType)
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState(false)
+
+  const handleError = useCallback(() => setFailed(true), [])
+  const retry = useCallback(() => {
+    setFailed(false)
+    setAttempt((value) => value + 1)
+  }, [])
+
+  useEffect(() => {
+    if (!failed) {
+      return
+    }
+    globalThis.addEventListener("online", retry)
+    return () => globalThis.removeEventListener("online", retry)
+  }, [failed, retry])
+
+  return (
+    <PlyrSession
+      key={attempt}
+      {...props}
+      recovery={
+        failed && (
+          <MediaRecovery
+            audio={mediaType === MEDIA_TYPES.AUDIO}
+            poster={poster}
+            src={src}
+            onRetry={retry}
+          />
+        )
+      }
+      onError={handleError}
+    />
   )
 }
 

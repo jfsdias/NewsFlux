@@ -62,7 +62,7 @@ const LazyPlyrPlayer = (props) => {
       {isActivated ? (
         <ContentErrorBoundary label="media player" originalUrl={props.src} resetKey={props.src}>
           <Suspense fallback={placeholder}>
-            <PlyrPlayer {...props} />
+            <PlyrPlayer key={props.src} {...props} />
           </Suspense>
         </ContentErrorBoundary>
       ) : (
