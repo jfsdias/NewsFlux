@@ -55,15 +55,26 @@
   margin-top: 20px;
 }
 
+/* A source's name can take two lines; it is never cut. */
 .state-notice-action.arco-btn {
+  max-width: 100%;
+  height: auto;
   min-height: 44px;
   border: 1px solid var(--nf-accent-border, transparent);
   border-radius: 22px;
   background-color: var(--nf-accent-surface, var(--color-fill-2));
-  padding: 0 20px;
+  padding: 8px 20px;
   color: var(--nf-accent-text, rgb(var(--primary-6)));
   font: var(--nf-type-label);
   font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.state-notice-action-quiet.arco-btn {
+  border-color: transparent;
+  background-color: transparent;
 }
 
 /* The open book: the notice stays on the left page, clear of the crease. */

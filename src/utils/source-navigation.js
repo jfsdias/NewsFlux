@@ -16,6 +16,8 @@ export const getNextUnreadSources = (source, categories, feeds) => {
       ordered.push({
         type: isCategory ? "category" : "feed",
         id: item.id,
+        title: item.title,
+        unreadCount: item.unreadCount,
       })
     }
   }

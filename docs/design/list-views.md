@@ -39,6 +39,14 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   so that the field stays above the phone's keyboard. Every source row ends with a 44px pin; the
   source menus have the same action first. An unpinned source keeps its row until the picker opens
   again (`ListTitlePicker.jsx`, `ListTitlePickerContent.jsx`, the `pinnedSources` setting).
+- **The next source** [owner, 2026-12-29]. Where a source or folder ends, a pill names the next one with
+  unread stories, in the order of Sources: "Next: Pantry Dispatch · 5 unread" (the name alone with
+  "Hide unread numbers"). It is under the last story, and first in the notice of a list with nothing
+  unread, where "Show all" becomes the quiet second choice and "You're all caught up" is only said
+  when no other source has anything. Only a tap goes there, never the end of the scroll. Not in All
+  or Today, in a search, a date or Saved, nor while selecting. The name takes the lines it needs; on
+  an open book the pill is on the left page (`NextSource.jsx`, `EmptyListNotice.jsx`,
+  `useNextSource.js`).
 - **Status pills.** The existing status radiogroup (`ArticleStatusFilter`, `variant="pills"`) as
   44px pills: the selected one filled with the accent, icon and label; the others icon-only, round,
   44×44, with the label kept for assistive tech and shown as a tooltip. Order and behaviour are

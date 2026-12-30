@@ -1,10 +1,5 @@
 import { Button, Divider, Typography } from "@arco-design/web-react"
-import {
-  IconCheck,
-  IconEmpty,
-  IconExclamation,
-  IconExclamationCircle,
-} from "@arco-design/web-react/icon"
+import { IconExclamation, IconExclamationCircle } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react"
@@ -16,9 +11,11 @@ import ArticleRowCard from "./ArticleRowCard"
 import ArticleTileCard from "./ArticleTileCard"
 import AsideStories from "./AsideStories"
 import EditorialListRow from "./EditorialListRow"
+import EmptyListNotice from "./EmptyListNotice"
 import FeedMagazineItem from "./FeedMagazineItem"
 import LoadingCards from "./LoadingCards"
 import LoadMoreSentinel from "./LoadMoreSentinel"
+import NextSource from "./NextSource"
 
 import SkippedNotice from "@/components/SkippedNotice"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
@@ -27,7 +24,6 @@ import PullToRefresh from "@/components/ui/PullToRefresh"
 import StateNotice from "@/components/ui/StateNotice"
 import useArticleCardActivation from "@/hooks/useArticleCardActivation"
 import useArticleListLayout from "@/hooks/useArticleListLayout"
-import useDateLabels from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListContinuity from "@/hooks/useListContinuity"
 import useListCoverEdge from "@/hooks/useListCoverEdge"
@@ -41,11 +37,7 @@ import { contentState, filteredEntriesState } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
 import { feedTriageProjectionState, startFeedTriageRuntime } from "@/store/feedTriageState"
 import { homeIdentityState } from "@/store/homePageState"
-import {
-  articleListLayoutState,
-  articleListRequestSettingsState,
-  updateSettings,
-} from "@/store/settingsState"
+import { articleListLayoutState, articleListRequestSettingsState } from "@/store/settingsState"
 import { storyCopiesState } from "@/store/storyCopiesState"
 import createArticleListSnapshotIdentity from "@/utils/article-list-snapshot-identity"
 import { getCoverKey } from "@/utils/feed-magazine"
@@ -72,47 +64,6 @@ const ENTRY_PRESENTERS = {
 
 // Column rows and Card tiles: the shell class the presenter's CSS hangs off.
 const GRID_SHELL_CLASS_NAMES = { card: "tile-card-shell", column: "row-card-shell" }
-
-const EMPTY_MESSAGE_KEYS = {
-  "no-articles": "article_list.no_articles",
-  "no-feeds": "article_list.no_feeds",
-  "no-filter-results": "article_list.no_filter_results",
-  "no-search-results": "article_list.no_search_results",
-  "no-starred-articles": "article_list.no_starred_articles",
-  "no-unread-articles": "article_list.no_unread_stories",
-}
-
-// What an empty list is for, or what to do next. A search or filter names its terms instead.
-const getEmptyHintKey = (reason, source, canPullToRefresh) => {
-  if (reason === "no-unread-articles") {
-    return canPullToRefresh ? "article_list.no_unread_hint" : "article_list.no_unread_hint_short"
-  }
-  if (reason === "no-starred-articles") {
-    return "article_list.no_starred_hint"
-  }
-  return reason === "no-articles" && source === "history" ? "article_list.no_history_hint" : null
-}
-
-const getEmptyStateSummary = ({ date, query, status }, polyglot, formatListDate) => {
-  if (!query && !date) {
-    return null
-  }
-
-  const summaryParts = []
-  if (status === "unread") {
-    summaryParts.push(polyglot.t("article_list.filter_status_unread"))
-  } else if (status === "starred") {
-    summaryParts.push(polyglot.t("article_list.filter_status_starred"))
-  }
-  if (query) {
-    summaryParts.push(polyglot.t("search.active_query", { query }))
-  }
-  if (date) {
-    summaryParts.push(formatListDate(date))
-  }
-
-  return summaryParts.join(" · ")
-}
 
 const handleListKeyDown = (event) => {
   if (
@@ -184,7 +135,6 @@ const ArticleList = forwardRef(
     const triage = useStore(feedTriageProjectionState)
     useEffect(() => startFeedTriageRuntime(), [])
     const { polyglot } = useStore(polyglotState)
-    const { formatListDate } = useDateLabels()
     const articleListLayout = useStore(articleListLayoutState)
     const articleActivation = useArticleCardActivation(handleEntryClick)
     const { observeRead, suspendReadOnScroll, resumeReadOnScroll } = useReadOnScroll(
@@ -198,15 +148,6 @@ const ArticleList = forwardRef(
     useSameStory(canRenderResults)
     const showStaleRefreshError = hasCurrentSnapshot && isArticleListReady && articleListError
     const showBlockingError = !hasCurrentSnapshot && isArticleListReady && articleListError
-    const emptyMessageKey = EMPTY_MESSAGE_KEYS[emptyState?.reason] ?? "article_list.no_articles"
-    const emptySummary = showEmptyState
-      ? getEmptyStateSummary(emptyState.filters, polyglot, formatListDate)
-      : null
-    // The unread filter hid every article: one tap shows them all.
-    const showAllAction = {
-      label: polyglot.t("article_list.show_all"),
-      onClick: () => updateSettings({ showStatus: "all" }),
-    }
     const EntryPresenter = ENTRY_PRESENTERS[articleListLayout] ?? ArticleRowCard
     const isCardLayout = articleListLayout === "card"
     const isGridLayout = isCardLayout || articleListLayout === "column"
@@ -353,7 +294,6 @@ const ArticleList = forwardRef(
     const hideSource = (isCompact || isMagazine) && listState.infoFrom === "feed"
 
     const canPullToRefresh = isCompactRows && !selectionMode && Boolean(refreshArticleList)
-    const emptyHintKey = getEmptyHintKey(emptyState?.reason, listState.infoFrom, canPullToRefresh)
 
     const continuity = useListContinuity({
       account,
@@ -465,16 +405,7 @@ const ArticleList = forwardRef(
           </div>
         )}
         {canRenderResults && showEmptyState && !suppressEmptyState && (
-          <StateNotice
-            actions={emptyState.showAll ? [showAllAction] : []}
-            body={emptyHintKey && polyglot.t(emptyHintKey)}
-            className="article-list-state"
-            icon={emptyState.reason === "no-unread-articles" ? <IconCheck /> : <IconEmpty />}
-            role="status"
-            title={polyglot.t(emptyMessageKey)}
-          >
-            {emptySummary && <p className="article-list-state-summary">{emptySummary}</p>}
-          </StateNotice>
+          <EmptyListNotice canPullToRefresh={canPullToRefresh} emptyState={emptyState} />
         )}
         {canRenderResults && filteredEntries.length > 0 && (
           <FadeTransition ref={setListElement} role="list" onKeyDown={handleListKeyDown}>
@@ -596,6 +527,8 @@ const ArticleList = forwardRef(
             renderEntry={renderEditorialEntry}
           />
         )}
+        {/* Also when every story here is set aside or hidden. */}
+        {canRenderResults && !emptyState && !selectionMode && <NextSource />}
         <LoadMoreSentinel
           getEntries={getEntries}
           screensAhead={NEXT_PAGE_SCREENS_AHEAD}

@@ -6,9 +6,10 @@ import "./StateNotice.css"
 /**
  * The one look of "nothing here" and "something failed" on a page: a disk with an icon, what
  * happened, what it means and the way out. `problem` greys the disk, so a failure never wears the
- * accent of "all caught up".
+ * accent of "all caught up". A `quiet` action is the second choice beside the main one.
+ * An `id` keeps the button in place while its label changes, as a count does.
  * @param {{
- *   actions?: { label: string, onClick: () => void }[],
+ *   actions?: { id?: string, label: string, onClick: () => void, quiet?: boolean }[],
  *   body?: string,
  *   children?: import("react").ReactNode,
  *   className?: string,
@@ -45,8 +46,12 @@ const StateNotice = ({
     {children}
     {actions.length > 0 && (
       <div className="state-notice-actions">
-        {actions.map(({ label, onClick }) => (
-          <Button key={label} className="state-notice-action" onClick={onClick}>
+        {actions.map(({ id, label, onClick, quiet = false }) => (
+          <Button
+            key={id ?? label}
+            className={classNames("state-notice-action", { "state-notice-action-quiet": quiet })}
+            onClick={onClick}
+          >
             {label}
           </Button>
         ))}

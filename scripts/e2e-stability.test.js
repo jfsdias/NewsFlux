@@ -289,6 +289,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("DUO-STRIP-") &&
         !id.startsWith("HOME-LEAD-") &&
         !id.startsWith("HOME-REFRESH-") &&
+        !id.startsWith("NEXT-SOURCE-") &&
         !id.startsWith("LIST-EXCERPT-") &&
         !id.startsWith("LIST-WIDE-") &&
         !id.startsWith("LIST-NAME-") &&
@@ -306,7 +307,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 173)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 174)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -507,6 +508,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-SKEL-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-LEAD-")).length, 7)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-REFRESH-")).length, 16)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NEXT-SOURCE-")).length, 9)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-EXCERPT-")).length, 2)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-WIDE-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("UNDO-STAY-")).length, 5)

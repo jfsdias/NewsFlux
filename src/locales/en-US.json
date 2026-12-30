@@ -468,6 +468,8 @@
     "no_unread_stories": "No unread stories",
     "no_unread_hint": "You're all caught up. Pull down to check for new stories.",
     "no_unread_hint_short": "You're all caught up.",
+    "no_unread_here_hint": "Pull down to check for new stories.",
+    "next_source": "Next: %{title}",
     "no_starred_hint": "Save a story and it shows up here.",
     "no_history_hint": "Stories you read show up here.",
     "show_all": "Show all",

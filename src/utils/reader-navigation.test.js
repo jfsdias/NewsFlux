@@ -1066,11 +1066,21 @@ test("MARK_ALL_READ_JUMP_TO_NEXT_PRESERVED", () => {
   const feeds = [
     { id: 10, category: { id: 1 }, unreadCount: 1 },
     { id: 11, category: { id: 1 }, unreadCount: 2 },
-    { id: 12, category: { id: 2 }, unreadCount: 1 },
+    { id: 12, title: "Harbour", category: { id: 2 }, unreadCount: 1 },
   ]
 
   assert.equal(getNextUnreadSource({ type: "feed", id: 10 }, categories, feeds).id, 11)
   assert.equal(getNextUnreadSource({ type: "category", id: 1 }, categories, feeds).id, 2)
+  // The button at the end of a source says its name and how many wait.
+  assert.deepEqual(getNextUnreadSource({ type: "feed", id: 11 }, categories, feeds), {
+    type: "feed",
+    id: 12,
+    title: "Harbour",
+    unreadCount: 1,
+  })
+  // After the last source comes the first; a source outside the list has no next.
+  assert.equal(getNextUnreadSource({ type: "feed", id: 12 }, categories, feeds).id, 10)
+  assert.equal(getNextUnreadSource({ type: "feed", id: 99 }, categories, feeds), null)
 })
 
 test("reader sequence skips grouped copies while retaining canonical entries", () => {
