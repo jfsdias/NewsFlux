@@ -2,10 +2,10 @@ import { Divider, Dropdown, Menu } from "@arco-design/web-react/es"
 import {
   IconArrowDown,
   IconArrowUp,
-  IconBook,
   IconCheckCircle,
   IconExclamationCircle,
   IconEyeInvisible,
+  IconFile,
   IconLaunch,
   IconMore,
   IconRecord,
@@ -185,7 +185,7 @@ const ArticleEntry = ({
   )
   const menuOpenAction = opensSourceOnCardClick
     ? {
-        icon: <IconBook aria-hidden="true" />,
+        icon: <IconFile aria-hidden="true" />,
         key: "open-in-reactflux",
         label: polyglot.t("article_card.open_in_reactflux_tooltip"),
         onClick: () => openInReactFlux(entry),

@@ -335,15 +335,16 @@ stay there. The ↶ icon means only "undo". Detailed tiers:
 `docs/design/LIST_ACTION_HIERARCHY.md`.
 
 One icon means one thing everywhere [lead, 2026-12-29]: the reader's bar and rail, the "⋯" menus, the
-row's menu, the swipe, the tour and the first-use guide.
+row's menu, the swipe, the tour and the first-use guide. The tabs of Settings are names with a
+picture, not actions, and are left out.
 
-| Meaning                                        | Icon         |
-| ---------------------------------------------- | ------------ |
-| Mark as read (one story)                       | check circle |
-| Mark as unread                                 | record dot   |
-| Mark all as read (a list, a source, a folder)  | check        |
-| Catch up (header, rail, sidebar, Sources page) | book         |
-| Undo                                           | ↶            |
+| Meaning                                                              | Icon         |
+| -------------------------------------------------------------------- | ------------ |
+| Mark as read (one story)                                             | check circle |
+| Mark as unread                                                       | record dot   |
+| Mark many as read (a list, a source, a folder, the selected stories) | check        |
+| Catch up (header, rail, sidebar, Sources page)                       | book         |
+| Undo                                                                 | ↶            |
 
 No red cross and no red tone for reading a story: it is not a destructive action. The check of the
 "You're caught up" card stays.
@@ -427,7 +428,7 @@ drop-down from 408 px up [owner, 2026-12-26].
 
 The same holds for the Sources table [lead, 2026-12-29]: in a page up to 640 px wide the search and
 the buttons take lines of their own and each source is a row with its name, folder, last check and
-actions, with targets of 44 px. The address is left to "Edit".
+actions, with targets of 44 px by touch. The address is left to "Edit".
 
 A choice of appearance is shown, not only named [lead, 2026-12-25]: the list layouts are small
 pictures in the theme's greys (never the accent, a source's colour or a real story), each with its name
