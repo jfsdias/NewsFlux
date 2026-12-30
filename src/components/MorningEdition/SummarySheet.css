@@ -9,11 +9,13 @@
   width: 100% !important;
   max-width: 100%;
   max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
   margin: 0;
   /* Beside the camera and the clock where they are at the side (closed iPhone Duo). */
   padding-inline: env(safe-area-inset-left, 0px) var(--sheet-inset-end);
   --sheet-inset-end: env(safe-area-inset-right, 0px);
-  overflow: auto;
+  overflow: hidden;
   border-radius: var(--me-radius-sheet) var(--me-radius-sheet) 0 0;
   background: var(--nf-surface-elevated);
   animation: summary-sheet-up var(--nf-motion-medium) ease-out both !important;
@@ -32,8 +34,30 @@
   text-align: start;
 }
 
+/* The header, then the content: its text scrolls and its buttons never leave the foot. Arco puts
+   both inside one box of its own. */
+.summary-sheet-wrap .arco-modal > div:has(> .arco-modal-content) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.summary-sheet-wrap .arco-modal-header {
+  flex: none;
+}
+
 .summary-sheet-wrap .arco-modal-content {
-  padding: 0 20px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+}
+
+.summary-sheet__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px;
 }
 
 .summary-sheet__provenance {
@@ -125,17 +149,19 @@
   cursor: pointer;
 }
 
+/* Side by side where both labels fit, one above the other where they do not. */
 .summary-sheet__actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 20px;
+  padding: 16px 20px calc(env(safe-area-inset-bottom, 0px) + 16px);
 }
 
 .summary-sheet__button {
-  flex: 1 1 10rem;
+  flex: 1 1 auto;
   min-height: 48px;
-  padding: 0 16px;
+  padding: 4px 16px;
   border: 1px solid var(--nf-separator-subtle);
   border-radius: 14px;
   color: var(--nf-text-primary);

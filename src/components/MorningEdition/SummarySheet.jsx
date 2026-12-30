@@ -40,103 +40,106 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
 
   return (
     <>
-      {!needsSetup && (
-        <p className="summary-sheet__provenance" data-engine={articleSummary.provenance}>
-          {articleSummary.provenance === "shortcut"
-            ? polyglot.t(
-                `morning_edition.summary_provenance_shortcut_${articleSummary.shortcutDevice}`,
-              )
-            : polyglot.t(
-                articleSummary.provenance === "device"
-                  ? "morning_edition.summary_provenance_device"
-                  : "morning_edition.summary_provenance",
-                { name: articleSummary.deviceName },
-              )}
-        </p>
-      )}
-      <h3 className="summary-sheet__headline">
-        {getEntryDisplayTitle(entry.title, polyglot.t("article_card.untitled_article"))}
-      </h3>
-      {source && <p className="summary-sheet__source">{source}</p>}
-      <section
-        aria-busy={isLoading || undefined}
-        aria-label={polyglot.t("article_intelligence.title")}
-        className="summary-sheet__summary"
-      >
-        {canSummarize ? (
-          <>
-            {(status === "idle" || canRetry) && !articleSummary.shortcutResult && (
-              <div className="summary-sheet__ask">
-                <button
-                  className="summary-sheet__summarize"
-                  type="button"
-                  onClick={() => void (canRetry ? articleSummary.summarizeAgain() : summarize())}
-                >
-                  {polyglot.t(
-                    canRetry ? "article_intelligence.retry" : "article_intelligence.action",
-                  )}
-                </button>
-                {status === "idle" && (
-                  <p className="summary-sheet__notice">
-                    {articleSummary.engine === "shortcut"
-                      ? polyglot.t("article_intelligence.shortcut_transfer_notice", {
-                          name: articleSummary.shortcutName,
-                        })
-                      : polyglot.t(
-                          articleSummary.engine === "device"
-                            ? "article_intelligence.device_notice"
-                            : "article_intelligence.transfer_notice",
-                        )}
-                  </p>
+      {/* Only the text scrolls: the sheet's buttons stay whole at its foot. */}
+      <div className="summary-sheet__body">
+        {!needsSetup && (
+          <p className="summary-sheet__provenance" data-engine={articleSummary.provenance}>
+            {articleSummary.provenance === "shortcut"
+              ? polyglot.t(
+                  `morning_edition.summary_provenance_shortcut_${articleSummary.shortcutDevice}`,
+                )
+              : polyglot.t(
+                  articleSummary.provenance === "device"
+                    ? "morning_edition.summary_provenance_device"
+                    : "morning_edition.summary_provenance",
+                  { name: articleSummary.deviceName },
                 )}
-              </div>
-            )}
-            <ArticleSummaryStates articleSummary={articleSummary} polyglot={polyglot} />
-            {(canWriteAgain || otherEngine || needsModel) && (
-              <div className="summary-sheet__engines">
-                {canWriteAgain && (
-                  <button
-                    className="summary-sheet__engine"
-                    type="button"
-                    onClick={() => void articleSummary.summarizeAgain()}
-                  >
-                    {polyglot.t("article_intelligence.write_again")}
-                  </button>
-                )}
-                {otherEngine && (
-                  <button
-                    className="summary-sheet__engine"
-                    type="button"
-                    onClick={() => void articleSummary.summarizeWithOther()}
-                  >
-                    {polyglot.t(`article_intelligence.use_${otherEngine}`)}
-                  </button>
-                )}
-                {(canWriteAgain || needsModel) && (
-                  <SummarySettingsButton
-                    label={polyglot.t(
-                      needsModel
-                        ? "article_intelligence.choose_model"
-                        : "article_intelligence.device_priorities",
-                    )}
-                    onLeave={onClose}
-                  />
-                )}
-              </div>
-            )}
-          </>
-        ) : needsSetup ? (
-          <PhoneSummarySetup polyglot={polyglot} onLeave={onClose} />
-        ) : (
-          <p className="summary-sheet__notice" role="status">
-            {polyglot.t(
-              inReader
-                ? "morning_edition.summary_unavailable_reader"
-                : "morning_edition.summary_unavailable",
-            )}
           </p>
         )}
-      </section>
+        <h3 className="summary-sheet__headline">
+          {getEntryDisplayTitle(entry.title, polyglot.t("article_card.untitled_article"))}
+        </h3>
+        {source && <p className="summary-sheet__source">{source}</p>}
+        <section
+          aria-busy={isLoading || undefined}
+          aria-label={polyglot.t("article_intelligence.title")}
+          className="summary-sheet__summary"
+        >
+          {canSummarize ? (
+            <>
+              {(status === "idle" || canRetry) && !articleSummary.shortcutResult && (
+                <div className="summary-sheet__ask">
+                  <button
+                    className="summary-sheet__summarize"
+                    type="button"
+                    onClick={() => void (canRetry ? articleSummary.summarizeAgain() : summarize())}
+                  >
+                    {polyglot.t(
+                      canRetry ? "article_intelligence.retry" : "article_intelligence.action",
+                    )}
+                  </button>
+                  {status === "idle" && (
+                    <p className="summary-sheet__notice">
+                      {articleSummary.engine === "shortcut"
+                        ? polyglot.t("article_intelligence.shortcut_transfer_notice", {
+                            name: articleSummary.shortcutName,
+                          })
+                        : polyglot.t(
+                            articleSummary.engine === "device"
+                              ? "article_intelligence.device_notice"
+                              : "article_intelligence.transfer_notice",
+                          )}
+                    </p>
+                  )}
+                </div>
+              )}
+              <ArticleSummaryStates articleSummary={articleSummary} polyglot={polyglot} />
+              {(canWriteAgain || otherEngine || needsModel) && (
+                <div className="summary-sheet__engines">
+                  {canWriteAgain && (
+                    <button
+                      className="summary-sheet__engine"
+                      type="button"
+                      onClick={() => void articleSummary.summarizeAgain()}
+                    >
+                      {polyglot.t("article_intelligence.write_again")}
+                    </button>
+                  )}
+                  {otherEngine && (
+                    <button
+                      className="summary-sheet__engine"
+                      type="button"
+                      onClick={() => void articleSummary.summarizeWithOther()}
+                    >
+                      {polyglot.t(`article_intelligence.use_${otherEngine}`)}
+                    </button>
+                  )}
+                  {(canWriteAgain || needsModel) && (
+                    <SummarySettingsButton
+                      label={polyglot.t(
+                        needsModel
+                          ? "article_intelligence.choose_model"
+                          : "article_intelligence.device_priorities",
+                      )}
+                      onLeave={onClose}
+                    />
+                  )}
+                </div>
+              )}
+            </>
+          ) : needsSetup ? (
+            <PhoneSummarySetup polyglot={polyglot} onLeave={onClose} />
+          ) : (
+            <p className="summary-sheet__notice" role="status">
+              {polyglot.t(
+                inReader
+                  ? "morning_edition.summary_unavailable_reader"
+                  : "morning_edition.summary_unavailable",
+              )}
+            </p>
+          )}
+        </section>
+      </div>
       <div className="summary-sheet__actions">
         <button
           className="summary-sheet__button summary-sheet__button--primary"

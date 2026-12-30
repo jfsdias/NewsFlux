@@ -62,6 +62,8 @@ Dark theme is the primary target. All copy is time-neutral.
 - Save toggle labelled "Save" (saved stories are never marked by a turn).
 - Long-press (500 ms) or the lead's Summarize button (`S`) opens the SummarySheet, labelled
   "Summary · NewsFlux".
+- The sheet's buttons ("Read the article", "Save") stay whole at its foot on every screen, side by
+  side where both labels fit; only the text above them scrolls.
 
 ### Desk mode
 
