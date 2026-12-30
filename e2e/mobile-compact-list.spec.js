@@ -220,7 +220,7 @@ test("MOBILE-LIST-2: the header shows title, unread count, Unread | All, search 
     useInnerText: true,
   })
 
-  const filter = page.getByRole("radiogroup", { name: "Filter articles by status" })
+  const filter = page.getByRole("radiogroup", { name: "Filter stories by status" })
   await expect(filter.getByRole("radio", { name: "Unread" })).toBeChecked()
   // Pills: the inactive ones are icon-only, so tap the pill itself (named for assistive tech).
   await filter.getByRole("radio", { name: "All" }).locator("xpath=ancestor::label[1]").click()
@@ -232,7 +232,7 @@ test("MOBILE-LIST-2: the header shows title, unread count, Unread | All, search 
   await expect(page.getByRole("button", { name: "Select", exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Select date" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: /Newest first|Oldest first/ })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Mark older articles as read" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Mark older stories as read" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toHaveCount(0)
 
   const targets = await header.evaluate((element) =>
@@ -251,7 +251,7 @@ test("MOBILE-LIST-2: the header shows title, unread count, Unread | All, search 
   const searchButton = page.getByRole("button", { name: "Search", exact: true })
   await searchButton.click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
-  const searchField = page.getByLabel("Search article titles and content")
+  const searchField = page.getByLabel("Search story titles and text")
   await expect(searchField).toBeFocused()
   await expect(page.getByRole("button", { name: "My views" })).toHaveAttribute(
     "aria-expanded",
@@ -403,7 +403,7 @@ test("MOBILE-LIST-26: beside the two buttons the count and its time give up word
   const states = []
   const wholeLabel = {
     "en-US": { unread: (count) => `${count} unread`, all: (count) => `${count} stories` },
-    "pt-BR": { unread: (count) => `${count} não lidos`, all: (count) => `${count} histórias` },
+    "pt-BR": { unread: (count) => `${count} não lidas`, all: (count) => `${count} notícias` },
   }
   for (const language of ["en-US", "pt-BR"]) {
     for (const showStatus of ["unread", "all"]) {
@@ -646,7 +646,7 @@ test("MOBILE-LIST-8: the open Fold keeps the footer controls and has no phone pi
   await expect(page.locator(".search-and-sort-bar-compact")).toHaveCount(0)
   await expect(page.locator(".mark-all-read-floating--compact")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible()
-  await expect(page.getByRole("radiogroup", { name: "Filter articles by status" })).toBeVisible()
+  await expect(page.getByRole("radiogroup", { name: "Filter stories by status" })).toBeVisible()
 })
 
 test("MOBILE-LIST-9: a short swipe toggles read with an indicator and Undo, without opening the story", async ({

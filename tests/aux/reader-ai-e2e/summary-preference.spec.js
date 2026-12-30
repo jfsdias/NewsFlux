@@ -41,7 +41,7 @@ test("SUMMARY_PREFERENCE inert catalog: primary and fallback can be saved, nothi
   const primaryOptions = await primaryGroup(page)
   const mistral = primaryOptions.getByRole("option", { name: /^Mistral Small/ })
   await expect(mistral).toBeEnabled()
-  await expect(mistral).toHaveAccessibleName(/Disabled/)
+  await expect(mistral).toHaveAccessibleName(/Not available now/)
   await mistral.click()
   await expect(primaryPicker(page)).toHaveValue("Mistral Small")
   const reopened = await primaryGroup(page)
@@ -167,7 +167,7 @@ test("MODEL_PICKER D1: keyboard, search, each model once, details for the chosen
 }) => {
   await page.goto(`${HARNESS}?catalog=d1&primary=auto`)
   const primary = primaryPicker(page)
-  await expect(primary).toHaveValue("Automatic — operator default (gpt-4o-mini)")
+  await expect(primary).toHaveValue("Automatic (gpt-4o-mini)")
   await expect(primary).toHaveAttribute("aria-expanded", "false")
   // Closed pickers: no option rows on the page, one details block for the chosen model.
   await expect(page.getByRole("option")).toHaveCount(0)
@@ -186,7 +186,7 @@ test("MODEL_PICKER D1: keyboard, search, each model once, details for the chosen
   await expect(page.locator(`[id="${activeId}"]`)).toHaveAttribute("aria-selected", "true")
   await page.keyboard.type("NEMO")
   await expect(list.getByRole("option")).toHaveText([
-    "Automatic — operator default (gpt-4o-mini)",
+    "Automatic (gpt-4o-mini)",
     /^nvidia\/nemotron-3-ultra-550b-a55b:free/,
   ])
   await page.keyboard.press("Enter")
@@ -219,7 +219,7 @@ test("MODEL_PICKER D1: keyboard, search, each model once, details for the chosen
   expect(new Set(titles).size).toBe(titles.length)
   expect(titles).not.toContain("nvidia/nemotron-3-ultra-550b-a55b:free")
   await expect(
-    page.getByRole("option", { name: /^kimi-k2 moonshot · Compatibility not verified/ }),
+    page.getByRole("option", { name: /^kimi-k2 moonshot · Not available now/ }),
   ).toBeEnabled()
   await page.getByRole("option", { name: /^gpt-4o-mini/ }).click()
   await expect(fallback).toHaveValue("gpt-4o-mini")
@@ -273,10 +273,7 @@ test("MODEL_PICKER typing after a choice or Escape searches what was typed", asy
   await expect(primary).toHaveValue("gemini-2.5-flash")
   // Focus stays in the field after the choice; typing again searches anew.
   await page.keyboard.type("son")
-  await expect(list.getByRole("option")).toHaveText([
-    "Automatic — operator default (gpt-4o-mini)",
-    /^sonar/,
-  ])
+  await expect(list.getByRole("option")).toHaveText(["Automatic (gpt-4o-mini)", /^sonar/])
   // Backspace on the closed field clears the search instead of searching a cut label.
   await page.keyboard.press("Escape")
   await page.keyboard.press("Backspace")
@@ -311,10 +308,7 @@ test("MODEL_PICKER typing or pasting over the selected label searches exactly th
   await primary.focus()
   await page.keyboard.type("grok")
   await expect(primary).toHaveValue("grok")
-  await expect(list.getByRole("option")).toHaveText([
-    "Automatic — operator default (gpt-4o-mini)",
-    /^grok-3-mini/,
-  ])
+  await expect(list.getByRole("option")).toHaveText(["Automatic (gpt-4o-mini)", /^grok-3-mini/])
   await page.keyboard.press("Escape")
   // A paste of a prefix of the label, over the selection, is the search.
   await primary.blur()

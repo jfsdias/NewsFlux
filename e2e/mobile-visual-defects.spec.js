@@ -74,10 +74,10 @@ const openOfflineDataSettings = async (page, options) => {
 // The toggles that moved out of the old Reading tab into Reading & gestures (all off by
 // default), so both panels get the same off-switch validation.
 const READING_GESTURES_OFF_TOGGLES = [
-  "Mark articles as read when scrolled off screen",
+  "Mark stories as read when scrolled off screen",
   "Jump to next unread after marking all as read",
-  "Open source links when clicking articles",
-  "Auto-save fetched content",
+  "Open original when clicking stories",
+  "Auto-save full text",
   "Keep LLM verdicts as training candidates",
 ]
 

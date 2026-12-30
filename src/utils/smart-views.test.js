@@ -206,7 +206,7 @@ test("suggested names are readable, bounded and unique", () => {
       [],
       t,
     ),
-    "All articles \u00B7 \u201Cclimate\u201D",
+    "All stories \u00B7 \u201Cclimate\u201D",
   )
   const long = suggestSmartViewName({ ...view, query: "word ".repeat(80) }, "Technology", [], t)
   assert.ok(long.length <= 60)

@@ -62,7 +62,7 @@ const CREDITS = [
     {
       server: "Escrito por Model A, por meio do seu servidor",
       device:
-        "Escrito neste telefone por Phone Model. A matéria não foi enviada a lugar nenhum. Pode conter erros.",
+        "Escrito neste telefone por Phone Model. O texto não foi enviado a lugar nenhum. Pode conter erros.",
       shortcut: "Feito pelo seu Atalho “Brief” neste iPhone.",
     },
   ],

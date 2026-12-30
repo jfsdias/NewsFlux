@@ -355,7 +355,7 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
         .getByRole("button", { name: /^Search(?::|$)/ })
         .first()
         .click()
-      return page.getByLabel("Search article titles and content")
+      return page.getByLabel("Search story titles and text")
     }
     const input = await openSearch()
     await input.fill(TITLE_A)

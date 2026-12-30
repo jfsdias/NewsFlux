@@ -61,16 +61,16 @@ test("NF-FETCH-2: fetched full content saved in Miniflux replaces the teaser for
   await test.step("fetching shows the full article and asks Miniflux to save it", async () => {
     await bar.getByRole("button", { name: "More actions", exact: true }).click()
     const sheet = page.getByRole("dialog", { name: "More", exact: true })
-    await sheet.getByRole("button", { name: "Fetch original content" }).click()
+    await sheet.getByRole("button", { name: "Get full text" }).click()
     await expect(article.getByText("Synthetic full article body.", { exact: true })).toBeVisible()
     await expect(article.getByText("Subtítulo", { exact: true })).toHaveCount(0)
     expect(fetchQueries).toEqual(["?update_content=true"])
   })
 
   await test.step("reopening the article shows the saved full content, not the teaser", async () => {
-    await bar.getByRole("button", { name: "Next article" }).click()
+    await bar.getByRole("button", { name: "Next story" }).click()
     await expect(page).not.toHaveURL(/\/all\/entry\/3$/)
-    await bar.getByRole("button", { name: "Previous article" }).click()
+    await bar.getByRole("button", { name: "Previous story" }).click()
     await expect(page).toHaveURL(/\/all\/entry\/3$/)
     await expect(article.getByText("Synthetic full article body.", { exact: true })).toBeVisible()
     await expect(article.getByText("Subtítulo", { exact: true })).toHaveCount(0)

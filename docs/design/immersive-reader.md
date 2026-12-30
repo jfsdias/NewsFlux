@@ -115,7 +115,7 @@ Summarize, Status, Fetch, Share or Open, the last of these first. Next, Save, Te
 where those four do not fit, no button has a word and `fitReaderRail` decides as above. Back and Full
 screen never have one.
 
-`resolveReaderRailOrder`: Next, Save (star icon), Mark read / unread, Fetch original content, Summarize
+`resolveReaderRailOrder`: Next, Save (star icon), Mark read / unread, Get full text, Summarize
 (only with AI on), Share (or Open original without Web Share), More. Round glass buttons, 48px (44px
 on compact screens and folds), each with an accessible name and a tooltip; state is said in the name
 and `aria-pressed`, not by colour alone. Accents are small tinted circles: Save gold,

@@ -20,7 +20,7 @@ const openSearch = async (page) => {
     .getByRole("button", { name: /^Search(?::|$)/ })
     .first()
     .click()
-  const input = page.getByLabel("Search article titles and content")
+  const input = page.getByLabel("Search story titles and text")
   // Both surfaces move focus to the search field once open; wait for that first.
   await expect(input).toBeFocused()
   const savedViewsToggle = page.getByRole("button", { name: "My views", exact: true })
@@ -39,7 +39,7 @@ const saveView = async (page, { name = "", query = QUERY } = {}) => {
   await page.getByRole("button", { name: "Save this view" }).click()
   await expect(page.getByText("View saved on this browser.")).toBeVisible()
   await page.getByRole("button", { name: "Cancel", exact: true }).click()
-  await expect(page.getByLabel("Search article titles and content")).toBeHidden()
+  await expect(page.getByLabel("Search story titles and text")).toBeHidden()
 }
 
 const entryRequest = (page, predicate) =>
@@ -50,7 +50,7 @@ const entryRequest = (page, predicate) =>
 
 const storedSettings = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("settings")))
 
-const statusFilter = (page) => page.getByRole("radiogroup", { name: "Filter articles by status" })
+const statusFilter = (page) => page.getByRole("radiogroup", { name: "Filter stories by status" })
 
 const chooseStatus = (page, name) =>
   statusFilter(page)

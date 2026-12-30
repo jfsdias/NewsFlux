@@ -5,7 +5,7 @@ test.use({ essentials: true })
 /*
  * NF-0402/NF-0403 — Home coverage metadata on grouped stories.
  *
- * A grouped story shows honest counts ("{s} sources · {a} articles", or "{a} copies" when every
+ * A grouped story shows honest counts ("{s} sources · {a} stories", or "{a} copies" when every
  * member is from one source) instead of "N more", and its disclosure explains why the articles are
  * grouped (by evidence), lists every member with source, full title, relative time and read state,
  * and offers "Show separately" on each non-representative member. Splitting adds the entry to a
@@ -160,15 +160,15 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
     const trigger = storyTrigger(page, LONG_STORY)
     await expect(trigger).toHaveAttribute("aria-expanded", "false")
     // Honest counts: three distinct sources, three articles — not "+2 more".
-    await expect(trigger).toContainText("3 sources · 3 articles")
+    await expect(trigger).toContainText("3 sources · 3 stories")
     // The accessible name carries the same facts as the visible label, plus the action.
-    await expect(trigger).toHaveAttribute("aria-label", /3 sources · 3 articles\. Show coverage/u)
+    await expect(trigger).toHaveAttribute("aria-label", /3 sources · 3 stories\. Show coverage/u)
     const triggerBox = await trigger.boundingBox()
     expect(triggerBox.height).toBeGreaterThanOrEqual(44)
 
     await trigger.click()
     await expect(trigger).toHaveAttribute("aria-expanded", "true")
-    await expect(trigger).toHaveAttribute("aria-label", /3 sources · 3 articles\. Hide coverage/u)
+    await expect(trigger).toHaveAttribute("aria-label", /3 sources · 3 stories\. Hide coverage/u)
     await expect(item.locator(".home-coverage-panel")).toBeVisible()
     await expect(item.getByText("Similar headlines published within 24 hours")).toBeVisible()
 
@@ -272,7 +272,7 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
 
     // The disclosure lists every article of the story.
     const trigger = bandTrigger(page)
-    await expect(trigger).toContainText("3 sources · 3 articles")
+    await expect(trigger).toContainText("3 sources · 3 stories")
     await trigger.click()
     await expect(item.locator(".home-coverage-member")).toHaveCount(3)
     const hrefs = await item
@@ -439,10 +439,10 @@ test("NF-0403-PROVENANCE: the explanation line matches the evidence the matcher 
     const item = storyItem(page)
     await expect(item).toHaveCount(1)
     const trigger = storyTrigger(page)
-    await expect(trigger).toContainText("2 sources · 2 articles")
+    await expect(trigger).toContainText("2 sources · 2 stories")
     await trigger.click()
     const panel = item.locator(".home-coverage-panel")
-    await expect(panel).toContainText("Copies of the same article")
+    await expect(panel).toContainText("Copies of the same story")
     await expect(panel).toContainText("Your duplicate setting combines copies")
     expect(errors).toEqual([])
   }
@@ -474,7 +474,7 @@ test("NF-0403-SPLIT-UNDO: split shows the article as its own story, Undo restore
   const item = storyItem(page)
   await expect(item).toHaveCount(1)
   const trigger = storyTrigger(page)
-  await expect(trigger).toContainText("3 sources · 3 articles")
+  await expect(trigger).toContainText("3 sources · 3 stories")
   await expect(sectionStoryRows(page)).toHaveCount(0)
 
   await trigger.click()
@@ -532,14 +532,14 @@ test("NF-0403-SPLIT-UNDO: split shows the article as its own story, Undo restore
   // The split article is its own story now: one row below Essentials, the group keeps two.
   await expect(sectionStoryRows(page)).toHaveCount(1)
   await expect(item.locator(".home-coverage-member")).toHaveCount(2)
-  await expect(trigger).toContainText("2 sources · 2 articles")
-  await expect(trigger).toHaveAttribute("aria-label", /2 sources · 2 articles/u)
+  await expect(trigger).toContainText("2 sources · 2 stories")
+  await expect(trigger).toHaveAttribute("aria-label", /2 sources · 2 stories/u)
 
   // Undo restores the group; every original is still reachable.
   await undo.click()
   await expect(page.getByText("Shown separately")).toHaveCount(0)
-  await expect(trigger).toContainText("3 sources · 3 articles")
-  await expect(trigger).toHaveAttribute("aria-label", /3 sources · 3 articles/u)
+  await expect(trigger).toContainText("3 sources · 3 stories")
+  await expect(trigger).toHaveAttribute("aria-label", /3 sources · 3 stories/u)
   await expect(item.locator(".home-coverage-member")).toHaveCount(3)
   await expect(sectionStoryRows(page)).toHaveCount(0)
   const restoredHrefs = await item
@@ -559,19 +559,19 @@ test("NF-0403-SPLIT-UNDO: split shows the article as its own story, Undo restore
     const bandStoryItem = bandItem(page)
     await expect(bandStoryItem).toHaveCount(1)
     const trigger = bandTrigger(page)
-    await expect(trigger).toContainText("3 sources · 3 articles")
+    await expect(trigger).toContainText("3 sources · 3 stories")
     await trigger.click()
     await expect(bandStoryItem.locator(".home-coverage-member")).toHaveCount(3)
 
     await bandStoryItem.locator(".home-coverage-split").first().click()
     await expect(page.getByText("Shown separately")).toBeVisible()
-    await expect(trigger).toContainText("2 sources · 2 articles")
+    await expect(trigger).toContainText("2 sources · 2 stories")
     await expect(bandStoryItem.locator(".home-coverage-member")).toHaveCount(2)
     // The story keeps its place; the split member is not loaded, so no section below holds it.
     await expect(sectionStoryRows(page, BAND_STORY)).toHaveCount(0)
 
     await page.getByRole("button", { name: "Undo", exact: true }).click()
-    await expect(trigger).toContainText("3 sources · 3 articles")
+    await expect(trigger).toContainText("3 sources · 3 stories")
     await expect(bandStoryItem.locator(".home-coverage-member")).toHaveCount(3)
 
     expect(await mock.mutations()).toEqual([])
@@ -601,7 +601,7 @@ test("NF-0403-NO-WRITES: expand, split and undo make zero calls to Miniflux muta
   await expect(page.getByText("Shown separately")).toBeVisible()
   await expect(sectionStoryRows(page)).toHaveCount(1)
   await page.getByRole("button", { name: "Undo", exact: true }).click()
-  await expect(trigger).toContainText("3 sources · 3 articles")
+  await expect(trigger).toContainText("3 sources · 3 stories")
   await trigger.click() // collapse again: focus returns to the trigger
   await expect(trigger).toHaveAttribute("aria-expanded", "false")
   await expect
@@ -645,7 +645,7 @@ test("NF-0403-NO-WRITES: expand, split and undo make zero calls to Miniflux muta
     await link.click()
     await expect(page).toHaveURL(new RegExp(`${href}$`))
     await expect(page.getByRole("alert")).toContainText(
-      "The server could not load this article. Please try again.",
+      "The server could not load this story. Please try again.",
     )
     expect(await mock.mutations()).toEqual([])
     expect(fetchErrors).toEqual([])
@@ -730,7 +730,7 @@ test("NF-0403-DUO-OPEN-FOLD: on the Duo open and the Z Fold 8 open the disclosur
     const bandStoryItem = bandItem(page)
     await expect(bandStoryItem).toHaveCount(1)
     const bandStoryTrigger = bandTrigger(page)
-    await expect(bandStoryTrigger).toContainText("3 sources · 3 articles")
+    await expect(bandStoryTrigger).toContainText("3 sources · 3 stories")
     await bandStoryTrigger.click()
     await expect(bandStoryItem.locator(".home-coverage-member")).toHaveCount(3)
     const bandBoxes = await bandStoryItem.evaluate((pane) => {

@@ -1738,17 +1738,6 @@ body[arco-theme="dark"] .morning-deck-button--next .morning-deck-hint {
   transition: transform var(--me-dur-card) var(--me-ease);
 }
 
-.morning-desk-provenance {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: var(--me-deck-muted);
-  font: 500 12px/16px var(--nf-font-ui);
-  white-space: nowrap;
-}
-
 /* The header toggle (landscape only): pressed while desk mode is on. */
 .morning-desk-toggle {
   display: inline-flex;

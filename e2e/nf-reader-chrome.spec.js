@@ -91,8 +91,8 @@ for (const { width, height, phone } of VIEWPORTS) {
         }
         // The stray sidebar icon is gone. prev/next are single controls: top bar on wide, bottom bar on compact.
         await expect(page.locator(".reader-sidebar-trigger")).toHaveCount(0)
-        await expect(page.getByRole("button", { name: "Next article" })).toHaveCount(1)
-        await expect(page.getByRole("button", { name: "Previous article" })).toHaveCount(1)
+        await expect(page.getByRole("button", { name: "Next story" })).toHaveCount(1)
+        await expect(page.getByRole("button", { name: "Previous story" })).toHaveCount(1)
         await expect(page.getByTestId("reader-action-bar")).toHaveCount(phone ? 1 : 0)
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
         const title = await page.locator(".article-title").evaluate((element) => {
@@ -163,7 +163,7 @@ for (const { width, height, phone } of VIEWPORTS) {
         if (phone) {
           const sheet = page.getByRole("dialog", { name: "More", exact: true })
           await expect(sheet).toBeVisible()
-          for (const name of [/Mark as (un)?read/, "Open source link in new tab", "Copy link"]) {
+          for (const name of [/Mark as (un)?read/, "Open original", "Copy link"]) {
             const item = sheet.getByRole("button", { name })
             await expect(item).toBeVisible()
             expect(await heightOf(item)).toBeGreaterThanOrEqual(43.5)
@@ -172,9 +172,7 @@ for (const { width, height, phone } of VIEWPORTS) {
           await expect(sheet).toBeHidden()
         } else {
           await expect(page.getByRole("menuitem", { name: /Mark as (un)?read/ })).toBeVisible()
-          await expect(
-            page.getByRole("menuitem", { name: "Open source link in new tab" }),
-          ).toBeVisible()
+          await expect(page.getByRole("menuitem", { name: "Open original" })).toBeVisible()
           await expect(page.getByRole("menuitem", { name: /WallHop/ })).toHaveCount(0)
           const items = page.getByRole("menuitem")
           for (let index = 0; index < (await items.count()); index += 1) {

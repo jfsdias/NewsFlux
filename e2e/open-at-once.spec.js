@@ -96,10 +96,10 @@ test("OPEN-AT-ONCE-2-420: a silent server leaves the frame, a notice and the dow
   await expect(tabs(page)).toBeVisible()
   await expect(gate(page)).toHaveCount(0)
   await expect(cards(page).first()).toBeVisible({ timeout: 4500 })
-  await expect(notice(page)).toHaveText("Offline · downloaded articles")
+  await expect(notice(page)).toHaveText("Offline · downloaded stories")
   expect(await page.evaluate(() => globalThis.noticesSeen)).toEqual([
     "Connecting to your server…",
-    "Offline · downloaded articles",
+    "Offline · downloaded stories",
   ])
 
   const title = "Invented story that came while the server was silent"

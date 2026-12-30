@@ -78,7 +78,7 @@ test("source review uses the loaded sample independently of focus without mutati
   await review.locator("summary").click()
   await expect(review.getByText(/These counts are not reading history/)).toBeVisible()
   await expect(
-    review.locator(".source-review-heading").getByText("Entries in sample"),
+    review.locator(".source-review-heading").getByText("Stories in sample"),
   ).toBeVisible()
   await expect(
     review.locator(".source-review-heading").getByText("Possible related coverage"),
@@ -99,7 +99,7 @@ test("source review uses the loaded sample independently of focus without mutati
   expect(columns[0].x).toBeLessThan(columns[1].x)
   expect(columns[1].x).toBeLessThan(columns[2].x)
   for (const row of await rows.all()) {
-    await expect(row).toContainText("Entries in sample: 1")
+    await expect(row).toContainText("Stories in sample: 1")
     await expect(row).toContainText("Possible related coverage: 1")
   }
   const source = await panel
@@ -109,7 +109,7 @@ test("source review uses the loaded sample independently of focus without mutati
     .getAttribute("value")
   await panel.getByLabel("Focus on source").selectOption(source)
   await expect(rows).toHaveCount(2)
-  await expect(rows.nth(1)).toContainText("Entries in sample: 1")
+  await expect(rows.nth(1)).toContainText("Stories in sample: 1")
   await expect(rows.nth(1)).toContainText("Possible related coverage: 1")
   expect(requests).toEqual([])
   expect(writes).toEqual([])

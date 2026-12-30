@@ -7,7 +7,7 @@ import { EVERY_LIST_TOOL } from "./support/list-tools.js"
  * computed style or text at the viewport where each shows:
  *  S1 wide Settings scroller fades out and leaves clearance below the last row
  *  S2 Settings selects show their value without truncation, the title column keeps 120px
- *  S3 "Entries per page" stepper has a single 1px seam beside each button, light and dark
+ *  S3 "Stories per page" stepper has a single 1px seam beside each button, light and dark
  *  S4 Sources: Stale and Error are not drawn at 0; above zero they take the tone colour
  *  S5 chip rows (Discover) fade the overflowing edge and snap; no fade when everything fits
  *  S6 Sources status chips and pills carry an icon beside the word, with any accent colour
@@ -152,7 +152,7 @@ test("AUDIT-SET-S2: Settings selects fit their value and the title column keeps 
 })
 
 for (const scheme of SCHEMES) {
-  test(`AUDIT-SET-S3-${scheme}: the Entries per page stepper has one 1px seam per button`, async ({
+  test(`AUDIT-SET-S3-${scheme}: the Stories per page stepper has one 1px seam per button`, async ({
     openApp,
   }) => {
     const { page } = await openApp({ path: "/", ...WIDE, settings: { themeMode: scheme } })

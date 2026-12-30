@@ -115,7 +115,7 @@ test("NF-DISCOVERY-3-1: explicit confirmation", async ({ openApp }) => {
       .evaluate((element) => element.scrollHeight > element.clientHeight),
   ).toBe(true)
   await dialog.getByRole("button", { name: "Hacker News" }).click()
-  const input = dialog.getByPlaceholder("Enter a website or feed URL")
+  const input = dialog.getByPlaceholder("Enter a site or feed address")
   await expect(input).toHaveValue("https://news.ycombinator.com/rss")
   expect(posts).toEqual([])
   expect(discoveries).toEqual([])
@@ -126,7 +126,7 @@ test("NF-DISCOVERY-3-1: explicit confirmation", async ({ openApp }) => {
   expect(posts).toEqual([])
   await dialog.getByRole("button", { name: /close/i }).click()
   dialog = await openAddFeed(page, 1440)
-  await expect(dialog.getByPlaceholder("Enter a website or feed URL")).toHaveValue("")
+  await expect(dialog.getByPlaceholder("Enter a site or feed address")).toHaveValue("")
   await expect(dialog.getByRole("button", { name: "Browse suggested sources" })).toHaveAttribute(
     "aria-expanded",
     "false",

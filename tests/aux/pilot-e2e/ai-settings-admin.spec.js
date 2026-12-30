@@ -35,7 +35,7 @@ const browserStorageDump = (page) =>
     ]),
   )
 
-const section = (page) => page.locator(".setting-section", { hasText: "LiteLLM integration" })
+const section = (page) => page.locator(".setting-section", { hasText: "Server AI (LiteLLM)" })
 
 test.describe.configure({ mode: "serial" })
 
@@ -137,8 +137,7 @@ test("model approval gates: local, external free, paid, unpriced and non-chat", 
   const llama = primary.getByRole("option", { name: /^llama3\.2:3b/ })
   // Approved by policy, but inference flags remain OFF: it can be saved as an inert
   // preference, is reported as not running, and nothing else is used instead.
-  await expect(llama).toHaveAccessibleName(/Disabled/)
-  await expect(llama).not.toHaveAccessibleName(/Not approved by the operator/)
+  await expect(llama).toHaveAccessibleName(/Not available now/)
   await expect(llama).toBeEnabled()
 })
 
@@ -153,7 +152,7 @@ test("revocation returns the model to not-approved in the user catalog without c
   await page.getByRole("combobox", { name: "AI model" }).click()
   const primary = page.getByRole("listbox", { name: "AI model" })
   await expect(primary.getByRole("option", { name: /^llama3\.2:3b/ })).toHaveAccessibleName(
-    /Not approved by the operator/,
+    /Not available now/,
   )
 })
 
@@ -177,7 +176,7 @@ test("non-admin reader never sees the integration and cannot call the API", asyn
 }) => {
   await page.goto(page_("?role=reader"))
   await expect(page.getByRole("combobox", { name: "AI model" })).toBeVisible()
-  await expect(page.getByText("LiteLLM integration")).toHaveCount(0)
+  await expect(page.getByText("Server AI (LiteLLM)")).toHaveCount(0)
   await expect(page.getByLabel("LiteLLM virtual key")).toHaveCount(0)
   const denied = await request.post("/api/ai/v1/admin/litellm/save-key", {
     headers: {

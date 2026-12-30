@@ -36,7 +36,7 @@ test("does not infer a title from other entry fields", () => {
 
 test("provides an untitled-article fallback in every shipped locale", () => {
   const expectedFallbacks = {
-    "en-US": "Untitled article",
+    "en-US": "Untitled story",
   }
 
   for (const [locale, expectedFallback] of Object.entries(expectedFallbacks)) {

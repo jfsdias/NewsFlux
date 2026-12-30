@@ -161,7 +161,7 @@ test("LIST-DATE-3-951: on the open Duo the periods fit two by two and the chip j
   await page.getByRole("button", { name: "Last 3 days" }).click()
   await expect(chip(page)).toHaveText("Last 3 days")
   const pills = await page
-    .getByRole("radiogroup", { name: "Filter articles by status" })
+    .getByRole("radiogroup", { name: "Filter stories by status" })
     .boundingBox()
   const chipBox = await chip(page).boundingBox()
   expect(chipBox.y).toBe(pills.y)

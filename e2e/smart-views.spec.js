@@ -19,7 +19,7 @@ const openSearch = async (page) => {
     .first()
     .click()
   await expect(page.getByRole("dialog")).toBeVisible()
-  return page.getByLabel("Search article titles and content")
+  return page.getByLabel("Search story titles and text")
 }
 
 const saveView = async (page, name, query) => {

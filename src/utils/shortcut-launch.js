@@ -6,6 +6,7 @@ import {
   buildShortcutPrompt,
   buildShortcutUrl,
   createNonce,
+  isAppleDevice,
   isAppleMobile,
 } from "@/utils/shortcut-summary"
 
@@ -22,6 +23,10 @@ const navigatorInfo = () => ({
 })
 
 export const canRunShortcuts = () => isAppleMobile(navigatorInfo())
+
+// Where anything about Shortcuts is drawn at all. Elsewhere a stored choice of it behaves as
+// Automatic (the server), and is kept.
+export const offersShortcuts = () => isAppleDevice(navigatorInfo())
 
 export const shortcutDeviceKind = () =>
   /\b(?:iPhone|iPod)\b/u.test(navigatorInfo().userAgent) ? "iphone" : "ipad"

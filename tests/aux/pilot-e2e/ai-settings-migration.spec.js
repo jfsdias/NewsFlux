@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test"
 const BOOTSTRAP_KEY = "sk-synthetic-bootstrap-newsflux-key-0001"
 const page_ = (query = "") => `/scripts/tests/ai-settings-admin.html${query}`
 const panel = (page) => page.locator(".setting-section", { hasText: "Model policy migration" })
-const admin = (page) => page.locator(".setting-section", { hasText: "LiteLLM integration" })
+const admin = (page) => page.locator(".setting-section", { hasText: "Server AI (LiteLLM)" })
 
 const watchRequests = (page) => {
   const seen = { migrate: 0, writes: 0, leaks: [] }
@@ -84,7 +84,7 @@ test("preview is read-only and verifies each legacy model on the gateway", async
   const mistral = preview.locator(".ai-litellm-migration__model", { hasText: "Mistral Small" })
   await expect(mistral).toContainText("External")
   await expect(mistral).toContainText("matches the legacy setting")
-  await expect(mistral).toContainText(/consent to send articles to an external provider/)
+  await expect(mistral).toContainText(/consent to send article text to an external provider/)
   await expect(mistral).toContainText(/consent to paid use/)
   const migrate = panel(page).getByRole("button", { name: "Migrate to managed policy" })
   await expect(migrate).toBeDisabled()

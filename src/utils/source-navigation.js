@@ -184,7 +184,7 @@ export const formatNavigationCountLabel = (
   }
 
   if (countType === "items") {
-    const unit = normalizedCount === 1 ? "item" : "items"
+    const unit = normalizedCount === 1 ? "story" : "stories"
     return `${safeLabel}, ${normalizedCount} ${unit}`
   }
 

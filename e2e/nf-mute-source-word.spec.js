@@ -17,7 +17,7 @@ const MENU_ITEM = "Mute source or word…"
 const HEADLINE = "Zeppelin sighting over the bay"
 const LONG_NAME =
   "Alpha Tech, the weekly journal of extraordinarily long publication names and of the people who write them"
-const NOTICE = /^\d+ articles? hidden by mutes$/
+const NOTICE = /^\d+ (?:story|stories) hidden by mutes$/
 
 const storedMutes = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("mutes-v1")))
 const hasEntry = async (page, id) => {
@@ -105,7 +105,7 @@ test.describe("NF-MUTE mute a source or a word", () => {
     await expect(cards(page).first()).toBeVisible()
     await expect(page.getByText("Zeppelin sighting over the bay")).toHaveCount(0)
     await expect(
-      page.getByRole("status").filter({ hasText: "2 articles hidden by mutes" }),
+      page.getByRole("status").filter({ hasText: "2 stories hidden by mutes" }),
     ).toBeVisible()
     await expect
       .poll(async () => {
@@ -132,9 +132,9 @@ test.describe("NF-MUTE mute a source or a word", () => {
     const input = dialog.getByRole("textbox", { name: "Word or phrase" })
     const status = dialog.getByRole("status")
     await input.fill("zepp")
-    await expect(status).toHaveText(/^None of \d+ recent articles has it\./)
+    await expect(status).toHaveText(/^None of \d+ recent stories has it\./)
     await input.fill("Zeppelin")
-    await expect(status).toHaveText(/^Would hide 4 of \d+ recent articles$/)
+    await expect(status).toHaveText(/^Would hide 4 of \d+ recent stories$/)
     await expect(dialog.getByRole("listitem")).toHaveText([HEADLINE, HEADLINE, HEADLINE])
     // Enter puts the keyboard away; muting stays a tap of its own.
     await input.press("Enter")
@@ -143,7 +143,7 @@ test.describe("NF-MUTE mute a source or a word", () => {
 
     await confirm.tap()
     await expect(dialog).toBeHidden()
-    await expect(page.getByRole("status").filter({ hasText: "4 articles hidden" })).toBeVisible()
+    await expect(page.getByRole("status").filter({ hasText: "4 stories hidden" })).toBeVisible()
     await expect(page.getByText(HEADLINE)).toHaveCount(0)
     const [stored] = await storedMutes(page)
     expect(stored).toMatchObject({ kind: "source-word", term: "zeppelin", feedId: 1 })
@@ -196,11 +196,11 @@ test.describe("NF-MUTE mute a source or a word", () => {
     const input = settings.getByRole("textbox", { name: "Word or phrase" })
     await input.fill("zeppelin")
     const preview = settings.locator(".mute-preview").getByRole("status")
-    await expect(preview).toHaveText(/^Would hide 3 of \d+ recent articles$/)
+    await expect(preview).toHaveText(/^Would hide 3 of \d+ recent stories$/)
 
     await settings.getByRole("combobox", { name: "Mute in" }).tap()
     await page.getByRole("option", { name: LONG_NAME }).tap()
-    await expect(preview).toHaveText(/^Would hide 2 of \d+ recent articles$/)
+    await expect(preview).toHaveText(/^Would hide 2 of \d+ recent stories$/)
     // The name of the source is whole, inside its field.
     const name = settings.locator(".mute-add-form__source .arco-select-view-value")
     await expect(name).toHaveText(LONG_NAME)

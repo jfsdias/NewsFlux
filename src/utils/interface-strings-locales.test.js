@@ -91,9 +91,9 @@ test("polyglot with locale pt-BR pluralises 0 as plural (only 1 is singular)", (
   )
   const ptPolyglot = new Polyglot({ locale: "pt-BR", phrases: ptPhrases })
 
-  assert.equal(ptPolyglot.t("sources.unread_count", { smart_count: 0 }), "0 artigos não lidos")
-  assert.equal(ptPolyglot.t("sources.unread_count", { smart_count: 1 }), "1 artigo não lido")
-  assert.equal(ptPolyglot.t("sources.unread_count", { smart_count: 5 }), "5 artigos não lidos")
+  assert.equal(ptPolyglot.t("sources.unread_count", { smart_count: 0 }), "0 notícias não lidas")
+  assert.equal(ptPolyglot.t("sources.unread_count", { smart_count: 1 }), "1 notícia não lida")
+  assert.equal(ptPolyglot.t("sources.unread_count", { smart_count: 5 }), "5 notícias não lidas")
   // Label keys keep their capitalization: the plural segment is the capitalized one.
   assert.equal(ptPolyglot.t("feed_table.health_disabled", { smart_count: 0 }), "Desativadas")
   assert.equal(ptPolyglot.t("feed_table.health_disabled", { smart_count: 1 }), "Desativada")

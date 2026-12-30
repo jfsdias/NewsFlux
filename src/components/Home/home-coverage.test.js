@@ -84,7 +84,7 @@ test("the counts line, the members, and Show separately with the right id", asyn
 
   assert.equal(
     toggleOf(container).getAttribute("aria-label"),
-    "2 sources · 2 articles. Show coverage",
+    "2 sources · 2 stories. Show coverage",
     "the counts line says how many sources and articles the group holds",
   )
   assert.equal(memberItems(container).length, 0, "the members stay closed until the toggle")

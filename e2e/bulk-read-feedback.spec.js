@@ -9,7 +9,7 @@ const DESKTOP = { width: 1280, height: 800 }
 // The list's button is always there: an offer is the usable one, none is the dim one.
 const undoButton = (page) =>
   page.getByRole("button", { name: "Undo", exact: true, disabled: false })
-const articleWord = (count) => (count === 1 ? "article" : "articles")
+const articleWord = (count) => (count === 1 ? "story" : "stories")
 
 const acknowledgedReadIds = async (mock, fromMutationIndex = 0) => {
   const mutations = await mock.mutations()
@@ -60,7 +60,7 @@ const expectAcknowledgedOnlyUndo = async ({ page, mock, batchRequests, expectedS
 
   await expect(
     page.getByText(
-      `${acknowledgedIds.length} articles confirmed as read before Mark all as read stopped in ${expectedScope}`,
+      `${acknowledgedIds.length} stories confirmed as read before Mark all as read stopped in ${expectedScope}`,
     ),
   ).toBeVisible()
   await expect(undoButton(page)).toBeVisible()
@@ -315,7 +315,7 @@ test("BULK-01C-2: Sidebar category Mark All reports its confirmed count and supp
   expect(acknowledgedIds.length).toBeGreaterThan(0)
   await expect(
     page.getByText(
-      `${acknowledgedIds.length} ${articleWord(acknowledgedIds.length)} marked as read in Tecnologia (Category)`,
+      `${acknowledgedIds.length} ${articleWord(acknowledgedIds.length)} marked as read in Tecnologia (Folder)`,
     ),
   ).toBeVisible()
   await undoButton(page).click()
@@ -407,7 +407,7 @@ test("BULK-01C-8: Sidebar category partial failure undoes only the acknowledged 
     page,
     mock,
     batchRequests,
-    expectedScope: "Tecnologia (Category)",
+    expectedScope: "Tecnologia (Folder)",
   })
   await expect
     .poll(async () => feedCounterRequestCount(mock))
@@ -432,7 +432,7 @@ test("BULK-01C-3: selected read reports the selected count and category scope", 
   await page.getByRole("button", { name: "Mark as read", exact: true }).click()
 
   await expect(
-    page.getByText("2 selected articles marked as read in Tecnologia (Category)"),
+    page.getByText("2 selected stories marked as read in Tecnologia (Folder)"),
   ).toBeVisible()
   await expect.poll(() => mock.readIds()).toEqual(expect.arrayContaining(selectedIds))
   await undoButton(page).click()
@@ -455,7 +455,7 @@ test("BULK-01C-4: relative read reports direction, confirmed count, and current 
     .getByRole("button", { name: /^More actions for / })
     .first()
     .click()
-  await page.getByRole("menuitem", { name: "Mark articles below as read" }).click()
+  await page.getByRole("menuitem", { name: "Mark stories below as read" }).click()
 
   await expect(page.locator(".nf-undo-status:not(:empty)")).toBeVisible()
   await expect.poll(() => acknowledgedReadIds(mock)).not.toEqual([])
@@ -464,7 +464,7 @@ test("BULK-01C-4: relative read reports direction, confirmed count, and current 
   expect(acknowledgedIds).not.toContain(anchorId)
   await expect(
     page.getByText(
-      `Marked ${acknowledgedIds.length} ${articleWord(acknowledgedIds.length)} below as read in All articles`,
+      `Marked ${acknowledgedIds.length} ${articleWord(acknowledgedIds.length)} below as read in All stories`,
     ),
   ).toBeVisible()
   await undoButton(page).click()
@@ -483,9 +483,7 @@ test("BULK-01C-5: full Footer Mark All failure shows scoped error without succes
   await expect(cards(page).first()).toBeVisible()
   await confirmFooterMarkAll(page)
 
-  await expect(
-    page.getByText("Could not mark articles as read in Alfa Tech (Source)"),
-  ).toBeVisible()
+  await expect(page.getByText("Could not mark stories as read in Alfa Tech (Source)")).toBeVisible()
   await expect(page.getByText(/marked as read in Alfa Tech \(Source\)/)).toBeHidden()
   await expect(undoButton(page)).toHaveCount(0)
   expect(await mock.readIds()).toEqual([])
@@ -501,7 +499,7 @@ test("BULK-01C-6: mark older read includes the category scope in feedback", asyn
     settings: { articleListLayout: "card", listTools: EVERY_LIST_TOOL, showStatus: "all" },
   })
   await expect(cards(page).first()).toBeVisible()
-  await page.getByRole("button", { name: "Mark older articles as read" }).click()
+  await page.getByRole("button", { name: "Mark older stories as read" }).click()
   await page.getByRole("menuitem", { name: "Older than 1 day" }).click()
   await expect(page.getByRole("dialog", { name: "Older than 1 day" })).toBeVisible()
   await page.getByRole("button", { name: "OK", exact: true }).click()
@@ -512,7 +510,7 @@ test("BULK-01C-6: mark older read includes the category scope in feedback", asyn
   expect(acknowledgedIds.length).toBeGreaterThan(0)
   await expect(
     page.getByText(
-      `${acknowledgedIds.length} older ${articleWord(acknowledgedIds.length)} marked as read in Tecnologia (Category)`,
+      `${acknowledgedIds.length} older ${articleWord(acknowledgedIds.length)} marked as read in Tecnologia (Folder)`,
     ),
   ).toBeVisible()
   await undoButton(page).click()

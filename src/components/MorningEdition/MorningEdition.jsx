@@ -1,5 +1,5 @@
 import { Message } from "@arco-design/web-react"
-import { IconLeft, IconRight, IconThunderbolt } from "@arco-design/web-react/icon"
+import { IconLeft, IconRight } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -715,10 +715,6 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
                 <span style={{ transform: `scaleX(${progressRatio})` }} />
               </div>
             </div>
-            <p className="morning-desk-provenance">
-              <IconThunderbolt aria-hidden="true" />
-              {polyglot.t("morning_edition.summary_provenance")}
-            </p>
           </div>
         </div>
         {announcer}

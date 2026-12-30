@@ -401,7 +401,7 @@ test("STORY-PAGE-C-same-photo: the room kept for a late failure ends with its st
       performance.now = () => now
     })
     const asked = page.waitForRequest("**/img/601.png?**")
-    await page.getByTestId("reader-rail").getByRole("button", { name: "Next article" }).click()
+    await page.getByTestId("reader-rail").getByRole("button", { name: "Next story" }).click()
     await expect(page).toHaveURL(/\/all\/entry\/602$/u)
     await asked
     await expect(hero.getByRole("heading", { level: 1 })).toContainText("A fern survey")
@@ -781,7 +781,7 @@ const openSearch = async (page) => {
     .getByRole("button", { name: /^Search(?::|$)/u })
     .first()
     .tap()
-  return page.getByRole("textbox", { name: "Search article titles and content" })
+  return page.getByRole("textbox", { name: "Search story titles and text" })
 }
 
 for (const device of DEVICES) {

@@ -110,7 +110,7 @@ test("NOT-NEWS-13-420: from a story of Home's row the reader goes to the next on
   await toggle(page).tap()
   await asideRow(page, 706).locator("a.article-entry").tap()
   await expect(page).toHaveURL(/\/entry\/706$/)
-  await page.getByRole("button", { name: "Next article" }).first().tap()
+  await page.getByRole("button", { name: "Next story" }).first().tap()
   await expect(page).toHaveURL(/\/entry\/708$/)
   await page.goBack()
   await expect(asideRow(page, 706)).toBeVisible()

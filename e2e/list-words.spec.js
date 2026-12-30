@@ -62,7 +62,7 @@ test("LIST-WORDS-A: phone counts keep their word and Refresh always gives the ag
         const row = page.locator(".list-header-row-secondary")
         const label = row.locator(".list-header-count")
         const number = count > 9999 ? "12k" : count.toLocaleString(language)
-        const word = pt ? (count < 2 && count > 0 ? "não lido" : "não lidos") : "unread"
+        const word = pt ? (count < 2 && count > 0 ? "não lida" : "não lidas") : "unread"
         await expect(label).toContainText(number)
         await expect(label.locator(".list-header-count-word")).toHaveText(word)
         await expect(label.locator(".list-header-count-word")).toHaveCSS("opacity", "1")

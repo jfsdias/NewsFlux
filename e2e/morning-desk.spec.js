@@ -112,7 +112,7 @@ for (const [width, viewport] of [
       await expect(action(page, "Previous page")).toBeDisabled()
       await expect(action(page, "Undo")).toBeDisabled()
       await expect(deck(page).getByTestId("magazine-indicator")).toHaveText(/^Cities · 1 \/ \d+$/)
-      await expect(deck(page)).toContainText("Summary · NewsFlux")
+      await expect(deck(page)).not.toContainText("Summary · NewsFlux")
 
       const geometry = await deskGeometry(page)
       const minimum = DECK_MINIMUM[width]

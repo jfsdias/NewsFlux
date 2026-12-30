@@ -43,6 +43,7 @@ import {
   summarizeFeedHealth,
 } from "@/utils/feed-health"
 import filterFeedsByQuery from "@/utils/feed-search"
+import { FEED_TABLE_COMPONENTS } from "@/utils/feed-table-roles"
 import createSetter from "@/utils/nanostores"
 import sleep from "@/utils/time"
 import "./FeedList.css"
@@ -705,6 +706,7 @@ const FeedList = () => {
         borderCell={true}
         className="feed-table"
         columns={columns}
+        components={FEED_TABLE_COMPONENTS}
         data={tableData}
         loading={!catalogLoadState.hasSnapshot && !catalogLoadState.error}
         pagination={pagination}

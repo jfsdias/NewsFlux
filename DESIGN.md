@@ -514,6 +514,28 @@ system.
   the technical address ("Feed URL"), or what a website lacks ("No feed found").
 - Every new string ships in both locales and is checked at 430 px in pt-BR.
 
+### Words [owner, 2026-12-30]
+
+One thing has one name, in both languages. `src/utils/words.test.js` fails on a locale text with a word
+of the last column, unless its key is on the short exception list there, with the reason.
+
+| Thing                                                | en-US                            | pt-BR                                 | Never                                                   |
+| ---------------------------------------------------- | -------------------------------- | ------------------------------------- | ------------------------------------------------------- |
+| An item of news in a list, a count, an action        | story, stories                   | notícia, notícias                     | article, entry, item (artigo, entrada)                  |
+| The text of the story that is open, and how it looks | article, article text            | texto                                 |                                                         |
+| A group of sources                                   | folder                           | pasta                                 | category (categoria)                                    |
+| Who publishes                                        | source                           | fonte                                 | feed, provider ("feed address" for its address)         |
+| Its page on the web                                  | Open original                    | Abrir original                        | open source link, original link, external link, website |
+| The whole text brought by the app                    | Get full text; Full text (state) | Buscar texto completo; Texto completo | fetch original content                                  |
+| Where the news and the account live                  | your server                      | seu servidor                          | Miniflux, gateway, operator, instance, snapshot         |
+| This app                                             | NewsFlux                         | NewsFlux                              | ReactFlux                                               |
+| Keep                                                 | Save, Saved                      | Salvar, Salvas                        | star, favorite, bookmark                                |
+| Not read yet                                         | unread                           | não lidas                             | new (new means arrived now)                             |
+
+`Miniflux` stays on the sign-in page, in About, in "Miniflux settings" / "More options in Miniflux",
+in the API key texts and in the version message. LiteLLM and gateway words stay only in the
+administrator's section, `Server AI (LiteLLM)`. Shortcuts exist only on an iPhone, iPad or Mac.
+
 ## 9. Quality gate
 
 A change to anything in this file is done when:

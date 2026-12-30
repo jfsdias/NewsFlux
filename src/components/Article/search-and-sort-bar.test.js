@@ -139,7 +139,7 @@ test("with one button picked, it is in the rail and the others are in More", asy
     "Mark all as read",
     "Select",
     "Date",
-    "Mark older articles as read",
+    "Mark older stories as read",
     "Choose buttons",
   ])
 })
@@ -158,7 +158,7 @@ test("with none picked, the rail is empty and More holds every action plus Choos
     "Select",
     "Date",
     "Sort",
-    "Mark older articles as read",
+    "Mark older stories as read",
     "Choose buttons",
   ])
 })

@@ -57,7 +57,7 @@ test("the picker offers all seven", async () => {
       "Date",
       "Sort",
       "Select",
-      "Mark older articles as read",
+      "Mark older stories as read",
       "Refresh",
       "Mark all as read",
     ],
@@ -88,7 +88,7 @@ test("an empty pick is allowed: only More stays", async () => {
     "Date",
     "Sort",
     "Select",
-    "Mark older articles as read",
+    "Mark older stories as read",
     "Refresh",
     "Mark all as read",
   ]) {

@@ -233,6 +233,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("IMMERSIVE-") &&
         !id.startsWith("DISCOVER-") &&
         !id.startsWith("ON-DEVICE-") &&
+        !id.startsWith("WORDS-") &&
         !id.startsWith("READ-GESTURE-") &&
         !id.startsWith("LIST-SCROLL-") &&
         !id.startsWith("AUDIT-FIX-") &&
@@ -316,7 +317,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 186)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 187)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-REST-")).length, 39)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-WORDS-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
@@ -408,6 +409,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DISCOVER-")).length, 18)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("ON-DEVICE-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READ-GESTURE-")).length, 9)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("WORDS-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-SCROLL-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-FIX-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-READER-")).length, 39)
@@ -978,6 +980,7 @@ test("the frozen scenario inventory exactly matches discovered Playwright test i
         "NF-0601-DUO-OPEN-FOLD",
         "READER-CHIPS-5-951",
         "READER-CHIPS-7",
+        "WORDS-3",
       ].toSorted(),
     )
     assert.equal(new Set(discoveredIds).size, expectedIds.length)

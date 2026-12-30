@@ -98,7 +98,7 @@ test("a 404 outside an entry detail route does not change route or article state
 })
 
 const unavailableEntryPhrases = {
-  "en-US": "This article is no longer available.",
+  "en-US": "This story is no longer available.",
 }
 
 test("provides unavailable-article feedback in every shipped locale", () => {

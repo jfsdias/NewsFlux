@@ -214,7 +214,7 @@ Buttons are the contract; gestures and keys are accelerators. Every action annou
   otherwise a persisted header toggle "Desk mode" (icon: laptop).
 - Top segment: compact card (image left, headline 2 lines, 1-line excerpt). Bottom segment: control deck
   of 4 DeckButtons (≥200×150 inner, icon 32 + label + accelerator hint), undo toast above the deck,
-  progress + `Summary · NewsFlux` provenance line. Open = focused/primary (wider).
+  progress line. Open = focused/primary (wider).
 - Nothing interactive across the hinge band.
 
 ## Stage 3 — Reader hold-to-summarize

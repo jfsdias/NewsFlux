@@ -10,7 +10,7 @@ import useServerAiReady from "@/hooks/useServerAiReady"
 import { isNative } from "@/platform/runtime"
 import { deviceIntelligenceState } from "@/store/nativeAppState"
 import { settingsState, updateSettings } from "@/store/settingsState"
-import { canRunShortcuts, openShortcutUrl } from "@/utils/shortcut-launch"
+import { canRunShortcuts, offersShortcuts, openShortcutUrl } from "@/utils/shortcut-launch"
 import {
   buildShortcutPayload,
   buildShortcutPrompt,
@@ -144,12 +144,17 @@ const SummaryEngineSetting = () => {
   const [nameDraft, setNameDraft] = useState(null)
   const guideId = useId()
   const nameId = useId()
-  const shortcut = !isNative && aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
+  const shortcutOffered = !isNative && offersShortcuts()
+  const stored =
+    aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT && !shortcutOffered
+      ? SUMMARY_ENGINE_SERVER
+      : aiSummaryEngine
+  const shortcut = stored === SUMMARY_ENGINE_SHORTCUT
   const { name: deviceName, summarize, translate } = useStore(deviceIntelligenceState)
   const deviceReady = summarize || translate
   // Always true on the web, where this page does not exist without the server.
   const serverReady = useServerAiReady()
-  const engine = serverReady ? aiSummaryEngine : SUMMARY_ENGINE_DEVICE
+  const engine = serverReady ? stored : SUMMARY_ENGINE_DEVICE
 
   const commitName = () => {
     if (nameDraft !== null) {
@@ -180,11 +185,11 @@ const SummaryEngineSetting = () => {
             <Radio disabled={!deviceReady} value={SUMMARY_ENGINE_DEVICE}>
               {polyglot.t("article_intelligence.engine_device", { name: deviceName })}
             </Radio>
-          ) : (
+          ) : shortcutOffered ? (
             <Radio value={SUMMARY_ENGINE_SHORTCUT}>
               {polyglot.t("article_intelligence.engine_shortcut")}
             </Radio>
-          )}
+          ) : null}
         </Radio.Group>
         {/* What the phone's AI does when it is the choice, or why it cannot be. */}
         {isNative && (engine === SUMMARY_ENGINE_DEVICE || !summarize) && (

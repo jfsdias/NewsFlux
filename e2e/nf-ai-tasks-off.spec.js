@@ -41,7 +41,7 @@ test("AI-TAP-1: with AI off there is no Brief me, no Translate, and no AI reques
     await expect(bar).toBeVisible()
     await bar.getByRole("button", { name: "More actions", exact: true }).click()
     const sheet = page.getByRole("dialog", { name: "More", exact: true })
-    await expect(sheet.getByRole("button", { name: "Open source link in new tab" })).toBeVisible()
+    await expect(sheet.getByRole("button", { name: "Open original" })).toBeVisible()
     await expect(sheet.getByRole("button", { name: "Translate with AI" })).toHaveCount(0)
     await page.keyboard.press("Escape")
     await expect(page.getByTestId("article-translation-banner")).toHaveCount(0)

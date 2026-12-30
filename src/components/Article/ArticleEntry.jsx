@@ -413,23 +413,6 @@ const ArticleEntry = ({
         triggerProps={cardActionTriggerProps}
         droplist={
           <Menu {...menuProps} className="mobile-action-menu" id={contextMenuId}>
-            <Menu.Item key={menuOpenAction.key} onClick={menuOpenAction.onClick}>
-              <div className="settings-menu-item">
-                <span>{menuOpenAction.label}</span>
-                {menuOpenAction.icon}
-              </div>
-            </Menu.Item>
-
-            <Divider style={{ margin: "4px 0" }} />
-
-            {storyCopies.menuItem}
-            {prominence && (
-              <Menu.Item key="prominence" onClick={() => setShowReasons(true)}>
-                <div className="settings-menu-item prominence-action">
-                  {polyglot.t("prominence.why")}
-                </div>
-              </Menu.Item>
-            )}
             <Menu.Item key="toggle-status" onClick={() => handleToggleStatus(entry)}>
               <div className="settings-menu-item">
                 <span>
@@ -460,6 +443,16 @@ const ArticleEntry = ({
               </div>
             </Menu.Item>
 
+            <Menu.Item key={menuOpenAction.key} onClick={menuOpenAction.onClick}>
+              <div className="settings-menu-item">
+                <span>{menuOpenAction.label}</span>
+                {menuOpenAction.icon}
+              </div>
+            </Menu.Item>
+
+            <Divider style={{ margin: "4px 0" }} />
+
+            {storyCopies.menuItem}
             {hasIntegrations && (
               <Menu.Item
                 key="save-to-third-party-services"
@@ -520,6 +513,14 @@ const ArticleEntry = ({
                 <IconArrowDown aria-hidden="true" />
               </div>
             </Menu.Item>
+
+            {prominence && (
+              <Menu.Item key="prominence" onClick={() => setShowReasons(true)}>
+                <div className="settings-menu-item prominence-action">
+                  {polyglot.t("prominence.why")}
+                </div>
+              </Menu.Item>
+            )}
           </Menu>
         }
       >

@@ -211,7 +211,7 @@ test("SETTINGS-PANES-turn: turning the Fold keeps the open page, or goes to the 
   await page.setViewportSize(TABLET_SIDEWAYS)
   await expect(dialog.locator(".custom-tabs")).toBeVisible()
   await expect(dialog.getByRole("tab", { selected: true })).toHaveText("Appearance")
-  await dialog.getByRole("tab", { name: "Categories" }).tap()
+  await dialog.getByRole("tab", { name: "Folders" }).tap()
   await page.setViewportSize(TABLET_UPRIGHT)
   await expect(view).toHaveAttribute("data-settings-page", "categories")
   expect(errors).toEqual([])
@@ -250,7 +250,7 @@ test("SETTINGS-PANES-layouts: the list layouts are pictures, two by two or in a 
 }) => {
   const { page, dialog, errors } = await openSettings(openApp, { width: 475, height: 751 })
   await row(dialog, "appearance").tap()
-  const group = dialog.getByRole("group", { name: "Article list layout" })
+  const group = dialog.getByRole("group", { name: "Story list layout" })
   const radios = group.getByRole("radio")
   await expect(radios).toHaveCount(4)
   await expect(group.getByRole("radio", { name: "Editorial" })).toBeChecked()
@@ -261,7 +261,7 @@ test("SETTINGS-PANES-layouts: the list layouts are pictures, two by two or in a 
         (nodes) => new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().top))).size,
       )
   expect(await lines()).toBe(2)
-  await expect(group).toHaveAccessibleDescription("Choose how articles are arranged in the list")
+  await expect(group).toHaveAccessibleDescription("Choose how stories are arranged in the list")
   expect(await sidewaysOverflow(dialog)).toEqual([])
 
   await page.setViewportSize(FOLD_SIDEWAYS)

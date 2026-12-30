@@ -40,7 +40,8 @@ import {
   SUMMARY_SECTIONS,
 } from "@/utils/article-intelligence-profile"
 import { getAuthSessionKey } from "@/utils/auth"
-import { canRunShortcuts } from "@/utils/shortcut-launch"
+import { formatModelPrice } from "@/utils/model-price"
+import { canRunShortcuts, offersShortcuts } from "@/utils/shortcut-launch"
 import {
   SUMMARY_ENGINE_DEVICE,
   SUMMARY_ENGINE_SERVER,
@@ -56,35 +57,18 @@ import "./ArticleIntelligence.css"
 
 const LANGUAGE_REFOCUS_WINDOW_MS = 600
 
-// Closed mapping from catalog price states to messages; unknown states never show a price.
-const PRICE_MESSAGES = {
-  verified_zero: "article_intelligence.price_verified_zero",
-  verified_paid: "article_intelligence.price_verified_paid",
-  operator_declared_zero: "article_intelligence.price_declared_zero",
-  operator_declared_paid: "article_intelligence.price_declared_paid",
-  gateway_published_only: "article_intelligence.price_gateway_only",
-}
-
-const formatPrice = (polyglot, pricing) => {
-  if (pricing.status === "mismatch") {
-    return polyglot.t("article_intelligence.price_mismatch")
-  }
-  const key = PRICE_MESSAGES[pricing.status]
-  if (!key || pricing.input_usd_per_million === null || pricing.output_usd_per_million === null) {
-    return polyglot.t("article_intelligence.price_not_verified")
-  }
-  return polyglot.t(key, {
-    input: pricing.input_usd_per_million,
-    output: pricing.output_usd_per_million,
-  })
-}
-
+// "LiteLLM" is the server's gateway, not who makes the model, so it is left out.
 const availabilityLine = (polyglot, model) =>
-  `${model.provider} · ${
-    model.available
-      ? polyglot.t("article_intelligence.model_available")
-      : polyglot.t(`article_intelligence.reason_${model.unavailableReason}`)
-  }`
+  [
+    model.provider === "LiteLLM" ? null : model.provider,
+    polyglot.t(
+      model.available
+        ? "article_intelligence.model_available"
+        : "article_intelligence.model_not_available",
+    ),
+  ]
+    .filter(Boolean)
+    .join(" · ")
 
 const optionLabel = (polyglot, option) => {
   switch (option.type) {
@@ -112,7 +96,7 @@ const ModelDetails = ({ model, polyglot, showId = false }) => (
       {showId ? ` · ${model.id}` : ""}
     </span>
     {model.pricing.status !== "gateway_governed" && (
-      <span>{formatPrice(polyglot, model.pricing)}</span>
+      <span>{formatModelPrice(polyglot, model.pricing)}</span>
     )}
     {model.limits.max_output_tokens !== null && (
       <span>
@@ -229,7 +213,7 @@ const ArticleIntelligence = () => {
   const fallbackOptions = buildFallbackModelOptions(catalog, primaryId, aiSummaryFallbackModel).map(
     (option) => withTexts(option),
   )
-  // Provider, availability, price, limits and notices: for the chosen model only.
+  // Maker, availability, price, limits and notices: for the chosen model only.
   const primaryDetails = primaryEntry ? (
     <ModelDetails
       model={primaryEntry}
@@ -530,6 +514,9 @@ const ArticleIntelligence = () => {
                     `article_intelligence.language_${aiSummaryLanguage.replace("-", "_")}`,
                   ),
                 })}
+                {!isNative &&
+                  offersShortcuts() &&
+                  ` ${polyglot.t("article_intelligence.language_server_note_shortcut")}`}
               </Typography.Text>
             )}
         </SettingItem>

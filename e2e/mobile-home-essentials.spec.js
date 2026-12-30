@@ -125,7 +125,7 @@ for (const viewport of [
       await expect(items(page)).toHaveCount(viewport.expectedItems)
       await expect(page.getByRole("button", { name: /(Show|Hide) coverage$/ })).toHaveCount(0)
       await expect(essentials(page).locator(".home-section-sub")).toHaveText(
-        /^5 articles from \d+ sources?$/,
+        /^5 stories from \d+ sources?$/,
       )
 
       // No internal scores or preference numbers anywhere in the section.
@@ -281,7 +281,7 @@ for (const scheme of ["light", "dark"]) {
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText("last 24 hours")
     await expect(dialog).toContainText("without AI")
-    await expect(dialog).toContainText("Articles with the same link, or matching headlines")
+    await expect(dialog).toContainText("Copies with the same link, or matching headlines")
     await expect(dialog).not.toContainText("share one headline")
     await expect(dialog).not.toContainText(/score|rank/i)
     // The sheet animates in: wait for it to settle at the bottom edge before measuring its bounds,
@@ -335,7 +335,7 @@ test("HOME-ESS-4: 'Show Essentials' is on by default, remembered, and preference
   await expect(switchControl).not.toBeChecked()
   await page.keyboard.press("Escape")
   await expect(essentials(page)).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "View loaded articles" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "View loaded stories" })).toHaveCount(0)
   await expect(page.getByText("Essentials is hidden.")).toBeVisible()
   await page.reload()
   await expect(page.getByText("Essentials is hidden.")).toBeVisible()
@@ -397,10 +397,10 @@ test("HOME-ESS-6: loading, error and empty states for Essentials", async ({ open
     await route.fulfill({ response, json: body })
   })
   await quiet.page.reload()
-  await expect(quiet.page.getByText("No articles from the last 24 hours yet.")).toBeVisible()
+  await expect(quiet.page.getByText("No stories from the last 24 hours yet.")).toBeVisible()
   await expect(items(quiet.page)).toHaveCount(0)
-  await quiet.page.getByRole("button", { name: "View loaded articles" }).click()
-  const loaded = quiet.page.getByRole("dialog", { name: "Loaded articles" })
+  await quiet.page.getByRole("button", { name: "View loaded stories" }).click()
+  const loaded = quiet.page.getByRole("dialog", { name: "Loaded stories" })
   await expect(loaded.locator(".home-essentials-loaded-list a").first()).toBeVisible()
   await quiet.page.keyboard.press("Escape")
 
@@ -520,7 +520,7 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
       await route.fulfill({ response, json: body })
     })
     await page.reload()
-    const trigger = page.getByRole("button", { name: "View loaded articles" })
+    const trigger = page.getByRole("button", { name: "View loaded stories" })
     await expect(trigger).toBeVisible()
     await page.waitForLoadState("networkidle")
     const requestsBefore = await mock.requests()
@@ -528,9 +528,9 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     page.on("request", (request) => newRequests.push(request.url()))
     await trigger.focus()
     await page.keyboard.press("Enter")
-    const dialog = page.getByRole("dialog", { name: "Loaded articles" })
+    const dialog = page.getByRole("dialog", { name: "Loaded stories" })
     await expect(dialog).toBeVisible()
-    await expect(dialog).toContainText("Articles not yet loaded are not shown")
+    await expect(dialog).toContainText("Stories not yet loaded are not shown")
     const links = dialog.locator(".home-essentials-loaded-list a")
     await expect(links).toHaveCount(260)
     // Reach the first link from the opening focus using only keyboard navigation.
@@ -654,9 +654,9 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
 
     // Selecting a loaded article must dismiss the sheet and leave the reader usable.
     const journey = await openHome(openApp, { viewport: { ...viewport, touch: true } })
-    const journeyTrigger = journey.page.getByRole("button", { name: "View loaded articles" })
+    const journeyTrigger = journey.page.getByRole("button", { name: "View loaded stories" })
     await journeyTrigger.tap()
-    const journeyDialog = journey.page.getByRole("dialog", { name: "Loaded articles" })
+    const journeyDialog = journey.page.getByRole("dialog", { name: "Loaded stories" })
     const article = journeyDialog.locator(".home-essentials-loaded-list a").first()
     await expect(article).toBeVisible()
     await article.click({ modifiers: ["Control"] })
@@ -680,8 +680,8 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
       viewport: { ...viewport, touch: true },
       settings: { openSourceOnCardClick: true },
     })
-    await external.page.getByRole("button", { name: "View loaded articles" }).tap()
-    const externalDialog = external.page.getByRole("dialog", { name: "Loaded articles" })
+    await external.page.getByRole("button", { name: "View loaded stories" }).tap()
+    const externalDialog = external.page.getByRole("dialog", { name: "Loaded stories" })
     const externalLink = externalDialog.locator(".home-essentials-loaded-list a").first()
     await expect(externalLink).toHaveAttribute("target", "_blank")
     await external.context.route("https://**", (route) => route.abort())
