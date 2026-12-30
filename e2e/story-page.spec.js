@@ -393,6 +393,11 @@ test("STORY-PAGE-C-same-photo: the room kept for a late failure ends with its st
     await page.waitForTimeout(350)
     fail()
     await expect(hero).toHaveAttribute("data-reserved", "")
+    // From here on every failure is at once, however busy the machine is.
+    await page.evaluate(() => {
+      const now = performance.now()
+      performance.now = () => now
+    })
     const asked = page.waitForRequest("**/img/601.png?**")
     await page.getByTestId("reader-rail").getByRole("button", { name: "Next article" }).click()
     await expect(page).toHaveURL(/\/all\/entry\/602$/u)
@@ -905,6 +910,8 @@ for (const device of DEVICES) {
     const rows = await buttonRows(player)
     console.log(`Rows ${device.name}: ${JSON.stringify(rows)}`)
     expect(rows.length).toBeLessThanOrEqual(2)
+    const seek = await box(player.locator('input[data-plyr="seek"]'))
+    expect(seek.width).toBeGreaterThanOrEqual(130)
 
     const settings = player.locator('.plyr__menu > button[data-plyr="settings"]')
     await settings.click()
@@ -934,29 +941,50 @@ for (const device of DEVICES) {
   })
 }
 
-test("STORY-PAGE-D-video-narrow: the large Play is whole or gone, never under the controls", async ({
+test("STORY-PAGE-D-video-widths: whatever the width, the seek bar has room and the large Play is whole or gone", async ({
   mock,
   openApp,
 }) => {
   await mock.dataset("morning")
   for (const { width, airPlay, isLarge } of [
-    { width: 375, airPlay: true, isLarge: true },
-    { width: 344, airPlay: false, isLarge: true },
     { width: 320, airPlay: true, isLarge: false },
+    { width: 344, airPlay: false, isLarge: true },
+    { width: 375, airPlay: true, isLarge: true },
+    { width: 620, airPlay: true, isLarge: true },
+    { width: 669, airPlay: true, isLarge: true },
+    { width: 720, airPlay: true, isLarge: true },
+    { width: 1600, airPlay: true, isLarge: true },
   ]) {
-    const page = await openDevice(openApp, { name: "narrow", width, height: 760, insets: {} })
+    const page = await openDevice(openApp, { name: "width", width, height: 760, insets: {} })
     if (airPlay) {
       await declareAirPlay(page)
     }
     const player = await openVideoStory(page, mock)
     const large = player.locator(".plyr__control--overlaid")
-    console.log(`Narrow ${width}: ${JSON.stringify(await buttonRows(player))}`)
+    const [frame, seek, rows] = await Promise.all([
+      box(player),
+      box(player.locator('input[data-plyr="seek"]')),
+      buttonRows(player),
+    ])
+    console.log(
+      `Width ${width}: player ${frame.width}, seek ${seek.width}, ${JSON.stringify(rows)}`,
+    )
+    expect(seek.width, `${width}px`).toBeGreaterThanOrEqual(130)
     if (isLarge) {
       await expect.poll(() => isWhollyInReach(large), `${width}px`).toBe(true)
     } else {
       await expect(large, `${width}px`).toBeHidden()
       expect(await inReach(player.locator('.plyr__controls > [data-plyr="play"]'))).toBe(true)
     }
+    // The longest menu opens inside the screen, and what does not fit scrolls.
+    await player.locator('.plyr__menu > button[data-plyr="settings"]').click()
+    await player.getByRole("menuitem", { name: /^Speed/u }).click()
+    const speeds = player.locator(".plyr__menu__container [role=menu]:visible")
+    await expect(speeds.getByRole("menuitemradio").first()).toBeVisible()
+    await atRest(speeds)
+    const menu = await box(player.locator(".plyr__menu__container"))
+    expect(menu.top, `${width}px`).toBeGreaterThanOrEqual(0)
+    expect(menu.left, `${width}px`).toBeGreaterThanOrEqual(0)
     await page.close()
   }
 })

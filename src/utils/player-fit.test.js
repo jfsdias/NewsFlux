@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 // eslint-disable-next-line import/extensions -- Node ESM tests require the explicit source extension.
-import { getBigPlayMiddle } from "./big-play.js"
+import { getBigPlayMiddle } from "./player-fit.js"
 
 const SIZE = 48
 

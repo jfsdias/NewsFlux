@@ -1088,7 +1088,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "STORY-PAGE-D-lists-zfold8-open", state: "PASSED" },
   { id: "STORY-PAGE-D-chips-zfold8-open", state: "PASSED" },
   { id: "STORY-PAGE-D-story-zfold8-open", state: "PASSED" },
-  { id: "STORY-PAGE-D-video-narrow", state: "PASSED" },
+  { id: "STORY-PAGE-D-video-widths", state: "PASSED" },
   { id: "STORY-PAGE-A-shortcut-en-US", state: "PASSED" },
   { id: "STORY-PAGE-A-shortcut-pt-BR", state: "PASSED" },
 ]
