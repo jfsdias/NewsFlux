@@ -12,6 +12,7 @@ import {
 import { getSettings } from "@/store/settingsState"
 import scheduleWhenIdle from "@/utils/idle-callback"
 import { isLeavingBefore, trackChange } from "@/utils/offline/change-tracking"
+import { endOpening, isSilentOpening, OPENING_LIMIT_MS } from "@/utils/offline/opening"
 import { isLeftUnanswered, isServerThere, noteSlowConnection } from "@/utils/offline/server-silence"
 import { mayHaveWaitingChanges } from "@/utils/offline/waiting-hint"
 import { isNetworkUnavailableError } from "@/utils/safe-request-error"
@@ -71,7 +72,8 @@ const serveOffline = async (read, networkError) => {
 // How long the server still has to answer, once it is known to be away, before the copy does.
 const AWAY_LIMIT_MS = 1000
 
-const isWithoutAnswer = (request) =>
+const isWithoutAnswer = async (request) =>
+  (await isSilentOpening(request)) ||
   isLeftUnanswered(request, offlineState.get().unreachable ? { limit: AWAY_LIMIT_MS } : {})
 
 // The copy stood in for `request`; its answer still tells that the server is back, or only slow.
@@ -132,10 +134,12 @@ export const withOfflineFallback = async (request, read) => {
 
   try {
     const result = await requested
+    endOpening()
     markServerReachable()
     return result
   } catch (error) {
     if (!isNetworkUnavailableError(error)) {
+      endOpening()
       throw error
     }
     return serveOffline(read, error)
@@ -322,12 +326,9 @@ export const resumeOfflineSession = async () => {
   return version ?? null
 }
 
-// How long the check on opening may take before the app opens on the copy.
-const OPENING_LIMIT_MS = 5000
-
 /**
- * The server check that the app makes before it opens. Without a connection, or without an answer
- * for a few seconds, an account with saved articles opens on its copy: `{ status: "offline",
+ * The server check that the app makes before it opens on a server it has not verified yet, or with
+ * changes still to send. Without a connection, or without an answer for a few seconds, an account with saved articles opens on its copy: `{ status: "offline",
  * version }`. The server was verified when that copy was made.
  */
 export const checkServerOrOpenOffline = async (check) => {

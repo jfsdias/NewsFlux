@@ -7,6 +7,7 @@ import {
   getIntegrationsStatus,
   getTodayEntries,
 } from "@/apis"
+import { authState } from "@/store/authState"
 import {
   commitCatalogData,
   commitCountsData,
@@ -23,6 +24,7 @@ import {
   isEntryMutationSnapshotCurrent,
   waitForEntryMutations,
 } from "@/utils/entry-mutation-state"
+import { rememberSession } from "@/utils/session-memory"
 
 const RESOURCE_NAMES = ["catalog", "counts", "identity", "serverInfo"]
 
@@ -46,6 +48,11 @@ const loadIdentity = async () => {
   }
 
   return currentUser
+}
+
+const commitIdentity = (currentUser) => {
+  commitIdentityData(currentUser)
+  rememberSession(authState.get(), { user: currentUser })
 }
 
 const loadCounts = async (includeEntrySummary) => {
@@ -216,7 +223,7 @@ const createAppDataCoordinator = () => {
     )
 
   const refreshIdentity = (options) =>
-    runResource("identity", loadIdentity, commitIdentityData, options)
+    runResource("identity", loadIdentity, commitIdentity, options)
 
   const refreshServerInfo = (options) =>
     runResource(

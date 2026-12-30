@@ -12,6 +12,8 @@ const createDefaultValue = () => ({
   // Read, unread and star changes saved on this device and not yet confirmed by the server.
   pendingCount: 0,
   syncing: false,
+  // The app has just opened and the server takes its time to answer anything.
+  connecting: false,
 })
 
 export const offlineState = map(createDefaultValue())
@@ -31,6 +33,8 @@ export const applyPendingEntryChanges = (entry) => {
 }
 
 export const setOfflineAvailable = (available) => offlineState.setKey("available", available)
+
+export const setConnecting = (connecting) => offlineState.setKey("connecting", connecting)
 
 export const setOfflineSyncing = (syncing) => offlineState.setKey("syncing", syncing)
 

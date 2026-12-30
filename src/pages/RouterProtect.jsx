@@ -27,7 +27,12 @@ import {
   logoutSession,
   resetSessionData,
 } from "@/utils/session"
+import { rememberSession } from "@/utils/session-memory"
+import { openOnVerifiedServer } from "@/utils/verified-server"
 import "./RouterProtect.css"
+
+// This page's code arrives before the first screen, whatever address the app opens on.
+openOnVerifiedServer()
 
 const INITIAL_CHECK_STATE = { status: "checking" }
 
@@ -278,30 +283,25 @@ const RouterProtect = () => {
           if (!isActive) {
             return
           }
+          rememberSession({ server, username }, { version: result.version })
           setVerifiedServer({ authSessionKey, version: result.version })
           return
         }
 
         if (result.status === "unsupported") {
           // The server answers but is too old for NewsFlux: sign out and delete this session's
-          // key (fail-open; a key that cannot be deleted now is deleted at the next sign-in).
-          await endSessionRevokingKey({
-            // Right after the session is cleared, in the same task, so the login page gets the
-            // compatibility error.
-            onAfterClear: () =>
-              void navigate("/login", {
-                replace: true,
-                state: {
-                  compatibilityError: {
-                    minimumVersion: result.minimumVersion,
-                    reason: result.status,
-                    server,
-                    version: result.version,
-                  },
-                  from: currentLocation,
-                },
-              }),
+          // key (fail-open; a key that cannot be deleted now is deleted at the next sign-in). The
+          // reason stays here for the sign-in page, which shows as soon as the session is gone.
+          setCheckState({
+            ...INITIAL_CHECK_STATE,
+            refusal: {
+              minimumVersion: result.minimumVersion,
+              reason: result.status,
+              server,
+              version: result.version,
+            },
           })
+          await endSessionRevokingKey()
           return
         }
 
@@ -359,7 +359,9 @@ const RouterProtect = () => {
   ])
 
   if (!hasValidAuth) {
-    return <Navigate replace state={{ from: currentLocation }} to="/login" />
+    // The sign-in page says why the session ended, when it was the server's version.
+    const { refusal: compatibilityError } = checkState
+    return <Navigate replace state={{ compatibilityError, from: currentLocation }} to="/login" />
   }
 
   const handleLogout = async () => {

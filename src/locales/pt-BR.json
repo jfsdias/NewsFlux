@@ -992,6 +992,7 @@
     "back_to_list": "Voltar à lista"
   },
   "offline": {
+    "status_connecting": "Conectando ao seu servidor…",
     "status_offline": "Offline · artigos baixados",
     "status_offline_pending": "Offline · %{smart_count} alteração para sincronizar |||| Offline · %{smart_count} alterações para sincronizar",
     "status_pending": "%{smart_count} alteração para sincronizar |||| %{smart_count} alterações para sincronizar",

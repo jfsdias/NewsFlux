@@ -602,7 +602,6 @@ export const logoutWithKeyRevocation = async ({
   auth = authState.get(),
   rawFetch = ofetch.raw,
   onClearSession = clearSession,
-  onAfterClear,
   signal,
 } = {}) => {
   const snapshotAuth = normalizeAuthValue(auth)
@@ -622,7 +621,6 @@ export const logoutWithKeyRevocation = async ({
     if (revocationResult.revoked) {
       forgetStaleApiKey(snapshotAuth.apiKeyId)
     }
-    onAfterClear?.()
   }
 
   return revocationResult

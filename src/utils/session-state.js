@@ -7,6 +7,7 @@ import { getAuthSessionKey } from "@/utils/auth"
 import { clearPanoramaCache } from "@/utils/home-panorama-cache"
 import { clearNotificationSaves } from "@/utils/notification-saves"
 import { clearOfflineData } from "@/utils/offline-reading"
+import { forgetSession, rememberSession } from "@/utils/session-memory"
 import { rememberStaleApiKey } from "@/utils/stale-api-keys"
 
 export const resetSessionData = () => {
@@ -24,6 +25,7 @@ export const resetSessionData = () => {
 export const clearSession = () => {
   rememberStaleApiKey(authState.get())
   resetAuth()
+  forgetSession()
   resetSessionData()
   void clearOfflineData()
   void clearNotificationSaves()
@@ -40,6 +42,7 @@ export const startSession = (auth, serverVersion, currentUser) => {
     commitIdentityData(currentUser)
   }
   if (serverVersion) {
+    rememberSession(normalizedAuth, { version: serverVersion, user: currentUser })
     setVerifiedServer({
       authSessionKey: getAuthSessionKey(normalizedAuth),
       version: serverVersion,
