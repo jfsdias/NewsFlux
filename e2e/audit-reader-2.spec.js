@@ -384,3 +384,150 @@ for (const device of Object.keys(DEVICES)) {
     }
   })
 }
+
+// ---------------------------------------------------------------------------------------------
+// 13. Settings › Sources
+
+const openSources = async (openApp, { insets = {}, ...size }, { language = "en-US" } = {}) => {
+  const app = await openApp({
+    path: "",
+    ...size,
+    touch: true,
+    settings: { themeMode: "dark", language },
+  })
+  await setInsets(app.page, insets)
+  await app.page.goto("/settings")
+  await app.page.locator('[data-settings-tab-key="feeds"]').first().click()
+  await expect(app.page.locator(".feed-table tbody tr").first()).toBeVisible()
+  await settle(app.page)
+  return app
+}
+
+// Text that does not fit its box, controls past the pane or under 44px, and headings that touch.
+const paneReport = (page) =>
+  page.evaluate(() => {
+    const table = document.querySelector(".feed-table")
+    const pane = table.closest(".settings-compact-panel, .arco-tabs-content-item, .settings-modal")
+    const paneBox = pane.getBoundingClientRect()
+    const bar = document.querySelector(".feed-table-action-bar")
+    const input = bar.querySelector(".search-input input")
+    const canvas = document.createElement("canvas").getContext("2d")
+    canvas.font = getComputedStyle(input).font
+    const controls = [
+      ...bar.querySelectorAll("button, .arco-input-group-addbefore .arco-select-view"),
+      input.closest(".arco-input-group"),
+      ...table.querySelectorAll("tbody button"),
+      ...table.querySelectorAll("tbody .arco-table-checkbox label, tbody td label.arco-checkbox"),
+    ].filter((node) => node.getClientRects().length > 0)
+    const headings = [...table.querySelectorAll("thead th")]
+      .filter((node) => node.getClientRects().length > 0 && node.textContent.trim())
+      .map((node) => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        return range.getBoundingClientRect()
+      })
+    const rows = [...table.querySelectorAll("tbody tr")].map((row) => {
+      const cells = [...row.querySelectorAll("td")].filter(
+        (cell) => cell.getClientRects().length > 0,
+      )
+      return {
+        parts: cells.map((cell) => cell.textContent.trim()).filter(Boolean).length,
+        outside: cells.filter((cell) => {
+          const rect = cell.getBoundingClientRect()
+          return rect.left < paneBox.left - 1 || rect.right > paneBox.right + 1
+        }).length,
+        cut: cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1).length,
+      }
+    })
+    return {
+      paneWidth: Math.round(paneBox.width),
+      placeholderFits: canvas.measureText(input.placeholder).width <= input.clientWidth + 1,
+      small: controls
+        .filter((node) => {
+          const rect = node.getBoundingClientRect()
+          return rect.width < 43.5 || rect.height < 43.5
+        })
+        .map((node) => node.getAttribute("aria-label") || node.textContent || node.className),
+      outside: controls
+        .filter((node) => {
+          const rect = node.getBoundingClientRect()
+          return rect.left < paneBox.left - 1 || rect.right > paneBox.right + 1
+        })
+        .map((node) => node.getAttribute("aria-label") || node.textContent || node.className),
+      headingsTouch: headings.some((a, i) =>
+        headings.some(
+          (b, j) =>
+            j > i &&
+            Math.abs(a.top - b.top) < a.height &&
+            a.right + 4 > b.left &&
+            b.right + 4 > a.left,
+        ),
+      ),
+      rows,
+      sideways: [...pane.querySelectorAll("*")]
+        .filter(
+          (node) =>
+            /auto|scroll/u.test(getComputedStyle(node).overflowX) &&
+            node.scrollWidth > node.clientWidth + 1,
+        )
+        .map((node) => node.className),
+    }
+  })
+
+const expectSourceRows = async (page, label) => {
+  const report = await paneReport(page)
+  const where = `${label} ${JSON.stringify(report)}`
+  expect(report.placeholderFits, where).toBe(true)
+  expect(report.small, where).toEqual([])
+  expect(report.outside, where).toEqual([])
+  expect(report.headingsTouch, where).toBe(false)
+  expect(report.sideways, where).toEqual([])
+  expect(report.rows.length, where).toBeGreaterThan(0)
+  for (const row of report.rows) {
+    // Name, folder, last check and actions.
+    expect(row.parts, where).toBeGreaterThanOrEqual(3)
+    expect(row.outside, where).toBe(0)
+    expect(row.cut, where).toBe(0)
+  }
+}
+
+for (const device of ["duo-open", "fold-open"]) {
+  test(`AUDIT-READER-13-${device}: in a narrow pane each source is a row, nothing cut`, async ({
+    openApp,
+  }) => {
+    for (const language of ["en-US", "pt-BR"]) {
+      const { page, errors } = await openSources(openApp, DEVICES[device], { language })
+      await shot(page, `B8-${device}-${language}`)
+      await page.locator(".feed-table-action-bar").evaluate((node) => node.scrollIntoView())
+      await shot(page, `B8-${device}-${language}-table`)
+      await expectSourceRows(page, `${language} 100%`)
+      // The row's own menu still answers.
+      await page.locator(".feed-table tbody .feed-more-action").first().click()
+      await expect(page.locator(".feed-row-action-menu")).toBeVisible()
+      // And the source's name: the row a finger has been on lays nothing over it. The same button
+      // closes the menu; Escape would close the whole Settings sheet.
+      await page.locator(".feed-table tbody .feed-more-action").first().click()
+      await expect(page.locator(".feed-row-action-menu")).toBeHidden()
+      const name = page.locator(".feed-table tbody a").first()
+      const href = await name.getAttribute("href")
+      await name.tap()
+      await expect(page).toHaveURL(new RegExp(`${href}$`, "u"))
+      expect(errors).toEqual([])
+    }
+  })
+}
+
+test("AUDIT-READER-13-wide: a wide pane keeps the table, a narrow one in the same window does not", async ({
+  openApp,
+}) => {
+  const { page, errors } = await openSources(openApp, { width: 1440, height: 900 })
+  const table = page.locator(".feed-table table")
+  await expect(table).toHaveCSS("display", "table")
+  await shot(page, "B8-desktop")
+  // The same window, a narrower pane: the pane decides.
+  await page.locator(".feed-table-action-bar").evaluate((node) => {
+    node.closest(".feed-list").style.width = "390px"
+  })
+  await expect(table).not.toHaveCSS("display", "table")
+  expect(errors).toEqual([])
+})

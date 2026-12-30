@@ -411,6 +411,10 @@ A row follows the width of its page, not of the window: up to 640 px the title a
 whole line and the control goes under them; a switch stays at the end of the row, and so does one
 drop-down from 408 px up [owner, 2026-12-26].
 
+The same holds for the Sources table [lead, 2026-12-29]: in a page up to 640 px wide the search and
+the buttons take lines of their own and each source is a row with its name, folder, last check and
+actions, with targets of 44 px. The address is left to "Edit".
+
 A choice of appearance is shown, not only named [lead, 2026-12-25]: the list layouts are small
 pictures in the theme's greys (never the accent, a source's colour or a real story), each with its name
 and a radio under it.
