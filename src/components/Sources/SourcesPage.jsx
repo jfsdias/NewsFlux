@@ -219,7 +219,7 @@ const SourcesPage = () => {
       })
     : groups.length
 
-  const columnsProps = useFocusAcrossColumns(leftFolders)
+  const columnsProps = useFocusAcrossColumns()
 
   const renderFolder = ({ category, feeds, totalFeeds }) => (
     <CategoryCard

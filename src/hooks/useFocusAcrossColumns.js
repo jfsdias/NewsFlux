@@ -21,19 +21,23 @@ const findAgain = (container, control) => {
 /**
  * On the open book a folder may go to the other page (the device opened, a card above it went away),
  * where it is drawn anew. The focus that was in it goes along instead of falling to the document.
- * Returns the props of the element that holds the columns; `cut` is what moves folders between them.
+ * Returns the props of the element that holds the columns.
  */
-const useFocusAcrossColumns = (cut) => {
+const useFocusAcrossColumns = () => {
   const containerRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const focusedRef = useRef(/** @type {HTMLElement | null} */ (null))
 
+  // After every render: which folders are on a page may change while their number does not.
   useLayoutEffect(() => {
     const lost = focusedRef.current
-    const container = containerRef.current
-    if (container && lost && !lost.isConnected && document.activeElement === document.body) {
-      findAgain(container, lost)?.focus({ preventScroll: true })
+    if (!lost || lost.isConnected) {
+      return
     }
-  }, [cut])
+    focusedRef.current = null
+    if (containerRef.current && document.activeElement === document.body) {
+      findAgain(containerRef.current, lost)?.focus({ preventScroll: true })
+    }
+  })
 
   return {
     ref: containerRef,

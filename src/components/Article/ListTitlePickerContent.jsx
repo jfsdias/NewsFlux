@@ -55,7 +55,6 @@ const NAV_DESTINATION_ROWS = {
     path: "/",
     count: 0,
     countType: "unread",
-    showCount: false,
   },
   [COMPACT_NAV_DESTINATIONS.TODAY]: {
     Icon: IconCalendar,
@@ -77,7 +76,6 @@ const NAV_DESTINATION_ROWS = {
     path: "/sources",
     count: 0,
     countType: "unread",
-    showCount: false,
   },
 }
 
@@ -211,8 +209,8 @@ const ListTitlePickerContent = ({
   const compactNavDestinations = useStore(compactNavDestinationsState)
   const pinnedSources = useStore(pinnedSourcesState)
   const { language } = useStore(settingsState, { keys: ["language"] })
-  const { starredCount, unreadTodayCount } = useStore(dataState, {
-    keys: ["starredCount", "unreadTodayCount"],
+  const { knownCounts, starredCount, unreadTodayCount } = useStore(dataState, {
+    keys: ["knownCounts", "starredCount", "unreadTodayCount"],
   })
   const pinnedHeadingId = useId()
   const [query, setQuery] = useState("")
@@ -367,7 +365,7 @@ const ListTitlePickerContent = ({
                   count: row.countFrom ? navCounts[row.countFrom] : row.count,
                   countType: row.countType,
                   polyglot,
-                  showCount: row.showCount !== false,
+                  showCount: row.countFrom !== undefined && Boolean(knownCounts[row.countFrom]),
                   path: row.path,
                   selected: current.from === key,
                 })
