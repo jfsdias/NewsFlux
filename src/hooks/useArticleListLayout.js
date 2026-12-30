@@ -67,9 +67,12 @@ const getOpenedAnchor = (scrollRoot, offsets) => {
   if (offset === undefined) {
     return null
   }
-  const header = scrollRoot.closest(".entry-col")?.querySelector(".list-pill-bar")
-  const top = (header?.offsetHeight ?? 0) + OPENED_GAP
-  return { entryId, offset: Math.max(top, Math.min(offset, scrollRoot.clientHeight / 3)) }
+  return { entryId, isOpened: true, offset: Math.min(offset, scrollRoot.clientHeight / 3) }
+}
+
+const getHeaderRoom = (scrollRoot) => {
+  const header = scrollRoot?.closest(".entry-col")?.querySelector(".list-pill-bar")
+  return (header?.offsetHeight ?? 0) + OPENED_GAP
 }
 
 // A vertical hinge (two side-by-side segments, real or the synthetic open book) the list's content
@@ -510,7 +513,13 @@ const useArticleListLayout = ({
       }
       restoreFrameRef.current = null
       announcePageScroll(scrollRootElementRef.current)
-      virtualizerRef.current?.scrollToIndex(virtualIndex, { align: "start", offset })
+      // The header's height only now: in the narrower list its pills can wrap, and the name take a
+      // line of its own.
+      const room = anchor.isOpened ? getHeaderRoom(scrollRootElementRef.current) : 0
+      virtualizerRef.current?.scrollToIndex(virtualIndex, {
+        align: "start",
+        offset: room ? Math.min(offset, -room) : offset,
+      })
       scheduleAnchorCapture()
     })
   }, [

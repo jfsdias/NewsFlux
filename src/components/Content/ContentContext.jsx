@@ -48,6 +48,9 @@ export const ContextProvider = ({ children }) => {
 
   const closeActiveContent = useCallback(() => {
     const activeEntryId = contentState.get().activeContent?.id
+    // One of the list's own buttons, beside the story on an open book, takes the focus to its place in
+    // the rail (useListActionHost).
+    const isInListTools = document.activeElement?.closest(".list-dock-tools")
     setActiveContent(null)
 
     const currentPath = location.pathname
@@ -55,7 +58,9 @@ export const ContextProvider = ({ children }) => {
     if (isEntryDetailPath(currentPath)) {
       navigate(location.state?.returnTo ?? extractBasePath(currentPath))
     }
-    restoreEntryListFocus(activeEntryId)
+    if (!isInListTools) {
+      restoreEntryListFocus(activeEntryId)
+    }
   }, [location.pathname, location.state, navigate, restoreEntryListFocus])
 
   // Back in the same instant as the tap that opened a story: React never renders the story's route,

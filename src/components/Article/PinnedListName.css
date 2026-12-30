@@ -66,15 +66,16 @@
   outline-offset: -2px;
 }
 
-/* A narrow list: the status in force keeps its icon and its colour, and gives its word to the name. */
+/* A narrow list: the status in force keeps its icon and its colour, and gives its word to the name.
+   Beside the rail's tools it does so all the time: the bar stays the same when it is pinned. */
 @container article-list (max-width: 460px) {
-  .list-pill-bar[data-pinned]
+  .list-pill-bar:is([data-pinned], [data-dock-tools])
     .list-status-pills
     .arco-radio-button.arco-radio-checked.arco-radio-checked {
     padding: 0;
   }
 
-  .list-pill-bar[data-pinned] .list-status-pill-label {
+  .list-pill-bar:is([data-pinned], [data-dock-tools]) .list-status-pill-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -87,4 +88,14 @@
   .list-pinned-name[data-entering] {
     animation: none;
   }
+}
+
+.list-pill-bar[data-dock-tools] > .list-pinned-name {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.list-pill-bar[data-dock-name-line] > .list-pinned-name {
+  grid-column: 1 / -1;
+  grid-row: 2;
 }

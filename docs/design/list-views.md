@@ -85,8 +85,16 @@ List and Editorial appearances only take the shared chrome; their rows are descr
     buttons", which opens Settings on Appearance. An active search or date filter whose button is
     hidden keeps More's active look. A button that does not apply to the list today (date, older,
     mark all on History) appears neither in the rail nor in More.
-  - **Beside an open story.** The rail stays whole: mark all as read acts on the list and leaves the
-    story open.
+  - **Beside an open story.** In a desktop split the rail stays whole. On an open book it is not
+    drawn: the list has its normal 12px gutter, and More, Mark all as read and Undo stand at the end
+    of the pinned bar of the filters, 8px apart, whatever the owner chose for the rail. They keep the
+    first line; the selected filter gives its word to the list's name, and a name that does not fit
+    beside them takes a line of its own. More has everything else the rail would have. Mark all as
+    read is dim with nothing to mark, Undo with nothing to undo, and neither moves. Selection takes
+    the bar over. Closing the story brings the rail back with the focus on the same button (or on the
+    rail's first, if the owner keeps that one in More). A bulk mark that is running, its question and
+    the "older than" dialog go on. In both, mark all as read acts on the list and leaves the story
+    open.
   - **Undo.** The last button, directly under mark all as read, in every list (History and an empty
     pick included), dim and `aria-disabled` when there is nothing to undo (DESIGN.md §5.3). Under
     520px of height the rail takes 44px buttons with 4px gaps; under 400px Undo is not mounted and a

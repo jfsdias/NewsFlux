@@ -26,6 +26,7 @@ const expectSplit = async (page) => {
 
 const CREASE = [467, 483]
 const spreads = ".article-fold-pair"
+const listBar = ".entry-col .list-pill-bar"
 const listScroller = (page) =>
   page
     .locator(".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper")
@@ -209,3 +210,287 @@ test("OPEN-DUO-ASIDE: the open row Outside the news fills both pages, with no ho
   expect(Math.abs(columns[1].top - heading.top)).toBeLessThanOrEqual(8)
   expect(Math.abs(columns[0].bottom - columns[1].bottom)).toBeLessThanOrEqual(8)
 })
+
+const MORE = "More list options"
+const MARK_ALL = "Mark all as read"
+const rail = (page) => page.locator(".list-control-rail")
+const inBar = (page, name) =>
+  page.locator(listBar).getByRole("button", { name, exact: true, includeHidden: false })
+const inRail = (page, name) => rail(page).getByRole("button", { name, exact: true })
+const openStory = async (page) => {
+  await cards(page).first().tap()
+  await expectSplit(page)
+}
+/** Without a tap, which would also close what is open over the list. */
+const closeStoryUnder = async (page) => {
+  await reader(page)
+    .getByRole("button", { name: "Back to list" })
+    .first()
+    .evaluate((button) => button.click())
+  await expect(reader(page)).toHaveCount(0)
+}
+
+test("OPEN-DUO-DOCK-TOOLS: beside a story the list takes its whole page and its tools stand in the pinned bar", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("lists")
+  const page = await openDuo(openApp, { settings: { listRailButtons: ["refresh", "mark-all"] } })
+  await expect(inRail(page, "Refresh")).toBeVisible()
+  await openStory(page)
+  await expect(rail(page)).toBeHidden()
+
+  // The page ends at 475.5 and the list keeps 12px from it.
+  const card = await box(cards(page).first())
+  expect(card.right).toBeCloseTo(463.5, 0)
+  const names = [MORE, MARK_ALL, "Undo"]
+  const places = () => Promise.all(names.map((name) => box(inBar(page, name))))
+  const bounds = await places()
+  expect(bounds.map(({ width, height }) => [width, height])).toEqual([
+    [48, 48],
+    [48, 48],
+    [48, 48],
+  ])
+  expect(bounds.slice(1).map(({ left }, index) => left - bounds[index].right)).toEqual([8, 8])
+  expect(bounds[2].right).toBeCloseTo(463.5, 0)
+  expect(new Set(bounds.map(({ top }) => top)).size).toBe(1)
+  await expect(inBar(page, "Undo")).toHaveAttribute("aria-disabled", "true")
+  await expect(inBar(page, MARK_ALL)).not.toHaveAttribute("aria-disabled", "true")
+
+  // Pinned: they stay at the top while the stories go by, under no word of the crease.
+  await scrollBy(page, 650)
+  const pinned = await places()
+  expect(Math.max(...pinned.map(({ bottom }) => bottom))).toBeLessThanOrEqual(70)
+  expect(pinned.map(({ left }) => left)).toEqual(bounds.map(({ left }) => left))
+  expect(await inBand(page, ".entry-col", CREASE)).toEqual([])
+
+  // Marking all dims one and lights the other; neither moves.
+  await inBar(page, MARK_ALL).tap()
+  await expect(inBar(page, "Undo")).not.toHaveAttribute("aria-disabled", "true")
+  await expect(inBar(page, MARK_ALL)).toHaveAttribute("aria-disabled", "true")
+  expect(await places()).toEqual(pinned)
+})
+
+test("OPEN-DUO-DOCK-FOCUS: closing the story takes the focus to the same button in the rail", async ({
+  openApp,
+}) => {
+  const page = await openDuo(openApp)
+  for (const name of [MARK_ALL, "Undo", MORE]) {
+    await openStory(page)
+    await inBar(page, name).focus()
+    await closeStory(page)
+    // More is in the rail only while it has something to hold.
+    await expect(
+      name === MORE ? rail(page).getByRole("button").first() : inRail(page, name),
+    ).toBeFocused()
+  }
+  const few = await openDuo(openApp, { settings: { listRailButtons: ["refresh"] } })
+  await openStory(few)
+  await inBar(few, MORE).focus()
+  await closeStory(few)
+  await expect(inRail(few, MORE)).toBeFocused()
+  // Mark all is in the rail's More here: the focus goes to the button that has it.
+  await openStory(few)
+  await inBar(few, MARK_ALL).focus()
+  await closeStory(few)
+  await expect(inRail(few, MORE)).toBeFocused()
+})
+
+test("OPEN-DUO-DOCK-MENU: More has all the rail had, its dialog outlives the story, and selecting takes the bar", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("lists")
+  const page = await openDuo(openApp)
+  await openStory(page)
+  await inBar(page, MORE).tap()
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "Search",
+    "Refresh",
+    "Select",
+    "DateAny time",
+    "SortNewest first",
+    "Mark older articles as read",
+    "Choose buttons",
+  ])
+  const menu = await box(page.getByRole("menu").first())
+  expect(menu.right).toBeLessThanOrEqual(CREASE[0])
+  await page.getByRole("menuitem", { name: "Mark older articles as read" }).tap()
+  await page
+    .getByRole("menuitem", { name: /^Older than/ })
+    .first()
+    .tap()
+  const ageDialog = page.getByRole("dialog", { name: /^Older than/ })
+  await expect(ageDialog).toBeVisible()
+  await closeStoryUnder(page)
+  await expect(ageDialog).toBeVisible()
+  await ageDialog.getByRole("button", { name: "Cancel", exact: true }).tap()
+  await expect(ageDialog).toBeHidden()
+
+  await openStory(page)
+  await inBar(page, MORE).tap()
+  await page.getByRole("menuitem", { name: "Select" }).tap()
+  await expect(inBar(page, "Cancel")).toBeVisible()
+  for (const name of [MORE, MARK_ALL, "Undo"]) {
+    await expect(inBar(page, name)).toHaveCount(0)
+  }
+  await inBar(page, "Cancel").tap()
+  await expect(inBar(page, MARK_ALL)).toBeVisible()
+})
+
+test("OPEN-DUO-DOCK-FILTER: a search made from More keeps its chip beside the three buttons", async ({
+  openApp,
+}) => {
+  const page = await openDuo(openApp)
+  await openStory(page)
+  const before = await box(inBar(page, MORE))
+  await inBar(page, MORE).tap()
+  await page.getByRole("menuitem", { name: "Search", exact: true }).tap()
+  await page.getByRole("dialog").getByRole("textbox").first().fill("curto")
+  await page.keyboard.press("Enter")
+  // Another list: the story closes, as from the rail. The next one opens beside it.
+  await expect(reader(page)).toHaveCount(0)
+  await openStory(page)
+  const chip = page.locator(listBar).locator(".active-search-filter")
+  await expect(chip).toContainText("curto")
+  const after = await box(inBar(page, MORE))
+  expect([after.left, after.width]).toEqual([before.left, before.width])
+  const chipBounds = await box(chip)
+  expect(chipBounds.right).toBeLessThanOrEqual(after.left)
+  expect(await inBand(page, listBar, CREASE)).toEqual([])
+})
+
+test("OPEN-DUO-DOCK-BULK: Mark all asks inside the list's page, and the question and its Undo outlive the story", async ({
+  mock,
+  openApp,
+}) => {
+  const page = await openDuo(openApp, { settings: { skipMarkAllReadConfirmation: false } })
+  await openStory(page)
+  const alreadyRead = await mock.readIds()
+  const question = page.locator(".mark-all-read-popconfirm")
+  await inBar(page, MARK_ALL).tap()
+  await expect(question).toBeVisible()
+  await expect
+    .poll(async () => {
+      const bounds = await box(question)
+      return bounds.left >= 80 && bounds.right <= CREASE[0]
+    })
+    .toBe(true)
+  await closeStoryUnder(page)
+  await expect(question).toBeVisible()
+  await question.getByRole("button", { name: "Cancel", exact: true }).tap()
+  await expect(question).toBeHidden()
+  expect(await mock.readIds()).toEqual(alreadyRead)
+
+  await openStory(page)
+  await inBar(page, MARK_ALL).tap()
+  await question.getByRole("button", { name: MARK_ALL, exact: true }).tap()
+  await expect(inBar(page, "Undo")).not.toHaveAttribute("aria-disabled", "true")
+  await expect(reader(page)).toBeVisible()
+  const marked = await mock.readIds()
+  expect(marked.length).toBeGreaterThan(alreadyRead.length)
+  await closeStory(page)
+  await inRail(page, "Undo").tap()
+  await expect.poll(() => mock.readIds()).toEqual(alreadyRead)
+})
+
+test("OPEN-DUO-DOCK-RUNNING: a bulk mark goes on while the story closes, and gives its Undo", async ({
+  mock,
+  openApp,
+}) => {
+  const page = await openDuo(openApp)
+  await openStory(page)
+  let release
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  let requests = 0
+  await page.route("**/v1/entries", async (route) => {
+    if (route.request().method() === "PUT") {
+      requests += 1
+      await held
+    }
+    await route.continue()
+  })
+  await inBar(page, MARK_ALL).tap()
+  await expect(inBar(page, MARK_ALL)).toHaveAttribute("aria-busy", "true")
+  await expect.poll(() => requests).toBe(1)
+  await closeStory(page)
+  await expect(inRail(page, MARK_ALL)).toHaveAttribute("aria-busy", "true")
+  release()
+  await expect(inRail(page, "Undo")).not.toHaveAttribute("aria-disabled", "true")
+  await openStory(page)
+  const marked = await mock.readIds()
+  await inBar(page, "Undo").tap()
+  await expect
+    .poll(async () => {
+      const now = await mock.readIds()
+      return now.length < marked.length
+    })
+    .toBe(true)
+})
+
+test("OPEN-DUO-DOCK-HISTORY: History has More and Undo in the bar, and no Mark all", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.inject(5, { status: "read" })
+  const page = await openDuo(openApp, { path: "/history" })
+  await openStory(page)
+  await expect(inBar(page, MORE)).toBeVisible()
+  await expect(inBar(page, "Undo")).toBeVisible()
+  await expect(inBar(page, MARK_ALL)).toHaveCount(0)
+  await inBar(page, MORE).tap()
+  await expect(page.getByRole("menuitem", { name: "Search", exact: true })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: /^Mark/ })).toHaveCount(0)
+})
+
+for (const [size, percent] of [
+  ["regular", 100],
+  ["large", 200],
+]) {
+  test(`OPEN-DUO-DOCK-NAME-${size}: a long Portuguese name takes its own line under the three buttons, at ${percent}% text`, async ({
+    mock,
+    openApp,
+  }) => {
+    await mock.dataset("lists")
+    const title = "Agência de notícias internacionais e reportagens extraordinárias"
+    await mock.renameFeed(21, title)
+    await mock.inject(16, { feed: 21 })
+    const page = await openDuo(openApp, {
+      path: "/feed/21",
+      settings: { language: "pt-BR", themeMode: "light" },
+    })
+    await page.addStyleTag({ content: `html { font-size: ${percent}% !important }` })
+    await openStory(page)
+    const name = page.locator(`${listBar} .list-pinned-name`)
+    await expect(async () => {
+      await scrollBy(page, 1000)
+      await expect(name).toBeVisible({ timeout: 300 })
+    }).toPass()
+    await expect(name).toHaveText(title)
+    const buttons = await page
+      .locator(".list-dock-tools")
+      .getByRole("button")
+      .evaluateAll((all) => all.map((button) => button.getBoundingClientRect().toJSON()))
+    expect(buttons.map(({ width, height }) => [width, height])).toEqual([
+      [48, 48],
+      [48, 48],
+      [48, 48],
+    ])
+    expect(new Set(buttons.map(({ top }) => top)).size).toBe(1)
+    const bounds = await box(name)
+    expect(bounds.top).toBeGreaterThanOrEqual(buttons[2].bottom)
+    expect(bounds.right).toBeLessThanOrEqual(CREASE[0])
+    // Nothing is cut: the words fit the box that shows them.
+    expect(
+      await name.evaluate((node) =>
+        [node, ...node.querySelectorAll("*")].every(
+          (part) =>
+            part.scrollWidth <= part.clientWidth + 1 || getComputedStyle(part).display === "inline",
+        ),
+      ),
+    ).toBe(true)
+    expect(await inBand(page, listBar, CREASE)).toEqual([])
+  })
+}

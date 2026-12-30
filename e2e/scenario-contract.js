@@ -1096,4 +1096,13 @@ export const EXPECTED_SCENARIOS = [
   { id: "OPEN-DUO-BALANCE-default", state: "PASSED" },
   { id: "OPEN-DUO-KEEP", state: "PASSED" },
   { id: "OPEN-DUO-ASIDE", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-TOOLS", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-FOCUS", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-MENU", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-FILTER", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-BULK", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-RUNNING", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-HISTORY", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-NAME-regular", state: "PASSED" },
+  { id: "OPEN-DUO-DOCK-NAME-large", state: "PASSED" },
 ]
