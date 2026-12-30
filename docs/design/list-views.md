@@ -33,10 +33,14 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   anchored to the title and on its own side of an open Duo's or Fold's crease. In order: the
   bottom-bar destinations hidden from the bar (compact widths only), "Pinned" with the reader's
   pinned sources, "All folders", then every folder, each with its unread count and a check on the
-  current place. With more than 12 folders and sources a search field comes first, never focused on
-  touch; case and accents do not matter, folders come before sources, pinned sources before the
-  others, and each source shows its folder on a second line. The sheet keeps its height while typing,
-  so that the field stays above the phone's keyboard. Every source row ends with a 44px pin; the
+  current place. A folder with sources to show also has a 44px down arrow that opens them in place:
+  the folder's row still goes to its list. The folder of what is on screen starts open (so does an
+  only folder), nothing is remembered, and the current row is in sight when the picker opens. With
+  more than 12 folders and sources a search field comes first, never focused on touch; case and
+  accents do not matter, folders come before sources, pinned sources before the others, and each
+  source shows its folder on a second line. A sheet with sources keeps one height, so that the field
+  stays above the phone's keyboard while typing and opening a folder moves nothing that was tapped.
+  Every source row ends with a 44px pin; the
   source menus have the same action first. An unpinned source keeps its row until the picker opens
   again (`ListTitlePicker.jsx`, `ListTitlePickerContent.jsx`, the `pinnedSources` setting).
 - **The next source** [owner, 2026-12-29]. Where a source or folder ends, a pill names the next one with

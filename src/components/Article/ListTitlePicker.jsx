@@ -58,7 +58,7 @@ const computePopoverLayout = (triggerElement, bookFold) => {
 
 /**
  * The list title (an h1): the view's name with a chevron. It opens the picker of pinned sources and
- * folders (ListTitlePickerContent), with a search over folders and sources when there are more than
+ * folders with their sources (ListTitlePickerContent), with a search over folders and sources when there are more than
  * 12: a bottom sheet titled "Go to" on compact widths, a popover anchored to the title on wider
  * windows, on its own side of an open Duo's or Fold's crease. A phone turned or a Fold opened puts
  * another header in place of this one (SearchAndSortBar), and the picker closes with it.
@@ -217,7 +217,7 @@ const ListTitlePicker = ({ className = "list-title", current, title }) => {
         title={pickerTitle}
         visible={visible && isCompact}
         className={classNames("list-title-picker-sheet", {
-          "list-title-picker-sheet--search": showSearch,
+          "list-title-picker-sheet--tall": showSearch || visibleFeeds.length > 0,
         })}
         onClose={close}
       >

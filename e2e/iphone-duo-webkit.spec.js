@@ -514,7 +514,10 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     await exit.click()
     await expect(page).toHaveURL("/")
     await page.locator('.medium-navigation-item[href="/sources"]').click()
-    await page.getByTestId("sources-catch-up").click()
+    // The side rail leads to Catch up here; the Sources page does not repeat it.
+    await expect(page.locator(".sources-category").first()).toBeVisible()
+    await expect(page.getByTestId("sources-catch-up")).toHaveCount(0)
+    await page.locator('.medium-navigation-item[href="/catch-up"]').click()
     await exit.click()
     await expect(page).toHaveURL("/sources")
     expect(pageErrors(errors)).toEqual([])

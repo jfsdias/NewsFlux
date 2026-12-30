@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 180
+export const E2E_SCENARIO_CONTRACT_VERSION = 181
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -1028,4 +1028,29 @@ export const EXPECTED_SCENARIOS = [
   { id: "OPEN-AT-ONCE-6-420", state: "PASSED" },
   { id: "OPEN-AT-ONCE-7-duo-open", state: "PASSED" },
   { id: "OPEN-AT-ONCE-8-420", state: "PASSED" },
+  { id: "SOURCES-FIRST-MENU-air", state: "PASSED" },
+  { id: "SOURCES-FIRST-LONG-air", state: "PASSED" },
+  { id: "SOURCES-FIRST-MENU-duo-open", state: "PASSED" },
+  { id: "SOURCES-FIRST-LONG-duo-open", state: "PASSED" },
+  { id: "SOURCES-FIRST-PINNED", state: "PASSED" },
+  { id: "SOURCES-FIRST-SEARCH", state: "PASSED" },
+  { id: "SOURCES-FIRST-NUMBERS", state: "PASSED" },
+  { id: "SOURCES-FIRST-ONE", state: "PASSED" },
+  { id: "SOURCES-FIRST-PAGE-air", state: "PASSED" },
+  { id: "SOURCES-FIRST-PAGE-duo-closed", state: "PASSED" },
+  { id: "SOURCES-FIRST-PAGE-fold-closed", state: "PASSED" },
+  { id: "SOURCES-FIRST-PAGE-duo-open", state: "PASSED" },
+  { id: "SOURCES-FIRST-PAGE-fold-open", state: "PASSED" },
+  { id: "SOURCES-FIRST-RAIL", state: "PASSED" },
+  { id: "SOURCES-FIRST-THREE", state: "PASSED" },
+  { id: "SOURCES-FIRST-FILTERS", state: "PASSED" },
+  { id: "SOURCES-FIRST-LOADING", state: "PASSED" },
+  { id: "SOURCES-FIRST-COUNTS", state: "PASSED" },
+  { id: "SOURCES-FIRST-MARKS", state: "PASSED" },
+  { id: "SOURCES-FIRST-BOOK", state: "PASSED" },
+  { id: "SOURCES-FIRST-BOOK-SEARCH", state: "PASSED" },
+  { id: "SOURCES-FIRST-BOOK-FOCUS", state: "PASSED" },
+  { id: "SOURCES-FIRST-BOOK-ATTENTION", state: "PASSED" },
+  { id: "SOURCES-FIRST-TEXT-air", state: "PASSED" },
+  { id: "SOURCES-FIRST-TEXT-duo-closed", state: "PASSED" },
 ]

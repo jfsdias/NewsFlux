@@ -5,10 +5,12 @@ import { useState } from "react"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import { confirmDialogProps } from "@/utils/confirm-dialog"
 import describeFeedError from "@/utils/feed-error-copy"
-import { getFeedFailureCount, getOpenableSiteUrl } from "@/utils/source-attention"
+import {
+  ATTENTION_VISIBLE_LIMIT,
+  getFeedFailureCount,
+  getOpenableSiteUrl,
+} from "@/utils/source-attention"
 import { formatShortAge } from "@/utils/source-health"
-
-const VISIBLE_LIMIT = 3
 
 // What the card says about each retry outcome. Outcomes that remove the card (recovered) are
 // announced by the app's notification instead.
@@ -194,10 +196,19 @@ const AttentionCard = ({ actions, feed, health, polyglot, onResolved }) => {
 
 // Sources that are failing, paused or stale, above the category list. Rendered only when there is
 // at least one, so a healthy library shows nothing here.
-const AttentionSection = ({ actions, headingRef, items, polyglot, onResolved }) => {
-  const [expanded, setExpanded] = useState(false)
-  const shown = expanded ? items : items.slice(0, VISIBLE_LIMIT)
-  const hidden = items.length - VISIBLE_LIMIT
+// Whether all of them are on show is the page's state: the cards on show decide where its columns
+// break on the open book.
+const AttentionSection = ({
+  actions,
+  expanded,
+  headingRef,
+  items,
+  polyglot,
+  onResolved,
+  onToggle,
+}) => {
+  const shown = expanded ? items : items.slice(0, ATTENTION_VISIBLE_LIMIT)
+  const hidden = items.length - ATTENTION_VISIBLE_LIMIT
 
   return (
     <section
@@ -234,7 +245,7 @@ const AttentionSection = ({ actions, headingRef, items, polyglot, onResolved }) 
           aria-expanded={expanded}
           className="sources-attention-toggle"
           type="button"
-          onClick={() => setExpanded(!expanded)}
+          onClick={onToggle}
         >
           {expanded
             ? polyglot.t("sources.attention.show_less")

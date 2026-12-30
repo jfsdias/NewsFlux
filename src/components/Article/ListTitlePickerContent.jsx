@@ -9,12 +9,16 @@ import {
   IconStar,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import { useId, useState } from "react"
+import { useId, useLayoutEffect, useRef, useState } from "react"
+
+import ListTitlePickerFolder from "./ListTitlePickerFolder"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import { polyglotState } from "@/hooks/useLanguage"
 import {
   dataState,
+  feedsGroupedByIdState,
+  knownUnreadTotalState,
   unreadTotalState,
   visibleCategoriesState,
   visibleFeedsState,
@@ -51,7 +55,6 @@ const NAV_DESTINATION_ROWS = {
     path: "/",
     count: 0,
     countType: "unread",
-    showCount: false,
   },
   [COMPACT_NAV_DESTINATIONS.TODAY]: {
     Icon: IconCalendar,
@@ -73,7 +76,6 @@ const NAV_DESTINATION_ROWS = {
     path: "/sources",
     count: 0,
     countType: "unread",
-    showCount: false,
   },
 }
 
@@ -118,7 +120,8 @@ const SourceRow = ({
   onSelect,
   onTogglePin,
 }) => {
-  const showCounts = useStore(showCountsState)
+  const countsKnown = useStore(knownUnreadTotalState) !== undefined
+  const showCounts = useStore(showCountsState) && countsKnown
   const name = folderLabel ? [feed.title, folderLabel].join(", ") : feed.title
   const count = feed.unreadCount ?? 0
   const pinLabel = polyglot.t(
@@ -163,12 +166,30 @@ const SourceRow = ({
 const togglePin = (feedId) =>
   updateSettings({ pinnedSources: togglePinnedSource(pinnedSourcesState.get(), feedId) })
 
+// The row of what is on screen, brought into the menu's own view; the page never moves. Offsets,
+// not boxes: the sheet and the popover are still growing into place.
+const showCurrentRow = (scroller) => {
+  const row = scroller.querySelector('[aria-current="page"]')
+  if (!row) {
+    return
+  }
+  let top = 0
+  for (let node = row; node && node !== scroller; node = node.offsetParent) {
+    top += node.offsetTop
+  }
+  const { clientHeight, scrollTop } = scroller
+  if (top < scrollTop || top + row.offsetHeight > scrollTop + clientHeight) {
+    scroller.scrollTop = top - (clientHeight - row.offsetHeight) / 2
+  }
+}
+
 /**
  * What the list title opens, the same in the phones' bottom sheet and in the wide windows' popover:
  * the hidden bottom-bar destinations (compact widths), the pinned sources, "All folders" and the
- * folders; while the reader types, one flat list of the folders and sources that match. It is
- * mounted anew each time the picker opens: the search starts empty, and a source just unpinned
- * keeps its row until then, so no row moves under the finger.
+ * folders, each of which opens its sources in place; while the reader types, one flat list of the
+ * folders and sources that match. It is mounted anew each time the picker opens: the search starts
+ * empty, only the folder on screen starts open, and a source just unpinned keeps its row until
+ * then, so no row moves under the finger.
  */
 const ListTitlePickerContent = ({
   current,
@@ -182,16 +203,35 @@ const ListTitlePickerContent = ({
   const { polyglot } = useStore(polyglotState)
   const categories = useStore(visibleCategoriesState)
   const visibleFeeds = useStore(visibleFeedsState)
+  const feedsByFolder = useStore(feedsGroupedByIdState)
   const unreadTotal = useStore(unreadTotalState)
+  const countsKnown = useStore(knownUnreadTotalState) !== undefined
   const compactNavDestinations = useStore(compactNavDestinationsState)
   const pinnedSources = useStore(pinnedSourcesState)
   const { language } = useStore(settingsState, { keys: ["language"] })
-  const { starredCount, unreadTodayCount } = useStore(dataState, {
-    keys: ["starredCount", "unreadTodayCount"],
+  const { knownCounts, starredCount, unreadTodayCount } = useStore(dataState, {
+    keys: ["knownCounts", "starredCount", "unreadTodayCount"],
   })
   const pinnedHeadingId = useId()
   const [query, setQuery] = useState("")
   const [pinnedOnOpen] = useState(pinnedSources)
+  // The folders the reader opened or closed since the menu opened.
+  const [toggled, setToggled] = useState({})
+  const scrollRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const groupsRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+
+  // The results of a search start at the top; without one, the current row is in sight.
+  const searchText = query.trim()
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current
+    if (!scroller) {
+      return
+    }
+    scroller.scrollTop = 0
+    if (!searchText) {
+      showCurrentRow(scroller)
+    }
+  }, [searchText])
 
   const isCurrent = (from, id) => current.from === from && String(current.id) === String(id)
 
@@ -201,18 +241,23 @@ const ListTitlePickerContent = ({
     </li>
   )
 
-  const renderFolder = (category) => {
+  // No number until the server has given it: nothing is not zero.
+  const nameWithCount = (name, count) =>
+    countsKnown ? polyglot.t("article_list.view_picker_option", { name, count }) : name
+
+  const folderOption = (category) => {
     const label = formatCategoryDisplayName(category)
     const count = category.unreadCount ?? 0
-    return renderDestination({
+    return {
       key: `category-${category.id}`,
-      ariaLabel: polyglot.t("article_list.view_picker_option", { name: label, count }),
+      ariaLabel: nameWithCount(label, count),
       icon: <IconFolder aria-hidden="true" />,
       label,
       count,
+      showCount: countsKnown,
       path: `/category/${category.id}`,
       selected: isCurrent("category", category.id),
-    })
+    }
   }
 
   const renderSource = (feed, folderLabel) => (
@@ -228,6 +273,54 @@ const ListTitlePickerContent = ({
     />
   )
 
+  const currentFolderId =
+    current.from === "category"
+      ? current.id
+      : current.from === "feed"
+        ? visibleFeeds.find((feed) => isCurrent("feed", feed.id))?.category.id
+        : undefined
+  const isFolderOpen = (folderId) =>
+    toggled[folderId] ?? (categories.length === 1 || String(folderId) === String(currentFolderId))
+
+  // Closing a folder near the end would shorten the list and pull its row down: the list keeps the
+  // height that is in view, and gives it back as the reader scrolls up.
+  const keepHeightInView = ({ onlyLess = false } = {}) => {
+    const [groups, scroller] = [groupsRef.current, scrollRef.current]
+    if (!groups || !scroller) {
+      return
+    }
+    const height = scroller.scrollTop + scroller.clientHeight
+    if (!onlyLess || Number.parseFloat(groups.style.minHeight) > height) {
+      groups.style.minHeight = scroller.scrollTop > 0 ? `${height}px` : ""
+    }
+  }
+
+  const toggleFolder = (folderId) => {
+    keepHeightInView()
+    const open = !isFolderOpen(folderId)
+    setToggled((previous) => ({ ...previous, [folderId]: open }))
+  }
+
+  const renderBranch = (category) => {
+    const option = folderOption(category)
+    const feeds = feedsByFolder[category.id] ?? []
+    const open = isFolderOpen(category.id)
+    return (
+      <ListTitlePickerFolder
+        key={option.key}
+        expandable={feeds.length > 0}
+        open={open}
+        row={<DestinationButton option={option} onSelect={onSelect} />}
+        label={polyglot.t(open ? "home_page.collapse_category" : "home_page.expand_category", {
+          name: option.label,
+        })}
+        onToggle={() => toggleFolder(category.id)}
+      >
+        {open && feeds.map((feed) => renderSource(feed))}
+      </ListTitlePickerFolder>
+    )
+  }
+
   const renderResults = () => {
     const results = searchPickerDestinations({
       categories,
@@ -242,7 +335,7 @@ const ListTitlePickerContent = ({
       </div>
     ) : (
       <ul className="list-title-picker-list">
-        {results.categories.map((category) => renderFolder(category))}
+        {results.categories.map((category) => renderDestination(folderOption(category)))}
         {results.feeds.map((feed) => renderSource(feed, formatCategoryDisplayName(feed.category)))}
       </ul>
     )
@@ -272,7 +365,7 @@ const ListTitlePickerContent = ({
                   count: row.countFrom ? navCounts[row.countFrom] : row.count,
                   countType: row.countType,
                   polyglot,
-                  showCount: row.showCount !== false,
+                  showCount: row.countFrom !== undefined && Boolean(knownCounts[row.countFrom]),
                   path: row.path,
                   selected: current.from === key,
                 })
@@ -299,13 +392,11 @@ const ListTitlePickerContent = ({
         <ul className="list-title-picker-list">
           {renderDestination({
             key: "all",
-            ariaLabel: polyglot.t("article_list.view_picker_option", {
-              name: allLabel,
-              count: unreadTotal,
-            }),
+            ariaLabel: nameWithCount(allLabel, unreadTotal),
             icon: <IconList aria-hidden="true" />,
             label: allLabel,
             count: unreadTotal,
+            showCount: countsKnown,
             path: "/all",
             selected: current.from === "all",
           })}
@@ -315,7 +406,7 @@ const ListTitlePickerContent = ({
           <>
             <Divider className="list-menu-divider" />
             <ul className="list-title-picker-list">
-              {categories.map((category) => renderFolder(category))}
+              {categories.map((category) => renderBranch(category))}
             </ul>
           </>
         )}
@@ -343,8 +434,19 @@ const ListTitlePickerContent = ({
           />
         </div>
       )}
-      <div className="list-title-picker-scroll">
-        {query.trim() ? renderResults() : renderGroups()}
+      <div
+        ref={scrollRef}
+        className="list-title-picker-scroll"
+        onScroll={() => keepHeightInView({ onlyLess: true })}
+      >
+        {searchText ? (
+          renderResults()
+        ) : (
+          // Its own key: what is kept on this box must not pass to the results.
+          <div key="groups" ref={groupsRef}>
+            {renderGroups()}
+          </div>
+        )}
       </div>
     </div>
   )

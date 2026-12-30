@@ -1517,6 +1517,8 @@ const createMockMiniflux = ({ port }) => {
       target = "entries"
     } else if (pathname === "/v1/feeds") {
       target = "feeds"
+    } else if (pathname === "/v1/feeds/counters") {
+      target = "counters"
     } else if (pathname === "/v1/me") {
       target = "me"
     } else if (pathname.startsWith("/v1/entries/") && request.method === "GET") {

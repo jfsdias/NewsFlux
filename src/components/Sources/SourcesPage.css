@@ -276,10 +276,49 @@ button.sources-category-toggle:focus-visible {
   gap: 4px 8px;
 }
 
+/* A line never asks for more than there is, or the marks after it would start one of their own. */
+.sources-category-details > * {
+  max-width: 100%;
+}
+
 .sources-category-meta {
   color: var(--nf-text-secondary);
   font: var(--nf-type-meta);
   font-variant-numeric: tabular-nums;
+}
+
+/* A closed folder's first sources, after its words. Decoration that gives way: it takes only the
+   room they leave, a mark that does not fit whole wraps out of sight (the empty first item makes
+   that true of the first one too), and the card never grows for it: the margin takes back the gap
+   before it, so that it asks for no width and never starts a line, and the first item gives the gap
+   again. */
+.sources-category-marks {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  row-gap: 8px;
+  box-sizing: border-box;
+  margin-block: -3px;
+  margin-inline-start: -8px;
+  padding-block: 2px;
+  min-width: 0;
+  height: 24px;
+  overflow: hidden;
+}
+
+.sources-category-marks::before {
+  width: 8px;
+  height: 20px;
+  content: "";
+}
+
+.sources-category-mark {
+  border-radius: 30%;
+  box-shadow: 0 0 0 1.5px var(--nf-surface-card);
+}
+
+.sources-category-mark + .sources-category-mark {
+  margin-left: -4px;
 }
 
 /* The header row reads [count][⋮][chevron]: the chevron is its own toggle control — the same
@@ -311,7 +350,13 @@ button.sources-category-chevron:focus-visible {
 }
 
 .sources-category[data-expanded="true"] button.sources-category-chevron .arco-icon {
-  transform: rotate(90deg);
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.sources-category-chevron .arco-icon {
+    transition: none;
+  }
 }
 
 .sources-more {
@@ -518,46 +563,47 @@ button.sources-category-chevron:focus-visible {
   padding: 0 16px;
 }
 
-/* ---------- Quick view shortcuts (Catch up, Discover) ---------- */
+/* ---------- shortcuts (Catch up, Discover, Highlights): one line of equal cells ---------- */
 .sources-views {
-  margin: 0 16px 16px;
+  margin: 0 16px 12px;
 }
 
-.sources-section-title {
-  margin: 0;
-  padding: 0 16px 8px;
-  color: var(--nf-text-secondary);
-  font: 700 13px/18px var(--nf-font-ui);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
+/* The gap over the separator colour draws the hairlines, between cells and between lines alike. */
 .sources-views-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
   margin: 0;
   border: 1px solid var(--nf-card-border);
   border-radius: var(--nf-radius-row);
-  background-color: var(--nf-surface-card);
+  background-color: var(--nf-separator-subtle);
   box-shadow: var(--nf-card-shadow);
   padding: 0;
   list-style: none;
   overflow: hidden;
 }
 
-.sources-views-list > li + li {
-  border-top: 1px solid var(--nf-separator-subtle);
+/* Never narrower than its longest word: with large text the cells go to a second line. */
+.sources-views-list > li {
+  display: flex;
+  flex: 1 1 0;
+  min-width: min-content;
 }
 
 .sources-view-link {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  gap: 8px;
   box-sizing: border-box;
-  padding: 8px 16px 8px 20px;
-  width: 100%;
-  min-height: 56px;
+  background-color: var(--nf-surface-card);
+  padding: 4px 8px;
+  min-height: 48px;
   color: var(--nf-text-primary);
-  font: var(--nf-type-body);
+  font: var(--nf-type-label);
   font-weight: 600;
+  text-align: center;
   text-decoration: none;
   touch-action: manipulation;
 }
@@ -568,25 +614,9 @@ button.sources-category-chevron:focus-visible {
 }
 
 .sources-view-icon {
-  display: grid;
+  display: inline-flex;
   flex: none;
-  place-items: center;
-  border-radius: 10px;
-  background-color: var(--nf-accent-soft);
-  width: 34px;
-  height: 34px;
   color: var(--nf-accent);
-  font-size: 18px;
-}
-
-.sources-view-label {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.sources-view-chevron {
-  flex: none;
-  color: var(--nf-text-tertiary);
   font-size: 18px;
 }
 
@@ -811,33 +841,51 @@ button.sources-category-chevron:focus-visible {
   color: var(--nf-text-secondary);
 }
 
+/* The open book: two columns that stack on their own, one on each page, so what opens pushes only
+   what is under it. The header keeps its place in the page (the search field is never remounted):
+   the lists span both of its rows and lay their two columns over the same tracks. */
 .app[data-book-fold] .sources-page {
   --sources-left: calc(
     var(--nf-fold-left) - var(--medium-navigation-width, 0px) - env(safe-area-inset-left, 0px) -
       10px
   );
-}
-.app[data-book-fold] .sources-header {
-  margin-inline: 0;
-  max-width: var(--sources-left);
-}
-.app[data-book-fold] .sources-body {
-  max-width: none;
-}
-.app[data-book-fold] .sources-body > [aria-busy] {
+
   display: grid;
   grid-template-columns: minmax(0, var(--sources-left)) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   column-gap: calc(var(--nf-fold-right) - var(--nf-fold-left) + 20px);
-  align-items: start;
+  align-content: start;
+}
+.app[data-book-fold] .sources-header {
+  z-index: 1;
+  grid-area: 1 / 1;
+  margin-inline: 0;
+  width: 100%;
+}
+.app[data-book-fold] .sources-body,
+.app[data-book-fold] .sources-columns {
+  display: grid;
+  grid-area: 1 / 1 / 3 / -1;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+}
+.app[data-book-fold] .sources-body {
+  margin-inline: 0;
+  padding-top: 0;
   max-width: none;
 }
-/* Views is two rows tall: the page beside it holds two categories, not one and a hole. With a
-   third view it is three rows tall, and the page beside it holds three. */
-.app[data-book-fold] .sources-body > [aria-busy] > .sources-views {
-  grid-row: span 2;
+/* The loading lines and the notices keep to the left page, under the header. */
+.app[data-book-fold] .sources-body > :not(.sources-columns) {
+  grid-area: 2 / 1;
 }
-.app[data-book-fold] .sources-body > [aria-busy] > .sources-views:has(li:nth-child(3)) {
-  grid-row: span 3;
+.app[data-book-fold] .sources-column:first-child {
+  grid-area: 2 / 1;
+  padding-top: 4px;
+}
+/* The right page starts at the top of the page, level with the title. */
+.app[data-book-fold] .sources-column:last-child {
+  grid-area: 1 / 2 / 3 / 3;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
 }
 .app[data-book-fold] .sources-chip {
   min-height: 44px;

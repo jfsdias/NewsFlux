@@ -143,8 +143,15 @@ test("BAR-PICK-2-344: at 344x882 a stored pick renders in canonical order, not p
   expect(box.height).toBeGreaterThanOrEqual(44)
 })
 
-const checkHiddenCounts = async (openApp, viewport) => {
+const checkHiddenCounts = async (openApp, mock, viewport) => {
   const page = await openPhone(openApp, { viewport })
+  // One source with a provider error, so the Sources page has a health count to keep.
+  await page.route(`${mock.url}/v1/feeds`, async (route) => {
+    const response = await route.fetch()
+    const feeds = await response.json()
+    Object.assign(feeds[1], { parsing_error_count: 3, parsing_error_message: "Fixture error" })
+    await route.fulfill({ response, json: feeds })
+  })
   const today = page.getByTestId("compact-nav-today")
   await expect(today.locator(".compact-nav-badge")).toBeVisible()
   const { dialog } = await openBottomBarPicker(page)
@@ -182,12 +189,14 @@ const checkHiddenCounts = async (openApp, viewport) => {
   await page.screenshot({
     path: test.info().outputPath(`hidden-sources-${viewport.width}.png`),
   })
+  // The phone has no side rail: the Sources page itself leads to Catch up.
   await page.locator(".sources-page").getByText("Catch up", { exact: true }).click()
   await expect(page.locator(".morning-title")).toBeVisible()
   await expect(page.locator(".morning-heading")).not.toContainText(/\d/)
 }
 
 test("BAR-PICK-3: toggling a row in the Bottom bar picker changes the bar and survives a reload", async ({
+  mock,
   openApp,
 }) => {
   // No seeded settings: the pick the scenario makes in the UI is the only stored one.
@@ -220,7 +229,7 @@ test("BAR-PICK-3: toggling a row in the Bottom bar picker changes the bar and su
     { width: 420, height: 912 },
     { width: 475, height: 751 },
   ]) {
-    await checkHiddenCounts(openApp, viewport)
+    await checkHiddenCounts(openApp, mock, viewport)
   }
   for (const [width, height] of [
     [933, 704],

@@ -103,7 +103,7 @@ test("every Sources and sidebar count is the shared CountBadge: 99 in the sideba
   const badge = read("../components/ui/CountBadge.jsx")
   assert.match(badge, /max = RAIL_NAVIGATION_BADGE_MAX/)
   assert.match(badge, /srLabel/)
-  const sources = read("../components/Sources/SourcesPage.jsx")
+  const sources = read("../components/Sources/CategoryCard.jsx")
   const counts = sources.match(/<CountBadge[\s\S]*?\/>/g) ?? []
   assert.equal(counts.length, 2)
   for (const count of counts) {
@@ -113,7 +113,9 @@ test("every Sources and sidebar count is the shared CountBadge: 99 in the sideba
   const sidebar = read("../components/Sidebar/Sidebar.jsx")
   assert.equal((sidebar.match(/<CountBadge/g) ?? []).length, 3)
   assert.doesNotMatch(sidebar, /SOURCES_BADGE_MAX/)
-  assert.doesNotMatch(read("../components/Sources/SourcesPage.jsx"), /· \$\{[^}]*\} unread/)
+  for (const file of ["SourcesPage.jsx", "CategoryCard.jsx"]) {
+    assert.doesNotMatch(read(`../components/Sources/${file}`), /· \$\{[^}]*\} unread/)
+  }
 })
 
 test("every sources.* string the Sources page asks for exists in the English locale", () => {
@@ -130,7 +132,13 @@ test("every sources.* string the Sources page asks for exists in the English loc
   ]) {
     assert.equal(typeof locale.sources.attention.error[key], "string", key)
   }
-  const files = ["SourcesPage.jsx", "AttentionSection.jsx", "SourceHealthPill.jsx"]
+  const files = [
+    "SourcesPage.jsx",
+    "CategoryCard.jsx",
+    "SourceShortcuts.jsx",
+    "AttentionSection.jsx",
+    "SourceHealthPill.jsx",
+  ]
   const keys = new Set()
   for (const file of files) {
     const source = read(`../components/Sources/${file}`)
@@ -159,10 +167,9 @@ test("every sources.* string the Sources page asks for exists in the English loc
 })
 
 test("the Sources page has no hard-coded English labels left", () => {
-  const source = readFileSync(
-    new URL("../components/Sources/SourcesPage.jsx", import.meta.url),
-    "utf8",
-  )
+  const source = ["SourcesPage.jsx", "CategoryCard.jsx", "SourceShortcuts.jsx"]
+    .map((file) => read(`../components/Sources/${file}`))
+    .join("\n")
   for (const text of [
     ">Add source<",
     'Search sources"',

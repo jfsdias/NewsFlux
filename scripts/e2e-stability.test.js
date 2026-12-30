@@ -295,7 +295,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("LIST-NAME-") &&
         !id.startsWith("UNDO-STAY-") &&
         !id.startsWith("AUDIT-LISTS-") &&
-        !id.startsWith("OPEN-AT-ONCE-"),
+        !id.startsWith("OPEN-AT-ONCE-") &&
+        !id.startsWith("SOURCES-FIRST-"),
     ).length,
     69,
   )
@@ -309,7 +310,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 180)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 181)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -365,6 +366,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-ESS-")).length, 11)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SETTINGS-")).length, 7)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SOURCES-")).length, 15)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SOURCES-FIRST-")).length, 25)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("WIDE-SPLIT-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-BOOK-")).length, 18)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-SPLIT-")).length, 3)
