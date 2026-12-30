@@ -26,6 +26,13 @@
   bottom: max(16px, env(safe-area-inset-bottom, 0px));
 }
 
+/* Beside the side rail the card stands inside the page, at its bottom corner. */
+.app-tour[data-side-rail] {
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  left: calc(var(--tour-rail-width) + 12px + env(safe-area-inset-left, 0px));
+  margin-inline: 0;
+}
+
 .app-tour__text {
   margin-top: 12px;
 }
@@ -257,6 +264,8 @@
     animation: none;
   }
 }
-body:has(.app[data-book-fold]) .app-tour {
-  right: calc(100% - var(--nf-fold-left) + 16px);
+
+/* The open book: the card ends before the crease (the body carries the variable only then). */
+.app-tour {
+  right: max(12px, env(safe-area-inset-right, 0px), calc(100% - var(--nf-fold-left, 100%) + 12px));
 }

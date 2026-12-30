@@ -27,6 +27,7 @@ import {
   stepAfter,
 } from "@/utils/app-tour"
 import { isSwipeSwapped } from "@/utils/entry-swipe"
+import { MEDIUM_RAIL_WIDTH, WINDOW_CLASSES } from "@/utils/window-class"
 
 // Small drawings of each step, our own: a row sliding over its two actions, a press ripple, the ⋯
 // button. Decorative only (aria-hidden); the text says everything.
@@ -94,7 +95,8 @@ const AppTour = () => {
   const { summarize: phoneWrites } = useStore(deviceIntelligenceState)
   const readerOpen = Boolean(activeContent)
   // Phones have the floating bottom bar; the card sits above it.
-  const { isCompact } = useWindowClass()
+  const { isCompact, windowClass } = useWindowClass()
+  const besideRail = windowClass === WINDOW_CLASSES.MEDIUM
 
   // First run: open once the app is up on a touch screen, unless a story is open.
   useEffect(() => {
@@ -185,9 +187,11 @@ const AppTour = () => {
       aria-modal="false"
       className="app-tour"
       data-bottom-bar={isCompact || undefined}
+      data-side-rail={besideRail || undefined}
       data-step={key}
       data-testid="app-tour"
       role="dialog"
+      style={besideRail ? { "--tour-rail-width": `${MEDIUM_RAIL_WIDTH}px` } : undefined}
     >
       <div aria-hidden="true">
         {key === "swipe" && <SwipeArt swapped={swapped} />}
