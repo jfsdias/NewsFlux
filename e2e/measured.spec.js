@@ -48,23 +48,30 @@ test("MEASURED-SHADOW: in Catch up the shadow of a card is not cut at the edge o
 
 const unreadTotal = (unreads) => Object.values(unreads).reduce((sum, count) => sum + count, 0)
 
-// The unread total of the copy on the device, as of its last write.
-const keptUnread = (page) =>
+// The copy on the device: when its last sync ended and the unread total it holds.
+const keptCopy = (page) =>
   page.evaluate(async () => {
     const database = await new Promise((resolve, reject) => {
       const open = indexedDB.open("newsflux-offline")
       open.addEventListener("success", () => resolve(open.result))
       open.addEventListener("error", () => reject(open.error))
     })
-    const record = await new Promise((resolve) => {
-      const request = database
-        .transaction("meta")
-        .objectStore("meta")
-        .get("response:/v1/feeds/counters")
-      request.addEventListener("success", () => resolve(request.result))
-    })
+    const meta = database.transaction("meta").objectStore("meta")
+    const [account, counters] = await Promise.all(
+      ["account", "response:/v1/feeds/counters"].map(
+        (key) =>
+          new Promise((resolve) => {
+            const request = meta.get(key)
+            request.addEventListener("success", () => resolve(request.result))
+          }),
+      ),
+    )
     database.close()
-    return Object.values(record.value.unreads).reduce((sum, count) => sum + count, 0)
+    const counts = Object.values(counters?.value.unreads ?? {})
+    return {
+      syncedAt: account?.value.syncedAt ?? 0,
+      unread: counts.reduce((sum, count) => sum + count, 0),
+    }
   })
 
 test("MEASURED-COUNT: a story read without a connection is counted once after the sync", async ({
@@ -94,12 +101,10 @@ test("MEASURED-COUNT: a story read without a connection is counted once after th
   await expect.poll(() => heldIn(page, "actions")).toBe(1)
   await page.getByRole("button", { name: "Back to list" }).first().tap()
 
-  const listed = page.waitForResponse(/\/v1\/entries\?starred=true/u)
+  const { syncedAt } = await keptCopy(page)
   await context.setOffline(false)
-  await listed
+  await expect.poll(async () => (await keptCopy(page)).syncedAt).toBeGreaterThan(syncedAt)
   await expect.poll(() => heldIn(page, "actions")).toBe(0)
-  await expect.poll(serverUnread).toBe(before - 1)
-  // The sync has written its copy by the time the replay and its lists have settled.
-  await page.waitForTimeout(1500)
-  expect(await keptUnread(page)).toBe(before - 1)
+  expect(await serverUnread()).toBe(before - 1)
+  await expect.poll(async () => (await keptCopy(page)).unread).toBe(before - 1)
 })
