@@ -1,0 +1,105 @@
+import { cards } from "./support/app.js"
+import { expect, test } from "./support/fixtures.js"
+import { heldIn, waitForCopy } from "./support/offline.js"
+
+/* MEASURED — doubts of a code reading that a browser confirmed. */
+
+// The red channel of the picture's pixel at each point.
+const redAt = async (page, points) => {
+  const shot = await page.screenshot({ scale: "css" })
+  return page.evaluate(
+    async ({ data, at }) => {
+      const bytes = Uint8Array.from(atob(data), (character) => character.codePointAt(0))
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }))
+      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")
+      context.drawImage(bitmap, 0, 0)
+      return at.map(([x, y]) => context.getImageData(x, y, 1, 1).data[0])
+    },
+    { data: shot.toString("base64"), at: points },
+  )
+}
+
+test("MEASURED-SHADOW: in Catch up the shadow of a card is not cut at the edge of the page", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("morning")
+  const { page } = await openApp({
+    path: "/catch-up",
+    width: 420,
+    height: 912,
+    touch: true,
+    settings: { markReadBy: "manually", themeMode: "light" },
+  })
+  const story = page.locator(".mag-story").first()
+  await expect(story).toBeVisible()
+  await expect
+    .poll(async () => {
+      const { left, bottom } = await story.evaluate((node) => node.getBoundingClientRect().toJSON())
+      // Under the lead, just outside its side: shaded like the gap beside it, not the bare page.
+      const [outside, bare] = await redAt(page, [
+        [Math.round(left) - 2, Math.round(bottom) + 4],
+        [2, Math.round(bottom) + 4],
+      ])
+      return bare - outside
+    })
+    .toBeGreaterThan(0)
+})
+
+const unreadTotal = (unreads) => Object.values(unreads).reduce((sum, count) => sum + count, 0)
+
+// The unread total of the copy on the device, as of its last write.
+const keptUnread = (page) =>
+  page.evaluate(async () => {
+    const database = await new Promise((resolve, reject) => {
+      const open = indexedDB.open("newsflux-offline")
+      open.addEventListener("success", () => resolve(open.result))
+      open.addEventListener("error", () => reject(open.error))
+    })
+    const record = await new Promise((resolve) => {
+      const request = database
+        .transaction("meta")
+        .objectStore("meta")
+        .get("response:/v1/feeds/counters")
+      request.addEventListener("success", () => resolve(request.result))
+    })
+    database.close()
+    return Object.values(record.value.unreads).reduce((sum, count) => sum + count, 0)
+  })
+
+test("MEASURED-COUNT: a story read without a connection is counted once after the sync", async ({
+  mock,
+  openApp,
+}) => {
+  const { context, page } = await openApp({
+    path: "/all",
+    width: 420,
+    height: 912,
+    touch: true,
+    settings: { showStatus: "all" },
+    serviceWorkers: "allow",
+  })
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.reload()
+  await expect(cards(page).first()).toBeVisible()
+  await waitForCopy(page)
+  const serverUnread = async () => {
+    const { unreads } = await mock.json("/v1/feeds/counters")
+    return unreadTotal(unreads)
+  }
+  const before = await serverUnread()
+
+  await context.setOffline(true)
+  await cards(page).first().tap()
+  await expect.poll(() => heldIn(page, "actions")).toBe(1)
+  await page.getByRole("button", { name: "Back to list" }).first().tap()
+
+  const listed = page.waitForResponse(/\/v1\/entries\?starred=true/u)
+  await context.setOffline(false)
+  await listed
+  await expect.poll(() => heldIn(page, "actions")).toBe(0)
+  await expect.poll(serverUnread).toBe(before - 1)
+  // The sync has written its copy by the time the replay and its lists have settled.
+  await page.waitForTimeout(1500)
+  expect(await keptUnread(page)).toBe(before - 1)
+})

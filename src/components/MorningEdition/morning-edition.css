@@ -285,7 +285,8 @@ body[arco-theme="dark"] {
   min-width: 0;
   min-height: 0;
   margin: 14px 0 0;
-  overflow: hidden;
+  /* Cut outside the cards, so their shadow is not: see .mag-turn > .mag-page. */
+  clip-path: inset(0 -16px);
   touch-action: pan-y;
   container: mag-stage / size;
 }
@@ -320,6 +321,13 @@ body[arco-theme="dark"] {
   gap: 12px;
   min-width: 0;
   min-height: 0;
+}
+
+/* A page that scrolls cuts at its own edge: its sides stand outside the cards, so their shadow
+   shows. Its height does not change, which is what the pages are cut to. */
+.mag-turn > .mag-page {
+  margin-inline: -16px;
+  padding-inline: 16px;
 }
 
 /* Never shown: a line of card text to notice a new text size by, and the cards being measured
