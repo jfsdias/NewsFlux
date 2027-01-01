@@ -18,6 +18,7 @@ import useHomePage from "@/hooks/useHomePage"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import { isNative } from "@/platform/runtime"
+import { choicesSyncState } from "@/store/choicesSyncState"
 import { ensureCurrentHomePage } from "@/store/homePageState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { confirmDialogProps, destructiveConfirmButtonProps } from "@/utils/confirm-dialog"
@@ -112,7 +113,12 @@ const General = () => {
       Modal.confirm({
         ...confirmDialogProps,
         cancelText: polyglot.t("search.cancel"),
-        content: <p>{polyglot.t("settings.settings_import_description")}</p>,
+        content: (
+          <>
+            <p>{polyglot.t("settings.settings_import_description")}</p>
+            {choicesSyncState.get().isOn && <p>{polyglot.t("choices.import_also")}</p>}
+          </>
+        ),
         icon: <IconInfoCircleFill aria-hidden="true" />,
         okButtonProps: { ...destructiveConfirmButtonProps, status: "danger" },
         okText: polyglot.t("settings.import_settings"),

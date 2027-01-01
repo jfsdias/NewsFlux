@@ -127,6 +127,7 @@ const EXCEPTIONS = [
       "sidebar.miniflux_settings",
       "feed_table.modal_edit_feed_miniflux_link",
       "discover.api_key_required",
+      "choices.needs_key",
     ],
   },
   {

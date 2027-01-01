@@ -1179,4 +1179,5 @@ export const EXPECTED_SCENARIOS = [
   { id: "CHOICES-7-air-pt", state: "PASSED" },
   { id: "CHOICES-7-duo-closed-en", state: "PASSED" },
   { id: "CHOICES-7-duo-closed-pt", state: "PASSED" },
+  { id: "CHOICES-8", state: "PASSED" },
 ]

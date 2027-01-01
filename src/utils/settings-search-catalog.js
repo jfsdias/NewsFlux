@@ -281,6 +281,16 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
     descriptionKey: "settings.your_reading_description",
     keywords: ["affinity", "totals", "export"],
   },
+  // Offline & Data: Your devices
+  {
+    id: "choices-sync",
+    tabKey: OFFLINE_DATA,
+    tabLabelKey: "settings.offline_data",
+    sectionKey: "choices.section_title",
+    titleKey: "choices.label",
+    descriptionKey: "choices.description",
+    keywords: ["sync", "share", "phones"],
+  },
   // Reading & Gestures: Mutes
   {
     id: "mutes-word",
@@ -389,6 +399,14 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
     sectionKey: "settings.section_data",
     titleKey: "settings.learn_from_reading_reset_label",
     keywords: ["learning", "signals", "reset"],
+  },
+  {
+    id: "erase-choices",
+    tabKey: OFFLINE_DATA,
+    tabLabelKey: "settings.offline_data",
+    sectionKey: "settings.section_data",
+    titleKey: "choices.erase_label",
+    keywords: ["delete", "devices"],
   },
   {
     id: "reset-all-settings",

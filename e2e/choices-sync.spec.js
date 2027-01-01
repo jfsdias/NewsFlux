@@ -18,7 +18,7 @@ const AIR = { width: 420, height: 912 }
 const DUO_CLOSED = { width: 466, height: 678, userAgent: IPHONE_UA, insets: { right: 84 } }
 const CHOICES_API = "**/api/reading-signals/v1/choices/**"
 const SWITCH = "Keep my choices the same on every device"
-const UP_TO_DATE = /^Up to date at \d/
+const UP_TO_DATE = /^Last updated: \d/
 const WAITS_FOR_SERVER = "Your server did not answer. What you change here is kept and goes later."
 const ERASED =
   "Your choices were erased from the server on another device. Everything stays here, and this device stopped sharing."
@@ -67,10 +67,10 @@ const seedOnce = (entries) => {
 const openPhone = async (
   openApp,
   server,
-  { path: start = "/", device = AIR, seeds, clock = false } = {},
+  { path: start = "/", device = AIR, seeds, clock = false, provisionedApiKey = true } = {},
 ) => {
   const { insets, ...size } = device
-  const app = await openApp({ ...size, touch: true, provisionedApiKey: true, path: null })
+  const app = await openApp({ ...size, touch: true, provisionedApiKey, path: null })
   const link = await connect(app.page, server)
   if (insets) {
     const cdp = await app.context.newCDPSession(app.page)
@@ -486,6 +486,68 @@ test("CHOICES-6: a server that cannot take the choices leaves it off and says wh
   }
   expect(server.requests).toEqual([])
   expect(errors).toEqual([])
+
+  // Signed in without an API key: the server is not asked, and not blamed.
+  const keyless = await openPhone(openApp, server, { provisionedApiKey: false })
+  await openSettings(keyless.page, "offline-data")
+  await theSwitch(keyless.page).tap()
+  await expect(
+    keyless.page.getByText("This works when you sign in with a Miniflux API key, so it stays off."),
+  ).toBeVisible()
+  await expect(theSwitch(keyless.page)).not.toBeChecked()
+  expect(keyless.link.sent).toEqual([])
+  expect(keyless.errors).toEqual([])
+})
+
+const BACKUP = {
+  format: "reactflux-settings",
+  schemaVersion: 1,
+  data: { settings: {}, hotkeys: {}, sidebar: { expandedCategories: [] } },
+}
+
+test("CHOICES-8: what also changes the other devices says so before it is done", async ({
+  openApp,
+  mock,
+}) => {
+  await mock.dataset("morning")
+  const server = createChoicesServer()
+  const { page, errors } = await openPhone(openApp, server, {
+    seeds: {
+      "smart-views-v1": byAccount(mock, "views", [savedView("view-a", "Harbour", "harbour")]),
+    },
+  })
+  const alsoViews = "They will also be deleted on your other devices."
+  const alsoBackup =
+    "Muted words and sources, pinned sources and their colors will also be replaced on your other devices."
+
+  const ask = async (title, sentence, isSharing) => {
+    const question = page.getByRole("dialog", { name: title })
+    await expect(question).toBeVisible()
+    await expect(question.getByText(sentence)).toHaveCount(isSharing ? 1 : 0)
+    await question.getByRole("button", { name: "Cancel", exact: true }).tap()
+    await expect(question).toBeHidden()
+  }
+  const askBoth = async (isSharing) => {
+    await page.goto("/")
+    await page.getByRole("button", { name: "Search", exact: true }).first().tap()
+    await page.getByRole("button", { name: "Reset views" }).tap()
+    await ask("Delete all views for this account?", alsoViews, isSharing)
+    await page.goto("/")
+    await openSettings(page, "general")
+    await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+      name: "backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(BACKUP)),
+    })
+    await ask("Import settings backup?", alsoBackup, isSharing)
+  }
+
+  await askBoth(false)
+  await page.goto("/")
+  await turnOn(page)
+  await askBoth(true)
+  expect(server.values).toHaveProperty(["view|view-a"])
+  expect(errors).toEqual([])
 })
 
 const WORDS = {
@@ -505,7 +567,7 @@ const WORDS = {
   "pt-BR": {
     section: "Seus dispositivos",
     label: "Manter minhas escolhas iguais em todos os dispositivos",
-    line: /^Atualizado às \d/,
+    line: /^Última atualização: \d/,
     erase: /^Apagar minhas escolhas do servidor/,
     eraseTitle: "Apagar suas escolhas do servidor?",
     reset: "Redefinir todos os ajustes",

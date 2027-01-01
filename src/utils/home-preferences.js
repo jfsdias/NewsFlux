@@ -1,6 +1,6 @@
 // What the reader asked for in Home tools: more (1) or less (-1) from a source or a category in
-// Essentials. Only ids and that number are kept, per account
-// (docs/HOME_PREFERENCES_STORAGE.md). Pure: the store is src/store/homePreferencesState.js.
+// Essentials. Only ids and that number are kept, per account (docs/HOME_PREFERENCES_STORAGE.md).
+// Pure: the store is src/store/homePreferencesState.js.
 
 /**
  * @typedef {"sources" | "categories"} HomePreferenceKind

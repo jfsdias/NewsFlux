@@ -1,6 +1,7 @@
 import { atom } from "nanostores"
 
 import { eraseChoices, sendChoices } from "@/apis/reader-choices"
+import { authState } from "@/store/authState"
 import { dataState } from "@/store/dataState"
 import {
   highlightsState,
@@ -15,6 +16,7 @@ import {
 import { muteState, replaceMutes } from "@/store/muteState"
 import { pinnedSourcesState, sourceTintsState, updateSettings } from "@/store/settingsState"
 import { smartViewsState, updateSmartViews } from "@/store/smartViewsState"
+import { hasProvisionedApiKey } from "@/utils/auth"
 import { createChoiceKinds } from "@/utils/choice-kinds"
 import {
   createChoicesRecord,
@@ -305,9 +307,12 @@ export const startChoicesSync = () => {
  * Turns sharing on here. It stays off when the first exchange fails, so the switch never says more
  * than what happened.
  *
- * @returns {Promise<"on" | "missing" | "unreachable">}
+ * @returns {Promise<"on" | "missing" | "needs_key" | "unreachable">}
  */
 export const turnOnChoicesSync = async () => {
+  if (!hasProvisionedApiKey(authState.get())) {
+    return "needs_key"
+  }
   if (!isReady()) {
     return "unreachable"
   }

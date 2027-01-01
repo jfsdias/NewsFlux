@@ -6,8 +6,9 @@ import { getHomeIdentityKey } from "@/utils/home-page"
 import { addMute, getActiveMutes, removeMute, sanitizeMutes } from "@/utils/mutes"
 
 // Kept on the device, like Smart Views (docs/SMART_VIEWS_STORAGE.md): not encrypted, never written to
-// Miniflux, and shared only when the reader turns that on (docs/CHOICES_SYNC.md). Expired mutes are ignored by every reader (see `activeMutesState`)
-// and removed from storage by the sweep in MutedNotice.
+// Miniflux, and shared only when the reader turns that on (docs/CHOICES_SYNC.md). Expired mutes are
+// ignored by every reader (see `activeMutesState`) and removed from storage by the sweep in
+// MutedNotice.
 export const muteState = persistentAtom("mutes-v1", [], {
   encode: (value) => JSON.stringify(sanitizeMutes(value)),
   decode: (value) => {

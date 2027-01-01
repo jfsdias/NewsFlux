@@ -8,6 +8,7 @@ import { useLocation, useNavigate } from "react-router"
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import useChoicesPlace from "@/hooks/useChoicesPlace"
 import { polyglotState } from "@/hooks/useLanguage"
+import { choicesSyncState } from "@/store/choicesSyncState"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
 import { settingsState } from "@/store/settingsState"
@@ -48,6 +49,7 @@ const SmartViews = ({
   const feeds = useStore(catalogFeedsState)
   const categories = useStore(catalogCategoriesState)
   const place = useChoicesPlace()
+  const { isOn: isSharingChoices } = useStore(choicesSyncState)
   const navigate = useNavigate()
   const location = useLocation()
   const [name, setName] = useState("")
@@ -167,6 +169,7 @@ const SmartViews = ({
     Modal.confirm({
       ...confirmDialogProps,
       cancelText: polyglot.t("search.cancel"),
+      content: isSharingChoices && <p>{t("choices.views_also")}</p>,
       okButtonProps: destructiveConfirmButtonProps,
       okText: t("smart_views.reset_confirm"),
       title: t("smart_views.reset_title"),

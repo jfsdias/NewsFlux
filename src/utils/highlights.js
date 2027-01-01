@@ -1,7 +1,7 @@
 // Highlights and notes (NF-0805): passages of a story marked by the reader, each with an optional
 // note. Pure helpers only; the store lives in `store/highlightsState.js` and the passage is found in
-// the page by `utils/highlight-text.js`. Everything stays on the device unless the reader
-// shares their choices (docs/HIGHLIGHTS_STORAGE.md, docs/CHOICES_SYNC.md).
+// the page by `utils/highlight-text.js`. Everything stays on the device unless the reader shares
+// their choices (docs/HIGHLIGHTS_STORAGE.md, docs/CHOICES_SYNC.md).
 import { getSafeExternalUrl } from "./url.js" // eslint-disable-line import/extensions
 
 export const MAX_HIGHLIGHTS = 1000
