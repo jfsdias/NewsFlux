@@ -1,5 +1,6 @@
 import { inBand, IPHONE_UA, LANDSCAPE } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
+import { expectPlace, position, SCROLLER, settle } from "./support/list-place.js"
 import { paintedContrast, solidPhotos } from "./support/painted-contrast.js"
 
 /*
@@ -635,44 +636,34 @@ test("LIST-WIDE-466: a list opened and closed with the Duo keeps the story that 
   // The third one after the lead: across the open Duo it stands far down the right page.
   const id = ids[ids.indexOf(leadId) + 3]
   const story = page.locator(`.entry-list a.article-entry[data-entry-id="${id}"]`)
-  const scroller = page.locator(
-    ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper",
-  )
-  const place = async () => {
-    const [box, frame] = await Promise.all([story.boundingBox(), scroller.boundingBox()])
-    return box ? Math.round(box.y - frame.y) : null
+  const scroller = page.locator(SCROLLER).first()
+  // Its headline is the first one whole below the bar. The bar folds as the list moves: twice.
+  for (let step = 0; step < 2; step += 1) {
+    await expect(story).toBeVisible()
+    const { anchor } = await position(page, Number(id))
+    await scroller.evaluate((node, distance) => {
+      node.scrollTop += distance
+    }, anchor.y - 12)
+    await settle(page)
   }
-  await scroller.evaluate((node, wanted) => {
-    const target = [...node.querySelectorAll("a.article-entry")].find(
-      ({ dataset }) => dataset.entryId === wanted,
-    )
-    // A little past its top, so that not a fraction of the story before it is left on screen.
-    node.scrollTop += target.getBoundingClientRect().top - node.getBoundingClientRect().top + 4
-    // The list learns where it is in the next frame: a window changed before that is no phone's.
-    return new Promise((resolve) => {
-      requestAnimationFrame(() => requestAnimationFrame(resolve))
-    })
-  }, id)
-  await expect.poll(place).toBeLessThan(0)
+  const { first } = await position(page)
+  expect(first.id).toBe(Number(id))
 
   for (let turn = 0; turn < 2; turn += 1) {
     await page.setViewportSize(LANDSCAPE)
     await expect(page.locator(".article-fold-pair").first()).toBeVisible()
-    await expect(story).toBeInViewport({ ratio: 1 })
+    await settle(page)
+    await expectPlace(page, first, false, `opened ${turn}`)
     await page.setViewportSize(closed)
     await expect(page.locator(".article-fold-pair")).toHaveCount(0)
-    await expect
-      .poll(async () => {
-        const top = await place()
-        return top !== null && top >= 0 && top <= 24
-      })
-      .toBe(true)
+    await settle(page)
+    await expectPlace(page, first, true, `closed ${turn}`)
   }
 
   // A slow finger on the open Duo, a few pixels a frame: from here on the list is where it left it.
   await page.setViewportSize(LANDSCAPE)
   await expect(page.locator(".article-fold-pair").first()).toBeVisible()
-  await expect(story).toBeInViewport({ ratio: 1 })
+  await settle(page)
   await scroller.evaluate(async (node) => {
     for (let step = 0; step < 24; step += 1) {
       node.scrollTop += 5
@@ -681,16 +672,11 @@ test("LIST-WIDE-466: a list opened and closed with the Duo keeps the story that 
       })
     }
   })
-  const firstInView = () =>
-    scroller.evaluate((node) => {
-      const { top } = node.getBoundingClientRect()
-      return [...node.querySelectorAll("a.article-entry")].find(
-        (link) => link.getBoundingClientRect().bottom > top,
-      )?.dataset.entryId
-    })
-  const left = await firstInView()
-  expect(left).not.toBe(id)
+  await settle(page)
+  const left = await position(page)
+  expect(left.first.id).not.toBe(first.id)
   await page.setViewportSize(closed)
   await expect(page.locator(".article-fold-pair")).toHaveCount(0)
-  await expect.poll(firstInView).toBe(left)
+  await settle(page)
+  await expectPlace(page, left.first, false, "after the finger")
 })

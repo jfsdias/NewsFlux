@@ -1,4 +1,5 @@
 import { expect, test } from "./support/fixtures.js"
+import { position } from "./support/list-place.js"
 
 // This scenario asserts the exact on-screen geometry of the /all list (which card is the anchor
 // across viewport resizes), so feed triage stays off here: its repeated-groups projection would
@@ -11,18 +12,15 @@ const SETTINGS = {
   showStatus: "all",
 }
 
-const anchorVisible = (list, id) =>
-  list.evaluate((node, entryId) => {
-    const root = node.getBoundingClientRect()
-    const element = [...node.querySelectorAll("[data-entry-id]")].find(
-      (candidate) => candidate.dataset.entryId === entryId,
-    )
-    if (!element) {
-      return false
-    }
-    const bounds = element.getBoundingClientRect()
-    return bounds.bottom > root.top && bounds.top < root.bottom
-  }, id)
+// The first story whose headline is whole below the pinned bar, and whether it still is.
+const firstWhole = async (page) => {
+  const { first } = await position(page)
+  return first?.id
+}
+const isWhole = async (page, id) => {
+  const { visible } = await position(page)
+  return visible.some((headline) => headline.id === id)
+}
 
 test("NF-E03-2: list resume remains scoped and does not mark entries read", async ({
   openApp,
@@ -72,7 +70,7 @@ test("NF-E03-2: list resume remains scoped and does not mark entries read", asyn
   await page.goto("/starred")
   await expect(page.getByRole("button", { name: "Resume list position" })).toHaveCount(0)
 
-  // Opening and closing a foldable must retain the first visible card, without read writes.
+  // Opening and closing a foldable must retain the first whole headline, without read writes.
   const fold = await openApp({
     path: "/all",
     width: 390,
@@ -88,13 +86,7 @@ test("NF-E03-2: list resume remains scoped and does not mark entries read", asyn
   await fold.page.mouse.wheel(0, 1400)
   await expect.poll(() => foldList.evaluate((node) => node.scrollTop)).toBeGreaterThan(500)
   await fold.page.waitForTimeout(800)
-  const firstVisibleId = await foldList.evaluate((node) => {
-    const root = node.getBoundingClientRect()
-    return [...node.querySelectorAll("[data-entry-id]")].find((element) => {
-      const bounds = element.getBoundingClientRect()
-      return bounds.bottom > root.top && bounds.top < root.bottom
-    })?.dataset.entryId
-  })
+  const firstVisibleId = await firstWhole(fold.page)
   expect(firstVisibleId).toBeTruthy()
   const beforeResize = await mock.mutations()
   for (const viewport of [
@@ -103,7 +95,7 @@ test("NF-E03-2: list resume remains scoped and does not mark entries read", asyn
   ]) {
     await fold.page.setViewportSize(viewport)
     await fold.page.waitForTimeout(1000)
-    expect(await anchorVisible(foldList, firstVisibleId)).toBe(true)
+    expect(await isWhole(fold.page, firstVisibleId)).toBe(true)
   }
   expect(await mock.mutations()).toEqual(beforeResize)
   expect(fold.errors).toEqual([])
@@ -142,13 +134,7 @@ test("NF-E03-2: list resume remains scoped and does not mark entries read", asyn
     await shaped.page.mouse.wheel(0, 5000)
     await expect.poll(() => shapedList.evaluate((node) => node.scrollTop)).toBeGreaterThan(1000)
     await shaped.page.waitForTimeout(1200)
-    const visibleId = await shapedList.evaluate((node) => {
-      const root = node.getBoundingClientRect()
-      return [...node.querySelectorAll("[data-entry-id]")].find((element) => {
-        const bounds = element.getBoundingClientRect()
-        return bounds.bottom > root.top && bounds.top < root.bottom
-      })?.dataset.entryId
-    })
+    const visibleId = await firstWhole(shaped.page)
     expect(visibleId).toBeTruthy()
     const mutationsBefore = await mock.mutations()
     for (const viewport of [
@@ -157,7 +143,7 @@ test("NF-E03-2: list resume remains scoped and does not mark entries read", asyn
     ]) {
       await shaped.page.setViewportSize(viewport)
       await shaped.page.waitForTimeout(1200)
-      expect(await anchorVisible(shapedList, visibleId)).toBe(true)
+      expect(await isWhole(shaped.page, visibleId)).toBe(true)
     }
     expect(await mock.mutations()).toEqual(mutationsBefore)
     expect(shaped.errors).toEqual([])

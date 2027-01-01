@@ -18,8 +18,9 @@ import {
 } from "@/utils/editorial-layout"
 import { createMagazineSession } from "@/utils/feed-magazine"
 import layOutPages, { createFoldPagesSession, getFoldPageHeight } from "@/utils/fold-pages"
+import { notePlace, putBack } from "@/utils/fold-place"
 import { getListColumns } from "@/utils/list-views"
-import { announcePageScroll } from "@/utils/page-scroll"
+import { announcePageScroll, SCROLL_INPUTS } from "@/utils/page-scroll"
 import { getPinnedBarHeight } from "@/utils/pinned-bar"
 
 // Column and Card lay their entries out in rows of one to three cards.
@@ -160,6 +161,9 @@ const FOLD_PAIR = 2
 // How far a held story may stand from where the new arrangement put it (a font or a photo that came
 // late) before the reader is taken to have moved the list.
 const HELD_SLACK = 8
+// After a fold the new rows and their photos are measured over some frames.
+const HOLD_FRAMES = 30
+const HOLD_RETRY = 6
 
 const groupEntriesIntoRows = (entries, columnCount) => {
   const rows = []
@@ -294,6 +298,9 @@ const useArticleListLayout = ({
   const heldAnchorRef = useRef(null)
   const captureFrameRef = useRef(null)
   const restoreFrameRef = useRef(null)
+  const holdRef = useRef(null)
+  // Scrolls to a story's row as the rows are arranged now.
+  const showEntryRef = useRef(null)
 
   const captureVisibleAnchor = useCallback(() => {
     const scrollRoot = scrollRootElementRef.current ?? scrollRootRef.current
@@ -341,12 +348,58 @@ const useArticleListLayout = ({
         entryId,
         offset,
         itemOffset: item ? item.getBoundingClientRect().top - rootRect.top : offset,
+        // An open story has rules of its own for the place.
+        place: openCardIdState.get()
+          ? null
+          : notePlace(scrollRoot, visibleAnchorRef.current?.place, {
+              height: globalThis.innerHeight,
+              scopeKey,
+              width: globalThis.innerWidth,
+            }),
       }
       visibleOffsetsRef.current = offsets
     }
 
     return visibleAnchorRef.current
-  }, [scrollRootRef])
+  }, [scopeKey, scrollRootRef])
+
+  // Puts the noted headline back at its height in each frame while the new rows are measured.
+  const holdPlace = useCallback(
+    (place) => {
+      holdRef.current?.abort()
+      const hold = new AbortController()
+      const { signal } = hold
+      holdRef.current = hold
+      place.isMoving = true
+      place.isHeld = true
+      // What the reader does next ends it.
+      for (const input of SCROLL_INPUTS) {
+        globalThis.addEventListener(input, () => hold.abort(), { passive: true, signal })
+      }
+      let frame = null
+      let frames = 0
+      signal.addEventListener("abort", () => {
+        cancelFrame(frame)
+        place.isMoving = false
+      })
+      const step = () => {
+        const scroller = scrollRootElementRef.current ?? scrollRootRef.current
+        frames += 1
+        if (frames === HOLD_FRAMES) {
+          hold.abort()
+          return
+        }
+        // The rows can be laid out again after the jump to the story (a page's height changed).
+        if (!putBack(scroller, place) && frames % HOLD_RETRY === 0) {
+          announcePageScroll(scroller)
+          showEntryRef.current?.(place.entryId)
+        }
+        frame = requestFrame(step)
+      }
+      frame = requestFrame(step)
+    },
+    [scrollRootRef],
+  )
 
   const setScrollRoot = useCallback(
     (element) => {
@@ -397,6 +450,18 @@ const useArticleListLayout = ({
       const arrangement = `${nextColumnCount}|${isPaired}`
       const previous = arrangementRef.current
       arrangementRef.current = arrangement
+      // The window has another shape (the phone folded or unfolded): the reader's story stays. A
+      // window that only turned keeps its place as the rows arrange it.
+      const place = visibleAnchorRef.current?.place
+      const { innerHeight, innerWidth } = globalThis
+      const isReshaped = Boolean(place) && !openCardIdState.get() && place.width !== innerWidth
+      const isFolding = isReshaped && (innerWidth !== place.height || innerHeight !== place.width)
+      if (isFolding) {
+        Object.assign(place, { height: innerHeight, width: innerWidth })
+        holdPlace(place)
+      } else if (isReshaped) {
+        visibleAnchorRef.current.place = null
+      }
       if (previous !== arrangement) {
         const opened = getOpenedAnchor(scrollRoot, visibleOffsetsRef.current)
         const visible = visibleAnchorRef.current ?? captureVisibleAnchor()
@@ -421,6 +486,8 @@ const useArticleListLayout = ({
           left.widthBeside === layoutWidthRef.current &&
           visibleOffsetsRef.current.has(left.openedId)
         pendingAnchorRef.current = [
+          // Brings its row on screen, for `holdPlace` to set the headline's height.
+          isFolding && { entryId: place.entryId, offset: 0 },
           isBack && { entryId: left.visible.entryId, exact: true, offset: left.visible.itemOffset },
           opened,
           visible,
@@ -438,20 +505,33 @@ const useArticleListLayout = ({
 
     updateColumnCount()
     scheduleAnchorCapture()
+    // The header folds and unfolds after the last scroll event, and a fold's heights are counted from
+    // it: they are read again when its transition ends.
+    const column = layoutElement.closest(".entry-col")
+    column?.addEventListener("transitionend", scheduleAnchorCapture)
 
     if (typeof globalThis.ResizeObserver === "function") {
       const resizeObserver = new globalThis.ResizeObserver(updateColumnCount)
       resizeObserver.observe(layoutElement)
       return () => {
         resizeObserver.disconnect()
+        column?.removeEventListener("transitionend", scheduleAnchorCapture)
       }
     }
 
     globalThis.addEventListener?.("resize", updateColumnCount)
     return () => {
       globalThis.removeEventListener?.("resize", updateColumnCount)
+      column?.removeEventListener("transitionend", scheduleAnchorCapture)
     }
-  }, [captureVisibleAnchor, layout, scheduleAnchorCapture, scrollRootRef, scrollRootRevision])
+  }, [
+    captureVisibleAnchor,
+    holdPlace,
+    layout,
+    scheduleAnchorCapture,
+    scrollRootRef,
+    scrollRootRevision,
+  ])
 
   const previousStructureRef = useRef(null)
 
@@ -549,6 +629,15 @@ const useArticleListLayout = ({
     toVirtualIndex,
   ])
 
+  useLayoutEffect(() => {
+    showEntryRef.current = (entryId) => {
+      const index = entries.findIndex((entry) => Number(entry.id) === entryId)
+      if (index !== -1) {
+        virtualizerRef.current?.scrollToIndex(toVirtualIndex(index), { align: "start" })
+      }
+    }
+  }, [entries, toVirtualIndex])
+
   useEffect(
     () => () => {
       if (captureFrameRef.current !== null) {
@@ -557,6 +646,7 @@ const useArticleListLayout = ({
       if (restoreFrameRef.current !== null) {
         restoreFrameRef.current.cancelled = true
       }
+      holdRef.current?.abort()
     },
     [],
   )
