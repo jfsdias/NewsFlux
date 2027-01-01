@@ -256,7 +256,7 @@ def make_handler(
 
     def account_of(principal) -> str:
         account = account_digest(principal.miniflux_base_url, principal.user_id)
-        if former_miniflux_base_urls:
+        if former_miniflux_base_urls and account not in adopted:  # one account's move does not hold the others
             with adoption_lock:
                 if account not in adopted:
                     former = [account_digest(url, principal.user_id) for url in former_miniflux_base_urls]
@@ -435,7 +435,8 @@ def make_handler(
                 return parsed
             try:
                 request = parse_sync_request(parsed)
-                answer = choices.sync(account, request.epoch, request.since, request.changes, now_ms())
+                answer = choices.sync(account, request.epoch, request.since, request.changes, now_ms(),
+                                      joined=request.joined)
             except ChoicesEnvelopeError:
                 return HTTPStatus.BAD_REQUEST, {"error": "invalid_choices"}
             except ChoicesError as exc:
@@ -496,6 +497,7 @@ def make_handler(
 
 
 def main() -> None:
+    os.umask(0o077)  # the databases and their backups are the owner's alone from the first byte
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(), handlers=[handler])

@@ -9,6 +9,7 @@
           "schema": 1,
           "epoch": null,
           "since": 0,
+          "joined": false,
           "changes": [{ "kind": "pin", "key": "42", "base": 0, "at": 1798800000000, "value": true }]
         },
         "status": 200,
@@ -34,6 +35,7 @@
           "schema": 1,
           "epoch": null,
           "since": 0,
+          "joined": false,
           "changes": [{ "kind": "pin", "key": "42", "base": 0, "at": 1798800000000, "value": true }]
         },
         "status": 200,
@@ -50,7 +52,7 @@
       {
         "now": 1798800060000,
         "path": "/v1/choices/sync",
-        "body": { "schema": 1, "epoch": null, "since": 0, "changes": [] },
+        "body": { "schema": 1, "epoch": null, "since": 0, "joined": false, "changes": [] },
         "status": 200,
         "answer": {
           "schema": 1,
@@ -74,6 +76,7 @@
           "schema": 1,
           "epoch": null,
           "since": 0,
+          "joined": false,
           "changes": [{ "kind": "pin", "key": "42", "base": 0, "at": 1798800000000, "value": true }]
         },
         "status": 200,
@@ -94,6 +97,7 @@
           "schema": 1,
           "epoch": "$epoch",
           "since": 1,
+          "joined": true,
           "changes": [
             { "kind": "pin", "key": "42", "base": 1, "at": 1798800060000, "value": false },
             {
@@ -125,6 +129,7 @@
           "schema": 1,
           "epoch": "$epoch",
           "since": 2,
+          "joined": true,
           "changes": [{ "kind": "pin", "key": "42", "base": 2, "at": 1798800120000, "value": null }]
         },
         "status": 200,
@@ -145,6 +150,7 @@
           "schema": 1,
           "epoch": "$epoch",
           "since": 3,
+          "joined": true,
           "changes": [{ "kind": "pin", "key": "42", "base": 2, "at": 1798800180000, "value": true }]
         },
         "status": 200,
@@ -172,6 +178,7 @@
           "schema": 1,
           "epoch": null,
           "since": 0,
+          "joined": false,
           "changes": [
             { "kind": "pin", "key": "1", "base": 0, "at": 1798800000000, "value": true },
             { "kind": "pin", "key": "2", "base": 0, "at": 1798800000000, "value": true },
@@ -195,7 +202,7 @@
       {
         "now": 1798800060000,
         "path": "/v1/choices/sync",
-        "body": { "schema": 1, "epoch": "$epoch", "since": 2, "changes": [] },
+        "body": { "schema": 1, "epoch": "$epoch", "since": 2, "joined": true, "changes": [] },
         "status": 200,
         "answer": {
           "schema": 1,
@@ -219,6 +226,7 @@
           "schema": 1,
           "epoch": null,
           "since": 0,
+          "joined": false,
           "changes": [{ "kind": "pin", "key": "42", "base": 0, "at": 1798800000000, "value": true }]
         },
         "status": 200,
@@ -242,14 +250,14 @@
       {
         "now": 1798800120000,
         "path": "/v1/choices/sync",
-        "body": { "schema": 1, "epoch": "$epoch", "since": 1, "changes": [] },
+        "body": { "schema": 1, "epoch": "$epoch", "since": 1, "joined": true, "changes": [] },
         "status": 409,
         "answer": { "error": "erased" }
       },
       {
         "now": 1798800180000,
         "path": "/v1/choices/sync",
-        "body": { "schema": 1, "epoch": null, "since": 0, "changes": [] },
+        "body": { "schema": 1, "epoch": null, "since": 0, "joined": false, "changes": [] },
         "status": 200,
         "answer": {
           "schema": 1,
@@ -273,6 +281,7 @@
           "schema": 1,
           "epoch": null,
           "since": 0,
+          "joined": false,
           "changes": [{ "kind": "pin", "key": "42", "base": 0, "at": 1798800000000, "value": true }]
         },
         "status": 200,
@@ -289,14 +298,14 @@
       {
         "now": 1798800060000,
         "path": "/v1/choices/sync",
-        "body": { "schema": 1, "epoch": "$epoch", "since": 99, "changes": [] },
+        "body": { "schema": 1, "epoch": "$epoch", "since": 99, "joined": true, "changes": [] },
         "status": 409,
         "answer": { "error": "resync" }
       },
       {
         "now": 1798800120000,
         "path": "/v1/choices/sync",
-        "body": { "schema": 1, "epoch": null, "since": 0, "changes": [] },
+        "body": { "schema": 1, "epoch": null, "since": 0, "joined": false, "changes": [] },
         "status": 200,
         "answer": {
           "schema": 1,
@@ -315,6 +324,7 @@
           "schema": 1,
           "epoch": "$epoch",
           "since": 1,
+          "joined": true,
           "changes": [
             { "kind": "pin", "key": "42", "base": 1, "at": 1798800180000, "value": false }
           ]
@@ -342,6 +352,7 @@
           "schema": 1,
           "epoch": "0123456789abcdef0123456789abcdef",
           "since": 0,
+          "joined": true,
           "changes": []
         },
         "status": 409,
@@ -354,6 +365,7 @@
           "schema": 1,
           "epoch": null,
           "since": 0,
+          "joined": false,
           "changes": [{ "kind": "pin", "key": "7", "base": 0, "at": 1798800060000, "value": true }]
         },
         "status": 200,
@@ -379,6 +391,7 @@
           "schema": 1,
           "epoch": null,
           "since": 0,
+          "joined": false,
           "changes": [
             { "kind": "Pin", "key": "1", "base": 0, "at": 1798800000000, "value": true },
             { "kind": "pin", "key": "", "base": 0, "at": 1798800000000, "value": true },
@@ -415,6 +428,7 @@
           "schema": 1,
           "epoch": null,
           "since": 0,
+          "joined": false,
           "changes": [
             { "kind": "tint", "key": "9", "base": 0, "at": 1798803600000, "value": "#aabbcc" }
           ]
@@ -440,7 +454,7 @@
       {
         "now": 1798800000000,
         "path": "/v1/choices/sync",
-        "body": { "schema": 2, "epoch": null, "since": 0, "changes": [] },
+        "body": { "schema": 2, "epoch": null, "since": 0, "joined": false, "changes": [] },
         "status": 400,
         "answer": { "error": "invalid_choices" }
       },
@@ -451,6 +465,7 @@
           "schema": 1,
           "epoch": null,
           "since": 0,
+          "joined": false,
           "changes": [
             { "kind": "pin", "key": "1", "base": 0, "at": 1798800000000, "value": true },
             { "kind": "pin", "key": "1", "base": 0, "at": 1798800000000, "value": false }
@@ -462,14 +477,14 @@
       {
         "now": 1798800000000,
         "path": "/v1/choices/sync",
-        "body": { "schema": 1, "epoch": null, "since": -1, "changes": [] },
+        "body": { "schema": 1, "epoch": null, "since": -1, "joined": false, "changes": [] },
         "status": 400,
         "answer": { "error": "invalid_choices" }
       },
       {
         "now": 1798800000000,
         "path": "/v1/choices/sync",
-        "body": { "schema": 1, "epoch": null, "since": 0, "changes": {} },
+        "body": { "schema": 1, "epoch": null, "since": 0, "joined": false, "changes": {} },
         "status": 400,
         "answer": { "error": "invalid_choices" }
       },
@@ -480,6 +495,7 @@
           "schema": 1,
           "epoch": null,
           "since": 0,
+          "joined": false,
           "changes": [{ "kind": "pin", "key": "1", "base": 0, "at": 1798800000000, "value": true }]
         },
         "status": 200,
@@ -492,13 +508,6 @@
           "conflicts": [],
           "refused": []
         }
-      },
-      {
-        "now": 1798800060000,
-        "path": "/v1/choices/sync",
-        "body": { "schema": 1, "epoch": null, "since": 5, "changes": [] },
-        "status": 400,
-        "answer": { "error": "invalid_choices" }
       }
     ]
   },
@@ -512,6 +521,7 @@
           "schema": 1,
           "epoch": null,
           "since": 0,
+          "joined": false,
           "changes": [
             {
               "kind": "highlight",
@@ -540,6 +550,87 @@
           ],
           "conflicts": [],
           "refused": [{ "kind": "mute", "key": "word:\ud83d", "reason": "invalid" }]
+        }
+      }
+    ]
+  },
+  {
+    "name": "joining goes on page by page",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [
+            { "kind": "pin", "key": "1", "base": 0, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "2", "base": 0, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "3", "base": 0, "at": 1798800000000, "value": true }
+          ]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 2,
+          "more": true,
+          "items": [
+            { "kind": "pin", "key": "1", "rev": 1, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "2", "rev": 2, "at": 1798800000000, "value": true }
+          ],
+          "conflicts": [],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800060000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": null, "since": 0, "joined": false, "changes": [] },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 2,
+          "more": true,
+          "items": [
+            { "kind": "pin", "key": "1", "rev": 1, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "2", "rev": 2, "at": 1798800000000, "value": true }
+          ],
+          "conflicts": [],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800120000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": "$epoch", "since": 2, "joined": false, "changes": [] },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 3,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "3", "rev": 3, "at": 1798800000000, "value": true }],
+          "conflicts": [],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800240000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": "$epoch", "since": 3, "joined": true, "changes": [] },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 3,
+          "more": false,
+          "items": [],
+          "conflicts": [],
+          "refused": []
         }
       }
     ]

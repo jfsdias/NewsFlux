@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from services.reading_signals.maintenance import backup_database
+from services.reading_signals.maintenance import CHOICES_PREFIX, backup_database
 from services.reading_signals.store import JOURNAL_SIZE_LIMIT_BYTES, SchemaTooNewError
 
 SCHEMA_VERSION = 1
@@ -30,7 +30,7 @@ MAX_ROWS = 20_000  # rows per account, deletions included
 MAX_TOTAL_VALUE_BYTES = 8 * 1024 * 1024
 MAX_VALUE_BYTES = 64 * 1024
 MAX_PAGE_ITEMS = 200
-MAX_PAGE_VALUE_BYTES = 512 * 1024
+MAX_PAGE_BYTES = 512 * 1024
 PURGE_RETENTION_DAYS = 400  # deletions are remembered this long, then forgotten (purged_rev)
 MAX_EPOCH_CHARS = 64
 MAX_KEY_CHARS = 300
@@ -47,7 +47,8 @@ _MIGRATIONS: tuple[tuple[str, ...], ...] = (
             epoch TEXT NOT NULL,
             cause TEXT NOT NULL CHECK (cause IN ('new', 'erased', 'restored')),
             rev INTEGER NOT NULL DEFAULT 0,
-            purged_rev INTEGER NOT NULL DEFAULT 0
+            purged_rev INTEGER NOT NULL DEFAULT 0,
+            is_copy INTEGER NOT NULL DEFAULT 0  -- 1 only in a backup, see mark_copy
         ) WITHOUT ROWID""",
         """CREATE TABLE IF NOT EXISTS choices (
             account_digest TEXT NOT NULL CHECK (length(account_digest) = 64),
@@ -60,11 +61,6 @@ _MIGRATIONS: tuple[tuple[str, ...], ...] = (
             PRIMARY KEY (account_digest, kind, key)
         ) WITHOUT ROWID""",
         "CREATE INDEX IF NOT EXISTS choices_rev ON choices (account_digest, rev)",
-        # The restored-copy mark of ADR 0006 "Operations": one row, mirrored in the .mark file beside the file.
-        """CREATE TABLE IF NOT EXISTS choices_mark (
-            id INTEGER PRIMARY KEY CHECK (id = 1),
-            mark TEXT NOT NULL
-        )""",
     ),
 )
 DB_VERSION = len(_MIGRATIONS)
@@ -88,6 +84,7 @@ class ChoicesError(RuntimeError):
 class SyncRequest:
     epoch: str | None
     since: int
+    joined: bool
     changes: list
 
 
@@ -113,7 +110,7 @@ def _compact_json(value: object) -> str:
 
 def parse_sync_request(payload: object) -> SyncRequest:
     """Structural validation of POST /v1/choices/sync: anything wrong here is a 400, not a refusal."""
-    if not isinstance(payload, dict) or set(payload) != {"schema", "epoch", "since", "changes"}:
+    if not isinstance(payload, dict) or set(payload) != {"schema", "epoch", "since", "joined", "changes"}:
         raise ChoicesEnvelopeError("invalid envelope")
     schema = payload["schema"]
     if isinstance(schema, bool) or schema != SCHEMA_VERSION:
@@ -124,6 +121,9 @@ def parse_sync_request(payload: object) -> SyncRequest:
     since = payload["since"]
     if isinstance(since, bool) or not isinstance(since, int) or since < 0:
         raise ChoicesEnvelopeError("invalid since")
+    joined = payload["joined"]
+    if not isinstance(joined, bool) or (epoch is None and (joined or since)):
+        raise ChoicesEnvelopeError("the first request starts at 0")
     changes = payload["changes"]
     if not isinstance(changes, list) or len(changes) > MAX_CHANGES:
         raise ChoicesEnvelopeError("invalid changes")
@@ -137,7 +137,7 @@ def parse_sync_request(payload: object) -> SyncRequest:
             if pair in seen:
                 raise ChoicesEnvelopeError("duplicate item")  # each item once per request
             seen.add(pair)
-    return SyncRequest(epoch, since, changes)
+    return SyncRequest(epoch, since, joined, changes)
 
 
 def _validate_change(item: dict) -> Change:
@@ -175,6 +175,11 @@ def _refused_entry(item: dict) -> dict:
     }
 
 
+def mark_copy(conn: sqlite3.Connection) -> None:
+    """Run on every backup before it gets its name: whoever puts it back opens a database that says it is a copy."""
+    conn.execute("UPDATE choices_accounts SET is_copy = 1")
+
+
 def _usage_after(usage: tuple[int, int, int], stored: tuple | None, text: str | None) -> tuple[int, int, int]:
     """What the account would use with this change in place."""
     items, rows, total = usage
@@ -196,8 +201,7 @@ class ChoicesStore:
 
     One writer lock and one BEGIN IMMEDIATE transaction per sync, so an account's revisions are gapless per
     stored change and never reused. `secure_delete` is on for every writing connection, so erased values do not
-    linger in freed pages. The database and the `.mark` file beside it hold the same random mark; when they
-    differ at start, a backup was put back and every account joins again.
+    linger in freed pages. A backup says of itself that it is one; when one was put back, every account joins again.
     """
 
     def __init__(
@@ -207,21 +211,20 @@ class ChoicesStore:
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         backup_dir: str | Path | None = None,
         page_size: int = MAX_PAGE_ITEMS,
-        page_value_bytes: int = MAX_PAGE_VALUE_BYTES,
+        page_bytes: int = MAX_PAGE_BYTES,
     ) -> None:
         if not 1 <= page_size <= MAX_PAGE_ITEMS:
             raise ValueError("page_size must be between 1 and MAX_PAGE_ITEMS")
-        if page_value_bytes < 1:
-            raise ValueError("page_value_bytes must be positive")
+        if page_bytes < 1:
+            raise ValueError("page_bytes must be positive")
         self._path = str(path)
         self._clock = clock
         self._backup_dir = Path(backup_dir) if backup_dir is not None else Path(self._path).parent / "backups"
-        self._mark_path = Path(self._path).with_suffix(".mark")
         self._page_size = page_size
-        self._page_value_bytes = page_value_bytes
+        self._page_bytes = page_bytes
         self._lock = threading.Lock()  # serialises writers; WAL lets readers run concurrently
         self._migrate()
-        self._open_mark()
+        self._open_copy()
 
     def _migrate(self) -> None:
         """Brings the database to DB_VERSION in one transaction; a snapshot is taken first when data is upgraded."""
@@ -235,7 +238,8 @@ class ChoicesStore:
                 return
             if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'choices'").fetchone():
                 backup_database(
-                    self._path, self._backup_dir, prefix=f"pre-migration-v{current}", keep=3, now=self._clock()
+                    self._path, self._backup_dir, prefix=f"pre-migration-choices-v{current}", keep=3,
+                    now=self._clock(), prepare=mark_copy,
                 )
             conn.execute("BEGIN IMMEDIATE")
             try:
@@ -249,61 +253,30 @@ class ChoicesStore:
                 conn.execute("ROLLBACK")
                 raise
 
-    def _read_mark_file(self) -> str | None:
-        try:
-            return self._mark_path.read_text(encoding="utf-8").strip() or None
-        except OSError:
-            return None
-
-    def _write_mark_file(self, mark: str) -> None:
-        # Temporary name plus rename, so a crash never leaves a half-written mark under the real name.
-        partial = self._mark_path.with_name(self._mark_path.name + ".partial")
-        partial.write_text(mark, encoding="utf-8")
-        os.chmod(partial, 0o600)
-        os.replace(partial, self._mark_path)
-
-    def _draw_mark(self, conn: sqlite3.Connection) -> str:
-        mark = secrets.token_hex(16)
-        conn.execute(
-            "INSERT INTO choices_mark (id, mark) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET mark = excluded.mark",
-            (mark,),
-        )
-        return mark
-
-    def _open_mark(self) -> None:
-        """At start: marks that differ (or a missing file) mean a backup was put back, so every account gets a
-        new epoch with cause `restored` — items and revisions stay. Then a new mark is drawn into both."""
+    def _open_copy(self) -> None:
+        """A backup was put back: what the devices agreed on later is gone, so each account gets a new epoch and
+        every device joins again. Items and revisions stay. An erased account stays erased, or a device that was
+        away since before would bring everything back."""
         with self._lock, self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            accounts = conn.execute("SELECT account_digest FROM choices_accounts").fetchall()
-            if accounts:
-                row = conn.execute("SELECT mark FROM choices_mark WHERE id = 1").fetchone()
-                file_mark = self._read_mark_file()
-                if row is None or file_mark is None or row[0] != file_mark:
-                    for (account,) in accounts:
-                        conn.execute(
-                            "UPDATE choices_accounts SET epoch = ?, cause = 'restored' WHERE account_digest = ?",
-                            (secrets.token_hex(16), account),
-                        )
-            mark = self._draw_mark(conn)
-        self._write_mark_file(mark)
-
-    def renew_mark(self) -> None:
-        """Draws a new mark into the database and the file. Run right after each backup, so no backup holds
-        the mark the live database has."""
-        with self._lock, self._connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            mark = self._draw_mark(conn)
-        self._write_mark_file(mark)
+            for (account,) in conn.execute("SELECT account_digest FROM choices_accounts WHERE is_copy = 1").fetchall():
+                conn.execute(
+                    "UPDATE choices_accounts SET epoch = ?, is_copy = 0, "
+                    "cause = CASE cause WHEN 'erased' THEN 'erased' ELSE 'restored' END WHERE account_digest = ?",
+                    (secrets.token_hex(16), account),
+                )
 
     def schema_version(self) -> int:
         with closing(sqlite3.connect(self._path, timeout=2)) as conn:
             return conn.execute("PRAGMA user_version").fetchone()[0]
 
     def ping(self) -> None:
-        """Raises when the database cannot answer a trivial query."""
+        """Raises when the database cannot answer about the choices: a missing file would open as an empty one."""
         with closing(sqlite3.connect(self._path, timeout=2)) as conn:
-            conn.execute("SELECT 1").fetchone()
+            conn.execute("SELECT 1 FROM choices_accounts LIMIT 1").fetchone()
+
+    def backup(self, directory: str | Path, *, keep: int, now: datetime | None = None) -> Path:
+        return backup_database(self._path, directory, prefix=CHOICES_PREFIX, keep=keep, now=now, prepare=mark_copy)
 
     def checkpoint(self) -> None:
         """Folds the WAL into the database file and truncates it (skipped silently while a reader holds it)."""
@@ -328,7 +301,9 @@ class ChoicesStore:
                 except FileNotFoundError:
                     pass
 
-    def sync(self, account: str, epoch: str | None, since: int, changes: list, now_ms: int) -> dict:
+    def sync(
+        self, account: str, epoch: str | None, since: int, changes: list, now_ms: int, *, joined: bool = True
+    ) -> dict:
         """One sync in a single transaction: find the account, the epoch rules, the changes, then the page."""
         with self._lock, self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -348,8 +323,7 @@ class ChoicesStore:
             else:
                 current_epoch, cause, rev, purged_rev = row
                 if epoch is None:
-                    if since != 0:
-                        raise ChoicesEnvelopeError("joining needs since 0")
+                    pass  # the first request of a device
                 elif epoch != current_epoch:
                     # Nothing of the request is stored on a 409.
                     raise ChoicesError("erased" if cause == "erased" else "resync")
@@ -362,8 +336,10 @@ class ChoicesStore:
                     )
                     conn.execute("COMMIT")
                     raise ChoicesError("resync")
-                elif 0 < since < purged_rev:
-                    raise ChoicesError("resync")  # the epoch stays; forgotten deletions are gone
+                elif joined and since < purged_rev:
+                    # The epoch stays; a deletion this device never heard of is forgotten. One that is still joining,
+                    # page by page, holds nothing yet that it could contradict.
+                    raise ChoicesError("resync")
             conflicts: list[dict] = []
             refused: list[dict] = []
             usage = self._usage(conn, account) if changes else (0, 0, 0)  # read once: it grows with the account
@@ -433,30 +409,28 @@ class ChoicesStore:
         ).fetchone()
 
     def _page(self, conn: sqlite3.Connection, account: str, since: int, rev: int) -> tuple[list, bool, int]:
-        """Items with rev above `since`, oldest first, bounded by count and by value bytes, at least one when
-        there is one. `cursor` is the last item's rev when there is more, else the account's rev."""
+        """Items with rev above `since`, oldest first, bounded by count and by bytes as they travel, at least one
+        when there is one. `cursor` is the last item's rev when there is more, else the account's rev."""
         rows = conn.execute(
-            "SELECT kind, key, rev, at, value FROM choices WHERE account_digest = ? AND rev > ? ORDER BY rev",
-            (account, since),
+            "SELECT kind, key, rev, at, value FROM choices WHERE account_digest = ? AND rev > ? ORDER BY rev LIMIT ?",
+            (account, since, self._page_size + 1),
         ).fetchall()
         items: list[dict] = []
         total = 0
-        more = False
-        for kind, key, item_rev, at, value in rows:
-            size = len(value.encode("utf-8")) if value is not None else 0
-            if items and (len(items) >= self._page_size or total + size > self._page_value_bytes):
-                more = True
-                break
-            items.append({
+        for kind, key, item_rev, at, value in rows[: self._page_size]:
+            item = {
                 "kind": kind,
                 "key": key,
                 "rev": item_rev,
                 "at": at,
                 "value": json.loads(value) if value is not None else None,
-            })
-            total += size
-        cursor = items[-1]["rev"] if more else rev
-        return items, more, cursor
+            }
+            total += len(json.dumps(item, separators=(",", ":")))  # the answer escapes what is not ASCII
+            if items and total > self._page_bytes:
+                break
+            items.append(item)
+        more = len(items) < len(rows)
+        return items, more, items[-1]["rev"] if more else rev
 
     def reset(self, account: str) -> int:
         """Deletes every item of the account; the next epoch is marked erased, so the other devices stop."""
@@ -471,43 +445,49 @@ class ChoicesStore:
         return deleted
 
     def adopt(self, former_accounts: Iterable[str], account: str) -> int:
-        """Moves the choices of a former Miniflux address, but only when the current account has none yet:
-        rows, epoch and revisions as they are."""
+        """Moves the choices of the former Miniflux addresses, but only when the current account has none yet: the
+        most used one as it is, and from the others what it lacks, as changes of their own."""
         former = sorted(set(former_accounts) - {account})
         with closing(sqlite3.connect(self._path, timeout=10)) as conn:
-            if conn.execute("SELECT 1 FROM choices_accounts WHERE account_digest = ?", (account,)).fetchone():
-                return 0
-            sources = [
-                digest for digest in former
-                if conn.execute("SELECT 1 FROM choices_accounts WHERE account_digest = ?", (digest,)).fetchone()
-            ]
-            if not sources:
+            if not self._revisions(conn, former) or self._revisions(conn, [account]):
                 return 0  # nothing to move: the writer lock is never taken
         with self._lock, self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            if conn.execute("SELECT 1 FROM choices_accounts WHERE account_digest = ?", (account,)).fetchone():
+            revisions = self._revisions(conn, former)
+            if not revisions or self._revisions(conn, [account]):
                 return 0  # another writer moved them first
-            # Several former addresses: keep the one with the newest revisions.
-            source = max(
-                sources,
-                key=lambda digest: conn.execute(
-                    "SELECT rev FROM choices_accounts WHERE account_digest = ?", (digest,)
-                ).fetchone()[0],
-            )
-            conn.execute(
-                "INSERT INTO choices_accounts (account_digest, epoch, cause, rev, purged_rev) "
-                "SELECT ?, epoch, cause, rev, purged_rev FROM choices_accounts WHERE account_digest = ?",
-                (account, source),
-            )
+            first, *others = sorted(revisions, key=revisions.__getitem__, reverse=True)
+            conn.execute("UPDATE choices_accounts SET account_digest = ? WHERE account_digest = ?", (account, first))
             moved = conn.execute(
-                "INSERT INTO choices (account_digest, kind, key, rev, at, day, value) "
-                "SELECT ?, kind, key, rev, at, day, value FROM choices WHERE account_digest = ?",
-                (account, source),
+                "UPDATE choices SET account_digest = ? WHERE account_digest = ?", (account, first)
             ).rowcount
-            for digest in former:
-                conn.execute("DELETE FROM choices WHERE account_digest = ?", (digest,))
-                conn.execute("DELETE FROM choices_accounts WHERE account_digest = ?", (digest,))
+            rev = revisions[first]
+            for other in others:
+                lacking = conn.execute(
+                    "SELECT kind, key, at, day, value FROM choices AS theirs WHERE account_digest = ? "
+                    "AND value IS NOT NULL AND NOT EXISTS (SELECT 1 FROM choices AS ours WHERE "
+                    "ours.account_digest = ? AND ours.kind = theirs.kind AND ours.key = theirs.key) ORDER BY rev",
+                    (other, account),
+                ).fetchall()
+                for kind, key, at, day, value in lacking:
+                    rev += 1
+                    conn.execute(
+                        "INSERT INTO choices (account_digest, kind, key, rev, at, day, value) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (account, kind, key, rev, at, day, value),
+                    )
+                moved += len(lacking)
+                conn.execute("DELETE FROM choices WHERE account_digest = ?", (other,))
+                conn.execute("DELETE FROM choices_accounts WHERE account_digest = ?", (other,))
+            conn.execute("UPDATE choices_accounts SET rev = ? WHERE account_digest = ?", (rev, account))
         return moved
+
+    @staticmethod
+    def _revisions(conn: sqlite3.Connection, accounts: list[str]) -> dict[str, int]:
+        """The last rev of each of these accounts that exists."""
+        marks = ",".join("?" * len(accounts))
+        return dict(conn.execute(
+            f"SELECT account_digest, rev FROM choices_accounts WHERE account_digest IN ({marks})", accounts
+        ).fetchall())
 
     def prune(self, today: date) -> int:
         """Forgets deletions older than PURGE_RETENTION_DAYS, raising purged_rev to the newest one forgotten

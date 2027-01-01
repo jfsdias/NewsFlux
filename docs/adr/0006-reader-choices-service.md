@@ -57,12 +57,14 @@ The values are readable on the server. They hold the reader's own notes, the pas
   "schema": 1,
   "epoch": null,
   "since": 0,
+  "joined": false,
   "changes": [{ "kind": "pin", "key": "42", "base": 0, "at": 1798800000000, "value": true }]
 }
 ```
 
 - `epoch`: what the last answer said; null the first time.
 - `since`: the last `cursor` received; 0 for everything.
+- `joined`: false until this device has heard the last page of its first exchange. Until then it holds nothing that a forgotten deletion could contradict.
 - `base`: the `rev` this device last saw for that item; 0 when it never saw one.
 - `at`: when the reader made the change, by the device's clock, in milliseconds; the last one, when they changed the same thing twice before the device could send it. What the app itself puts together (two notes joined, an order completed) has the later time of its parts. A time ahead of the server's clock is stored as the server's.
 - At most 200 changes, each item once.
@@ -121,7 +123,7 @@ The app keeps, in `choices-sync-v1`, the account, the epoch, the cursor and, per
 
 - **Deletions** are remembered for 400 days. `purged_rev` is the newest one forgotten; a device that last spoke before it gets `409 resync`.
 - **Backups:** the maintenance thread copies both databases, seven daily copies of each. Erased values are overwritten in the file (`secure_delete`).
-- **Restore of a backup:** every device has to join again, or one of them would miss what was written between. Two things reveal it. The database and a small file beside it, `/data/reader-choices.mark`, hold the same random mark, drawn again at each start of the service and right after each backup; a copy put back holds an older one, and at the next start every account gets a new epoch (`restored`). And a device that knows a `rev` above the server's gives the same away for its account.
+- **Restore of a backup:** every device has to join again, or one of them would miss what was written between. Each backup says of itself that it is a copy, from before it gets its name; the live database never does. When the service opens one, every account gets a new epoch (`restored`; an erased account stays erased, or a device that was away since before would bring everything back). And a device that knows a `rev` above the server's gives the same away for its account, which also covers a copy made by other means.
 - **Route:** two more exact paths in the allowlist of the Reader's Caddy. Deploy order: service, Caddy, app. An app in front of an older service says that the server does not offer it yet and stays off.
 
 ## Consequences

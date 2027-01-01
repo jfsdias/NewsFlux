@@ -1,16 +1,16 @@
 """Background maintenance of the reading-signals databases: pruning, WAL checkpoints, online backups.
 
-Both databases are maintained: the signals one of ADR 0002 and the choices one of ADR 0006, which also gets a
-fresh restored-copy mark right after each of its backups. Request handlers never prune or back up; the worker
-does, on its own thread. The operator can also run `python -m services.reading_signals.maintenance
-backup|list|checkpoint` inside the container (`deploy.sh backup`); the CLI reads the same environment
-variables as the server.
+Both databases are maintained: the signals one of ADR 0002 and the choices one of ADR 0006, whose backups say
+of themselves that they are copies. Request handlers never prune or back up; the worker does, on its own
+thread. The operator can also run `python -m services.reading_signals.maintenance backup|list|checkpoint`
+inside the container (`deploy.sh backup`); the CLI reads the same environment variables as the server.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import secrets
 import sqlite3
 import sys
 import threading
@@ -38,19 +38,21 @@ def backup_database(
     prefix: str = DEFAULT_PREFIX,
     keep: int = DEFAULT_BACKUP_KEEP,
     now: datetime | None = None,
+    prepare: Callable[[sqlite3.Connection], object] | None = None,
 ) -> Path:
     """Copies the live database with SQLite's online backup API (a consistent snapshot while writers keep going).
 
     The copy is written under a temporary name, verified with `PRAGMA quick_check`, made a single self-contained
     file (journal mode DELETE, mode 0600) and only then renamed, so a crash never leaves a half-written backup
-    under a real name. Older backups with the same `prefix` beyond `keep` are deleted.
+    under a real name. `prepare` may change the copy before it gets its name. Older backups with the same `prefix`
+    beyond `keep` are deleted.
     """
     target_dir = Path(directory)
     target_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     stamp = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     final = target_dir / f"{prefix}-{stamp}{_SUFFIX}"
-    partial = final.with_name(final.name + ".partial")
-    partial.unlink(missing_ok=True)
+    # A name of its own: the operator can ask for a backup in the very second the worker makes one.
+    partial = final.with_name(f"{final.name}.{secrets.token_hex(4)}.partial")
     try:
         with closing(sqlite3.connect(str(database_path), timeout=10)) as source:
             with closing(sqlite3.connect(str(partial))) as copy:
@@ -58,6 +60,9 @@ def backup_database(
                 if copy.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                     raise sqlite3.DatabaseError("backup failed its integrity check")
                 copy.execute("PRAGMA journal_mode=DELETE")
+                if prepare is not None:
+                    with copy:
+                        prepare(copy)
         os.chmod(partial, 0o600)
         os.replace(partial, final)
     finally:
@@ -149,6 +154,7 @@ class MaintenanceWorker:
             self._step("prune-choices", lambda: self._choices.prune(self._today()))
         if self._backup_due():
             self._step("backup", self._backup)
+        if self._backup_due(CHOICES_PREFIX):
             self._step("backup-choices", self._backup_choices)
         self._step("checkpoint", self._store.checkpoint)
         self._step("checkpoint-choices", self._choices.checkpoint)
@@ -162,19 +168,14 @@ class MaintenanceWorker:
         )
 
     def _backup_choices(self) -> None:
-        backup_database(
-            self._settings.choices_database_path,
-            self._settings.resolved_backup_dir,
-            prefix=CHOICES_PREFIX,
-            keep=self._settings.backup_keep,
-            now=self._clock(),
+        self._choices.backup(
+            self._settings.resolved_backup_dir, keep=self._settings.backup_keep, now=self._clock()
         )
-        self._choices.renew_mark()  # right after the backup, so no backup ever holds the current mark
 
-    def _backup_due(self) -> bool:
+    def _backup_due(self, prefix: str = DEFAULT_PREFIX) -> bool:
         if self._settings.backup_keep <= 0:
             return False
-        existing = list_backups(self._settings.resolved_backup_dir)
+        existing = list_backups(self._settings.resolved_backup_dir, prefix)
         if not existing:
             return True
         try:
@@ -218,6 +219,7 @@ def main(argv: list[str] | None = None, environ: dict[str, str] | None = None) -
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    os.umask(0o077)
     if not Path(settings.database_path).is_file():
         print("error: the database does not exist", file=sys.stderr)
         return 1
@@ -227,7 +229,7 @@ def main(argv: list[str] | None = None, environ: dict[str, str] | None = None) -
     if args[0] == "list":
         backups = list_backups(settings.resolved_backup_dir)
         backups += list_backups(settings.resolved_backup_dir, CHOICES_PREFIX)
-        backups += list_backups(settings.resolved_backup_dir, "pre-migration-v*")
+        backups += list_backups(settings.resolved_backup_dir, "pre-migration-*")
         for path in backups:
             print(path)
     elif args[0] == "checkpoint":
@@ -240,10 +242,10 @@ def main(argv: list[str] | None = None, environ: dict[str, str] | None = None) -
         # One path per line: deploy.sh prints one BACKUP_FILE= line per file.
         keep = max(1, settings.backup_keep)
         print(backup_database(settings.database_path, settings.resolved_backup_dir, keep=keep))
-        print(backup_database(settings.choices_database_path, settings.resolved_backup_dir, prefix=CHOICES_PREFIX, keep=keep))
-        from services.reading_signals.choices import ChoicesStore  # imported here: choices imports this module
+        from services.reading_signals.choices import mark_copy  # imported here: choices imports this module
 
-        ChoicesStore(settings.choices_database_path, backup_dir=settings.resolved_backup_dir).renew_mark()
+        print(backup_database(settings.choices_database_path, settings.resolved_backup_dir, prefix=CHOICES_PREFIX,
+                              keep=keep, prepare=mark_copy))
     return 0
 
 

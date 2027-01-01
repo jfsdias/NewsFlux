@@ -286,19 +286,28 @@ class WorkerTests(TempDirCase):
         self.assertEqual(len(list_backups(self.dir / "backups")), 1)
         self.assertEqual(logs.records[0].step, "prune")
 
-    def test_the_worker_backs_up_both_databases_and_renews_the_mark_right_after(self) -> None:
+    def test_the_worker_backs_up_each_database_on_its_own_schedule(self) -> None:
         store = SignalStore(self.dir / "w.sqlite3")
+        backup_database(self.dir / "w.sqlite3", self.dir / "backups")  # as the release before left it: signals only
         choices = ChoicesStore(self.dir / "w-choices.sqlite3")
-        worker, _, _ = self.worker(store, choices=choices, backup_keep=1)
+        choices.sync("a" * 64, None, 0, [{"kind": "pin", "key": "1", "base": 0, "at": 1, "value": True}], 1)
+        worker, _, _ = self.worker(store, choices=choices, backup_keep=2)
         worker.run_once()
         self.assertEqual(len(list_backups(self.dir / "backups")), 1)
-        choice_backups = list_backups(self.dir / "backups", CHOICES_PREFIX)
-        self.assertEqual(len(choice_backups), 1)
-        with closing(sqlite3.connect(choice_backups[0])) as conn:
-            backup_mark = conn.execute("SELECT mark FROM choices_mark").fetchone()[0]
-        with closing(sqlite3.connect(self.dir / "w-choices.sqlite3")) as conn:
-            live_mark = conn.execute("SELECT mark FROM choices_mark").fetchone()[0]
-        self.assertNotEqual(backup_mark, live_mark)  # no backup holds the current mark
+        (copy,) = list_backups(self.dir / "backups", CHOICES_PREFIX)
+        for path, expected in ((copy, 1), (self.dir / "w-choices.sqlite3", 0)):
+            with closing(sqlite3.connect(path)) as conn:
+                self.assertEqual(conn.execute("SELECT is_copy FROM choices_accounts").fetchone()[0], expected)
+
+    def test_two_backups_in_the_same_second_do_not_meet(self) -> None:
+        SignalStore(self.dir / "w.sqlite3")
+        now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+
+        def another(_copy) -> None:
+            backup_database(self.dir / "w.sqlite3", self.dir / "backups", now=now)
+
+        path = backup_database(self.dir / "w.sqlite3", self.dir / "backups", now=now, prepare=another)
+        self.assertEqual(list(path.parent.iterdir()), [path])
 
     def test_checkpoint_truncates_the_wal_file(self) -> None:
         path = self.dir / "w.sqlite3"
