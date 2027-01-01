@@ -501,5 +501,47 @@
         "answer": { "error": "invalid_choices" }
       }
     ]
+  },
+  {
+    "name": "half an emoji is kept in a value and refused in a key",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "changes": [
+            {
+              "kind": "highlight",
+              "key": "a",
+              "base": 0,
+              "at": 1798800000000,
+              "value": { "prefix": "\ude00 news", "suffix": "\ud83d" }
+            },
+            { "kind": "mute", "key": "word:\ud83d", "base": 0, "at": 1798800000000, "value": true }
+          ]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [
+            {
+              "kind": "highlight",
+              "key": "a",
+              "rev": 1,
+              "at": 1798800000000,
+              "value": { "prefix": "\ude00 news", "suffix": "\ud83d" }
+            }
+          ],
+          "conflicts": [],
+          "refused": [{ "kind": "mute", "key": "word:\ud83d", "reason": "invalid" }]
+        }
+      }
+    ]
   }
 ]

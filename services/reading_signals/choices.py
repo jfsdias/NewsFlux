@@ -35,6 +35,7 @@ PURGE_RETENTION_DAYS = 400  # deletions are remembered this long, then forgotten
 MAX_EPOCH_CHARS = 64
 MAX_KEY_CHARS = 300
 _KIND = re.compile(r"^[a-z-]{1,32}$")
+_HALF_CHARACTER = re.compile(r"[\ud800-\udfff]")
 _CHANGE_FIELDS = frozenset(("kind", "key", "base", "at", "value"))
 
 # Versioned schema (PRAGMA user_version), same convention as the signals store: entry N upgrades a database
@@ -104,7 +105,10 @@ class _Refused(Exception):
 
 
 def _compact_json(value: object) -> str:
-    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+    """The value as stored. A browser cuts text by UTF-16 units, so the words around a highlight can begin or end
+    with half an emoji: it has no UTF-8 form and is kept as its JSON escape."""
+    text = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+    return _HALF_CHARACTER.sub(lambda half: f"\\u{ord(half[0]):04x}", text)
 
 
 def parse_sync_request(payload: object) -> SyncRequest:
@@ -142,7 +146,7 @@ def _validate_change(item: dict) -> Change:
     if not isinstance(kind, str) or not _KIND.fullmatch(kind):
         raise _Refused("invalid")
     key = item["key"]
-    if not isinstance(key, str) or not 1 <= len(key) <= MAX_KEY_CHARS:
+    if not isinstance(key, str) or not 1 <= len(key) <= MAX_KEY_CHARS or _HALF_CHARACTER.search(key):
         raise _Refused("invalid")
     base = item["base"]
     if isinstance(base, bool) or not isinstance(base, int) or base < 0:
@@ -151,7 +155,11 @@ def _validate_change(item: dict) -> Change:
     if isinstance(at, bool) or not isinstance(at, int) or at < 0:
         raise _Refused("invalid")
     value = item["value"]
-    if value is not None and len(_compact_json(value).encode("utf-8")) > MAX_VALUE_BYTES:
+    try:
+        size = 0 if value is None else len(_compact_json(value).encode("utf-8"))
+    except RecursionError:
+        raise _Refused("invalid") from None
+    if size > MAX_VALUE_BYTES:
         raise _Refused("invalid")
     return Change(kind, key, base, at, value)
 
@@ -165,6 +173,22 @@ def _refused_entry(item: dict) -> dict:
         "key": key if isinstance(key, str) and len(key) <= MAX_KEY_CHARS else None,
         "reason": "invalid",
     }
+
+
+def _usage_after(usage: tuple[int, int, int], stored: tuple | None, text: str | None) -> tuple[int, int, int]:
+    """What the account would use with this change in place."""
+    items, rows, total = usage
+    old = stored[2] if stored else None
+    return (
+        items + (text is not None) - (old is not None),
+        rows + (stored is None),
+        total + len((text or "").encode("utf-8")) - len((old or "").encode("utf-8")),
+    )
+
+
+def _fits(usage: tuple[int, int, int]) -> bool:
+    items, rows, total = usage
+    return items <= MAX_ITEMS and rows <= MAX_ROWS and total <= MAX_TOTAL_VALUE_BYTES
 
 
 class ChoicesStore:
@@ -342,6 +366,7 @@ class ChoicesStore:
                     raise ChoicesError("resync")  # the epoch stays; forgotten deletions are gone
             conflicts: list[dict] = []
             refused: list[dict] = []
+            usage = self._usage(conn, account) if changes else (0, 0, 0)  # read once: it grows with the account
             for item in changes:
                 if not isinstance(item, dict) or set(item) != _CHANGE_FIELDS:
                     raise ChoicesEnvelopeError("invalid change")
@@ -367,9 +392,11 @@ class ChoicesStore:
                 text = None if item_change.value is None else _compact_json(item_change.value)
                 if text is None and stored is None:
                     continue  # a deletion of an item the account never had stores nothing
-                if text is not None and not self._fits(conn, account, stored, text):
+                next_usage = _usage_after(usage, stored, text)
+                if text is not None and not _fits(next_usage):
                     refused.append({"kind": item_change.kind, "key": item_change.key, "reason": "full"})
                     continue
+                usage = next_usage
                 rev += 1
                 conn.execute("UPDATE choices_accounts SET rev = ? WHERE account_digest = ?", (rev, account))
                 conn.execute(
@@ -397,22 +424,13 @@ class ChoicesStore:
             "refused": refused,
         }
 
-    def _fits(self, conn: sqlite3.Connection, account: str, stored: tuple | None, text: str) -> bool:
-        """The account limits, as would-be totals: a deletion is never refused (it shrinks), and neither is a
-        change that does not grow past a limit."""
-        size = len(text.encode("utf-8"))
-        items, rows, total = conn.execute(
+    def _usage(self, conn: sqlite3.Connection, account: str) -> tuple[int, int, int]:
+        """Live items, rows (deletions included) and bytes of values of the account."""
+        return conn.execute(
             "SELECT COUNT(*) FILTER (WHERE value IS NOT NULL), COUNT(*), COALESCE(SUM(LENGTH(CAST(value AS BLOB))), 0) "
             "FROM choices WHERE account_digest = ?",
             (account,),
         ).fetchone()
-        old_size = len(stored[2].encode("utf-8")) if stored and stored[2] is not None else 0
-        if stored is None:
-            new_items, new_rows, new_total = items + 1, rows + 1, total + size
-        else:
-            new_items = items + (1 if stored[2] is None else 0)
-            new_rows, new_total = rows, total - old_size + size
-        return new_items <= MAX_ITEMS and new_rows <= MAX_ROWS and new_total <= MAX_TOTAL_VALUE_BYTES
 
     def _page(self, conn: sqlite3.Connection, account: str, since: int, rev: int) -> tuple[list, bool, int]:
         """Items with rev above `since`, oldest first, bounded by count and by value bytes, at least one when

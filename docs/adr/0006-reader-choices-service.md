@@ -64,7 +64,7 @@ The values are readable on the server. They hold the reader's own notes, the pas
 - `epoch`: what the last answer said; null the first time.
 - `since`: the last `cursor` received; 0 for everything.
 - `base`: the `rev` this device last saw for that item; 0 when it never saw one.
-- `at`: when the reader made the change, by the device's clock, in milliseconds. A time ahead of the server's clock is stored as the server's.
+- `at`: when the reader made the change, by the device's clock, in milliseconds; the last one, when they changed the same thing twice before the device could send it. What the app itself puts together (two notes joined, an order completed) has the later time of its parts. A time ahead of the server's clock is stored as the server's.
 - At most 200 changes, each item once.
 
 ```json
@@ -82,12 +82,12 @@ The values are readable on the server. They hold the reader's own notes, the pas
 - A change is stored only when `base` is the item's current `rev` (0 for an item the server never had; a deleted item still has its `rev`). It gets the next `rev` of the account.
 - Otherwise nothing is stored for it and its current state goes in `conflicts`, in the same shape as `items`. The device decides and sends again with the new `base`.
 - `items`: everything with `rev` above `since`, deletions and the changes just stored included, oldest first, at most 200 and about 512 KiB. `more` says there is another page; `cursor` is where it starts.
-- `refused`: `{kind, key, reason}` with `invalid` (not a storable item) or `full` (a limit of the account). The other changes of the request are stored.
+- `refused`: `{kind, key, reason}` with `invalid` (not a storable item) or `full` (a limit of the account). The other changes of the request are stored. Half an emoji, which a browser leaves where it cuts a text, is kept in a value and refused in a key.
 
 Instead of 200:
 
 - `400 invalid_choices`: the envelope itself is wrong.
-- `409 erased`: the reader erased the copy from another device after this one last spoke. This device stops and says so; otherwise it would put everything back.
+- `409 erased`: the reader erased the copy from another device after this one last spoke. This device stops and says so; otherwise it would put everything back. Turning it on again, there or anywhere, is a new request by the reader: it starts with `epoch: null` and sends what that device has.
 - `409 resync`: the server went back in time (a backup was restored, the volume was lost) or has forgotten deletions this device never heard of. The device forgets its revisions and joins again, as on the first day.
 
 `POST /v1/choices/reset` deletes every item of the account and answers `{"deleted": n}`.
@@ -103,6 +103,7 @@ The app keeps, in `choices-sync-v1`, the account, the epoch, the cursor and, per
   - a highlight edited on one device and deleted on another stays;
   - two different notes for the same highlight are joined, one under the other (only when they would not fit together, 4,000 characters, does the later one stay alone);
   - a mute that ran out never undoes one that was renewed elsewhere.
+- **A value this version does not know**, left by a later one, stays on the server and is not shown. When the reader changes the same thing here afterwards, theirs takes its place; an earlier change stays on this device alone. Neither stops the rest.
 - **Lost storage is not a deletion.** When the record of a kind is missing or unreadable on the device while the fingerprints say there were items, the device asks the server for them again.
 - **When:** on opening, on coming back to the app or to the network, and a few seconds after a change; after a failure, again with growing pauses. It does not ask by the clock, and never while it is off.
 
@@ -126,5 +127,6 @@ The app keeps, in `choices-sync-v1`, the account, the epoch, the cursor and, per
 ## Consequences
 
 - Choices follow the owner through every device, in both systems and on the site, at the cost of their notes and searches being readable on their server and in its backups.
+- Pinned sources, colours and words muted everywhere have always been kept per browser, not per account. Two people who sign in on one browser already share them, and whoever turns this on sends them. The rest is kept apart by account.
 - Resetting the settings or importing a backup on one device now changes the pinned sources and colours on all of them; the reset says so.
 - The roadmap constraint `NEW_PERSISTENCE=NOT_AUTHORIZED` gains a second scoped exception. ADR 0002 is unchanged: its database still holds counters only.

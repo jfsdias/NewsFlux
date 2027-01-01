@@ -289,6 +289,27 @@ class StoreTests(StoreCase):
         self.assertEqual(answer["refused"], [])
         self.assertEqual(answer["items"][0]["value"], value)
 
+    def test_half_an_emoji_is_kept_in_a_value_and_refused_in_a_key(self) -> None:
+        # JavaScript cuts text by UTF-16 units: the words before a highlight can begin with half an emoji.
+        value = {"prefix": "\ude00 news", "suffix": "caf\u00e9 \ud83d"}
+        answer = self.sync(changes=[change(key="a", value=value), change(key="word:\ud83d")])
+        self.assertEqual(answer["items"][0]["value"], value)
+        self.assertEqual(json.loads(json.dumps(answer["refused"])), [
+            {"kind": "pin", "key": "word:\ud83d", "reason": "invalid"}])
+        self.assertEqual(self.sync()["items"][0]["value"], value)
+
+    def test_the_limits_count_every_change_of_the_same_request(self) -> None:
+        with mock.patch.object(choices_module, "MAX_ITEMS", 2), mock.patch.object(choices_module, "MAX_ROWS", 3):
+            answer = self.sync(changes=[change(key=key) for key in ("1", "2", "3")])
+            self.assertEqual([item["key"] for item in answer["refused"]], ["3"])
+            # A deletion makes room for one more live item in the same request, but its row stays.
+            answer = self.sync(epoch=answer["epoch"], since=2, changes=[
+                change(key="1", base=1, value=None), change(key="3")])
+            self.assertEqual(answer["refused"], [])
+            answer = self.sync(epoch=answer["epoch"], since=4, changes=[
+                change(key="2", base=2, value=None), change(key="4")])
+            self.assertEqual([item["key"] for item in answer["refused"]], ["4"])
+
     def test_account_limits_refuse_full_but_never_a_deletion_or_a_non_growing_change(self) -> None:
         answer = self.sync(changes=[change(key="one", value="aaaa")])
         epoch = answer["epoch"]
@@ -586,6 +607,8 @@ class ServerTests(unittest.TestCase):
         ):
             with self.subTest(raw=raw):
                 self.assertEqual(self.post("/v1/choices/sync", raw=raw)[0], 400)
+        endless = b'{"schema":1,"epoch":null,"since":0,"changes":' + b"[" * 200_000 + b"]" * 200_000 + b"}"
+        self.assertEqual(self.post("/v1/choices/sync", raw=endless)[0], 400)
         # the signals route keeps its own 64 KiB limit
         self.assertEqual(self.post("/v1/signals", raw=b'{"schema":1,"rows":[' + b" " * 70_000 + b"]}")[0], 413)
 

@@ -409,7 +409,7 @@ def make_handler(
             try:
                 return json.loads(body.decode("utf-8"), object_pairs_hook=_unique_object,
                                   parse_constant=_reject_constant, parse_float=_reject_float)
-            except (UnicodeDecodeError, ValueError):
+            except (UnicodeDecodeError, ValueError, RecursionError):  # RecursionError: nested without end
                 return HTTPStatus.BAD_REQUEST, {"error": invalid_code}
 
         def _signals(self, account: str):
