@@ -31,9 +31,10 @@
  *   twinOf?: (local: Map<string, any>, theirs: any) => string | undefined,
  * }} ChoiceKind
  * @typedef {[rev: number, print: string, expiresAt?: number]} SeenRow
+ * @typedef {[at: number, print: string]} Edit when the reader left the item as the print says
  * @typedef {{
  *   version: 1, account: string, epoch: string | null, cursor: number, joined: boolean,
- *   seen: Record<string, SeenRow>, edits: Record<string, number>, sent: Record<string, string[]>,
+ *   seen: Record<string, SeenRow>, edits: Record<string, Edit>, sent: Record<string, string[]>,
  *   refused: Record<string, string>, isShort: boolean,
  * }} ChoicesRecord
  * @typedef {{ kind: string, key: string, rev: number, at: number, value: any }} ServerItem
@@ -56,7 +57,7 @@ const NOTHING = ""
 
 // cyrb53 (public domain): 53 bits, synchronous. It only has to tell one value of an item from
 // another value of the same item.
-/* eslint-disable no-bitwise */
+
 export const fingerprint = (value) => {
   if (value === undefined) {
     return NOTHING
@@ -75,7 +76,6 @@ export const fingerprint = (value) => {
     Math.imul(low ^ (low >>> 16), 2_246_822_507) ^ Math.imul(high ^ (high >>> 13), 3_266_489_909)
   return (4_294_967_296 * (2_097_151 & low) + (high >>> 0)).toString(36)
 }
-/* eslint-enable no-bitwise */
 
 /** @returns {ChoicesRecord} */
 export const createChoicesRecord = (account) => ({
@@ -99,6 +99,8 @@ const keepEntries = (value, isValid) =>
 const isPrint = (value) => typeof value === "string"
 const isSeenRow = (row) =>
   Array.isArray(row) && isCount(row[0]) && isPrint(row[1]) && (row.length === 2 || isCount(row[2]))
+const isEdit = (edit) =>
+  Array.isArray(edit) && edit.length === 2 && isCount(edit[0]) && isPrint(edit[1])
 
 /**
  * The stored record, or null when it is nobody's or another account's: then sharing is off here.
@@ -129,7 +131,7 @@ export const sanitizeChoicesRecord = (value, account) => {
     cursor: value.cursor,
     joined: value.joined === true,
     seen: value.seen,
-    edits: keepEntries(value.edits, isCount),
+    edits: keepEntries(value.edits, isEdit),
     sent: keepEntries(
       value.sent,
       (prints) => Array.isArray(prints) && prints.every((print) => isPrint(print)),
@@ -204,7 +206,7 @@ const findDifferences = (record, kinds, now) => {
 
 /**
  * Notes when each change was made. Called as the choices change, so that one made without a
- * connection keeps its own time.
+ * connection keeps its own time: that of the last change, when the reader changed it twice.
  *
  * @param {ChoicesRecord} record
  * @param {ChoiceKind[]} kinds
@@ -212,17 +214,24 @@ const findDifferences = (record, kinds, now) => {
  * @returns {ChoicesRecord}
  */
 export const noteEdits = (record, kinds, now) => {
-  if (!record.joined) {
-    return record // the choices of before have no time of their own yet
-  }
-  const edits = {}
-  for (const { hasRunOut, id } of findDifferences(record, kinds, now)) {
-    // A mute that ran out is not a wish: it gives way to anything.
-    edits[id] = hasRunOut ? 0 : (record.edits[id] ?? now)
+  /** @type {Record<string, Edit>} */
+  const edits = record.joined ? {} : { ...record.edits }
+  for (const { hasRunOut, id, print } of findDifferences(record, kinds, now)) {
+    const noted = record.edits[id]
+    if (!record.joined && !noted) {
+      continue // the choices of before have no time of their own yet
+    }
+    if (hasRunOut) {
+      edits[id] = [0, NOTHING] // a mute that ran out is not a wish: it gives way to anything
+    } else {
+      edits[id] = noted?.[1] === print ? noted : [now, print]
+    }
   }
   const isSame =
     Object.keys(edits).length === Object.keys(record.edits).length &&
-    Object.entries(edits).every(([id, at]) => record.edits[id] === at)
+    Object.entries(edits).every(
+      ([id, [at, print]]) => record.edits[id]?.[0] === at && record.edits[id][1] === print,
+    )
   return isSame ? record : { ...record, edits }
 }
 
@@ -262,7 +271,7 @@ const collectChanges = (record, kinds, now) => {
     if (record.refused[id] === print) {
       continue
     }
-    const change = { kind, key, base, at: record.edits[id] ?? now, value }
+    const change = { kind, key, base, at: record.edits[id]?.[0] ?? now, value }
     bytes += sizeOf(change)
     if (changes.length === MAX_CHANGES || (changes.length > 0 && bytes > MAX_REQUEST_BYTES)) {
       break
@@ -344,11 +353,20 @@ const takeKind = (record, kind, items, now) => {
       continue
     }
     const theirs = item.value === null ? undefined : kind.clean(item.value, key)
-    if (item.value !== null && theirs === undefined) {
-      continue // made by a later version of the app
-    }
     const mine = local.get(key)
     const minePrint = fingerprint(mine)
+    if (item.value !== null && theirs === undefined) {
+      // Made by a later version of the app: it stays on the server, unless the reader changed the
+      // item here after it. Their earlier change stays here alone.
+      if (minePrint !== (row?.[1] ?? NOTHING)) {
+        if ((record.edits[id]?.[0] ?? 0) > item.at) {
+          record.seen[id] = [item.rev, fingerprint(item.value)]
+        } else {
+          record.refused[id] = minePrint
+        }
+      }
+      continue
+    }
     const theirPrint = fingerprint(theirs)
     if (minePrint === theirPrint) {
       if (theirs === undefined) {
@@ -364,7 +382,7 @@ const takeKind = (record, kind, items, now) => {
       continue
     }
     const isChangedHere = minePrint !== (row?.[1] ?? NOTHING)
-    const mineAt = record.edits[id] ?? (mine === undefined ? 0 : (kind.dateOf?.(mine) ?? 0))
+    const mineAt = record.edits[id]?.[0] ?? (mine === undefined ? 0 : (kind.dateOf?.(mine) ?? 0))
     const sides = { mine, theirs, mineAt, theirsAt: item.at, isJoining: row === undefined }
     const kept = isChangedHere ? (kind.merge ?? keepLater)(sides) : theirs
     const keptPrint = fingerprint(kept)
@@ -378,10 +396,16 @@ const takeKind = (record, kind, items, now) => {
       written.push({ id, item, minePrint, theirs })
     } else if (keptPrint === minePrint) {
       agree(id, item, theirPrint, theirs)
-      record.edits[id] = mineAt
+      record.edits[id] = [mineAt, minePrint]
     } else {
       put(key, kept)
-      written.push({ id, item, minePrint, editedAt: now, print: theirPrint })
+      written.push({
+        id,
+        item,
+        minePrint,
+        editedAt: Math.max(mineAt, item.at),
+        print: theirPrint,
+      })
     }
   }
 
@@ -401,20 +425,21 @@ const takeKind = (record, kind, items, now) => {
   for (const { editedAt, id, item, print: toCorrect, theirs } of written) {
     const shown = after.get(item.key)
     // What is shown, not what was received: a version that keeps less must not "correct" the others.
-    const print =
-      toCorrect ??
-      (shown !== undefined && theirs !== undefined && kind.isBeyond?.(shown, theirs)
-        ? fingerprint(theirs)
-        : undefined)
+    const isBeyond =
+      shown !== undefined && theirs !== undefined && Boolean(kind.isBeyond?.(shown, theirs))
+    const print = toCorrect ?? (isBeyond ? fingerprint(theirs) : undefined)
     if (shown === undefined && item.value === null && print === undefined) {
       delete record.seen[id]
     } else {
       agree(id, item, print ?? fingerprint(shown), shown)
     }
-    if (editedAt === undefined) {
+    // What the app put together has the time of the later of the two, not of now: a choice the reader
+    // made since on another device still comes after it.
+    const at = editedAt ?? (isBeyond ? item.at : undefined)
+    if (at === undefined) {
       delete record.edits[id]
     } else {
-      record.edits[id] = editedAt
+      record.edits[id] = [at, fingerprint(shown)]
     }
   }
 }
@@ -427,13 +452,14 @@ const takeKind = (record, kind, items, now) => {
  * @returns {ChoicesRecord}
  */
 const takeAnswer = (record, answer, kinds, now) => {
+  const noted = noteEdits(record, kinds, now) // changed while the server answered
   const next = {
-    ...record,
+    ...noted,
     epoch: answer.epoch,
     cursor: answer.cursor,
-    seen: { ...record.seen },
-    edits: { ...record.edits },
-    refused: { ...record.refused },
+    seen: { ...noted.seen },
+    edits: { ...noted.edits },
+    refused: { ...noted.refused },
   }
   const items = getNewestItems(answer)
   for (const kind of kinds) {
@@ -447,10 +473,12 @@ const takeAnswer = (record, answer, kinds, now) => {
   if (!answer.more) {
     next.sent = {} // whatever arrived has been seen by now
   }
-  if (!next.joined && !answer.more) {
-    next.joined = true
-    for (const { date, id } of findDifferences(next, kinds, now)) {
-      next.edits[id] ??= date
+  const isJoined = !next.joined && !answer.more
+  next.joined ||= isJoined
+  for (const { date, id, print } of findDifferences(next, kinds, now)) {
+    const at = next.edits[id]?.[0] ?? (isJoined ? date : undefined)
+    if (at !== undefined) {
+      next.edits[id] = [at, print] // what the answer itself changed here is no new choice
     }
   }
   return next

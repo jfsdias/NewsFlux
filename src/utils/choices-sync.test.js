@@ -221,6 +221,70 @@ test("of two changes made apart, the later one stays, whoever comes back first",
   }
 })
 
+test("a choice changed twice without a connection has the time of the last change", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { tints: { 1: "red" } })
+  const tablet = createDevice(server, clock)
+  await syncAll(phone, tablet)
+  phone.tints.set({ 1: "blue" })
+  phone.note()
+  clock.pass(1000)
+  tablet.tints.set({ 1: "green" })
+  tablet.note()
+  await tablet.sync()
+  clock.pass(1000)
+  phone.tints.set({ 1: "teal" })
+  phone.note()
+  clock.pass(DAY)
+  await syncAll(phone, tablet)
+  assert.deepEqual([phone.tints.get(), tablet.tints.get()], [{ 1: "teal" }, { 1: "teal" }])
+})
+
+test("a word muted again after its mute ran out is a new choice", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock)
+  const tablet = createDevice(server, clock)
+  mute(phone.mutes, "lottery", clock.now(), "day")
+  await syncAll(phone, tablet)
+  clock.pass(2 * DAY)
+  phone.note()
+  tablet.note()
+  await tablet.sync()
+  clock.pass(1000)
+  mute(phone.mutes, "lottery", clock.now(), "forever")
+  phone.note()
+  await syncAll(phone, tablet)
+  assert.deepEqual(
+    tablet.mutes.get().map(({ expiresAt, term }) => [term, expiresAt]),
+    [["lottery", null]],
+  )
+})
+
+test("an order this device completed does not undo one the reader made meanwhile", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const devices = [[1, 2, 3], [], []].map((pins) => createDevice(server, clock, { pins }))
+  const [phone, tablet, desk] = devices
+  await syncAll(...devices)
+  clock.pass(1000)
+  phone.pins.set([1, 2, 3, 9])
+  phone.note()
+  clock.pass(1000)
+  tablet.pins.set([2, 1, 3])
+  tablet.note()
+  await tablet.sync()
+  clock.pass(1000)
+  desk.pins.set([3, 2, 1])
+  desk.note()
+  clock.pass(DAY)
+  await syncAll(phone, desk, phone, tablet, desk)
+  for (const device of devices) {
+    assert.deepEqual(device.pins.get(), [3, 2, 1, 9])
+  }
+})
+
 test("two notes written apart are both kept", async () => {
   const clock = createClock()
   const server = createChoicesServer({ now: clock.now })
@@ -419,6 +483,42 @@ test("a kind or a value this version does not know is skipped, and stays on the 
   assert.equal(server.values["tint|1"], "ultraviolet")
 })
 
+const paintFirst = (device, clock) => {
+  clock.pass(1000)
+  device.tints.set({ 1: "blue", 2: "red" })
+  device.note()
+}
+
+test("a value of a later version gives way to a later change made here, and never stops the exchange", async () => {
+  for (const isLater of [true, false]) {
+    const clock = createClock()
+    const server = createChoicesServer({ now: clock.now })
+    const phone = createDevice(server, clock, { tints: { 1: "red", 2: "red" } })
+    await phone.sync()
+    if (!isLater) {
+      paintFirst(phone, clock)
+    }
+    clock.pass(1000)
+    const { answer } = server.answer("/v1/choices/sync", {
+      schema: 1,
+      epoch: phone.record.epoch,
+      since: phone.record.cursor,
+      changes: [{ kind: "tint", key: "1", base: 1, at: clock.now(), value: "a-later-colour" }],
+    })
+    assert.deepEqual(answer.conflicts, [])
+    if (isLater) {
+      paintFirst(phone, clock)
+    }
+    assert.equal(await phone.sync(), "done")
+    assert.equal(server.values["tint|1"], isLater ? "blue" : "a-later-colour")
+    assert.equal(phone.tints.get()[1], "blue")
+    phone.tints.set({ 1: "blue", 2: "green" })
+    phone.note()
+    assert.equal(await phone.sync(), "done")
+    assert.equal(server.values["tint|2"], "green", "the others still pass")
+  }
+})
+
 test("pages are joined before anything is sent", async () => {
   const clock = createClock()
   const server = createChoicesServer({ now: clock.now, pageItems: 2 })
@@ -586,14 +686,13 @@ test("an answer that makes no sense changes nothing", async () => {
 // mulberry32, so that a failure can be repeated from its seed.
 const createRandom = (seed) => {
   let state = seed
-  /* eslint-disable no-bitwise */
+
   return (limit) => {
     state = Math.trunc(state + 0x6d_2b_79_f5) % 4_294_967_296
     let mixed = Math.imul(state ^ (state >>> 15), 1 | state)
     mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)
     return Math.floor((((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296) * limit)
   }
-  /* eslint-enable no-bitwise */
 }
 
 const without = (list, index) => list.filter((_, place) => place !== index)
@@ -669,6 +768,54 @@ test("whatever three devices do, in any order and with answers lost, they end up
       server.requests.every(({ body }) => body.changes.length === 0),
       `seed ${seed}: still sending`,
     )
+  }
+})
+
+test("the last thing the reader did to an item is what every device ends up with", async () => {
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const random = createRandom(seed)
+    const clock = createClock()
+    const server = createChoicesServer({ now: clock.now, pageItems: 1 + random(6) })
+    const first = ["a", "b", "c"].map((id) => view(id))
+    const devices = [first, [], []].map((views) => createDevice(server, clock, { views }))
+    await syncAll(...devices)
+    const last = new Map(first.map(({ id, name }) => [id, name]))
+    for (let step = 0; step < 30; step += 1) {
+      const device = devices[random(3)]
+      const shown = device.views.get()
+      clock.pass(1000)
+      const id = ["a", "b", "c", "d"][random(4)]
+      const rest = shown.filter((item) => item.id !== id)
+      // Made and deleted here before it ever left is as if it had never been.
+      const isKnown = device.record.seen[id]?.[1] || device.record.sent[id]
+      if (random(4) > 0) {
+        device.views.set([...rest, view(id, `name ${step}`)])
+        last.set(id, `name ${step}`)
+      } else if (rest.length < shown.length && isKnown) {
+        device.views.set(rest)
+        last.delete(id)
+      }
+      device.note()
+      if (random(3) === 0) {
+        const isLost = random(3) === 0
+        device.beforeAnswer = () => {
+          if (isLost) {
+            throw new TypeError("network")
+          }
+        }
+        await device.sync().catch((error) => assert.equal(error.message, "network", `seed ${seed}`))
+        device.beforeAnswer = () => {}
+      }
+    }
+    clock.pass(DAY)
+    await syncAll(...devices, ...devices)
+    for (const device of devices) {
+      assert.deepEqual(
+        new Map(device.views.get().map(({ id, name }) => [id, name])),
+        new Map([...last].toSorted()),
+        `seed ${seed}`,
+      )
+    }
   }
 })
 
