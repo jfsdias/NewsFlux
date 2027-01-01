@@ -185,6 +185,18 @@ export const keepHighlights = () => {
   }
 }
 
+/** Every account's, as stored now; null when a later version of the app wrote them. */
+export const readStoredHighlights = () => {
+  try {
+    return readStored()?.highlights ?? null
+  } catch {
+    return null
+  }
+}
+
+/** The list as another device left it. @returns {HighlightStatus} */
+export const replaceStoredHighlights = (highlights) => commit(() => sanitizeHighlights(highlights))
+
 /** For the settings backup, which belongs to no account. */
 export const exportHighlights = () =>
   accountHighlightsState.get().map(({ account: _account, ...highlight }) => highlight)

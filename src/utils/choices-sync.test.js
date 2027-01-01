@@ -1,0 +1,691 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+/* eslint-disable import/extensions -- Native Node ESM tests import source files directly. */
+// eslint-disable-next-line import/no-relative-parent-imports -- The same server the e2e scenarios use.
+import { createChoicesServer } from "#e2e/support/choices-server.js"
+
+import { createChoiceKinds } from "./choice-kinds.js"
+import {
+  ChoicesRefusal,
+  createChoicesRecord,
+  fingerprint,
+  noteEdits,
+  retryLeftovers,
+  sanitizeChoicesRecord,
+  syncChoices,
+} from "./choices-sync.js"
+import { addMute, removeMute } from "./mutes.js"
+/* eslint-enable import/extensions */
+
+const ACCOUNT = '["https://miniflux.example",1]'
+const DAY = 86_400_000
+const START = Date.UTC(2027, 0, 1, 12)
+
+const createClock = () => {
+  let time = START
+  return {
+    now: () => time,
+    pass: (ms) => {
+      time += ms
+    },
+  }
+}
+
+const createStore = (initial) => {
+  const store = {
+    value: initial,
+    isGone: false,
+    hasRoom: true,
+    get: () => store.value,
+    isLost: () => store.isGone,
+    set: (value) => {
+      if (!store.hasRoom) {
+        return false
+      }
+      store.value = value
+      store.isGone = false
+      return true
+    },
+  }
+  return store
+}
+
+/** One phone: its stores, its record, and what it does when the app is opened. */
+const createDevice = (server, clock, initial = {}) => {
+  const stores = {
+    highlights: createStore(initial.highlights ?? []),
+    home: createStore(initial.home ?? { sources: {}, categories: {} }),
+    mutes: createStore(initial.mutes ?? []),
+    pins: createStore(initial.pins ?? []),
+    tints: createStore(initial.tints ?? {}),
+    views: createStore(initial.views ?? []),
+  }
+  const kinds = createChoiceKinds({
+    ...stores,
+    getHighlightAccount: () => "1:reader",
+    getScope: () => ACCOUNT,
+    now: clock.now,
+  })
+  const device = {
+    ...stores,
+    record: createChoicesRecord(ACCOUNT),
+    beforeAnswer: () => {},
+    /** What the app does as the reader changes something. */
+    note: () => {
+      device.record = noteEdits(device.record, kinds, clock.now())
+    },
+    sync: () =>
+      syncChoices({
+        kinds,
+        now: clock.now,
+        load: () => device.record && sanitizeChoicesRecord(structuredClone(device.record), ACCOUNT),
+        save: (record) => {
+          device.record = record
+        },
+        send: async (request) => {
+          const { answer, status } = server.answer("/v1/choices/sync", structuredClone(request))
+          device.beforeAnswer()
+          if (status === 409) {
+            throw new ChoicesRefusal(answer.error)
+          }
+          return structuredClone(answer)
+        },
+      }),
+  }
+  return device
+}
+
+const syncAll = async (...devices) => {
+  for (const device of devices) {
+    await device.sync()
+  }
+}
+
+const mark = (id, { note = "", updatedAt = START, ...rest } = {}) => ({
+  id,
+  account: "1:reader",
+  entryId: 7,
+  url: "https://news.example/story",
+  title: "Story",
+  source: "Source",
+  publishedAt: "2027-01-01T10:00:00Z",
+  quote: `quote of ${id}`,
+  prefix: "",
+  suffix: "",
+  position: 3,
+  note,
+  createdAt: START - DAY,
+  updatedAt,
+  ...rest,
+})
+
+const view = (id, name = id) => ({
+  id,
+  name,
+  query: name,
+  source: "all",
+  sourceId: null,
+  showStatus: "unread",
+  orderBy: "published_at",
+  orderDirection: "desc",
+  filterDate: null,
+})
+
+const names = (device) => device.views.get().map(({ name }) => name)
+
+const mute = (store, term, now, duration = "forever") =>
+  store.set(addMute(store.get(), { kind: "word", term, duration }, now))
+
+test("joining puts the choices of both devices together and takes nothing away", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { pins: [3, 1], tints: { 3: "blue" } })
+  const tablet = createDevice(server, clock, {
+    pins: [1, 9],
+    home: { sources: { 4: 1 }, categories: { 2: -1 } },
+    highlights: [mark("a", { note: "mine" })],
+  })
+  mute(phone.mutes, "lottery", clock.now())
+  await syncAll(phone, tablet, phone)
+
+  assert.deepEqual(phone.pins.get(), [3, 1, 9])
+  assert.deepEqual(tablet.pins.get(), [3, 1, 9])
+  assert.deepEqual(tablet.tints.get(), { 3: "blue" })
+  assert.deepEqual(phone.home.get(), { sources: { 4: 1 }, categories: { 2: -1 } })
+  assert.deepEqual(phone.highlights.get(), [mark("a", { note: "mine" })])
+  assert.equal(tablet.mutes.get()[0].term, "lottery")
+})
+
+test("a choice without a date gives way to the server's on joining; a dated one does not when later", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, {
+    tints: { 3: "blue" },
+    highlights: [mark("a", { note: "first", updatedAt: START - DAY })],
+  })
+  await phone.sync()
+  clock.pass(DAY)
+  const tablet = createDevice(server, clock, {
+    tints: { 3: "red" },
+    highlights: [mark("a", { note: "first, and more", updatedAt: clock.now() })],
+  })
+  await syncAll(tablet, phone)
+  assert.deepEqual(tablet.tints.get(), { 3: "blue" })
+  assert.equal(phone.highlights.get()[0].note, "first, and more")
+})
+
+test("a change and a deletion reach the other device; nothing is sent when nothing changed", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { pins: [1, 2], tints: { 1: "red" } })
+  const tablet = createDevice(server, clock)
+  await syncAll(phone, tablet)
+  phone.pins.set([2])
+  phone.tints.set({ 1: "green" })
+  await syncAll(phone, tablet)
+  assert.deepEqual(tablet.pins.get(), [2])
+  assert.deepEqual(tablet.tints.get(), { 1: "green" })
+
+  server.requests.length = 0
+  await syncAll(tablet, phone)
+  assert.deepEqual(
+    server.requests.map(({ body }) => body.changes),
+    [[], []],
+  )
+})
+
+test("of two changes made apart, the later one stays, whoever comes back first", async () => {
+  for (const order of [
+    ["phone", "tablet"],
+    ["tablet", "phone"],
+  ]) {
+    const clock = createClock()
+    const server = createChoicesServer({ now: clock.now })
+    const devices = {
+      phone: createDevice(server, clock, { tints: { 1: "red" } }),
+      tablet: createDevice(server, clock),
+    }
+    await syncAll(devices.phone, devices.tablet)
+    clock.pass(1000)
+    devices.phone.tints.set({ 1: "green" })
+    devices.phone.note()
+    clock.pass(1000)
+    devices.tablet.tints.set({})
+    devices.tablet.note()
+    clock.pass(DAY)
+    const [first, second] = order.map((name) => devices[name])
+    await syncAll(first, second, first)
+    assert.deepEqual(devices.phone.tints.get(), {}, order[0])
+    assert.deepEqual(devices.tablet.tints.get(), {}, order[0])
+  }
+})
+
+test("two notes written apart are both kept", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { highlights: [mark("a")] })
+  const tablet = createDevice(server, clock)
+  await syncAll(phone, tablet)
+  phone.highlights.set([mark("a", { note: "from the phone", updatedAt: START + 1000 })])
+  tablet.highlights.set([mark("a", { note: "from the tablet", updatedAt: START + 2000 })])
+  clock.pass(5000)
+  await syncAll(phone, tablet, phone)
+  const both = "from the phone\n\nfrom the tablet"
+  assert.equal(phone.highlights.get()[0].note, both)
+  assert.equal(tablet.highlights.get()[0].note, both)
+  await syncAll(tablet, phone, tablet)
+  assert.equal(tablet.highlights.get()[0].note, both)
+})
+
+test("a note edited twice while the first version travels is not joined to itself", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock)
+  await phone.sync()
+  phone.highlights.set([mark("a", { note: "one", updatedAt: START + 1 })])
+  phone.beforeAnswer = () => {
+    phone.beforeAnswer = () => {}
+    clock.pass(10)
+    phone.highlights.set([mark("a", { note: "two", updatedAt: START + 10 })])
+  }
+  await phone.sync()
+  assert.equal(phone.highlights.get()[0].note, "two")
+  assert.equal(server.values["highlight|a"].note, "two")
+})
+
+test("a highlight edited on one device and deleted on the other stays on both", async () => {
+  for (const isDeletedFirst of [true, false]) {
+    const clock = createClock()
+    const server = createChoicesServer({ now: clock.now })
+    const phone = createDevice(server, clock, { highlights: [mark("a"), mark("b")] })
+    const tablet = createDevice(server, clock)
+    await syncAll(phone, tablet)
+    clock.pass(1000)
+    phone.highlights.set([mark("a", { note: "kept", updatedAt: clock.now() }), mark("b")])
+    phone.note()
+    clock.pass(1000)
+    tablet.highlights.set([])
+    tablet.note()
+    await syncAll(...(isDeletedFirst ? [tablet, phone, tablet] : [phone, tablet, phone]))
+    for (const device of [phone, tablet]) {
+      assert.deepEqual(
+        device.highlights.get().map(({ id, note }) => [id, note]),
+        [["a", "kept"]],
+      )
+    }
+  }
+})
+
+test("a deletion taken back, before or after it travelled, brings the highlight back everywhere", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { highlights: [mark("a", { note: "text" })] })
+  const tablet = createDevice(server, clock)
+  await syncAll(phone, tablet)
+  phone.highlights.set([])
+  await syncAll(phone, tablet)
+  assert.deepEqual(tablet.highlights.get(), [])
+  clock.pass(4000)
+  phone.highlights.set([mark("a", { note: "text" })])
+  await syncAll(phone, tablet)
+  assert.equal(tablet.highlights.get()[0].note, "text")
+})
+
+test("a mute that ran out here does not undo the one renewed elsewhere", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock)
+  const tablet = createDevice(server, clock)
+  mute(phone.mutes, "storm", clock.now(), "day")
+  await syncAll(phone, tablet)
+  clock.pass(DAY / 2)
+  mute(phone.mutes, "storm", clock.now(), "week")
+  await phone.sync()
+  clock.pass(DAY)
+  tablet.note()
+  await syncAll(tablet, phone)
+  assert.equal(tablet.mutes.get().length, 1)
+  assert.equal(phone.mutes.get().length, 1)
+
+  clock.pass(8 * DAY)
+  await syncAll(tablet, phone)
+  assert.deepEqual(server.values, {})
+})
+
+test("the same word muted on two devices is one mute, and unmuting it frees both", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock)
+  const tablet = createDevice(server, clock)
+  mute(phone.mutes, "storm", clock.now())
+  mute(tablet.mutes, "storm", clock.now() + 5)
+  await syncAll(phone, tablet, phone)
+  assert.equal(phone.mutes.get().length, 1)
+  assert.equal(tablet.mutes.get().length, 1)
+  tablet.mutes.set(removeMute(tablet.mutes.get(), tablet.mutes.get()[0].id))
+  await syncAll(tablet, phone)
+  assert.deepEqual(phone.mutes.get(), [])
+})
+
+test("a source mute of another account on this browser is neither sent nor touched", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const other = addMute(
+    [],
+    { kind: "source", feedId: 5, scope: "other", title: "X", duration: "forever" },
+    START,
+  )
+  const phone = createDevice(server, clock, { mutes: other })
+  const tablet = createDevice(server, clock)
+  tablet.mutes.set(
+    addMute(
+      [],
+      { kind: "source", feedId: 5, scope: ACCOUNT, title: "Y", duration: "forever" },
+      START,
+    ),
+  )
+  await syncAll(phone, tablet, phone)
+  assert.deepEqual(
+    phone.mutes.get().map(({ scope, title }) => [scope, title]),
+    [
+      ["other", "X"],
+      [ACCOUNT, "Y"],
+    ],
+  )
+  assert.equal(server.values["mute|source:5"].scope, undefined)
+})
+
+test("the same view saved by hand on two devices is one view; the order passes too", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { views: [view("p1", "climate"), view("p2", "tech")] })
+  const tablet = createDevice(server, clock, { views: [view("t1", "tech"), view("t2", "music")] })
+  await syncAll(phone, tablet, phone)
+  assert.deepEqual(names(tablet), ["climate", "tech", "music"])
+  assert.deepEqual(names(phone), ["climate", "tech", "music"])
+  phone.views.set(phone.views.get().toReversed())
+  await syncAll(phone, tablet)
+  assert.deepEqual(names(tablet), ["music", "tech", "climate"])
+  server.requests.length = 0
+  await syncAll(tablet, phone, tablet)
+  assert.ok(server.requests.every(({ body }) => body.changes.length === 0))
+})
+
+test("storage that vanished is asked for again, not taken for a deletion", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, {
+    highlights: [mark("a", { note: "text" })],
+    pins: [1],
+  })
+  const tablet = createDevice(server, clock)
+  await syncAll(phone, tablet)
+  phone.highlights.value = []
+  phone.highlights.isGone = true
+  await syncAll(phone, tablet)
+  assert.equal(phone.highlights.get()[0].note, "text")
+  assert.equal(tablet.highlights.get()[0].note, "text")
+  assert.deepEqual(phone.pins.get(), [1])
+})
+
+test("a list written by a later version of the app is left alone", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { highlights: [mark("a")] })
+  await phone.sync()
+  phone.highlights.value = null
+  server.requests.length = 0
+  assert.equal(await phone.sync(), "unreadable")
+  assert.deepEqual(server.requests, [])
+})
+
+test("a kind or a value this version does not know is skipped, and stays on the server", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  server.answer("/v1/choices/sync", {
+    schema: 1,
+    epoch: null,
+    since: 0,
+    changes: [
+      { kind: "playlist", key: "1", base: 0, at: 1, value: {} },
+      { kind: "tint", key: "1", base: 0, at: 1, value: "ultraviolet" },
+      { kind: "mute", key: "word:x", base: 0, at: 1, value: { kind: "regex", id: "1" } },
+    ],
+  })
+  const phone = createDevice(server, clock, { tints: { 2: "red" } })
+  assert.equal(await phone.sync(), "done")
+  assert.deepEqual(phone.tints.get(), { 2: "red" })
+  assert.equal(server.values["tint|1"], "ultraviolet")
+})
+
+test("pages are joined before anything is sent", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now, pageItems: 2 })
+  const phone = createDevice(server, clock, { pins: [1, 2, 3, 4, 5] })
+  await phone.sync()
+  server.requests.length = 0
+  const tablet = createDevice(server, clock, { pins: [6] })
+  await tablet.sync()
+  assert.deepEqual(tablet.pins.get(), [1, 2, 3, 4, 5, 6])
+  assert.deepEqual(
+    server.requests.map(({ body }) => body.changes.length),
+    [0, 0, 0, 2],
+  )
+})
+
+test("many changes go in several requests", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const highlights = Array.from({ length: 450 }, (_, index) =>
+    mark(`h${index}`, { note: "n".repeat(900) }),
+  )
+  const phone = createDevice(server, clock, { highlights })
+  await phone.sync()
+  assert.equal(Object.keys(server.values).length, 450)
+  for (const { body } of server.requests) {
+    assert.ok(body.changes.length <= 200)
+    assert.ok(JSON.stringify(body).length < 300 * 1024)
+  }
+})
+
+test("erased from another device: this one is told, and sends nothing back", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { pins: [1] })
+  const tablet = createDevice(server, clock)
+  await syncAll(phone, tablet)
+  server.answer("/v1/choices/reset")
+  assert.equal(await tablet.sync(), "erased")
+  assert.deepEqual(tablet.pins.get(), [1])
+  assert.deepEqual(server.values, {})
+})
+
+test("a server that went back in time is joined again by every device", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { pins: [1] })
+  const tablet = createDevice(server, clock)
+  await syncAll(phone, tablet)
+  const copy = server.copy()
+  phone.pins.set([1, 2])
+  await syncAll(phone, tablet)
+  server.restore(copy)
+  tablet.pins.set([1, 2, 3])
+  await syncAll(phone, tablet, phone)
+  assert.deepEqual(phone.pins.get(), [1, 2, 3])
+  assert.deepEqual(tablet.pins.get(), [1, 2, 3])
+  server.restore(null)
+  await syncAll(phone, tablet)
+  assert.deepEqual(server.values, {
+    "pin|1": true,
+    "pin|2": true,
+    "pin|3": true,
+    "pin-order|all": [1, 2, 3],
+  })
+})
+
+test("what does not fit here stays on the server and is asked for again", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, {
+    highlights: [mark("a", { note: "long" })],
+    pins: [1],
+  })
+  const tablet = createDevice(server, clock)
+  tablet.highlights.hasRoom = false
+  await syncAll(phone, tablet, phone)
+  assert.deepEqual(tablet.pins.get(), [1])
+  assert.equal(tablet.record.isShort, true)
+  assert.equal(phone.highlights.get().length, 1)
+  tablet.highlights.hasRoom = true
+  tablet.record = retryLeftovers(tablet.record)
+  await tablet.sync()
+  assert.equal(tablet.highlights.get()[0].note, "long")
+  assert.equal(tablet.record.isShort, false)
+})
+
+test("a joined note that does not fit does not go round for ever", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { highlights: [mark("a")] })
+  const tablet = createDevice(server, clock)
+  await syncAll(phone, tablet)
+  phone.highlights.set([mark("a", { note: "one", updatedAt: START + 1 })])
+  tablet.highlights.set([mark("a", { note: "two", updatedAt: START + 2 })])
+  tablet.highlights.hasRoom = false
+  await phone.sync()
+  assert.equal(await tablet.sync(), "done")
+  assert.equal(tablet.highlights.get()[0].note, "two")
+  assert.equal(server.values["highlight|a"].note, "one")
+})
+
+test("turned off while the server answers: the answer is dropped", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { pins: [1] })
+  await phone.sync()
+  const tablet = createDevice(server, clock)
+  tablet.beforeAnswer = () => {
+    tablet.record = null
+  }
+  assert.equal(await tablet.sync(), "stopped")
+  assert.deepEqual(tablet.pins.get(), [])
+})
+
+test("an exchange that failed half way is taken up again without losing or doubling anything", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { pins: [1] })
+  const tablet = createDevice(server, clock)
+  await syncAll(phone, tablet)
+  phone.pins.set([1, 2])
+  phone.tints.set({ 2: "pink" })
+  phone.beforeAnswer = () => {
+    throw new TypeError("network") // it arrived; the answer did not
+  }
+  await assert.rejects(phone.sync(), TypeError)
+  phone.beforeAnswer = () => {}
+  phone.pins.set([1])
+  await syncAll(phone, tablet)
+  assert.deepEqual(tablet.pins.get(), [1])
+  assert.deepEqual(tablet.tints.get(), { 2: "pink" })
+})
+
+test("a note changed after its first version left, with the answer lost, is not joined to itself", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock)
+  await phone.sync()
+  phone.beforeAnswer = () => {
+    throw new TypeError("network")
+  }
+  for (const note of ["one", "two"]) {
+    clock.pass(10)
+    phone.highlights.set([mark("a", { note, updatedAt: clock.now() })])
+    await assert.rejects(phone.sync(), TypeError)
+  }
+  clock.pass(10)
+  phone.highlights.set([mark("a", { note: "three", updatedAt: clock.now() })])
+  phone.beforeAnswer = () => {}
+  await phone.sync()
+  assert.equal(phone.highlights.get()[0].note, "three")
+  assert.equal(server.values["highlight|a"].note, "three")
+})
+
+test("an answer that makes no sense changes nothing", async () => {
+  const clock = createClock()
+  const phone = createDevice({ answer: () => ({ status: 200, answer: { items: "?" } }) }, clock, {
+    pins: [1],
+  })
+  await assert.rejects(phone.sync(), TypeError)
+  assert.deepEqual(phone.pins.get(), [1])
+  assert.equal(phone.record.joined, false)
+})
+
+// mulberry32, so that a failure can be repeated from its seed.
+const createRandom = (seed) => {
+  let state = seed
+  /* eslint-disable no-bitwise */
+  return (limit) => {
+    state = Math.trunc(state + 0x6d_2b_79_f5) % 4_294_967_296
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state)
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)
+    return Math.floor((((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296) * limit)
+  }
+  /* eslint-enable no-bitwise */
+}
+
+const without = (list, index) => list.filter((_, place) => place !== index)
+
+test("whatever three devices do, in any order and with answers lost, they end up showing the same", async () => {
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const random = createRandom(seed)
+    const clock = createClock()
+    const server = createChoicesServer({ now: clock.now, pageItems: 1 + random(6) })
+    const devices = [0, 1, 2].map((index) =>
+      createDevice(server, clock, {
+        pins: [1 + index],
+        tints: { 1: ["red", "blue", "green"][index] },
+        highlights: [mark("old", { note: `old ${index}`, updatedAt: START - index })],
+      }),
+    )
+    for (let step = 0; step < 40; step += 1) {
+      const device = devices[random(3)]
+      const { highlights, home, mutes, pins, tints, views } = device
+      clock.pass(1 + random(DAY / 4))
+      const id = `h${random(4)}`
+      const actions = [
+        () => pins.set([...new Set([...pins.get(), 1 + random(6)])]),
+        () => pins.set(without(pins.get(), random(pins.get().length + 1))),
+        () => tints.set({ ...tints.get(), [1 + random(3)]: ["red", "teal", "off"][random(3)] }),
+        () => tints.set({}),
+        () => home.set({ sources: { [1 + random(3)]: random(2) ? 1 : -1 }, categories: {} }),
+        () => mute(mutes, `word${random(3)}`, clock.now(), ["day", "week", "forever"][random(3)]),
+        () => mutes.set(without(mutes.get(), random(mutes.get().length + 1))),
+        () => views.set([...views.get(), view(`v${seed}-${step}`, `name${random(4)}`)]),
+        () => views.set(views.get().toReversed()),
+        () => views.set(without(views.get(), random(views.get().length + 1))),
+        () => {
+          const note = `note ${step}`
+          const rest = highlights.get().filter((item) => item.id !== id)
+          highlights.set([...rest, mark(id, { note, updatedAt: clock.now() })])
+        },
+        () => highlights.set(highlights.get().filter((item) => item.id !== id)),
+      ]
+      actions[random(actions.length)]()
+      if (random(4) > 0) {
+        device.note()
+      }
+      if (random(3) === 0) {
+        const isLost = random(3) === 0
+        device.beforeAnswer = () => {
+          if (isLost) {
+            throw new TypeError("network")
+          }
+        }
+        await device.sync().catch((error) => assert.equal(error.message, "network", `seed ${seed}`))
+        device.beforeAnswer = () => {}
+      }
+    }
+    await syncAll(...devices, ...devices, ...devices)
+    const shown = devices.map((device) => ({
+      highlights: device.highlights.get().toSorted((a, b) => a.id.localeCompare(b.id)),
+      home: device.home.get(),
+      mutes: device.mutes
+        .get()
+        .filter(({ expiresAt }) => expiresAt === null || expiresAt > clock.now())
+        .map(({ expiresAt, term }) => `${term} ${expiresAt}`)
+        .toSorted(),
+      pins: device.pins.get(),
+      tints: device.tints.get(),
+      views: device.views.get(),
+    }))
+    assert.deepEqual(shown[1], shown[0], `seed ${seed}`)
+    assert.deepEqual(shown[2], shown[0], `seed ${seed}`)
+    server.requests.length = 0
+    await syncAll(...devices)
+    assert.ok(
+      server.requests.every(({ body }) => body.changes.length === 0),
+      `seed ${seed}: still sending`,
+    )
+  }
+})
+
+test("a stored record of another account is not this one's; a damaged one joins again", () => {
+  const record = { ...createChoicesRecord(ACCOUNT), epoch: "e", cursor: 4, joined: true }
+  assert.equal(sanitizeChoicesRecord(record, "other"), null)
+  assert.equal(sanitizeChoicesRecord(null, ACCOUNT), null)
+  assert.deepEqual(sanitizeChoicesRecord(record, ACCOUNT), record)
+  assert.deepEqual(
+    sanitizeChoicesRecord({ ...record, seen: { "pin|1": ["x"] } }, ACCOUNT),
+    createChoicesRecord(ACCOUNT),
+  )
+})
+
+test("the fingerprint tells values apart and nothing from something", () => {
+  assert.equal(fingerprint(), "")
+  assert.notEqual(fingerprint(1), fingerprint(-1))
+  assert.notEqual(fingerprint({ note: "a" }), fingerprint({ note: "b" }))
+  assert.equal(fingerprint([1, 2]), fingerprint([1, 2]))
+})

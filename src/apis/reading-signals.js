@@ -5,7 +5,8 @@ import { FLUSH_TIMEOUT_MS } from "@/utils/reading-signals-flush"
 
 // Same-origin sidecar (ADR 0002). POST must carry a real Origin header: under the page's
 // no-referrer policy browsers send `Origin: null`, which the service refuses.
-const baseRequest = {
+/** @type {RequestInit} */
+export const baseRequest = {
   mode: "same-origin",
   credentials: "omit",
   cache: "no-store",
@@ -13,7 +14,7 @@ const baseRequest = {
   referrerPolicy: "strict-origin",
 }
 
-const authenticatedHeaders = () => {
+export const authenticatedHeaders = () => {
   const auth = authState.get()
   if (!hasProvisionedApiKey(auth) || !auth.server) {
     throw new Error("Reading signals are unavailable")
@@ -24,7 +25,7 @@ const authenticatedHeaders = () => {
   }
 }
 
-const isJson = (response) =>
+export const isJson = (response) =>
   response.headers.get("content-type")?.toLowerCase().includes("application/json")
 
 const PROBE_TIMEOUT_MS = 10_000
