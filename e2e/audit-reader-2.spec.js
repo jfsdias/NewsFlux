@@ -306,8 +306,7 @@ for (const device of Object.keys(DEVICES)) {
       }
       await expectFoot(page, `${language} 200%, scrolled to the end`)
       expect(errors).toEqual([])
-      // Close this variant before the next one resets the one mock: a page left open keeps
-      // marking the mock's stories read after the reset (run 53150404101).
+      // One open page at a time: the variants share one mock, and a page left open can write to it.
       await context.close()
     }
   })
@@ -423,9 +422,8 @@ for (const device of Object.keys(DEVICES)) {
       expect(seen).toHaveLength(total)
       expectWholePages(seen, id)
       expect(errors).toEqual([])
-      // The next variant resets the one mock (openCatchUp). A page left open keeps marking the
-      // mock's stories read as its pages turn, and those writes can land after the reset and leave
-      // the next variant with nothing unread (run 53150404101), so close this one first.
+      // One open page at a time: the variants share one mock, and turning pages marks its stories
+      // read. Once on GitHub the second variant found all 22 already read after the reset.
       await context.close()
     }
   })
