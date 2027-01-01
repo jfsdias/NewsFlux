@@ -103,8 +103,13 @@ test("MEASURED-COUNT: a story read without a connection is counted once after th
 
   const { syncedAt } = await keptCopy(page)
   await context.setOffline(false)
-  await expect.poll(async () => (await keptCopy(page)).syncedAt).toBeGreaterThan(syncedAt)
+  await expect
+    .poll(async () => {
+      const copy = await keptCopy(page)
+      return copy.syncedAt
+    })
+    .toBeGreaterThan(syncedAt)
   await expect.poll(() => heldIn(page, "actions")).toBe(0)
   expect(await serverUnread()).toBe(before - 1)
-  await expect.poll(async () => (await keptCopy(page)).unread).toBe(before - 1)
+  await expect.poll(() => keptCopy(page)).toMatchObject({ unread: before - 1 })
 })
