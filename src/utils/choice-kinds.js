@@ -2,16 +2,16 @@
 // server's copy of it is read, and what stays when two devices changed the same thing. Pure: the
 // stores are handed in by `store/choicesSyncState.js`; the exchange itself is `choices-sync.js`.
 /* eslint-disable import/extensions -- Native Node ESM tests import sibling helpers directly. */
-import { fingerprint } from "./choices-sync.js"
+import { fingerprint } from "./choices-record.js"
 import { MAX_NOTE_LENGTH, sanitizeHighlights } from "./highlights.js"
 import { withHomePreference } from "./home-preferences.js"
-import { getActiveMutes, MUTE_KINDS, sanitizeMutes } from "./mutes.js"
+import { getActiveMutes, MAX_MUTES, MUTE_KINDS, sanitizeMutes } from "./mutes.js"
 import { sanitizeSmartView } from "./smart-views.js"
 import { sanitizeSourceTints } from "./source-tint.js"
 /* eslint-enable import/extensions */
 
 /**
- * @typedef {import("./choices-sync.js").ChoiceKind} ChoiceKind
+ * @typedef {import("./choices-record.js").ChoiceKind} ChoiceKind
  * @typedef {{ get: () => any, set: (value: any) => boolean, isLost: () => boolean }} ChoiceStore
  */
 
@@ -53,7 +53,9 @@ const createMuteKind = ({ getScope, mutes, now }) => {
       const incoming = [...upserts.values()].map((mute) =>
         mute.kind === MUTE_KINDS.WORD ? mute : { ...mute, scope: getScope() },
       )
-      return mutes.set([...mutes.get().filter((mute) => !isReplaced(mute)), ...incoming])
+      const active = getActiveMutes(mutes.get(), now())
+      const next = [...active.filter((mute) => !isReplaced(mute)), ...incoming]
+      return next.length <= MAX_MUTES && mutes.set(next)
     },
     dateOf: ({ createdAt }) => createdAt,
     expiresAt: ({ expiresAt }) => expiresAt,
@@ -189,7 +191,10 @@ const mergeHighlight = ({ isJoining, mine, mineAt, theirs, theirsAt }) => {
     return { ...newer, note: joinNotes(older, newer) }
   }
   // Deleted on one side and edited on the other. On joining nobody edited it since: the later stays.
-  return isJoining && theirsAt > mineAt ? theirs : (mine ?? theirs)
+  if (isJoining) {
+    return theirsAt > mineAt ? theirs : mine
+  }
+  return mine ?? theirs
 }
 
 const withoutAccount = ({ account: _account, ...highlight }) => highlight

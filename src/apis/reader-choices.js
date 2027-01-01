@@ -17,14 +17,22 @@ class ChoicesRequestError extends Error {
   }
 }
 
-const post = async (path, body) => {
+/** @param {AbortSignal} [signal] also ends the request; without `any` it runs on, and nobody listens */
+const withTimeout = (signal) => {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS)
+  return signal && typeof AbortSignal.any === "function"
+    ? AbortSignal.any([signal, timeout])
+    : timeout
+}
+
+const post = async (path, body, signal) => {
   const { headers, sessionKey } = authenticatedHeaders()
   const response = await fetch(`${READING_SIGNALS_BASE_PATH}${path}`, {
     ...baseRequest,
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: withTimeout(signal),
   })
   if (getAuthSessionKey(authState.get()) !== sessionKey) {
     throw new Error("The session changed")
@@ -43,5 +51,5 @@ const post = async (path, body) => {
   return response.json()
 }
 
-export const sendChoices = (request) => post("/v1/choices/sync", request)
+export const sendChoices = (request, signal) => post("/v1/choices/sync", request, signal)
 export const eraseChoices = () => post("/v1/choices/reset", {})

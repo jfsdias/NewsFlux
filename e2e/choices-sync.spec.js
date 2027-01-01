@@ -518,7 +518,7 @@ test("CHOICES-8: what also changes the other devices says so before it is done",
   })
   const alsoViews = "They will also be deleted on your other devices."
   const alsoBackup =
-    "Muted words and sources, pinned sources and their colors will also be replaced on your other devices."
+    "Your other devices change too. Pinned sources, their colors and any muted words and sources in the file replace theirs. Its highlights and notes are added to theirs and to your server."
 
   const ask = async (title, sentence, isSharing) => {
     const question = page.getByRole("dialog", { name: title })

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import SettingSection from "./SettingSection"
 
 import { fetchReadingAffinity } from "@/apis/reading-signals"
+import SharedChoicesWarning from "@/components/ui/SharedChoicesWarning"
 import { polyglotState } from "@/hooks/useLanguage"
 import { choicesSyncState, eraseChoicesOnServer } from "@/store/choicesSyncState"
 import { resetSettings } from "@/store/contentBrowsingDirectionState"
@@ -187,7 +188,7 @@ const DataSettings = () => {
       content: (
         <>
           <p>{polyglot.t("sidebar.settings_reset_description")}</p>
-          {isSharingChoices && <p>{polyglot.t("choices.reset_also")}</p>}
+          <SharedChoicesWarning phrase="choices.reset_also" />
         </>
       ),
       icon: <IconInfoCircleFill />,

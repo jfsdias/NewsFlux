@@ -23,8 +23,8 @@ import {
   noteEdits,
   retryLeftovers,
   sanitizeChoicesRecord,
-  syncChoices,
-} from "@/utils/choices-sync"
+} from "@/utils/choices-record"
+import { syncChoices } from "@/utils/choices-sync"
 import { getHighlightAccount } from "@/utils/highlights"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import { getBackoffMs } from "@/utils/reading-signals-flush"
@@ -72,8 +72,9 @@ const attempt = (write) => {
 const createSettingStore = (name, state) => ({
   get: () => state.get(),
   set: (value) => attempt(() => updateSettings({ [name]: value })),
-  isLost: () => !hasStoredRecord("settings"),
+  isLost: () => !hasStoredRecord("settings", (record) => !Array.isArray(record)),
 })
+const hasAccounts = ({ accounts }) => Array.isArray(accounts)
 
 const KINDS = createChoiceKinds({
   getHighlightAccount: () => getHighlightAccount(dataState.get().currentUser),
@@ -82,24 +83,24 @@ const KINDS = createChoiceKinds({
   highlights: {
     get: readStoredHighlights,
     set: (highlights) => replaceStoredHighlights(highlights) === "saved",
-    isLost: () => !hasStoredRecord("highlights-v1"),
+    isLost: () => !hasStoredRecord("highlights-v1", ({ highlights }) => Array.isArray(highlights)),
   },
   home: {
     get: () => currentHomePreferencesState.get(),
     set: saveCurrentHomePreferences,
-    isLost: () => !hasStoredRecord("home-preferences-v1"),
+    isLost: () => !hasStoredRecord("home-preferences-v1", hasAccounts),
   },
   mutes: {
     get: () => muteState.get(),
     set: (mutes) => attempt(() => replaceMutes(mutes)),
-    isLost: () => !hasStoredRecord("mutes-v1"),
+    isLost: () => !hasStoredRecord("mutes-v1", Array.isArray),
   },
   pins: createSettingStore("pinnedSources", pinnedSourcesState),
   tints: createSettingStore("sourceTints", sourceTintsState),
   views: {
     get: () => getSmartViews(smartViewsState.get(), getScope()),
     set: (views) => attempt(() => updateSmartViews(getScope(), () => views)),
-    isLost: () => !hasStoredRecord("smart-views-v1"),
+    isLost: () => !hasStoredRecord("smart-views-v1", hasAccounts),
   },
 })
 
@@ -124,8 +125,28 @@ const isReady = () => Boolean(getScope() && getHighlightAccount(dataState.get().
 let sendTimer
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let noteTimer
-let failures = 0
-let isRunning = false
+
+/**
+ * From one turn of the switch, or one sign-in, to the next. What was asked in an earlier one changes
+ * nothing any more: its requests are dropped, and an answer that still comes finds another session.
+ *
+ * `draft` is the record while this device joins. Nothing is stored before the first exchange worked,
+ * so neither another tab nor the next start takes the attempt for sharing that is on.
+ *
+ * @typedef {{
+ *   requests: AbortController, isBusy: boolean, failures: number,
+ *   draft: import("@/utils/choices-record").ChoicesRecord | null,
+ * }} Session
+ */
+
+/** @returns {Session} */
+const createSession = () => ({
+  requests: new AbortController(),
+  isBusy: false,
+  failures: 0,
+  draft: null,
+})
+let session = createSession()
 
 const clearTimers = () => {
   globalThis.clearTimeout(sendTimer)
@@ -134,10 +155,16 @@ const clearTimers = () => {
   noteTimer = undefined
 }
 
+const startSession = () => {
+  clearTimers()
+  session.requests.abort()
+  session = createSession()
+  return session
+}
+
 /** Forgets what was agreed with the server; the choices themselves stay, here and there. */
 const forget = (changes = {}) => {
-  clearTimers()
-  failures = 0
+  startSession()
   localStorage.removeItem(STORAGE_KEY)
   choicesSyncState.set({ ...OFF, ...changes })
 }
@@ -157,7 +184,24 @@ const withLock = (task) => {
     : task()
 }
 
-const run = () => syncChoices({ kinds: KINDS, load, now: Date.now, save, send: sendChoices })
+const readRecord = ({ draft }) => (draft && draft.account !== getScope() ? null : (draft ?? load()))
+const keepRecord = (own, record) => {
+  if (own.draft) {
+    own.draft = record
+  } else {
+    save(record)
+  }
+}
+
+/** @param {Session} own */
+const run = (own) =>
+  syncChoices({
+    kinds: KINDS,
+    load: () => (own === session ? readRecord(own) : null),
+    now: Date.now,
+    save: (record) => keepRecord(own, record),
+    send: (request) => sendChoices(request, own.requests.signal),
+  })
 
 const settle = (outcome) => {
   switch (outcome) {
@@ -183,46 +227,52 @@ const exchange = async () => {
   if (!choicesSyncState.get().isOn || !isReady()) {
     return
   }
-  if (isRunning) {
+  const own = session
+  if (own.isBusy) {
     schedule(BUSY_DELAY_MS)
     return
   }
-  isRunning = true
+  own.isBusy = true
   try {
-    const outcome = await withLock(run)
+    const outcome = await withLock(() => run(own))
+    if (own !== session) {
+      return
+    }
     if (outcome === "busy") {
       schedule(BUSY_DELAY_MS)
       return
     }
-    failures = 0
+    own.failures = 0
     settle(outcome)
   } catch {
-    failures += 1
-    if (choicesSyncState.get().isOn) {
+    if (own === session) {
+      own.failures += 1
       show({ status: "failed" })
-      schedule(getBackoffMs(failures))
+      schedule(getBackoffMs(own.failures))
     }
   } finally {
-    isRunning = false
+    own.isBusy = false
   }
 }
 
 const note = () => {
   globalThis.clearTimeout(noteTimer)
   noteTimer = undefined
-  const record = load()
-  if (!record || !isReady()) {
+  const record = isReady() ? readRecord(session) : null
+  if (!record) {
     return false
   }
   const noted = noteEdits(record, KINDS, Date.now())
   if (noted !== record) {
-    attempt(() => save(noted))
+    attempt(() => keepRecord(session, noted))
   }
   return Object.keys(noted.edits).length > 0
 }
 
+// Also while the server answers, and while this device joins: the time of a change is when it was
+// made. What an answer puts in place is noted with it, so it is no change by the time this looks.
 const handleChange = () => {
-  if (!choicesSyncState.get().isOn || isRunning || noteTimer !== undefined) {
+  if ((!choicesSyncState.get().isOn && !session.draft) || noteTimer !== undefined) {
     return
   }
   noteTimer = globalThis.setTimeout(() => {
@@ -257,7 +307,7 @@ const handleStorage = ({ key }) => {
   if (key === STORAGE_KEY || key === null) {
     const isOn = load() !== null
     if (isOn !== choicesSyncState.get().isOn) {
-      clearTimers()
+      startSession()
       choicesSyncState.set({ ...OFF, isOn })
     }
   }
@@ -268,7 +318,7 @@ const begin = () => {
   if (Boolean(record) === choicesSyncState.get().isOn) {
     return
   }
-  clearTimers()
+  startSession()
   choicesSyncState.set({ ...OFF, isOn: Boolean(record) })
   if (record) {
     attempt(() => save(retryLeftovers(record)))
@@ -297,17 +347,16 @@ export const startChoicesSync = () => {
     document.removeEventListener("visibilitychange", handleVisibility)
     globalThis.removeEventListener("online", handleOnline)
     globalThis.removeEventListener("storage", handleStorage)
-    clearTimers()
-    failures = 0
+    startSession()
     choicesSyncState.set(OFF)
   }
 }
 
 /**
  * Turns sharing on here. It stays off when the first exchange fails, so the switch never says more
- * than what happened.
+ * than what happened. "cancelled": the reader, or another account, went on to something else.
  *
- * @returns {Promise<"on" | "missing" | "needs_key" | "unreachable">}
+ * @returns {Promise<"on" | "cancelled" | "missing" | "needs_key" | "newer" | "unreachable">}
  */
 export const turnOnChoicesSync = async () => {
   if (!hasProvisionedApiKey(authState.get())) {
@@ -316,28 +365,51 @@ export const turnOnChoicesSync = async () => {
   if (!isReady()) {
     return "unreachable"
   }
+  const own = startSession()
+  own.draft = createChoicesRecord(getScope())
   try {
-    save(createChoicesRecord(getScope()))
-    const outcome = await run()
-    if (outcome !== "done") {
-      forget()
-      return "unreachable"
+    const outcome = await run(own)
+    if (outcome === "stopped" || own !== session) {
+      return "cancelled"
     }
+    if (outcome !== "done") {
+      return outcome === "unreadable" ? "newer" : "unreachable"
+    }
+    save(own.draft)
+    own.draft = null
     choicesSyncState.set({ ...OFF, isOn: true })
     settle(outcome)
     return "on"
   } catch (error) {
-    forget()
+    if (own !== session) {
+      return "cancelled"
+    }
     return error?.isMissing ? "missing" : "unreachable"
+  } finally {
+    own.draft = null
   }
 }
 
 export const turnOffChoicesSync = () => forget()
 export const dismissErasedNotice = () => show({ isErased: false })
 
-/** Deletes the server's copy and stops sharing here; every device keeps its own choices. */
+/**
+ * Deletes the server's copy and stops sharing here; every device keeps its own choices. What was on
+ * its way is dropped first, a device that is joining included, or it could put the copy back.
+ */
 export const eraseChoicesOnServer = async () => {
-  const { deleted } = await eraseChoices()
-  forget()
-  return deleted
+  const own = startSession()
+  own.isBusy = true
+  try {
+    const { deleted } = await eraseChoices()
+    if (own === session) {
+      forget()
+    }
+    return deleted
+  } finally {
+    own.isBusy = false
+    if (own === session && choicesSyncState.get().isOn) {
+      schedule(SEND_DELAY_MS) // not erased: the sharing goes on
+    }
+  }
 }

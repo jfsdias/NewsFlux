@@ -37,7 +37,7 @@ const ChoicesSync = () => {
     setIsTurningOn(true)
     try {
       const outcome = await turnOnChoicesSync()
-      if (outcome !== "on") {
+      if (!["on", "cancelled"].includes(outcome)) {
         Message.warning(polyglot.t(`choices.${outcome}`))
       }
     } finally {

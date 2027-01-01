@@ -14,11 +14,11 @@ import PhoneSettings from "./PhoneSettings"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
+import SharedChoicesWarning from "@/components/ui/SharedChoicesWarning"
 import useHomePage from "@/hooks/useHomePage"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import { isNative } from "@/platform/runtime"
-import { choicesSyncState } from "@/store/choicesSyncState"
 import { ensureCurrentHomePage } from "@/store/homePageState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { confirmDialogProps, destructiveConfirmButtonProps } from "@/utils/confirm-dialog"
@@ -116,7 +116,7 @@ const General = () => {
         content: (
           <>
             <p>{polyglot.t("settings.settings_import_description")}</p>
-            {choicesSyncState.get().isOn && <p>{polyglot.t("choices.import_also")}</p>}
+            <SharedChoicesWarning phrase="choices.import_also" />
           </>
         ),
         icon: <IconInfoCircleFill aria-hidden="true" />,

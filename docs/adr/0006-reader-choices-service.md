@@ -64,7 +64,7 @@ The values are readable on the server. They hold the reader's own notes, the pas
 
 - `epoch`: what the last answer said; null the first time.
 - `since`: the last `cursor` received; 0 for everything.
-- `joined`: false until this device has heard the last page of its first exchange. Until then it holds nothing that a forgotten deletion could contradict.
+- `joined`: false until this device has heard the last page of its first exchange. Until then it holds nothing that a forgotten deletion could contradict; an exchange cut short between two pages starts over from the first.
 - `base`: the `rev` this device last saw for that item; 0 when it never saw one.
 - `at`: when the reader made the change, by the device's clock, in milliseconds; the last one, when they changed the same thing twice before the device could send it. What the app itself puts together (two notes joined, an order completed) has the later time of its parts. A time ahead of the server's clock is stored as the server's.
 - At most 200 changes, each item once.
@@ -90,7 +90,7 @@ Instead of 200:
 
 - `400 invalid_choices`: the envelope itself is wrong.
 - `409 erased`: the reader erased the copy from another device after this one last spoke. This device stops and says so; otherwise it would put everything back. Turning it on again, there or anywhere, is a new request by the reader: it starts with `epoch: null` and sends what that device has.
-- `409 resync`: the server went back in time (a backup was restored, the volume was lost) or has forgotten deletions this device never heard of. The device forgets its revisions and joins again, as on the first day.
+- `409 resync`: the server went back in time (a backup was restored, the volume was lost) or has forgotten deletions this device never heard of. The device joins again, from the first page, and the epoch of the answer tells it which of the two happened. Another epoch is another history: the device forgets its revisions, as on the first day, and nothing is deleted. The same epoch means that only old deletions were forgotten: what was agreed still holds, and an item the server does not name by the last page was deleted elsewhere, so it goes here too unless it was changed here since.
 
 `POST /v1/choices/reset` deletes every item of the account and answers `{"deleted": n}`.
 
@@ -100,13 +100,15 @@ Limits per account: 5,000 items, 20,000 rows with the deletions, 8 MiB. Per item
 
 The app keeps, in `choices-sync-v1`, the account, the epoch, the cursor and, per item, the last `rev` and a fingerprint of what this device then showed. What differs from the fingerprint is a change made here; what is gone is a deletion made here. Nothing is asked of the screens that change these things, and a change made while the app had no connection is found the same way.
 
-- **First time on a device:** it asks for everything first, joins, and only then sends. Nothing is deleted by turning it on. Where both have the same item with different values, the one changed last stays; a choice with no date of its own gives way to the server's.
+- **First time on a device:** it asks for everything first, joins, and only then sends. Nothing is deleted by turning it on. Where both have the same item with different values, the one changed last stays; a choice with no date of its own gives way to the server's. What the reader changes or deletes while it joins has the time of that change. The record is stored only once the exchange worked, so an attempt that failed, or that is still under way, is never taken for sharing that is on.
 - **After that:** when only one side changed, that side stays, deletions too. When both changed, the later `at` stays, with three exceptions:
   - a highlight edited on one device and deleted on another stays;
   - two different notes for the same highlight are joined, one under the other (only when they would not fit together, 4,000 characters, does the later one stay alone);
   - a mute that ran out never undoes one that was renewed elsewhere.
 - **A value this version does not know**, left by a later one, stays on the server and is not shown. When the reader changes the same thing here afterwards, theirs takes its place; an earlier change stays on this device alone. Neither stops the rest.
-- **Lost storage is not a deletion.** When the record of a kind is missing or unreadable on the device while the fingerprints say there were items, the device asks the server for them again.
+- **Nothing from the server passes for a change made here.** What an answer is about to put in place is noted before it is, with its own time: a device that then has no room for the new record would otherwise send it back as the reader's latest wish.
+- **An answer belongs to who asked.** Turning it off, erasing and signing out drop the requests on their way, and one that still arrives changes nothing, not even for the sharing turned on since. What the server had already accepted stays there.
+- **Lost storage is not a deletion.** When the record of a kind is missing, unreadable or not of its shape on the device while the fingerprints say there were items, the device asks the server for them again.
 - **When:** on opening, on coming back to the app or to the network, and a few seconds after a change; after a failure, again with growing pauses. It does not ask by the clock, and never while it is off.
 
 ## Answers to the questions of roadmap §6
@@ -130,5 +132,5 @@ The app keeps, in `choices-sync-v1`, the account, the epoch, the cursor and, per
 
 - Choices follow the owner through every device, in both systems and on the site, at the cost of their notes and searches being readable on their server and in its backups.
 - Pinned sources, colours and words muted everywhere have always been kept per browser, not per account. Two people who sign in on one browser already share them, and whoever turns this on sends them. The rest is kept apart by account.
-- Resetting the settings or importing a backup on one device now changes the pinned sources and colours on all of them; the reset says so.
+- Resetting the settings or importing a backup on one device now changes the pinned sources and colours on all of them, and a backup also its muted words, highlights and notes; both questions say so.
 - The roadmap constraint `NEW_PERSISTENCE=NOT_AUTHORIZED` gains a second scoped exception. ADR 0002 is unchanged: its database still holds counters only.
