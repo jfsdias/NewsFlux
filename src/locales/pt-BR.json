@@ -193,7 +193,7 @@
       "open_site": "Abrir o site",
       "open_site_label": "Abrir o site de %{title}",
       "edit_url": "Editar endereço do feed",
-      "edit_url_label": "Editar a URL de %{title}",
+      "edit_url_label": "Editar endereço do feed de %{title}",
       "disable": "Desativar",
       "resume": "Retomar",
       "working": "Processando...",

@@ -874,7 +874,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await expect(section.getByRole("heading", { name: /Needs attention/ })).toBeFocused()
   })
 
-  test("MOBILE-SOURCES-9: Edit URL opens the dialog on the address; Disable confirms and moves to paused, Resume checks it at once", async ({
+  test("MOBILE-SOURCES-9: Edit feed address opens the dialog on the address; Disable confirms and moves to paused, Resume checks it at once", async ({
     mock,
     openApp,
   }) => {
@@ -892,8 +892,8 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await expect(failing).toContainText("The site refused access")
     await expect(paused).toContainText("Paused")
 
-    // Edit URL: the existing dialog opens with the feed address focused.
-    await paused.getByRole("button", { name: "Edit the URL of Zeta Brasil" }).click()
+    // Edit feed address: the existing dialog opens with the feed address focused.
+    await paused.getByRole("button", { name: "Edit feed address of Zeta Brasil" }).click()
     const editDialog = page.getByRole("dialog", { name: "Edit source" })
     await expect(editDialog).toBeVisible()
     await expect(page.locator(":focus")).toHaveValue("https://feed6.example.invalid/rss")

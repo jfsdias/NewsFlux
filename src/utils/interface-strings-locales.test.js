@@ -118,6 +118,7 @@ const FEED_ADDRESS_KEYS = [
   "source_recommendations.copy_url",
   "source_recommendations.scope",
   "sources.attention.edit_url",
+  "sources.attention.edit_url_label",
   "sources.attention.error.gone",
   "sources.attention.error.invalid_feed",
 ]
