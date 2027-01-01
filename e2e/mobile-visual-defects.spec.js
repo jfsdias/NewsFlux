@@ -186,8 +186,9 @@ test.describe("NF-VISUAL off-state switches", () => {
           expect(parseRgb(background).rgb).toEqual(track.rgb)
         }
 
-        // 6 off switches at either width (Offline & data + Reading & gestures).
-        expect(offlineOffCount + (await readingOff.count())).toBe(6)
+        // At either width: learning and the choices on every device, and those of Reading & gestures.
+        expect(offlineOffCount).toBe(2)
+        expect(await readingOff.count()).toBe(READING_GESTURES_OFF_TOGGLES.length)
       })
     }
   }

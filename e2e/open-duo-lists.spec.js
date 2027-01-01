@@ -1,6 +1,7 @@
 import { cards } from "./support/app.js"
 import { box, inBand, IPHONE_UA, LANDSCAPE, reader } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
+import { settle } from "./support/list-place.js"
 import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 import { toggle } from "./support/not-news.js"
 
@@ -330,6 +331,8 @@ test("OPEN-DUO-NEWS: stories given back to the list one by one leave no page une
     const id = await rows.first().locator("a[data-entry-id]").getAttribute("data-entry-id")
     await rows.first().getByTestId("this-is-news").tap()
     await expect(page.locator(`.aside-story a[data-entry-id="${id}"]`)).toHaveCount(0)
+    // The list makes room for the story over the next frames: a tap meanwhile lands beside its aim.
+    await settle(page)
   }
   const { gaps, ids } = await readWholeList(page, count)
   expect(new Set(ids).size).toBe(count)
