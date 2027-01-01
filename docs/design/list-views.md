@@ -164,6 +164,12 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   left page, the list's, clear of the crease; elsewhere it is centred. Cancel and Confirm are 44px
   high (`AUDIT-LISTS-6`, `-7`).
 
+- **Folding keeps the place** [2027-01-01]. When the phone folds or unfolds, the first story whose
+  headline was whole below the pinned bar is still whole below it, at the same height where the
+  layout allows it, and back at exactly that height when folded back. On two columns another story
+  may stand beside or above it. The place holds through fold after fold until the list is scrolled.
+  The top of the list stays the top, and an open story keeps its own rules (`src/utils/fold-place.js`).
+
 ## Column
 
 `ArticleRowCard.jsx` / `ArticleRowCard.css`.
@@ -256,3 +262,4 @@ card radius and thumbnail size, rows above the fold, hidden-at-rest row actions 
 long-press, hover, accessible name), media labels, 16:10 tile images and excerpt padding, pills,
 the rail (every control reachable, none over a card while scrolling), the hero and sticky pills,
 the folder picker, and computed-style contrast in dark and light.
+`e2e/fold-place.spec.js` (`FOLD-PLACE-*`) covers the place kept through folds.

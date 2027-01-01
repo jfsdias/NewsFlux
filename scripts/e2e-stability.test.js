@@ -212,6 +212,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("WIDE-SOURCES-") &&
         !id.startsWith("NF-MUTE-") &&
         !id.startsWith("READ-SCROLL-") &&
+        !id.startsWith("FOLD-PLACE-") &&
         !id.startsWith("READER-STRIP-") &&
         !id.startsWith("EDITORIAL-") &&
         !id.startsWith("PROMINENCE-") &&
@@ -318,7 +319,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 188)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 189)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MEASURED-")).length, 2)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-REST-")).length, 39)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-WORDS-")).length, 3)
@@ -384,6 +385,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-SPLIT-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("WIDE-SOURCES-")).length, 1)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-MUTE-")).length, 6)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FOLD-PLACE-")).length, 5)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READ-SCROLL-")).length, 9)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("EDITORIAL-")).length, 5)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AI-TAP-")).length, 1)
