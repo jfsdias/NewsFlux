@@ -388,7 +388,8 @@ body[arco-theme="dark"] {
   border-radius: 18px;
   color: var(--card-on-tint);
   background: var(--card-tint);
-  box-shadow: var(--me-shadow-card);
+  /* No wider than the card: the page ends at its sides and would cut it in a straight line. */
+  box-shadow: 0 18px 20px -20px rgb(0 0 0 / 45%);
   user-select: none;
   -webkit-touch-callout: none;
   transition:

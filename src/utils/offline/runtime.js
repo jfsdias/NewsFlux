@@ -321,6 +321,7 @@ export const createOfflineRuntime = ({
       }
     }
     if (changed.size > 0) {
+      takenChanges.note([], {}) // The app's loaded counters are old now: sync asks again.
       await writeRecords(store, changed)
       await recount(store, moves)
     }

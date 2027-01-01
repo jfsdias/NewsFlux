@@ -16,6 +16,8 @@ const primaryPicker = (page) => page.getByRole("combobox", { name: "AI model" })
 
 test("MODEL_PICKER pressing the list's scrollbar or padding keeps it open", async ({ page }) => {
   await page.goto(`${HARNESS}?catalog=d1&primary=auto`)
+  // macOS draws scrollbars over the content, with no width to press: give the list one that has.
+  await page.addStyleTag({ content: '[role="listbox"]::-webkit-scrollbar { width: 12px; }' })
   const primary = primaryPicker(page)
   await primary.click()
   const list = page.getByRole("listbox", { name: "AI model" })
