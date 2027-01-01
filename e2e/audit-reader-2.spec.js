@@ -265,7 +265,7 @@ for (const device of Object.keys(DEVICES)) {
     openApp,
   }) => {
     for (const language of ["en-US", "pt-BR"]) {
-      const { page, errors } = await openCatchUp(openApp, mock, device, {
+      const { context, page, errors } = await openCatchUp(openApp, mock, device, {
         long: true,
         settings: { language },
       })
@@ -306,6 +306,8 @@ for (const device of Object.keys(DEVICES)) {
       }
       await expectFoot(page, `${language} 200%, scrolled to the end`)
       expect(errors).toEqual([])
+      // One open page at a time: the variants share one mock, and a page left open can write to it.
+      await context.close()
     }
   })
 }
@@ -405,7 +407,7 @@ for (const device of Object.keys(DEVICES)) {
       { id: "long-200", long: true, language: "en-US", large: true },
     ]
     for (const { id, language, large, long } of variants) {
-      const { page, errors } = await openCatchUp(openApp, mock, device, {
+      const { context, page, errors } = await openCatchUp(openApp, mock, device, {
         long,
         settings: { language },
       })
@@ -420,6 +422,9 @@ for (const device of Object.keys(DEVICES)) {
       expect(seen).toHaveLength(total)
       expectWholePages(seen, id)
       expect(errors).toEqual([])
+      // One open page at a time: the variants share one mock, and turning pages marks its stories
+      // read. Once on GitHub the second variant found all 22 already read after the reset.
+      await context.close()
     }
   })
 }

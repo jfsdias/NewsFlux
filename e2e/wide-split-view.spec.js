@@ -1,6 +1,7 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 import { EVERY_LIST_TOOL } from "./support/list-tools.js"
+import { scrollStandsStill } from "./support/touch.js"
 
 /*
  * WIDE-SPLIT / WIDE-SOURCES: when the content beside the navigation is at least 1100px wide (a
@@ -217,7 +218,25 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
     await expect.poll(fullyVisibleEntryId).toBeTruthy()
     const entryId = await fullyVisibleEntryId()
     expect(entryId).toBeTruthy()
-    await page.locator(`a.article-entry[data-entry-id="${entryId}"]`).tap()
+    const entry = page.locator(`a.article-entry[data-entry-id="${entryId}"]`)
+    // The list may still be sliding, and the pill bar still settling over its top: wait until the
+    // story's own centre is the one a tap there would land on, or the tap only stops the slide.
+    await scrollStandsStill(page)
+    await expect
+      .poll(async () => {
+        const box = await entry.boundingBox()
+        if (!box) {
+          return false
+        }
+        const hit = await page.evaluate(
+          ([x, y]) =>
+            document.elementFromPoint(x, y)?.closest("a.article-entry")?.dataset.entryId ?? null,
+          [box.x + box.width / 2, box.y + box.height / 2],
+        )
+        return hit === String(entryId)
+      })
+      .toBe(true)
+    await entry.tap()
     await expect(page).toHaveURL(new RegExp(`/all/entry/${entryId}$`))
     await expectSplit(page)
 
