@@ -1,8 +1,9 @@
-"""HTTP API of the NewsFlux reading-signals sidecar (NF-0902, ADR 0002).
+"""HTTP API of the NewsFlux reading-signals sidecar (NF-0902, ADR 0002) and of the reader's choices (ADR 0006).
 
 Routes: GET /healthz, POST /v1/signals, GET /v1/affinity[?feeds=1,2], GET /v1/export,
-POST /v1/signals/reset. Every /v1 route authenticates the caller's existing Miniflux API key, after a
-per-client-IP and per-API-key rate limit (in memory) that keeps a flood from costing a Miniflux call each.
+POST /v1/signals/reset, POST /v1/choices/sync, POST /v1/choices/reset. Every /v1 route authenticates the
+caller's existing Miniflux API key, after a per-client-IP and per-API-key rate limit (in memory) that keeps
+a flood from costing a Miniflux call each.
 """
 
 from __future__ import annotations
@@ -23,11 +24,13 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from services.article_intel_auth.auth import MinifluxAuthService
 from services.article_intel_auth.config import AuthSettings
 from services.article_intel_auth.errors import AuthError
+from services.reading_signals.choices import ChoicesEnvelopeError, ChoicesError, ChoicesStore, parse_sync_request
 from services.reading_signals.logfmt import JsonFormatter
 from services.reading_signals.maintenance import MaintenanceSettings, MaintenanceWorker
 from services.reading_signals.payload import MAX_FEED_ID, PayloadError, parse_signals_batch
@@ -35,6 +38,7 @@ from services.reading_signals.store import SignalStore
 
 LOGGER = logging.getLogger("newsflux.reading_signals")
 MAX_BODY_BYTES = 64 * 1024
+MAX_CHOICES_BODY_BYTES = 512 * 1024
 MAX_FEED_FILTER = 5000
 DEFAULT_SOCKET_TIMEOUT_SECONDS = 10.0  # per read or write on a connection
 DEFAULT_REQUEST_DEADLINE_SECONDS = 30.0  # wall clock for the whole request, whatever the client trickles
@@ -163,6 +167,7 @@ class ServerSettings:
     host: str = "0.0.0.0"
     port: int = 8791
     database_path: str = "/data/reading-signals.sqlite3"
+    choices_database_path: str = "/data/reader-choices.sqlite3"
     socket_timeout_seconds: float = DEFAULT_SOCKET_TIMEOUT_SECONDS
     request_deadline_seconds: float = DEFAULT_REQUEST_DEADLINE_SECONDS
     rate_limit_per_minute: int = DEFAULT_RATE_LIMIT_PER_MINUTE
@@ -187,11 +192,15 @@ class ServerSettings:
             raise ValueError("READING_SIGNALS_SOCKET_TIMEOUT_SECONDS and READING_SIGNALS_REQUEST_DEADLINE_SECONDS must be numbers") from None
         if not 0 < socket_timeout <= deadline <= 300:
             raise ValueError("the socket timeout must be positive and at most the request deadline (at most 300 seconds)")
+        database_path = values.get("READING_SIGNALS_DB_PATH", cls.database_path)
         return cls(
             trusted_proxy_ips=ips,
             host=values.get("READING_SIGNALS_HOST", cls.host),
             port=int(values.get("READING_SIGNALS_PORT", str(cls.port))),
-            database_path=values.get("READING_SIGNALS_DB_PATH", cls.database_path),
+            database_path=database_path,
+            # the choices database lives beside the signals one unless told otherwise
+            choices_database_path=values.get("READER_CHOICES_DB_PATH")
+            or str(Path(database_path).with_name("reader-choices.sqlite3")),
             socket_timeout_seconds=socket_timeout,
             request_deadline_seconds=deadline,
             rate_limit_per_minute=limit,
@@ -211,17 +220,34 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict:
     return result
 
 
+def _reject_constant(name: str) -> float:
+    raise ValueError(f"non-finite JSON constant {name}")  # NaN and Infinity are not JSON
+
+
+def _reject_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError("non-finite JSON number")  # e.g. 1e999
+    return value
+
+
 def _utc_today() -> date:
     return datetime.now(timezone.utc).date()
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
 
 
 def make_handler(
     *,
     store: SignalStore,
+    choices: ChoicesStore,
     auth,
     settings: ServerSettings,
     today: Callable[[], date] = _utc_today,
     former_miniflux_base_urls: frozenset[str] = frozenset(),
+    now_ms: Callable[[], int] = _now_ms,
 ):
     limiter = RateLimiter(settings.rate_limit_per_minute)
     verified_keys = VerifiedKeys()
@@ -235,8 +261,9 @@ def make_handler(
                 if account not in adopted:
                     former = [account_digest(url, principal.user_id) for url in former_miniflux_base_urls]
                     moved = store.adopt(former, account)
+                    choice_rows = choices.adopt(former, account)
                     adopted.add(account)
-                    LOGGER.info("Rows of a former Miniflux address adopted", extra={"rows": moved})
+                    LOGGER.info("Rows of a former Miniflux address adopted", extra={"rows": moved, "choice_rows": choice_rows})
         return account
 
     class ReadingSignalsHandler(BaseHTTPRequestHandler):
@@ -280,6 +307,7 @@ def make_handler(
             if path == "/healthz":
                 try:
                     store.ping()
+                    choices.ping()
                 except Exception:
                     LOGGER.exception("Reading signals health check failed")
                     self._write(HTTPStatus.SERVICE_UNAVAILABLE, {"status": "unavailable"})
@@ -298,6 +326,10 @@ def make_handler(
                 self._authenticated(self._signals)
             elif path == "/v1/signals/reset":
                 self._authenticated(lambda account: (HTTPStatus.OK, {"deleted": store.reset(account)}))
+            elif path == "/v1/choices/sync":
+                self._authenticated(self._choices_sync)
+            elif path == "/v1/choices/reset":
+                self._authenticated(lambda account: (HTTPStatus.OK, {"deleted": choices.reset(account)}))
             else:
                 self._write(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
@@ -355,7 +387,10 @@ def make_handler(
                 return
             self._write(status, body, cors)
 
-        def _signals(self, account: str):
+        def _read_json_body(self, max_bytes: int, *, invalid_code: str):
+            """Shared by every JSON POST route: content type, length limit, timeout on a short or stalled body,
+            duplicate keys and strict JSON (NaN/Infinity are refused). Returns the parsed payload, or an
+            error (status, body) tuple. The body itself is never logged."""
             content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().casefold()
             if content_type != "application/json":
                 return HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "json_required"}
@@ -363,18 +398,27 @@ def make_handler(
             if self.headers.get("Transfer-Encoding") or not raw_length.isdecimal():
                 return HTTPStatus.LENGTH_REQUIRED, {"error": "length_required"}
             length = int(raw_length)
-            if length > MAX_BODY_BYTES:
+            if length > max_bytes:
                 return HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "payload_too_large"}
             try:
                 body = self.rfile.read(length)
                 if len(body) != length:
                     raise ValueError("truncated body")
-            except (OSError, ValueError):  # timeout, reset, or a short body: no partial batch is ever counted
+            except (OSError, ValueError):  # timeout, reset, or a short body: no partial request is ever answered
                 return HTTPStatus.REQUEST_TIMEOUT, {"error": "request_timeout"}
             try:
-                payload = json.loads(body.decode("utf-8"), object_pairs_hook=_unique_object)
-                batch = parse_signals_batch(payload, today=today())
-            except (UnicodeDecodeError, ValueError, PayloadError):
+                return json.loads(body.decode("utf-8"), object_pairs_hook=_unique_object,
+                                  parse_constant=_reject_constant, parse_float=_reject_float)
+            except (UnicodeDecodeError, ValueError):
+                return HTTPStatus.BAD_REQUEST, {"error": invalid_code}
+
+        def _signals(self, account: str):
+            parsed = self._read_json_body(MAX_BODY_BYTES, invalid_code="invalid_signals")
+            if isinstance(parsed, tuple):
+                return parsed
+            try:
+                batch = parse_signals_batch(parsed, today=today())
+            except PayloadError:
                 return HTTPStatus.BAD_REQUEST, {"error": "invalid_signals"}
             # Rows that fail validation were skipped; a repeated batch_id succeeds without counting again.
             stored = store.add(account, batch.rows, batch.batch_id)
@@ -384,6 +428,19 @@ def make_handler(
             if not stored:
                 result["duplicate"] = True
             return HTTPStatus.OK, result
+
+        def _choices_sync(self, account: str):
+            parsed = self._read_json_body(MAX_CHOICES_BODY_BYTES, invalid_code="invalid_choices")
+            if isinstance(parsed, tuple):
+                return parsed
+            try:
+                request = parse_sync_request(parsed)
+                answer = choices.sync(account, request.epoch, request.since, request.changes, now_ms())
+            except ChoicesEnvelopeError:
+                return HTTPStatus.BAD_REQUEST, {"error": "invalid_choices"}
+            except ChoicesError as exc:
+                return HTTPStatus.CONFLICT, {"error": exc.reason}
+            return HTTPStatus.OK, answer
 
         def _affinity(self, account: str, query: dict[str, list[str]]):
             raw_feeds = query.get("feeds")
@@ -449,9 +506,11 @@ def main() -> None:
     auth = MinifluxAuthService(auth_settings)
     maintenance = MaintenanceSettings.from_env()
     store = SignalStore(settings.database_path, backup_dir=maintenance.resolved_backup_dir)
-    MaintenanceWorker(store, maintenance, today=_utc_today).start()
+    choices = ChoicesStore(settings.choices_database_path, backup_dir=maintenance.resolved_backup_dir)
+    MaintenanceWorker(store, choices, maintenance, today=_utc_today).start()
     handler_class = make_handler(
         store=store,
+        choices=choices,
         auth=auth,
         settings=settings,
         former_miniflux_base_urls=auth_settings.former_miniflux_base_urls,

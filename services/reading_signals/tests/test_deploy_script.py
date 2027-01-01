@@ -31,7 +31,8 @@ FAKE_DOCKER = textwrap.dedent(r'''
       exec)
         [[ "$*" == *"services.reading_signals.maintenance backup"* ]] || exit 1
         [[ -n "${FAKE_BACKUP_FAILS:-}" ]] && exit 1
-        echo /data/backups/reading-signals-20261128T000000Z.sqlite3; exit 0 ;;
+        echo /data/backups/reading-signals-20261128T000000Z.sqlite3
+        echo /data/backups/reader-choices-20261128T000000Z.sqlite3; exit 0 ;;
       image) [[ "$3" == "${FAKE_MISSING_IMAGE:-}" ]] && exit 1; exit 0 ;;
       compose)
         env_file=""; prev=""
@@ -156,7 +157,9 @@ class DeployScriptTests(SidecarIPCases, unittest.TestCase):
         code, out = self.run_script("backup", APPROVED_SHA="")
         self.assertEqual(code, 0, out)
         self.assertIn("BACKUP=PASS", out)
+        # one BACKUP_FILE= line per database file: the CLI prints one path per line
         self.assertIn("BACKUP_FILE=/data/backups/reading-signals-20261128T000000Z.sqlite3", out)
+        self.assertIn("BACKUP_FILE=/data/backups/reader-choices-20261128T000000Z.sqlite3", out)
         self.assertIn("exec newsflux-reading-signals python -m services.reading_signals.maintenance backup", self.docker_calls())
 
     def test_backup_blocks_when_the_sidecar_is_not_running_or_the_backup_fails(self):

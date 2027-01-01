@@ -17,7 +17,14 @@ from pathlib import Path
 from services.reading_signals import maintenance
 from services.reading_signals.affinity import DailyCounts
 from services.reading_signals.logfmt import JsonFormatter
-from services.reading_signals.maintenance import MaintenanceSettings, MaintenanceWorker, backup_database, list_backups
+from services.reading_signals.choices import ChoicesStore
+from services.reading_signals.maintenance import (
+    CHOICES_PREFIX,
+    MaintenanceSettings,
+    MaintenanceWorker,
+    backup_database,
+    list_backups,
+)
 from services.reading_signals.store import DB_VERSION, MAX_CACHED_ACCOUNTS, SchemaTooNewError, SignalStore
 
 TODAY = date(2026, 11, 28)
@@ -179,6 +186,7 @@ class BackupTests(TempDirCase):
 
     def test_cli_backup_list_and_checkpoint(self) -> None:
         SignalStore(self.dir / "live.sqlite3").add(ACCOUNT, [counts()])
+        ChoicesStore(self.dir / "reader-choices.sqlite3")
         env = {"READING_SIGNALS_DB_PATH": str(self.dir / "live.sqlite3"), "READING_SIGNALS_BACKUP_KEEP": "2"}
         for command in ("backup", "list", "checkpoint"):
             out = io.StringIO()
@@ -186,23 +194,57 @@ class BackupTests(TempDirCase):
                 self.assertEqual(maintenance.main([command], env), 0)
             self.assertTrue(out.getvalue().strip())
         self.assertEqual(len(list_backups(self.dir / "backups")), 1)
+        self.assertEqual(len(list_backups(self.dir / "backups", CHOICES_PREFIX)), 1)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(maintenance.main(["backup"], env), 0)
+        lines = out.getvalue().splitlines()  # one path per line: deploy.sh prints one BACKUP_FILE= per file
+        self.assertEqual(len(lines), 2)
+        self.assertIn("reading-signals-", lines[0])
+        self.assertIn("reader-choices-", lines[1])
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(maintenance.main(["list"], env), 0)
+        listed = out.getvalue().splitlines()  # both databases are listed
+        self.assertTrue(any("reading-signals-" in line for line in listed))
+        self.assertTrue(any("reader-choices-" in line for line in listed))
         self.assertEqual(maintenance.main(["bogus"], env), 2)
         self.assertEqual(maintenance.main(["backup"], {"READING_SIGNALS_DB_PATH": str(self.dir / "missing.sqlite3")}), 1)
         self.assertEqual(maintenance.main(["backup"], {**env, "READING_SIGNALS_BACKUP_KEEP": "x"}), 2)
+        # a missing choices database blocks backup and checkpoint (list only reads names)
+        missing = {**env, "READER_CHOICES_DB_PATH": str(self.dir / "missing-choices.sqlite3")}
+        self.assertEqual(maintenance.main(["backup"], missing), 1)
+        self.assertEqual(maintenance.main(["checkpoint"], missing), 1)
 
     def test_settings_validate_the_environment(self) -> None:
         self.assertEqual(MaintenanceSettings.from_env({}).backup_keep, 7)
+        self.assertEqual(MaintenanceSettings.from_env({}).choices_database_path, "/data/reader-choices.sqlite3")
+        self.assertEqual(
+            MaintenanceSettings.from_env({"READING_SIGNALS_DB_PATH": "/x/signals.sqlite3"}).choices_database_path,
+            "/x/reader-choices.sqlite3",
+        )
+        self.assertEqual(
+            MaintenanceSettings.from_env({"READING_SIGNALS_DB_PATH": "/x/signals.sqlite3",
+                                          "READER_CHOICES_DB_PATH": "/z/choices.sqlite3"}).choices_database_path,
+            "/z/choices.sqlite3",
+        )
         for bad in ({"READING_SIGNALS_BACKUP_KEEP": "-1"}, {"READING_SIGNALS_MAINTENANCE_INTERVAL_SECONDS": "0"}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 MaintenanceSettings.from_env(bad)
 
 
 class WorkerTests(TempDirCase):
-    def worker(self, store, **settings):
+    def worker(self, store, choices=None, **settings):
         now = [datetime(2026, 11, 28, 12, tzinfo=timezone.utc)]
         mono = [1000.0]
-        config = MaintenanceSettings(database_path=str(self.dir / "w.sqlite3"), **settings)
-        return MaintenanceWorker(store, config, today=lambda: TODAY, clock=lambda: now[0], monotonic=lambda: mono[0]), now, mono
+        config = MaintenanceSettings(
+            database_path=str(self.dir / "w.sqlite3"),
+            choices_database_path=str(self.dir / "w-choices.sqlite3"),
+            **settings,
+        )
+        choices = choices or ChoicesStore(self.dir / "w-choices.sqlite3")
+        worker = MaintenanceWorker(store, choices, config, today=lambda: TODAY, clock=lambda: now[0], monotonic=lambda: mono[0])
+        return worker, now, mono
 
     def test_prunes_once_a_day_and_checkpoints_every_tick(self) -> None:
         store = SignalStore(self.dir / "w.sqlite3")
@@ -243,6 +285,20 @@ class WorkerTests(TempDirCase):
         self.assertEqual(ran, ["checkpoint"])
         self.assertEqual(len(list_backups(self.dir / "backups")), 1)
         self.assertEqual(logs.records[0].step, "prune")
+
+    def test_the_worker_backs_up_both_databases_and_renews_the_mark_right_after(self) -> None:
+        store = SignalStore(self.dir / "w.sqlite3")
+        choices = ChoicesStore(self.dir / "w-choices.sqlite3")
+        worker, _, _ = self.worker(store, choices=choices, backup_keep=1)
+        worker.run_once()
+        self.assertEqual(len(list_backups(self.dir / "backups")), 1)
+        choice_backups = list_backups(self.dir / "backups", CHOICES_PREFIX)
+        self.assertEqual(len(choice_backups), 1)
+        with closing(sqlite3.connect(choice_backups[0])) as conn:
+            backup_mark = conn.execute("SELECT mark FROM choices_mark").fetchone()[0]
+        with closing(sqlite3.connect(self.dir / "w-choices.sqlite3")) as conn:
+            live_mark = conn.execute("SELECT mark FROM choices_mark").fetchone()[0]
+        self.assertNotEqual(backup_mark, live_mark)  # no backup holds the current mark
 
     def test_checkpoint_truncates_the_wal_file(self) -> None:
         path = self.dir / "w.sqlite3"
