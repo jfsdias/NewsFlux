@@ -1,0 +1,638 @@
+[
+  {
+    "name": "first sync creates the account and echoes the change",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [{ "kind": "pin", "key": "42", "base": 0, "at": 1798800000000, "value": true }]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "42", "rev": 1, "at": 1798800000000, "value": true }],
+          "conflicts": [],
+          "refused": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "a second device joins with a null epoch and gets everything",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [{ "kind": "pin", "key": "42", "base": 0, "at": 1798800000000, "value": true }]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "42", "rev": 1, "at": 1798800000000, "value": true }],
+          "conflicts": [],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800060000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": null, "since": 0, "joined": false, "changes": [] },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "42", "rev": 1, "at": 1798800000000, "value": true }],
+          "conflicts": [],
+          "refused": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "right base stores, wrong base conflicts, deletion and its later conflict",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [{ "kind": "pin", "key": "42", "base": 0, "at": 1798800000000, "value": true }]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "42", "rev": 1, "at": 1798800000000, "value": true }],
+          "conflicts": [],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800060000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "since": 1,
+          "joined": true,
+          "changes": [
+            { "kind": "pin", "key": "42", "base": 1, "at": 1798800060000, "value": false },
+            {
+              "kind": "mute",
+              "key": "word:example",
+              "base": 5,
+              "at": 1798800060000,
+              "value": { "until": 1798900000000 }
+            }
+          ]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 2,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "42", "rev": 2, "at": 1798800060000, "value": false }],
+          "conflicts": [
+            { "kind": "mute", "key": "word:example", "rev": 0, "at": 0, "value": null }
+          ],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800120000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "since": 2,
+          "joined": true,
+          "changes": [{ "kind": "pin", "key": "42", "base": 2, "at": 1798800120000, "value": null }]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 3,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "42", "rev": 3, "at": 1798800120000, "value": null }],
+          "conflicts": [],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800180000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "since": 3,
+          "joined": true,
+          "changes": [{ "kind": "pin", "key": "42", "base": 2, "at": 1798800180000, "value": true }]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 3,
+          "more": false,
+          "items": [],
+          "conflicts": [
+            { "kind": "pin", "key": "42", "rev": 3, "at": 1798800120000, "value": null }
+          ],
+          "refused": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "paging through a small page",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [
+            { "kind": "pin", "key": "1", "base": 0, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "2", "base": 0, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "3", "base": 0, "at": 1798800000000, "value": true }
+          ]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 2,
+          "more": true,
+          "items": [
+            { "kind": "pin", "key": "1", "rev": 1, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "2", "rev": 2, "at": 1798800000000, "value": true }
+          ],
+          "conflicts": [],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800060000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": "$epoch", "since": 2, "joined": true, "changes": [] },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 3,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "3", "rev": 3, "at": 1798800000000, "value": true }],
+          "conflicts": [],
+          "refused": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reset erases the account for the devices that speak with the old epoch",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [{ "kind": "pin", "key": "42", "base": 0, "at": 1798800000000, "value": true }]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "42", "rev": 1, "at": 1798800000000, "value": true }],
+          "conflicts": [],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800060000,
+        "path": "/v1/choices/reset",
+        "body": {},
+        "status": 200,
+        "answer": { "deleted": 1 }
+      },
+      {
+        "now": 1798800120000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": "$epoch", "since": 1, "joined": true, "changes": [] },
+        "status": 409,
+        "answer": { "error": "erased" }
+      },
+      {
+        "now": 1798800180000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": null, "since": 0, "joined": false, "changes": [] },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [],
+          "conflicts": [],
+          "refused": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "a revision above the account's starts a restored epoch and a resync",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [{ "kind": "pin", "key": "42", "base": 0, "at": 1798800000000, "value": true }]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "42", "rev": 1, "at": 1798800000000, "value": true }],
+          "conflicts": [],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800060000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": "$epoch", "since": 99, "joined": true, "changes": [] },
+        "status": 409,
+        "answer": { "error": "resync" }
+      },
+      {
+        "now": 1798800120000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": null, "since": 0, "joined": false, "changes": [] },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "42", "rev": 1, "at": 1798800000000, "value": true }],
+          "conflicts": [],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800180000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "since": 1,
+          "joined": true,
+          "changes": [
+            { "kind": "pin", "key": "42", "base": 1, "at": 1798800180000, "value": false }
+          ]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 2,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "42", "rev": 2, "at": 1798800180000, "value": false }],
+          "conflicts": [],
+          "refused": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "an unknown account that already has an epoch is a resync and creates nothing",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": "0123456789abcdef0123456789abcdef",
+          "since": 0,
+          "joined": true,
+          "changes": []
+        },
+        "status": 409,
+        "answer": { "error": "resync" }
+      },
+      {
+        "now": 1798800060000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [{ "kind": "pin", "key": "7", "base": 0, "at": 1798800060000, "value": true }]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "7", "rev": 1, "at": 1798800060000, "value": true }],
+          "conflicts": [],
+          "refused": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "changes that are not storable items are refused, the rest is stored",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [
+            { "kind": "Pin", "key": "1", "base": 0, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "", "base": 0, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "2", "base": -1, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "3", "base": 0, "at": "now", "value": true },
+            { "kind": "pin", "key": "4", "base": 0, "at": 1798800000000, "value": true }
+          ]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "4", "rev": 1, "at": 1798800000000, "value": true }],
+          "conflicts": [],
+          "refused": [
+            { "kind": "Pin", "key": "1", "reason": "invalid" },
+            { "kind": "pin", "key": "", "reason": "invalid" },
+            { "kind": "pin", "key": "2", "reason": "invalid" },
+            { "kind": "pin", "key": "3", "reason": "invalid" }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "an at ahead of the server clock is stored as the server's now",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [
+            { "kind": "tint", "key": "9", "base": 0, "at": 1798803600000, "value": "#aabbcc" }
+          ]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [
+            { "kind": "tint", "key": "9", "rev": 1, "at": 1798800000000, "value": "#aabbcc" }
+          ],
+          "conflicts": [],
+          "refused": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "a wrong envelope is a 400 and stores nothing",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 2, "epoch": null, "since": 0, "joined": false, "changes": [] },
+        "status": 400,
+        "answer": { "error": "invalid_choices" }
+      },
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [
+            { "kind": "pin", "key": "1", "base": 0, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "1", "base": 0, "at": 1798800000000, "value": false }
+          ]
+        },
+        "status": 400,
+        "answer": { "error": "invalid_choices" }
+      },
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": null, "since": -1, "joined": false, "changes": [] },
+        "status": 400,
+        "answer": { "error": "invalid_choices" }
+      },
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": null, "since": 0, "joined": false, "changes": {} },
+        "status": 400,
+        "answer": { "error": "invalid_choices" }
+      },
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [{ "kind": "pin", "key": "1", "base": 0, "at": 1798800000000, "value": true }]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "1", "rev": 1, "at": 1798800000000, "value": true }],
+          "conflicts": [],
+          "refused": []
+        }
+      }
+    ]
+  },
+  {
+    "name": "half an emoji is kept in a value and refused in a key",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [
+            {
+              "kind": "highlight",
+              "key": "a",
+              "base": 0,
+              "at": 1798800000000,
+              "value": { "prefix": "\ude00 news", "suffix": "\ud83d" }
+            },
+            { "kind": "mute", "key": "word:\ud83d", "base": 0, "at": 1798800000000, "value": true }
+          ]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 1,
+          "more": false,
+          "items": [
+            {
+              "kind": "highlight",
+              "key": "a",
+              "rev": 1,
+              "at": 1798800000000,
+              "value": { "prefix": "\ude00 news", "suffix": "\ud83d" }
+            }
+          ],
+          "conflicts": [],
+          "refused": [{ "kind": "mute", "key": "word:\ud83d", "reason": "invalid" }]
+        }
+      }
+    ]
+  },
+  {
+    "name": "joining goes on page by page",
+    "steps": [
+      {
+        "now": 1798800000000,
+        "path": "/v1/choices/sync",
+        "body": {
+          "schema": 1,
+          "epoch": null,
+          "since": 0,
+          "joined": false,
+          "changes": [
+            { "kind": "pin", "key": "1", "base": 0, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "2", "base": 0, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "3", "base": 0, "at": 1798800000000, "value": true }
+          ]
+        },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 2,
+          "more": true,
+          "items": [
+            { "kind": "pin", "key": "1", "rev": 1, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "2", "rev": 2, "at": 1798800000000, "value": true }
+          ],
+          "conflicts": [],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800060000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": null, "since": 0, "joined": false, "changes": [] },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 2,
+          "more": true,
+          "items": [
+            { "kind": "pin", "key": "1", "rev": 1, "at": 1798800000000, "value": true },
+            { "kind": "pin", "key": "2", "rev": 2, "at": 1798800000000, "value": true }
+          ],
+          "conflicts": [],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800120000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": "$epoch", "since": 2, "joined": false, "changes": [] },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 3,
+          "more": false,
+          "items": [{ "kind": "pin", "key": "3", "rev": 3, "at": 1798800000000, "value": true }],
+          "conflicts": [],
+          "refused": []
+        }
+      },
+      {
+        "now": 1798800240000,
+        "path": "/v1/choices/sync",
+        "body": { "schema": 1, "epoch": "$epoch", "since": 3, "joined": true, "changes": [] },
+        "status": 200,
+        "answer": {
+          "schema": 1,
+          "epoch": "$epoch",
+          "cursor": 3,
+          "more": false,
+          "items": [],
+          "conflicts": [],
+          "refused": []
+        }
+      }
+    ]
+  }
+]

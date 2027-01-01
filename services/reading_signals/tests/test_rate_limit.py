@@ -20,6 +20,7 @@ from services.reading_signals.server import (
     client_ip,
     make_handler,
 )
+from services.reading_signals.choices import ChoicesStore
 from services.reading_signals.store import SignalStore
 
 ORIGIN = "https://newsflux.example"
@@ -138,6 +139,7 @@ class RateLimitHttpTests(unittest.TestCase):
         self.auth = FakeAuth()
         handler = make_handler(
             store=self.store,
+            choices=ChoicesStore(Path(self.tmp.name) / "reader-choices.sqlite3"),
             auth=self.auth,
             settings=ServerSettings(trusted_proxy_ips=frozenset({PROXY}), rate_limit_per_minute=3),
             today=lambda: date(2026, 12, 16),

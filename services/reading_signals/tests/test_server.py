@@ -18,6 +18,7 @@ from services.article_intel_auth.errors import AuthError
 from services.article_intel_auth.origin import OriginPolicy
 from services.reading_signals import server as server_module
 from services.reading_signals.affinity import DailyCounts
+from services.reading_signals.choices import ChoicesStore
 from services.reading_signals.server import ServerSettings, account_digest, make_handler
 from services.reading_signals.store import SignalStore
 
@@ -68,9 +69,11 @@ class ServerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.store = SignalStore(Path(self.tmp.name) / "signals.sqlite3")
+        self.choices = ChoicesStore(Path(self.tmp.name) / "reader-choices.sqlite3")
         self.auth = FakeAuth()
         handler = make_handler(
             store=self.store,
+            choices=self.choices,
             auth=self.auth,
             settings=ServerSettings(trusted_proxy_ips=frozenset({"127.0.0.1"})),
             today=lambda: date(2026, 11, 28),
@@ -273,6 +276,7 @@ class ServerTests(unittest.TestCase):
     def test_untrusted_peer_cannot_claim_https(self) -> None:
         handler = make_handler(
             store=self.store,
+            choices=self.choices,
             auth=self.auth,
             settings=ServerSettings(trusted_proxy_ips=frozenset({"10.0.0.1"})),
             today=lambda: date(2026, 11, 28),
@@ -318,6 +322,7 @@ class TimeoutTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         handler = make_handler(
             store=SignalStore(Path(self.tmp.name) / "signals.sqlite3"),
+            choices=ChoicesStore(Path(self.tmp.name) / "reader-choices.sqlite3"),
             auth=FakeAuth(),
             settings=ServerSettings(
                 trusted_proxy_ips=frozenset({"127.0.0.1"}), socket_timeout_seconds=0.3, request_deadline_seconds=0.9

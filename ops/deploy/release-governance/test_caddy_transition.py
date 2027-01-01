@@ -29,6 +29,7 @@ PROFILES = "92f804e2296458eea98f6645043c22d7bd9f95f3684d479666aed2b24aad9261"
 FEED_TRIAGE = "48ac44b79c3fee0ee73cba1ed07e1810ca316ebcab33873c59c983d7122ba781"
 WEB_PUSH = "3281808286a02447ede3c998bb9a33124e2a52f0ebd4ed377df8748e0c234cba"
 AFFINITY = "a2054bca9dbddaa2aa80203107c2b9ea550a6413c2dc5308a569662307db6fb8"
+LIVE_MAIN = "c9e05976efb09872ad40ebaeaf4b739492c38bc6786ab47f9abe913e2eb73800"
 REPO = HERE.parent.parent.parent
 
 FAKE_DOCKER = textwrap.dedent(r'''
@@ -120,6 +121,10 @@ class CaddyTransitionTests(unittest.TestCase):
             ["git", "show", "f7bab82d7651921cd41a61fbefd7afa131349936:ops/deploy/article-intel-pilot/Caddyfile"],
             cwd=REPO, check=True, capture_output=True).stdout
         assert hashlib.sha256(self.affinity).hexdigest() == AFFINITY
+        self.live_main = subprocess.run(
+            ["git", "show", "1e2809f2c91a54fb69632039cdb7af1fadff5ac7:ops/deploy/article-intel-pilot/Caddyfile"],
+            cwd=REPO, check=True, capture_output=True).stdout
+        assert hashlib.sha256(self.live_main).hexdigest() == LIVE_MAIN
         self.target = self.stage1 + b"\n# synthetic release target: admin routes would be added here\n"
         # Exact source repo the release script requires (clean checkout at APPROVED_SHA).
         src_repo = root / "origin"
@@ -296,6 +301,16 @@ class CaddyTransitionTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(sha(self.caddy), AFFINITY)
 
+    def test_main_state_is_an_accepted_prior_state(self):
+        # The state live today (origin/main 1e2809f2, before the choices routes) must migrate and roll back exactly.
+        self.caddy.write_bytes(self.live_main)
+        code, out = self.op("update-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"CADDY_FROM_SHA256={LIVE_MAIN}", out)
+        code, out = self.op("rollback-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sha(self.caddy), LIVE_MAIN)
+
     def test_main_caddyfile_routes_the_profile_list_only_as_a_trusted_get(self):
         source = (REPO / "ops/deploy/article-intel-pilot/Caddyfile").read_text()
         block = source.split("@storyProfiles {", 1)[1].split("\n}", 1)[0]
@@ -393,7 +408,8 @@ class CaddyTransitionTests(unittest.TestCase):
         self.assertIn("header X-Forwarded-Proto https", block)
         paths = next(line.split()[1:] for line in block.splitlines() if line.strip().startswith("path "))
         self.assertEqual(sorted(paths), sorted(f"/api/reading-signals{p}" for p in (
-            "/healthz", "/v1/signals", "/v1/signals/reset", "/v1/affinity", "/v1/export")))
+            "/healthz", "/v1/signals", "/v1/signals/reset", "/v1/affinity", "/v1/export",
+            "/v1/choices/sync", "/v1/choices/reset")))
         self.assertIn("handle /api/reading-signals/* {\n    respond 403\n}", source)
         # The route must precede the static and SPA handlers so it is never served as index.html.
         self.assertLess(source.index("@readingSignals {"), source.index("@staticFiles"))

@@ -18,10 +18,11 @@
 # wait until it is healthy. When nothing ran before (previous-image is "none"), stop and remove the sidecar
 # container instead. The data volume is kept; deleting it is a separate, explicit
 # `docker volume rm newsflux-reading-signals_reading_signals_data`.
-# backup: take an online SQLite backup now (no downtime, no APPROVED_SHA needed) into the data volume under
-# /data/backups, keeping the newest READING_SIGNALS_BACKUP_KEEP (default 7). The sidecar also takes one daily by
-# itself. A release that upgrades the database schema first saves a pre-migration-v<N>-<time>.sqlite3 snapshot
-# there. Schema upgrades only add objects and the sidecar records the version in `PRAGMA user_version`, which older
+# backup: take an online SQLite backup of both databases now (no downtime, no APPROVED_SHA needed) into the data
+# volume under /data/backups, keeping the newest READING_SIGNALS_BACKUP_KEEP (default 7) of each; the CLI prints one
+# path per line and this script answers one BACKUP_FILE= line per file. The sidecar also takes one daily by itself.
+# A release that upgrades a database schema first saves a pre-migration-v<N>-<time>.sqlite3 snapshot there.
+# Schema upgrades only add objects and the sidecar records the version in `PRAGMA user_version`, which older
 # images ignore, so `rollback` keeps working across a migration. See services/reading_signals/README.md (Backups).
 set -euo pipefail
 umask 077
@@ -46,9 +47,11 @@ check_sidecar_ip() {
 [[ "$COMMAND" =~ ^(preflight|apply|rollback|status|backup)$ ]] || die USAGE COMMAND_REQUIRED
 if [[ "$COMMAND" == backup ]]; then
   docker inspect "$CONTAINER" >/dev/null 2>&1 || die BACKUP SIDECAR_NOT_RUNNING
-  BACKUP_FILE="$(docker exec "$CONTAINER" python -m services.reading_signals.maintenance backup)" || die BACKUP BACKUP_FAILED
+  BACKUP_FILES="$(docker exec "$CONTAINER" python -m services.reading_signals.maintenance backup)" || die BACKUP BACKUP_FAILED
   gate BACKUP PASS
-  gate BACKUP_FILE "$BACKUP_FILE"
+  while IFS= read -r file; do
+    [[ -n "$file" ]] && gate BACKUP_FILE "$file"
+  done <<< "$BACKUP_FILES"
   exit 0
 fi
 if [[ "$COMMAND" == status ]]; then

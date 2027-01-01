@@ -262,12 +262,11 @@ handle /api/ai/* {
     respond 403
 }
 
-# NF-E08 reading signals (ADR 0002): opt-in, aggregate-only sidecar. Exact route
-# allowlist, from the trusted TLS edge only; the sidecar authenticates the
-# Miniflux key and Origin itself. When the sidecar is not running the request
-# fails and the client keeps learning off.
+# NF-E08 reading signals (ADR 0002) and the reader's choices (ADR 0006): opt-in sidecars.
+# Exact route allowlist, from the trusted TLS edge only; the sidecar authenticates the
+# Miniflux key and Origin itself. When the sidecar is not running the request fails and the client keeps learning off.
 @readingSignals {
-    path /api/reading-signals/healthz /api/reading-signals/v1/signals /api/reading-signals/v1/signals/reset /api/reading-signals/v1/affinity /api/reading-signals/v1/export
+    path /api/reading-signals/healthz /api/reading-signals/v1/signals /api/reading-signals/v1/signals/reset /api/reading-signals/v1/affinity /api/reading-signals/v1/export /api/reading-signals/v1/choices/sync /api/reading-signals/v1/choices/reset
     remote_ip {$NEWSFLUX_PILOT_TRUSTED_PROXY_IP}
     header X-Forwarded-Proto https
 }
