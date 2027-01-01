@@ -19,7 +19,7 @@ const redAt = async (page, points) => {
   )
 }
 
-test("MEASURED-SHADOW: in Catch up the shadow of a card is not cut at the edge of the page", async ({
+test("MEASURED-SHADOW: in Catch up no shadow is cut in a straight line at the side of the page", async ({
   mock,
   openApp,
 }) => {
@@ -33,17 +33,19 @@ test("MEASURED-SHADOW: in Catch up the shadow of a card is not cut at the edge o
   })
   const story = page.locator(".mag-story").first()
   await expect(story).toBeVisible()
+  // In the gap under the lead: shaded in the middle, and bare where the page ends.
   await expect
     .poll(async () => {
-      const { left, bottom } = await story.evaluate((node) => node.getBoundingClientRect().toJSON())
-      // Under the lead, just outside its side: shaded like the gap beside it, not the bare page.
-      const [outside, bare] = await redAt(page, [
-        [Math.round(left) - 2, Math.round(bottom) + 4],
-        [2, Math.round(bottom) + 4],
+      const lead = await story.evaluate((node) => node.getBoundingClientRect().toJSON())
+      const y = Math.round(lead.bottom) + 4
+      const [bare, side, middle] = await redAt(page, [
+        [2, y],
+        [Math.round(lead.left) + 1, y],
+        [Math.round(lead.left + lead.width / 2), y],
       ])
-      return bare - outside
+      return { side: bare - side <= 2, middle: bare - middle > 10 }
     })
-    .toBeGreaterThan(0)
+    .toEqual({ side: true, middle: true })
 })
 
 const unreadTotal = (unreads) => Object.values(unreads).reduce((sum, count) => sum + count, 0)

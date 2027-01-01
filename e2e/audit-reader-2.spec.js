@@ -351,12 +351,7 @@ const pageReport = (page) =>
         scrolls: node.scrollHeight > node.clientHeight + 1,
         height: stage.height,
         // Where the last card of the row ends short of the page's own edge.
-        hole:
-          stories.length > 1 &&
-          box.right -
-            Number.parseFloat(getComputedStyle(node).paddingRight) -
-            stories.at(-1).getBoundingClientRect().right >
-            1,
+        hole: stories.length > 1 && box.right - stories.at(-1).getBoundingClientRect().right > 1,
       }
     }),
   )
