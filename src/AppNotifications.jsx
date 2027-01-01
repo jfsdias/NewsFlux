@@ -1,4 +1,4 @@
-import { Button, Notification } from "@arco-design/web-react"
+import { Button, Message, Notification } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 import { useEffect, useRef } from "react"
 
@@ -7,6 +7,7 @@ import { openSettingsTab } from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useVersionCheck from "@/hooks/useVersionCheck"
 import { authState } from "@/store/authState"
+import { choicesSyncState } from "@/store/choicesSyncState"
 import { duplicateHotkeysState } from "@/store/hotkeysState"
 import pwaUpdateState from "@/store/pwaUpdateState"
 import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
@@ -18,6 +19,9 @@ import "./AppNotifications.css"
 const NEW_VERSION_NOTIFICATION_ID = "new-version-available"
 const DUPLICATE_HOTKEYS_NOTIFICATION_ID = "duplicate-hotkeys"
 const PWA_UPDATE_NOTIFICATION_ID = "pwa-update-ready"
+const CHOICES_ERASED_MESSAGE_ID = "choices-erased"
+// Two sentences, and the reader may be doing something else.
+const CHOICES_ERASED_MESSAGE_MS = 8000
 
 const NotificationActions = ({ polyglot, onCheck, onDismiss, checkLabelKey = "actions.check" }) => (
   <div className="notification-actions">
@@ -36,6 +40,7 @@ const AppNotifications = () => {
   const { polyglot } = useStore(polyglotState)
   const auth = useStore(authState)
   const duplicateHotkeys = useStore(duplicateHotkeysState)
+  const { isErased: areChoicesErased } = useStore(choicesSyncState)
   const { hasUpdate, dismissUpdate } = useVersionCheck()
   const {
     available: hasPwaUpdate,
@@ -159,6 +164,17 @@ const AppNotifications = () => {
       ),
     })
   }, [canOpenHotkeysSettings, duplicateHotkeysSignature, hasDuplicateHotkeys, polyglot])
+
+  // The choices were erased from the server on another device: said wherever the reader is.
+  useEffect(() => {
+    if (areChoicesErased) {
+      Message.info({
+        id: CHOICES_ERASED_MESSAGE_ID,
+        content: polyglot.t("choices.erased"),
+        duration: CHOICES_ERASED_MESSAGE_MS,
+      })
+    }
+  }, [areChoicesErased, polyglot])
 
   useEffect(() => {
     return () => {

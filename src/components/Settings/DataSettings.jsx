@@ -7,6 +7,7 @@ import SettingSection from "./SettingSection"
 
 import { fetchReadingAffinity } from "@/apis/reading-signals"
 import { polyglotState } from "@/hooks/useLanguage"
+import { choicesSyncState, eraseChoicesOnServer } from "@/store/choicesSyncState"
 import { resetSettings } from "@/store/contentBrowsingDirectionState"
 import { catalogFeedsByIdState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
@@ -106,6 +107,7 @@ const DataSettings = () => {
   const learningActionSeen = useHasBeenVisible(learningActionRef)
   const sources = useLearningSourceCount(learning && learningActionSeen, polyglot)
   const identityKey = getHomeIdentityKey(identity)
+  const { isOn: isSharingChoices } = useStore(choicesSyncState)
   const { available: hasOfflineArticles } = useStore(offlineState, { keys: ["available"] })
 
   const handleClearPositions = () => {
@@ -159,11 +161,35 @@ const DataSettings = () => {
     })
   }
 
+  const handleEraseChoices = () => {
+    Modal.confirm({
+      ...confirmDialogProps,
+      title: polyglot.t("choices.erase_title"),
+      content: <p>{polyglot.t("choices.erase_content")}</p>,
+      okText: polyglot.t("choices.erase_confirm"),
+      okButtonProps: destructiveConfirmButtonProps,
+      cancelText: polyglot.t("search.cancel"),
+      onOk: async () => {
+        try {
+          await eraseChoicesOnServer()
+          Message.success(polyglot.t("choices.erase_done"))
+        } catch {
+          Message.error(polyglot.t("choices.erase_error"))
+        }
+      },
+    })
+  }
+
   const handleResetSettings = () => {
     Modal.confirm({
       ...confirmDialogProps,
       cancelText: polyglot.t("search.cancel"),
-      content: <p>{polyglot.t("sidebar.settings_reset_description")}</p>,
+      content: (
+        <>
+          <p>{polyglot.t("sidebar.settings_reset_description")}</p>
+          {isSharingChoices && <p>{polyglot.t("choices.reset_also")}</p>}
+        </>
+      ),
       icon: <IconInfoCircleFill />,
       okButtonProps: { ...destructiveConfirmButtonProps, status: "danger" },
       okText: polyglot.t("sidebar.reset_settings"),
@@ -214,6 +240,12 @@ const DataSettings = () => {
         label={polyglot.t("settings.learn_from_reading_reset_label")}
         value={learningValue}
         onClick={handleResetLearning}
+      />
+      {/* Open while sharing is off too: the server may still hold a copy. */}
+      <DataAction
+        label={polyglot.t("choices.erase_label")}
+        value={isSharingChoices ? undefined : polyglot.t("choices.off")}
+        onClick={handleEraseChoices}
       />
       <DataAction label={polyglot.t("sidebar.reset_settings")} onClick={handleResetSettings} />
     </SettingSection>

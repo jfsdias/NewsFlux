@@ -3,6 +3,11 @@ import { Children, Fragment, useId } from "react"
 
 import "./SettingSection.css"
 
+/**
+ * @param {{
+ *   title: string, footer?: import("react").ReactNode, children?: import("react").ReactNode,
+ * }} props
+ */
 const SettingSection = ({ title, footer = null, children }) => {
   const titleId = `${useId()}-title`
   const settingItems = Children.toArray(children)

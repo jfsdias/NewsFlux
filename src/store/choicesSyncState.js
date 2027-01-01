@@ -328,7 +328,6 @@ export const turnOnChoicesSync = async () => {
 }
 
 export const turnOffChoicesSync = () => forget()
-export const exchangeChoicesNow = () => schedule(0)
 export const dismissErasedNotice = () => show({ isErased: false })
 
 /** Deletes the server's copy and stops sharing here; every device keeps its own choices. */

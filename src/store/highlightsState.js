@@ -10,9 +10,10 @@ import {
   sanitizeHighlights,
 } from "@/utils/highlights"
 
-// The reader's highlights and notes, only on this device (docs/HIGHLIGHTS_STORAGE.md). They are the
-// one thing here that cannot be fetched again, so nothing is shown as saved before the browser took
-// it, a full list refuses instead of dropping the oldest, and signing out leaves them in place.
+// The reader's highlights and notes, kept on this device (docs/HIGHLIGHTS_STORAGE.md) and shared only
+// when the reader turns that on (docs/CHOICES_SYNC.md). They are the one thing here that cannot be
+// fetched again, so nothing is shown as saved before the browser took it, a full list refuses instead
+// of dropping the oldest, and signing out leaves them in place.
 const HIGHLIGHTS_KEY = "highlights-v1"
 const HIGHLIGHTS_VERSION = 1
 

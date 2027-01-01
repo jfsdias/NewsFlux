@@ -27,7 +27,7 @@ const saveView = async (page, name, query) => {
   await input.fill(query)
   await page.getByLabel("View name").fill(name)
   await page.getByRole("button", { name: "Save this view" }).click()
-  await expect(page.getByText("View saved on this browser.")).toBeVisible()
+  await expect(page.getByText("View saved.")).toBeVisible()
 }
 
 const closeSearch = async (page) => {

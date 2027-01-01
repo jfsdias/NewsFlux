@@ -60,6 +60,8 @@ const ALLOW_LIST = {
     "actions.mark_as_unread_error": ["later"],
     "actions.star_error": ["later"],
     "actions.unstar_error": ["later"],
+    "choices.erase_error": ["later"],
+    "choices.failed": ["later"],
     "actions.fetched_content_error": ["later"],
     "actions.saved_to_third-party_services_error": ["later"],
     "content.mark_as_read_error": ["later"],
@@ -73,6 +75,7 @@ const ALLOW_LIST = {
   "pt-BR": {
     // "depois" as a time adverb ("afterwards"), not the Later action.
     "article_intelligence.guide_use_body": ["depois"],
+    "choices.failed": ["depois"],
     "article_intelligence.litellm_migration_fact_after": ["Depois"],
     "article_intelligence.shortcut_not_opened": ["depois"],
     "feed_table.filter_rules_helper": ["depois"],

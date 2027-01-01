@@ -6,6 +6,7 @@ import { useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 
 import AccessibleModal from "@/components/ui/AccessibleModal"
+import useChoicesPlace from "@/hooks/useChoicesPlace"
 import { polyglotState } from "@/hooks/useLanguage"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
@@ -46,6 +47,7 @@ const SmartViews = ({
   const settings = useStore(settingsState)
   const feeds = useStore(catalogFeedsState)
   const categories = useStore(catalogCategoriesState)
+  const place = useChoicesPlace()
   const navigate = useNavigate()
   const location = useLocation()
   const [name, setName] = useState("")
@@ -177,7 +179,9 @@ const SmartViews = ({
   return (
     <section aria-label={t("smart_views.title")} className="smart-views">
       <h3>{t("smart_views.title")}</h3>
-      <p>{t("smart_views.description")}</p>
+      <p>
+        {t("smart_views.description")} {place}
+      </p>
       {!key && <p>{t("smart_views.unavailable_account")}</p>}
       {key && (
         <>

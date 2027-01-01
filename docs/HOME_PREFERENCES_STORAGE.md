@@ -6,7 +6,7 @@
 
 The browser-local store `home-preferences-v1` holds, per account, the id of each source or category with a choice and its direction (1 for more, -1 for less). The account is the server URL and Miniflux user ID already used by the homepage setting, Smart Views and mutes, so the choices of one account never reach another. Besides that key, no name, headline or credential is written. Anything unreadable is dropped on reading.
 
-Nothing is sent: not to Miniflux, not to the services of the app. The choices are not part of the settings backup, because an id means something only in the account it came from. They are not synchronized: each device has its own.
+Nothing is sent to Miniflux. Unless the reader turns on [choices on every device](CHOICES_SYNC.md), nothing is sent to the services of the app either, and each device has its own. The choices are not part of the settings backup, because an id means something only in the account it came from.
 
 ## How long
 

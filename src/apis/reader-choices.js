@@ -9,7 +9,7 @@ const TIMEOUT_MS = 20_000
 const REFUSALS = new Set(["erased", "resync"])
 
 /** `isMissing`: the server answered, and it does not offer this. */
-export class ChoicesRequestError extends Error {
+class ChoicesRequestError extends Error {
   constructor(status, isMissing) {
     super(`The choices were not exchanged (${status})`)
     this.status = status

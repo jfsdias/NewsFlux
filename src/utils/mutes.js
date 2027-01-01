@@ -1,4 +1,4 @@
-// Device-local mutes: a keyword/phrase, a source, or a keyword/phrase in one source only, hidden
+// Mutes: a keyword/phrase, a source, or a keyword/phrase in one source only, hidden
 // from the app's lists and Home for a while. Pure helpers only; the store lives in
 // `store/muteState.js`. Entries are hidden in the client and are never marked read or changed on the
 // server (Miniflux block rules stay separate).
