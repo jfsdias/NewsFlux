@@ -7,6 +7,7 @@ the epoch the server gave in the last answer.
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import os
@@ -588,6 +589,19 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.post("/v1/choices/unknown", {})[0], 404)
         self.assertEqual(http_request(self.base, "DELETE", "/v1/choices/sync")[0], 405)
 
+    def announce(self, path: str, length: int) -> int:
+        """Only the headers of a body of `length`: a refused one is never read, so sending it would race the close."""
+        connection = http.client.HTTPConnection(self.base.removeprefix("http://"), timeout=5)
+        with closing(connection):
+            connection.putrequest("POST", path)
+            for name, value in {
+                "Origin": ORIGIN, "X-Forwarded-Proto": "https", "Content-Type": "application/json",
+                "X-Miniflux-API-Key": "key-user-1", "X-NewsFlux-Miniflux-Server": BASE, "Content-Length": str(length),
+            }.items():
+                connection.putheader(name, value)
+            connection.endheaders()
+            return connection.getresponse().status
+
     def test_body_limit_content_type_and_json_strictness(self) -> None:
         prefix = b'{"schema":1,"epoch":null,"since":0,"changes":[{"kind":"pin","key":"1","base":0,"at":1,"value":"'
         suffix = b'"}]}'
@@ -596,7 +610,7 @@ class ServerTests(unittest.TestCase):
         status, answer, _ = self.post("/v1/choices/sync", raw=at_limit)
         self.assertEqual(status, 200)
         self.assertEqual(answer["refused"][0]["reason"], "invalid")  # 64 KiB per value, not per body
-        self.assertEqual(self.post("/v1/choices/sync", raw=at_limit + b" ")[0], 413)
+        self.assertEqual(self.announce("/v1/choices/sync", 512 * 1024 + 1), 413)
         self.assertEqual(self.post("/v1/choices/sync", {}, headers={"Content-Type": "text/plain"})[0], 415)
         dup = b'{"schema":1,"schema":1,"epoch":null,"since":0,"changes":[]}'
         self.assertEqual(self.post("/v1/choices/sync", raw=dup)[0], 400)
@@ -610,7 +624,7 @@ class ServerTests(unittest.TestCase):
         endless = b'{"schema":1,"epoch":null,"since":0,"changes":' + b"[" * 200_000 + b"]" * 200_000 + b"}"
         self.assertEqual(self.post("/v1/choices/sync", raw=endless)[0], 400)
         # the signals route keeps its own 64 KiB limit
-        self.assertEqual(self.post("/v1/signals", raw=b'{"schema":1,"rows":[' + b" " * 70_000 + b"]}")[0], 413)
+        self.assertEqual(self.announce("/v1/signals", 64 * 1024 + 1), 413)
 
     def test_healthz_also_pings_the_choices_database(self) -> None:
         status, body, _ = http_request(self.base, "GET", "/healthz", key=None, headers={"Origin": ""})
