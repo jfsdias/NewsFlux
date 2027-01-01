@@ -192,7 +192,7 @@
       "refresh": "Atualizar",
       "open_site": "Abrir o site",
       "open_site_label": "Abrir o site de %{title}",
-      "edit_url": "Editar URL",
+      "edit_url": "Editar endereço do feed",
       "edit_url_label": "Editar a URL de %{title}",
       "disable": "Desativar",
       "resume": "Retomar",
@@ -1162,7 +1162,7 @@
     "remove_feed_success": "Fonte removida: %{title}",
     "remove_feed_error": "Falha ao remover a fonte: %{title}",
     "table_title": "Título",
-    "table_url": "URL",
+    "table_url": "Endereço do feed",
     "table_category": "Pasta",
     "table_checked_at": "Verificada em",
     "table_actions": "Ações",
@@ -1345,12 +1345,16 @@
       "state": {
         "boosted": "Em destaque",
         "neutral": "Neutra",
+        "lifted": "Um pouco mais",
+        "lowered": "Um pouco menos",
         "rarely_opened": "Pouco aberta",
         "learning": "Em aprendizado"
       },
       "reason": {
         "learning": "Ainda faltam leituras para conhecer seus hábitos com esta fonte.",
         "neutral": "Você abre notícias desta fonte com uma frequência parecida com a das suas outras fontes.",
+        "lifted": "Você abre as notícias desta fonte um pouco mais do que as das outras, e a Home as sobe um pouco.",
+        "lowered": "Você abre as notícias desta fonte um pouco menos do que as das outras, e a Home as desce um pouco.",
         "boosted": "Das notícias que vê, você abre uma proporção maior desta fonte do que das suas outras fontes.",
         "rarely_opened": "Você raramente abre as notícias que vê desta fonte."
       }

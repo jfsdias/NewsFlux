@@ -108,6 +108,7 @@ const FEED_ADDRESS_KEYS = [
   "feed_table.modal_edit_feed_feed_url_label",
   "feed_table.modal_edit_feed_feed_url_placeholder",
   "feed_table.modal_edit_feed_submit_error",
+  "feed_table.table_url",
   "main.add_feed_discover_no_results",
   "main.add_feed_modal_feed_url_label",
   "main.add_feed_modal_feed_url_placeholder",
@@ -116,6 +117,7 @@ const FEED_ADDRESS_KEYS = [
   "source_recommendations.copy_instructions",
   "source_recommendations.copy_url",
   "source_recommendations.scope",
+  "sources.attention.edit_url",
   "sources.attention.error.gone",
   "sources.attention.error.invalid_feed",
 ]

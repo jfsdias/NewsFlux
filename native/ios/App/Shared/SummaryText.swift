@@ -14,6 +14,15 @@ enum SummaryLength: String, Codable {
         }
     }
 
+    /// A short story gets a shorter answer; the brief length already says so.
+    var shorter: String {
+        switch self {
+        case .brief: ""
+        case .standard, .detailed:
+            " If the story is short, write less: one or two sentences and only the points it supports."
+        }
+    }
+
     /// Room for the answer, in tokens.
     var tokens: Int {
         switch self {
@@ -75,7 +84,7 @@ enum SummaryText {
     static func prompt(title: String, text: String, length: SummaryLength, focus: [SummaryFocus] = []) -> String {
         let first = focus.isEmpty ? "" : " Give priority to: \(focus.map(\.words).joined(separator: "; ")). "
             + "Leave out any of these the story does not cover."
-        return "Summarize the story below. \(length.shape)\(first)\n\n## Title\n\(title)\n\n## Story\n\(text)"
+        return "Summarize the story below. \(length.shape)\(length.shorter)\(first)\n\n## Title\n\(title)\n\n## Story\n\(text)"
     }
 
     static func condense(_ part: String) -> String {

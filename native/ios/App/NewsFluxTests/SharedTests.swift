@@ -599,6 +599,13 @@ final class SharedTests: XCTestCase {
             SummaryText.prompt(title: "t", text: "x", length: .brief, focus: focus),
             "Summarize the story below. Write one paragraph of at most 3 short sentences. Give priority to: what happened; "
                 + "what it leaves open or unclear. Leave out any of these the story does not cover.\n\n## Title\nt\n\n## Story\nx")
+        // Standard and detailed ask for less on a short story, right after the length; brief already says so.
+        let shorter = "If the story is short, write less: one or two sentences and only the points it supports."
+        XCTAssertTrue(
+            SummaryText.prompt(title: "t", text: "x", length: .standard, focus: focus)
+                .contains(". \(shorter) Give priority to:"))
+        XCTAssertTrue(SummaryText.prompt(title: "t", text: "x", length: .detailed).contains(shorter))
+        XCTAssertFalse(SummaryText.prompt(title: "t", text: "x", length: .brief).contains(shorter))
     }
 
     func testAnAnswerOfTheModelBecomesPlainLines() {
