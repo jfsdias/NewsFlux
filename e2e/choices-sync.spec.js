@@ -505,6 +505,13 @@ const BACKUP = {
   data: { settings: {}, hotkeys: {}, sidebar: { expandedCategories: [] } },
 }
 
+const chooseBackup = (page) =>
+  page.locator('input[type="file"][accept*="json"]').setInputFiles({
+    name: "backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(BACKUP)),
+  })
+
 test("CHOICES-8: what also changes the other devices says so before it is done", async ({
   openApp,
   mock,
@@ -534,11 +541,7 @@ test("CHOICES-8: what also changes the other devices says so before it is done",
     await ask("Delete all views for this account?", alsoViews, isSharing)
     await page.goto("/")
     await openSettings(page, "general")
-    await page.locator('input[type="file"][accept*="json"]').setInputFiles({
-      name: "backup.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(BACKUP)),
-    })
+    await chooseBackup(page)
     await ask("Import settings backup?", alsoBackup, isSharing)
   }
 
@@ -563,6 +566,8 @@ const WORDS = {
     cancel: "Cancel",
     data: "Data",
     sevenDays: "up to 7 more days",
+    importTitle: "Import settings backup?",
+    alsoReplaced: "Your other devices change too.",
   },
   "pt-BR": {
     section: "Seus dispositivos",
@@ -577,6 +582,8 @@ const WORDS = {
     cancel: "Cancelar",
     data: "Dados",
     sevenDays: "por até mais 7 dias",
+    importTitle: "Importar backup de ajustes?",
+    alsoReplaced: "Seus outros dispositivos também mudam.",
   },
 }
 
@@ -642,8 +649,8 @@ const expectTouchable = async (locator) => {
   expect(Math.max(box.height, hit.height)).toBeGreaterThanOrEqual(MIN_TARGET - 0.5)
 }
 
-const expectQuestion = async (page, { title, opener, words, name, says }) => {
-  await opener.tap()
+const expectQuestion = async (page, { title, open, words, name, says }) => {
+  await open()
   const dialog = page.getByRole("dialog", { name: title })
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText(says)
@@ -670,7 +677,7 @@ for (const [id, device] of [
     ["en", "en-US"],
     ["pt", "pt-BR"],
   ]) {
-    test(`CHOICES-7-${id}-${short}: the section and its two questions fit, at 200% too`, async ({
+    test(`CHOICES-7-${id}-${short}: the section and the three questions fit, at 200% too`, async ({
       openApp,
     }) => {
       const words = WORDS[language]
@@ -714,17 +721,29 @@ for (const [id, device] of [
         await picture(page, `${name}-data`)
         await expectQuestion(page, {
           title: words.eraseTitle,
-          opener: erase,
+          open: () => erase.tap(),
           words,
           says: words.sevenDays,
           name: `${name}-erase`,
         })
         await expectQuestion(page, {
           title: words.resetTitle,
-          opener: page.getByRole("button", { name: words.reset, exact: true }),
+          open: () => page.getByRole("button", { name: words.reset, exact: true }).tap(),
           words,
           says: words.alsoCleared,
           name: `${name}-reset`,
+        })
+      }
+      for (const size of [100, 200]) {
+        await page.goto("/settings")
+        await page.locator('[data-settings-tab-key="general"]').tap()
+        await page.addStyleTag({ content: `html { font-size: ${size}% !important }` })
+        await expectQuestion(page, {
+          title: words.importTitle,
+          open: () => chooseBackup(page),
+          words,
+          says: words.alsoReplaced,
+          name: `${id}-${short}-${size}-import`,
         })
       }
       expect(errors).toEqual([])

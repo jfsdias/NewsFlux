@@ -1383,7 +1383,7 @@ const createMockMiniflux = ({ port }) => {
   ) => {
     const feed = feeds[feedId - 1] ?? feeds[0]
     for (let index = 0; index < count; index += 1) {
-      const id = INJECTED_ID_BASE + entries.length + index
+      const id = INJECTED_ID_BASE + entries.length // it grows with each: no id comes twice
       const stamp = new Date(currentNow() - age * MINUTE - (title ? index * 1000 : 0)).toISOString()
       entries.unshift({
         id,
