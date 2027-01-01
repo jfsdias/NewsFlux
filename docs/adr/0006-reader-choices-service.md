@@ -122,7 +122,7 @@ The app keeps, in `choices-sync-v1`, the account, the epoch, the cursor and, per
 ## Operations
 
 - **Deletions** are remembered for 400 days. `purged_rev` is the newest one forgotten; a device that last spoke before it gets `409 resync`.
-- **Backups:** the maintenance thread copies both databases, seven daily copies of each. Erased values are overwritten in the file (`secure_delete`).
+- **Backups:** the maintenance thread copies both databases, seven daily copies of each. What a process killed in the middle of a copy left behind goes with the next one. Erased values are overwritten in the file (`secure_delete`).
 - **Restore of a backup:** every device has to join again, or one of them would miss what was written between. Each backup says of itself that it is a copy, from before it gets its name; the live database never does. When the service opens one, every account gets a new epoch (`restored`; an erased account stays erased, or a device that was away since before would bring everything back). And a device that knows a `rev` above the server's gives the same away for its account, which also covers a copy made by other means.
 - **Route:** two more exact paths in the allowlist of the Reader's Caddy. Deploy order: service, Caddy, app. An app in front of an older service says that the server does not offer it yet and stays off.
 

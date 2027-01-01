@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -29,6 +29,9 @@ DEFAULT_BACKUP_INTERVAL_SECONDS = 24 * 60 * 60
 DEFAULT_BACKUP_KEEP = 7
 PRUNE_INTERVAL_SECONDS = 24 * 60 * 60
 _SUFFIX = ".sqlite3"
+_PARTIAL_SUFFIX = ".partial"
+# Far longer than any backup takes: what is older was left by a process that was killed in the middle of one.
+PARTIAL_LEFTOVER_SECONDS = 60 * 60
 
 
 def backup_database(
@@ -45,14 +48,15 @@ def backup_database(
     The copy is written under a temporary name, verified with `PRAGMA quick_check`, made a single self-contained
     file (journal mode DELETE, mode 0600) and only then renamed, so a crash never leaves a half-written backup
     under a real name. `prepare` may change the copy before it gets its name. Older backups with the same `prefix`
-    beyond `keep` are deleted.
+    beyond `keep` are deleted, and so is what a killed process left half-written: it holds the same data, and no
+    other count would ever reach it.
     """
     target_dir = Path(directory)
     target_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     stamp = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     final = target_dir / f"{prefix}-{stamp}{_SUFFIX}"
     # A name of its own: the operator can ask for a backup in the very second the worker makes one.
-    partial = final.with_name(f"{final.name}.{secrets.token_hex(4)}.partial")
+    partial = final.with_name(f"{final.name}.{secrets.token_hex(4)}{_PARTIAL_SUFFIX}")
     try:
         with closing(sqlite3.connect(str(database_path), timeout=10)) as source:
             with closing(sqlite3.connect(str(partial))) as copy:
@@ -70,7 +74,15 @@ def backup_database(
     existing = list_backups(target_dir, prefix)
     for stale in existing[: max(0, len(existing) - max(1, keep))]:
         stale.unlink(missing_ok=True)
+    _remove_leftovers(target_dir)
     return final
+
+
+def _remove_leftovers(directory: Path) -> None:
+    for partial in directory.glob(f"*{_SUFFIX}*{_PARTIAL_SUFFIX}"):
+        with suppress(FileNotFoundError):  # another process has just finished with it
+            if time.time() - partial.stat().st_mtime > PARTIAL_LEFTOVER_SECONDS:
+                partial.unlink()
 
 
 def list_backups(directory: str | Path, prefix: str = DEFAULT_PREFIX) -> list[Path]:
