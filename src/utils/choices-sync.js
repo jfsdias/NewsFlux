@@ -550,6 +550,7 @@ export const syncChoices = async ({ kinds, load, now, save, send }) => {
         schema: 1,
         epoch: record.epoch,
         since: record.cursor,
+        joined: record.joined,
         changes: changes.map(({ change }) => change),
       })
     } catch (error) {

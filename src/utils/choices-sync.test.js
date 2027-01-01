@@ -471,6 +471,7 @@ test("a kind or a value this version does not know is skipped, and stays on the 
     schema: 1,
     epoch: null,
     since: 0,
+    joined: false,
     changes: [
       { kind: "playlist", key: "1", base: 0, at: 1, value: {} },
       { kind: "tint", key: "1", base: 0, at: 1, value: "ultraviolet" },
@@ -503,6 +504,7 @@ test("a value of a later version gives way to a later change made here, and neve
       schema: 1,
       epoch: phone.record.epoch,
       since: phone.record.cursor,
+      joined: true,
       changes: [{ kind: "tint", key: "1", base: 1, at: clock.now(), value: "a-later-colour" }],
     })
     assert.deepEqual(answer.conflicts, [])
@@ -519,15 +521,49 @@ test("a value of a later version gives way to a later change made here, and neve
   }
 })
 
-test("an item the server forgot was deleted can be chosen again", async () => {
+test("what the server forgot was deleted does not stay here, and can be chosen again", async () => {
   const clock = createClock()
   const server = createChoicesServer({ now: clock.now })
-  const phone = createDevice(server, clock, { tints: { 1: "red" } })
+  const phone = createDevice(server, clock, { tints: { 1: "red", 2: "red" } })
+  const tablet = createDevice(server, clock)
+  await syncAll(phone, tablet)
+  phone.tints.set({ 2: "red" })
   await phone.sync()
-  server.purge("tint|1")
-  phone.tints.set({ 1: "blue" })
-  assert.equal(await phone.sync(), "done")
+  server.forgetDeletions()
+  await phone.sync()
+  assert.equal(await tablet.sync(), "done", "it missed the deletion, and joins again")
+  phone.tints.set({ 1: "blue", 2: "red" })
+  phone.note()
+  await syncAll(phone, tablet, phone)
+  assert.deepEqual(tablet.tints.get(), phone.tints.get())
   assert.equal(server.values["tint|1"], "blue")
+})
+
+test("joining takes as many pages as it needs, also after deletions were forgotten", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now, pageItems: 2 })
+  const phone = createDevice(server, clock, { pins: [1, 2, 3, 4, 5, 6, 7] })
+  await phone.sync()
+  phone.pins.set([1, 2, 3, 4, 5, 6])
+  await phone.sync()
+  server.forgetDeletions()
+  const tablet = createDevice(server, clock)
+  assert.equal(await tablet.sync(), "done")
+  assert.deepEqual(tablet.pins.get(), [1, 2, 3, 4, 5, 6])
+})
+
+test("erased by another device between two pages: this one stops, and sends nothing back", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now, pageItems: 2 })
+  const phone = createDevice(server, clock, { pins: [1, 2, 3, 4, 5] })
+  await phone.sync()
+  const tablet = createDevice(server, clock)
+  tablet.beforeAnswer = () => {
+    tablet.beforeAnswer = () => {}
+    server.answer("/v1/choices/reset", {})
+  }
+  assert.equal(await tablet.sync(), "erased")
+  assert.deepEqual(server.values, {})
 })
 
 test("pages are joined before anything is sent", async () => {
@@ -756,6 +792,9 @@ test("whatever three devices do, in any order and with answers lost, they end up
         }
         await device.sync().catch((error) => assert.equal(error.message, "network", `seed ${seed}`))
         device.beforeAnswer = () => {}
+      }
+      if (random(20) === 0) {
+        server.forgetDeletions()
       }
     }
     await syncAll(...devices, ...devices, ...devices)

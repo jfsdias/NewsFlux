@@ -17,9 +17,10 @@ const isItem = ({ at, base, key, kind, value }) =>
   isCount(base) &&
   isCount(at) &&
   new TextEncoder().encode(JSON.stringify(value)).length <= MAX_VALUE_BYTES
-const isEnvelope = ({ changes, epoch, schema, since }) =>
+const isEnvelope = ({ changes, epoch, joined, schema, since }) =>
   schema === 1 &&
-  (epoch === null ? since === 0 : typeof epoch === "string") &&
+  (epoch === null ? since === 0 && joined === false : typeof epoch === "string") &&
+  typeof joined === "boolean" &&
   isCount(since) &&
   Array.isArray(changes) &&
   changes.length <= MAX_CHANGES &&
@@ -31,12 +32,12 @@ export const createChoicesServer = ({ now = Date.now, pageItems = MAX_PAGE_ITEMS
   let epochs = 0
   const requests = []
 
-  const startEpoch = (cause, items = new Map(), rev = 0) => {
+  const startEpoch = (cause, { items = new Map(), purgedRev = 0, rev = 0 } = {}) => {
     epochs += 1
-    account = { epoch: `epoch-${epochs}`, cause, items, rev }
+    account = { epoch: `epoch-${epochs}`, cause, items, purgedRev, rev }
   }
 
-  const sync = ({ changes, epoch, since }) => {
+  const sync = ({ changes, epoch, joined, since }) => {
     if (!account) {
       if (epoch !== null) {
         return refuse("resync")
@@ -47,7 +48,10 @@ export const createChoicesServer = ({ now = Date.now, pageItems = MAX_PAGE_ITEMS
       return refuse(account.cause === "erased" ? "erased" : "resync")
     }
     if (since > account.rev) {
-      startEpoch("restored", account.items, account.rev)
+      startEpoch("restored", account)
+      return refuse("resync")
+    }
+    if (joined && since < account.purgedRev) {
       return refuse("resync")
     }
     const conflicts = []
@@ -79,7 +83,7 @@ export const createChoicesServer = ({ now = Date.now, pageItems = MAX_PAGE_ITEMS
 
   const reset = () => {
     const deleted = account?.items.size ?? 0
-    startEpoch("erased", new Map(), account?.rev)
+    startEpoch("erased", { ...account, items: new Map() })
     return { status: 200, answer: { deleted } }
   }
 
@@ -95,11 +99,17 @@ export const createChoicesServer = ({ now = Date.now, pageItems = MAX_PAGE_ITEMS
     restore: (copy) => {
       account = structuredClone(copy)
       if (account) {
-        startEpoch("restored", account.items, account.rev) // the service notices it as it starts
+        startEpoch("restored", account) // the service notices it as it starts
       }
     },
-    /** As when a deletion is so old that the service forgot it. */
-    purge: (id) => account.items.delete(id),
+    /** As when the deletions are so old that the service forgot them. */
+    forgetDeletions: () => {
+      const gone = [...(account?.items ?? [])].filter(([, { value }]) => value === null)
+      for (const [id, { rev }] of gone) {
+        account.items.delete(id)
+        account.purgedRev = Math.max(account.purgedRev, rev)
+      }
+    },
     answer: (path, body) => {
       requests.push({ path, body })
       if (path === "/v1/choices/reset") {
