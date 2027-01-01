@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import AppDataContext from "@/contexts/app-data-context"
 import createAppDataCoordinator from "@/data/app-data-coordinator"
 import { authState } from "@/store/authState"
+import { startChoicesSync } from "@/store/choicesSyncState"
 import { contentState, invalidateArticleList } from "@/store/contentState"
 import { getAuthSessionKey } from "@/utils/auth"
 import { startOfflineReading } from "@/utils/offline-reading"
@@ -13,6 +14,7 @@ const SessionAppDataProvider = ({ children }) => {
   const [coordinator] = useState(createAppDataCoordinator)
 
   useEffect(() => startReadingCopies(), [])
+  useEffect(() => startChoicesSync(), [])
 
   useEffect(() => {
     const stopOfflineReading = startOfflineReading({

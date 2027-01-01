@@ -453,13 +453,13 @@ for (const [name, device] of Object.entries(OPEN)) {
     await page.getByRole("button", { name: "Search", exact: true }).first().tap()
     await check()
     await expect(dialog).not.toContainText("My views")
-    await expect(dialog).not.toContainText("Kept only in this browser")
+    await expect(dialog).not.toContainText("Views belong to this server account")
     await expect(dialog).not.toContainText("No views yet")
 
     // Something to save: the views come under the field, which stays where the finger left it.
     const before = await box(searchField(page))
     await searchField(page).fill("city")
-    await expect(dialog).toContainText("Kept only in this browser")
+    await expect(dialog).toContainText("Views belong to this server account")
     await expect(dialog.getByRole("button", { name: "Save this view" })).toBeEnabled()
     const { left, top } = await box(searchField(page))
     expect([left, top]).toEqual([before.left, before.top])

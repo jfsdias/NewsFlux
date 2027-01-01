@@ -14,6 +14,7 @@ import PhoneSettings from "./PhoneSettings"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
+import SharedChoicesWarning from "@/components/ui/SharedChoicesWarning"
 import useHomePage from "@/hooks/useHomePage"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
@@ -112,7 +113,12 @@ const General = () => {
       Modal.confirm({
         ...confirmDialogProps,
         cancelText: polyglot.t("search.cancel"),
-        content: <p>{polyglot.t("settings.settings_import_description")}</p>,
+        content: (
+          <>
+            <p>{polyglot.t("settings.settings_import_description")}</p>
+            <SharedChoicesWarning phrase="choices.import_also" />
+          </>
+        ),
         icon: <IconInfoCircleFill aria-hidden="true" />,
         okButtonProps: { ...destructiveConfirmButtonProps, status: "danger" },
         okText: polyglot.t("settings.import_settings"),

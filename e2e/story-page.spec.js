@@ -868,7 +868,7 @@ for (const device of DEVICES) {
     }
     await viewName.fill("City stories")
     await page.getByRole("button", { name: "Save this view" }).tap()
-    await expect(page.getByText("View saved on this browser.")).toBeVisible()
+    await expect(page.getByText("View saved.")).toBeVisible()
     await page.getByRole("button", { name: /^Open /u }).tap()
     await expect(page.locator(".active-smart-view")).toBeVisible()
     await expect(page.getByRole("dialog")).toBeHidden()

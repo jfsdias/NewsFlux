@@ -299,6 +299,20 @@ class WorkerTests(TempDirCase):
             with closing(sqlite3.connect(path)) as conn:
                 self.assertEqual(conn.execute("SELECT is_copy FROM choices_accounts").fetchone()[0], expected)
 
+    def test_what_a_killed_backup_left_goes_with_the_next_one(self) -> None:
+        SignalStore(self.dir / "w.sqlite3")
+        directory = self.dir / "backups"
+        directory.mkdir()
+        left = directory / "reader-choices-20261101T030000Z.sqlite3.0a1b2c3d.partial"
+        running = directory / "reading-signals-20261128T030000Z.sqlite3.4e5f6071.partial"
+        for path in (left, running):
+            path.write_bytes(b"half a copy")
+        past = time.time() - maintenance.PARTIAL_LEFTOVER_SECONDS - 60
+        os.utime(left, (past, past))
+        final = backup_database(self.dir / "w.sqlite3", directory)
+        # Another process may be writing the recent one at this moment.
+        self.assertEqual({p.name for p in directory.iterdir()}, {final.name, running.name})
+
     def test_two_backups_in_the_same_second_do_not_meet(self) -> None:
         SignalStore(self.dir / "w.sqlite3")
         now = datetime(2027, 1, 1, tzinfo=timezone.utc)

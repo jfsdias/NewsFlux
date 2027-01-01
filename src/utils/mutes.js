@@ -1,5 +1,5 @@
-// Device-local mutes: a keyword/phrase, a source, or a keyword/phrase in one source only, hidden
-// from the app's lists and Home for a while. Pure helpers only; the store lives in
+// Mutes: a keyword/phrase, a source, or a keyword/phrase in one source only, hidden from the app's
+// lists and Home for a while. Pure helpers only; the store lives in
 // `store/muteState.js`. Entries are hidden in the client and are never marked read or changed on the
 // server (Miniflux block rules stay separate).
 
@@ -17,7 +17,7 @@ const DURATION_MS = {
   [MUTE_DURATIONS.DAY]: 24 * 60 * 60 * 1000,
   [MUTE_DURATIONS.WEEK]: 7 * 24 * 60 * 60 * 1000,
 }
-const MAX_MUTES = 200
+export const MAX_MUTES = 200
 const MAX_TERM_LENGTH = 80
 const MAX_TITLE_LENGTH = 120
 const CONTENT_SNIPPET_LENGTH = 600

@@ -190,7 +190,7 @@ test("LIST-DATE-4-420: a view saved from a period needs no search and still mean
   await openViews()
   await page.getByLabel("View name").fill("This week")
   await page.getByRole("button", { name: "Save this view" }).click()
-  await expect(page.getByText("View saved on this browser.")).toBeVisible()
+  await expect(page.getByText("View saved.")).toBeVisible()
   const stored = await page.evaluate(() => localStorage.getItem("smart-views-v1"))
   expect(JSON.parse(stored).accounts[0].views[0]).toMatchObject({ filterDate: "7d", query: "" })
 

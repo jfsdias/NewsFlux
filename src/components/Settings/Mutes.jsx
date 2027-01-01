@@ -8,6 +8,7 @@ import SettingSection from "./SettingSection"
 import MuteDurationPicker from "@/components/Mutes/MuteDurationPicker"
 import MuteList from "@/components/Mutes/MuteList"
 import MutePreview from "@/components/Mutes/MutePreview"
+import useChoicesPlace from "@/hooks/useChoicesPlace"
 import { polyglotState } from "@/hooks/useLanguage"
 import { catalogFeedsState } from "@/store/dataState"
 import {
@@ -41,6 +42,7 @@ const Mutes = () => {
   const [feed, setFeed] = useState(null)
   const [duration, setDuration] = useState(DEFAULT_MUTE_DURATION)
   const term = parseMuteTerm(text)
+  const place = useChoicesPlace()
 
   const handleAdd = () => {
     if (!term) {
@@ -57,7 +59,7 @@ const Mutes = () => {
   return (
     <SettingSection title={polyglot.t("mutes.section_title")}>
       <SettingItem
-        description={polyglot.t("mutes.section_description")}
+        description={`${polyglot.t("mutes.section_description")} ${place}`}
         title={polyglot.t("mutes.word_label")}
       >
         <form

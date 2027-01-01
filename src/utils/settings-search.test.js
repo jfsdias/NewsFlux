@@ -63,6 +63,12 @@ test("searchSettingsCatalog finds Pure black, Story triage and Outside the news"
   assert.equal(first("clickbait"), "not-news")
 })
 
+test("the sharing of the choices is found by what it does and by its usual name", () => {
+  assert.equal(first("every device"), "choices-sync")
+  assert.equal(first("sync"), "choices-sync")
+  assert.equal(first("erase my choices"), "erase-choices")
+})
+
 test("Outside the news follows the article list on Reading", () => {
   const index = SETTINGS_SEARCH_CATALOG.findIndex(({ id }) => id === "not-news")
   const item = SETTINGS_SEARCH_CATALOG[index]

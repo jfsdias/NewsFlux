@@ -12,8 +12,9 @@ import {
 /** @type {import("@/utils/home-preferences").HomePreferenceStorage} */
 const empty = { version: 1, accounts: [] }
 
-// Device-local, like Smart Views and mutes: never synchronized and never written to Miniflux. Kept
-// per account, because a source or category id means something else in another one.
+// Kept on the device, like Smart Views and mutes, and shared only when the reader turns that on
+// (docs/CHOICES_SYNC.md); never written to Miniflux. Kept per account, because a source or category
+// id means something else in another one.
 const STORE = "home-preferences-v1"
 /** @param {import("@/utils/home-preferences").HomePreferenceStorage} value */
 const encode = (value) => JSON.stringify(sanitizeHomePreferenceStorage(value))

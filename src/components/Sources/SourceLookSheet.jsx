@@ -24,8 +24,8 @@ import "./SourceLookSheet.css"
 const EXCERPT_CHOICE_LABELS = { 0: "sources.look_excerpt_none", auto: "sources.look_excerpt_auto" }
 
 /**
- * How one source looks, kept on this device: the colour of its mark and how much of its stories the
- * lists show. Opened by `openSourceLook`.
+ * How one source looks: the colour of its mark and how much of its stories the lists show. Opened
+ * by `openSourceLook`.
  */
 const SourceLookSheet = () => {
   const { polyglot } = useStore(polyglotState)

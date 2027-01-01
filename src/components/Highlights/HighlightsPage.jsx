@@ -8,6 +8,7 @@ import HighlightSheet from "./HighlightSheet"
 
 import StateNotice from "@/components/ui/StateNotice"
 import TimeLabel from "@/components/ui/TimeLabel"
+import useChoicesPlace from "@/hooks/useChoicesPlace"
 import { polyglotState } from "@/hooks/useLanguage"
 import { accountHighlightsState } from "@/store/highlightsState"
 import { PRODUCT_NAME } from "@/utils/constants"
@@ -75,10 +76,11 @@ const StoryGroup = ({ group: { highlights, story }, onOpen, polyglot }) => {
   )
 }
 
-/** /highlights: every highlight and note kept on this device, by story. */
+/** /highlights: every highlight and note of the account, by story. */
 const HighlightsPage = () => {
   const { polyglot } = useStore(polyglotState)
   const highlights = useStore(accountHighlightsState)
+  const place = useChoicesPlace()
   const navigate = useNavigate()
   const pageRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const [query, setQuery] = useState("")
@@ -156,7 +158,9 @@ const HighlightsPage = () => {
                 {polyglot.t("highlights.no_match")}
               </p>
             )}
-            <p className="highlights-note">{polyglot.t("highlights.storage_note")}</p>
+            <p className="highlights-note">
+              {polyglot.t("highlights.storage_note")} {place}
+            </p>
           </>
         )}
       </div>

@@ -1,9 +1,10 @@
 # Highlights and notes: what is stored, and where (NF-0805)
 
 A highlight is a passage of a story marked by the reader, with an optional note. Highlights are kept
-**on the device only**. Nothing is sent to Miniflux or to any other service, and the reader's server
-never sees them. Each device (and each browser on it) has its own list; the settings backup carries
-the list from one to another.
+**on the device**. Nothing is sent to Miniflux or to any other service, with one exception the reader
+has to turn on: [choices on every device](CHOICES_SYNC.md) keeps them, notes included, on the
+reader's own server and on their other devices. Without it, each device (and each browser on it) has
+its own list; the settings backup carries the list from one to another.
 
 ## The record
 

@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react"
 import { useRef } from "react"
 import { flushSync } from "react-dom"
 
+import useChoicesPlace from "@/hooks/useChoicesPlace"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { listHomePreferences } from "@/utils/home-preferences"
 
@@ -172,6 +173,7 @@ const HomeIntelligence = ({
   sources,
   onToggleEnabled,
 }) => {
+  const place = useChoicesPlace()
   const title = polyglot.t("home_intelligence.title")
   return (
     <section aria-label={title} className="home-intelligence">
@@ -207,7 +209,9 @@ const HomeIntelligence = ({
           </label>
           <p>{polyglot.t("home_intelligence.focus_note")}</p>
           <h4>{polyglot.t("home_intelligence.preferences")}</h4>
-          <p>{polyglot.t("home_intelligence.preferences_note")}</p>
+          <p>
+            {polyglot.t("home_intelligence.preferences_note")} {place}
+          </p>
           <PreferencePicker
             controls={controls}
             kind="sources"

@@ -12,7 +12,7 @@ test.use({ essentials: true })
 
 const SETTINGS = { markReadBy: "manually", themeMode: "dark" }
 const STORE = "home-preferences-v1"
-const NOTE = "These apply to Essentials only. They stay on this device until you change them."
+const NOTE = "These apply to Essentials only. They stay until you change them. Kept on this device."
 
 const openTools = async (page) => {
   await page.getByRole("button", { name: "Home tools" }).click()
