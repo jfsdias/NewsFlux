@@ -36,14 +36,14 @@
   content: "";
 }
 
-/* Always 12px: it does not grow over the size of the navigation rail's words. Two lines at most
-   in either language, never cut. */
+/* Always 12px: it does not grow over the size of the navigation rail's words (a bare px grows with
+   the reader's text, see scripts/text-units.js). Two lines at most in either language, never cut. */
 [data-rail-words] .rail-action-word {
   display: block;
   max-inline-size: 100%;
   margin-block-start: 2px;
   color: var(--rail-word-ink, var(--nf-text-primary));
-  font: 400 12px/14px var(--nf-font-ui);
+  font: 400 min(0.75rem, 12px) / min(0.875rem, 14px) var(--nf-font-ui);
   overflow-wrap: anywhere;
   text-align: center;
 }

@@ -226,6 +226,8 @@ const expectCells = async (page, rail, words, where) => {
   return cells
 }
 
+const enlargeText = (page) => page.addStyleTag({ content: "html { font-size: 200% !important }" })
+
 /** The list's cells stand in its 72px gutter; on the open Duo, clear of crease, strip and foot. */
 const expectInGutter = async (page, cells, device, where) => {
   const column = await page
@@ -294,6 +296,9 @@ test("LIST-WORDS-B: the list's rail writes its names, keeps two tools and More, 
       // History has nothing to mark.
       await page.goto("/history")
       await expectCells(page, RAIL, copy.history, `${where} history`)
+      // With the reader's text at 200% the words keep their size: whole, and off the next button.
+      await enlargeText(page)
+      await expectCells(page, RAIL, copy.history, `${where} 200%`)
       await context.close()
     }
   }
