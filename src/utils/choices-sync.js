@@ -349,7 +349,8 @@ const takeKind = (record, kind, items, now) => {
     const { key } = item
     const id = idOf(kind.kind, key)
     const row = record.seen[id]
-    if (row && row[0] >= item.rev) {
+    // Without a `rev` the server never had it, or forgot that it was deleted.
+    if (row && row[0] >= item.rev && item.rev > 0) {
       continue
     }
     const theirs = item.value === null ? undefined : kind.clean(item.value, key)

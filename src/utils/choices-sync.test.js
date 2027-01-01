@@ -519,6 +519,17 @@ test("a value of a later version gives way to a later change made here, and neve
   }
 })
 
+test("an item the server forgot was deleted can be chosen again", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { tints: { 1: "red" } })
+  await phone.sync()
+  server.purge("tint|1")
+  phone.tints.set({ 1: "blue" })
+  assert.equal(await phone.sync(), "done")
+  assert.equal(server.values["tint|1"], "blue")
+})
+
 test("pages are joined before anything is sent", async () => {
   const clock = createClock()
   const server = createChoicesServer({ now: clock.now, pageItems: 2 })
