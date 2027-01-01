@@ -192,8 +192,8 @@
       "refresh": "Refresh",
       "open_site": "Open site",
       "open_site_label": "Open the site of %{title}",
-      "edit_url": "Edit URL",
-      "edit_url_label": "Edit the URL of %{title}",
+      "edit_url": "Edit feed address",
+      "edit_url_label": "Edit feed address of %{title}",
       "disable": "Disable",
       "resume": "Resume",
       "working": "Working...",
@@ -208,7 +208,7 @@
       "resume_success": "%{title} is back on",
       "resume_error": "Could not resume %{title}",
       "result_recovered": "Recovered: the source updated.",
-      "result_still_error": "Still failing. Check the details or the URL.",
+      "result_still_error": "Still failing. Check the details or the feed address.",
       "result_request_failure": "Could not retry. Check your connection.",
       "result_paused": "This source is paused.",
       "result_refreshed": "Refreshed.",
@@ -1162,7 +1162,7 @@
     "remove_feed_success": "Unfollowed source: %{title}",
     "remove_feed_error": "Failed to unfollow source: %{title}",
     "table_title": "Title",
-    "table_url": "URL",
+    "table_url": "Feed address",
     "table_category": "Folder",
     "table_checked_at": "Checked at",
     "table_actions": "Actions",
@@ -1345,12 +1345,16 @@
       "state": {
         "boosted": "Boosted",
         "neutral": "Neutral",
+        "lifted": "A little more",
+        "lowered": "A little less",
         "rarely_opened": "Rarely opened",
         "learning": "Learning"
       },
       "reason": {
         "learning": "Not enough reading yet to learn about this source.",
         "neutral": "You open stories from this source about as often as from your other sources.",
+        "lifted": "You open stories from this source a little more than from your other sources, so Home moves them up slightly.",
+        "lowered": "You open stories from this source a little less than from your other sources, so Home moves them down slightly.",
         "boosted": "You open more of the stories you see from this source than from your other sources.",
         "rarely_opened": "You rarely open the stories you see from this source."
       }

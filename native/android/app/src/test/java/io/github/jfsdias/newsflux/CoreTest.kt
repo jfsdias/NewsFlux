@@ -911,6 +911,14 @@ class SummaryTextTest {
             SummaryText.prompt("t", "x", SummaryText.Length.BRIEF, focus),
         )
         assertTrue(SummaryText.prompt("t", "x", SummaryText.Length.STANDARD).contains("each starting with \"- \""))
+        // Standard and detailed ask for less on a short story, right after the length; brief already says so.
+        val shorter = "If the story is short, write less: one or two sentences and only the points it supports."
+        assertTrue(
+            SummaryText.prompt("t", "x", SummaryText.Length.STANDARD, focus)
+                .contains(". $shorter Give priority to:"),
+        )
+        assertTrue(SummaryText.prompt("t", "x", SummaryText.Length.DETAILED).contains(shorter))
+        assertFalse(SummaryText.prompt("t", "x", SummaryText.Length.BRIEF).contains(shorter))
         assertTrue(SummaryText.condense("part").startsWith("Condense this part of a longer story in at most 90 words."))
         assertTrue(SummaryText.condense("part").endsWith("## Part of the story\npart"))
     }

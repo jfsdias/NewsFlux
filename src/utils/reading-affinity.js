@@ -17,7 +17,14 @@ const SERVER_STATES = Object.freeze({
   preferred: "boosted",
   rarely_opened: "rarely_opened",
 })
-const STATE_ORDER = Object.freeze({ boosted: 0, neutral: 1, rarely_opened: 2, learning: 3 })
+const STATE_ORDER = Object.freeze({
+  boosted: 0,
+  neutral: 1,
+  lifted: 1,
+  lowered: 1,
+  rarely_opened: 2,
+  learning: 3,
+})
 const EXPORT_ROW_KEYS = ["feed_id", "day", "impressions", "opens", "read_to_end", "stars"]
 const DAY = /^\d{4}-\d{2}-\d{2}$/u
 
@@ -30,6 +37,21 @@ export const affinityStateFromServer = (state) => SERVER_STATES[state] ?? "learn
 
 export const affinityReason = (state, polyglot) =>
   polyglot.t(`settings.affinity.reason.${Object.hasOwn(STATE_ORDER, state) ? state : "learning"}`)
+
+// A neutral source whose Home weight sits clearly off 1 is not quite neutral: the page says
+// "A little more" / "A little less" instead. Anything else keeps its state word.
+export const affinityLabelState = (state, weight) => {
+  if (state !== "neutral" || typeof weight !== "number" || !Number.isFinite(weight)) {
+    return state
+  }
+  if (weight >= 1.02) {
+    return "lifted"
+  }
+  if (weight <= 0.98) {
+    return "lowered"
+  }
+  return state
+}
 
 export const describeAffinityWindow = (payload, polyglot) => {
   const days =
@@ -82,6 +104,7 @@ const toRow = (source, feedsById, accountOpenRate, polyglot) => {
     return null
   }
   const state = affinityStateFromServer(valid.state)
+  const label = affinityLabelState(state, valid.weight)
   const title = feedsById.get(String(valid.feed_id))?.title
   const relative = relativeOpenRate(valid.affinity, accountOpenRate, state)
   return {
@@ -102,8 +125,8 @@ const toRow = (source, feedsById, accountOpenRate, polyglot) => {
         : Math.round(
             (Math.min(METER_MAX_RELATIVE, Math.max(0, relative)) / METER_MAX_RELATIVE) * 100,
           ),
-    state,
-    reason: affinityReason(state, polyglot),
+    state: label,
+    reason: affinityReason(label, polyglot),
   }
 }
 

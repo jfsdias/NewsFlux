@@ -13,15 +13,17 @@ object SummaryText {
     const val MAX_TEXT = 24_000
 
     /** How long a summary is, as in the reader's settings. */
-    enum class Length(val shape: String, val tokens: Int) {
-        BRIEF("Write one paragraph of at most 3 short sentences.", 300),
+    enum class Length(val shape: String, val tokens: Int, val shorter: String) {
+        BRIEF("Write one paragraph of at most 3 short sentences.", 300, ""),
         STANDARD(
             "Write 1 or 2 sentences with the main point. Then write 3 to 5 key points, one per line, each starting with \"- \".",
             600,
+            " If the story is short, write less: one or two sentences and only the points it supports.",
         ),
         DETAILED(
             "Write one paragraph of up to 5 sentences. Then write 3 to 5 other facts the paragraph left out, one per line, each starting with \"- \".",
             900,
+            " If the story is short, write less: one or two sentences and only the points it supports.",
         );
 
         companion object {
@@ -77,7 +79,7 @@ object SummaryText {
         } else {
             " Give priority to: ${focus.joinToString("; ") { it.words }}. Leave out any of these the story does not cover."
         }
-        return "Summarize the story below. ${length.shape}$first\n\n## Title\n$title\n\n## Story\n$text"
+        return "Summarize the story below. ${length.shape}${length.shorter}$first\n\n## Title\n$title\n\n## Story\n$text"
     }
 
     fun condense(part: String): String =

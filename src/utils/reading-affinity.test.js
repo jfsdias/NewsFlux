@@ -6,6 +6,7 @@ import Polyglot from "node-polyglot"
 
 import {
   AFFINITY_MIN_IMPRESSIONS,
+  affinityLabelState,
   affinityReason,
   affinityStateFromServer,
   buildAffinityRows as localizedRows,
@@ -72,6 +73,35 @@ test("reason text is one shared function and matches the service wording", () =>
     "You rarely open the stories you see from this source.",
   )
   assert.equal(affinityReason("unknown", en), affinityReason("learning", en))
+})
+
+test("a neutral source with a Home weight clearly off 1 is lifted or lowered", () => {
+  assert.equal(affinityLabelState("neutral", 1.02), "lifted")
+  assert.equal(affinityLabelState("neutral", 1.01), "neutral")
+  assert.equal(affinityLabelState("neutral", 1), "neutral")
+  assert.equal(affinityLabelState("neutral", 0.98), "lowered")
+  assert.equal(affinityLabelState("learning", 1), "learning")
+  assert.equal(affinityLabelState("boosted", 1.3), "boosted")
+  assert.equal(affinityLabelState("neutral", Number.NaN), "neutral")
+  assert.equal(affinityLabelState("neutral"), "neutral")
+  const rows = buildAffinityRows(
+    {
+      account_open_rate: 0.3,
+      sources: [
+        source(1, "neutral", 0.4, { weight: 1.3 }),
+        source(2, "neutral", 0.2, { weight: 0.9 }),
+        source(3, "neutral", 0.3, { weight: 1 }),
+      ],
+    },
+    feeds,
+  )
+  const byId = new Map(rows.map((row) => [row.feedId, row]))
+  assert.equal(byId.get(1).state, "lifted")
+  assert.equal(byId.get(1).reason, en.t("settings.affinity.reason.lifted"))
+  assert.equal(byId.get(2).state, "lowered")
+  assert.equal(byId.get(2).reason, en.t("settings.affinity.reason.lowered"))
+  assert.equal(byId.get(3).state, "neutral")
+  assert.equal(byId.get(3).reason, en.t("settings.affinity.reason.neutral"))
 })
 
 test("rows resolve names from feeds, mark unknown IDs and round counts", () => {
