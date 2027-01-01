@@ -130,7 +130,25 @@ test("NOT-NEWS-3-420: a story the rules missed gets its type from the reader, st
     .locator(`.article-entry-card-shell:has(> a[data-entry-id="701"])`)
     .getByRole("button", { name: /^More actions for/ })
   await menu.tap()
-  await page.getByTestId("story-kind-action").tap()
+  const kindAction = page.getByTestId("story-kind-action")
+  // The menu opens and animates in; a tap before it is settled can land beside the item.
+  await expect(kindAction).toBeVisible()
+  await expect(page.locator(".card-quick-actions-popup")).toHaveClass(/appear-done/)
+  await expect
+    .poll(async () => {
+      const box = await kindAction.boundingBox()
+      if (!box) {
+        return false
+      }
+      const hit = await page.evaluate(
+        ([x, y]) =>
+          document.elementFromPoint(x, y)?.closest('[data-testid="story-kind-action"]') != null,
+        [box.x + box.width / 2, box.y + box.height / 2],
+      )
+      return hit
+    })
+    .toBe(true)
+  await kindAction.tap()
   await expect(page.getByRole("dialog", { name: "What is this story?" })).toBeVisible()
   await expect(kindChoice(page, "news")).toHaveAttribute("aria-current", "true")
   await kindChoice(page, "deal").tap()

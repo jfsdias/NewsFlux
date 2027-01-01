@@ -3,6 +3,7 @@ import process from "node:process"
 import { cards, entryIds } from "./support/app.js"
 import { LANDSCAPE } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
+import { scrollStandsStill } from "./support/touch.js"
 
 /**
  * FEED-TRIAGE — feed triage (repeats of one story in one feed) end to end.
@@ -497,27 +498,51 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
         const element = document.querySelector(selector)
         return element ? element.scrollTop + element.clientHeight >= element.scrollHeight - 1 : true
       }, ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper")
-    // The second page of the list is asked for at the end of the first: that end is only the real
-    // one when nothing arrives for a second.
-    let stepsAtEnd = 0
-    for (let step = 0; step < 300 && seen.size < 150 && stepsAtEnd < 25; step += 1) {
-      await page.mouse.wheel(0, 500)
-      await page.waitForTimeout(40)
-      for (const id of await entryIds(page)) {
-        seen.add(id)
+    // The second page of the list is asked for at the end of the first. That end is only the real
+    // one when the last page has actually been answered: the load-more marker stays at the end of
+    // the list until then (LoadMoreSentinel), and its answer is the one request that carries the
+    // cursor, so wait for both — a marker that flickers away on a re-render is not an answer.
+    let secondPageAnswered = false
+    page.on("response", (response) => {
+      const url = new URL(response.url())
+      if (
+        response.ok() &&
+        url.pathname === "/v1/feeds/91/entries" &&
+        (url.searchParams.has("before_entry_id") || url.searchParams.has("published_before"))
+      ) {
+        secondPageAnswered = true
       }
-      stepsAtEnd = (await atEnd()) ? stepsAtEnd + 1 : 0
+    })
+    await expect(page.locator(".load-more-container")).toBeVisible()
+    const allPagesIn = async () =>
+      secondPageAnswered && (await page.locator(".load-more-container").count()) === 0
+    const nextFrames = () =>
+      page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      )
+    // Walk the list down and back up in steps smaller than the viewport, letting the virtualizer
+    // render each window: a row that never renders is never counted, however fast the wheel turns.
+    const walk = async (delta) => {
+      for (let step = 0; step < 600 && seen.size < 150; step += 1) {
+        await page.mouse.wheel(0, delta)
+        await nextFrames()
+        for (const id of await entryIds(page)) {
+          seen.add(id)
+        }
+        const atLimit =
+          delta > 0
+            ? (await atEnd()) && (await allPagesIn())
+            : await page.evaluate((selector) => {
+                const element = document.querySelector(selector)
+                return element ? element.scrollTop <= 0 : true
+              }, ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper")
+        if (atLimit) {
+          break
+        }
+      }
     }
-    // Final passes: settle at the bottom, then scroll back to the top, collecting throughout.
-    await page.waitForTimeout(200)
-    for (const id of await entryIds(page)) {
-      seen.add(id)
-    }
-    await page.mouse.wheel(0, -100_000)
-    await page.waitForTimeout(300)
-    for (const id of await entryIds(page)) {
-      seen.add(id)
-    }
+    await walk(800)
+    await walk(-800)
     expect(seen.size).toBe(150)
     // Triage ran (large view) but grouped nothing; nothing was hidden or mutated.
     expect(await mock.mutations()).toEqual([])
@@ -564,6 +589,21 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await expect
       .poll(() => mock.readIds())
       .toEqual(expect.arrayContaining([...CHUVA, ...INCENDIO, ...PARAPHRASE]))
+    // The wheel can leave the list still sliding, and a row that passes on the last frames is
+    // batched a moment later: with the list at rest, wait until the mutation log has stopped
+    // growing, so the snapshot below cannot miss a batch still on its way.
+    await scrollStandsStill(page)
+    await expect
+      .poll(
+        async () => {
+          const sent = await mock.mutations()
+          await page.waitForTimeout(150)
+          const now = await mock.mutations()
+          return now.length - sent.length
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(0)
 
     // Reload: the resume affordance appears and restores the position, without any mutation.
     const mutationsBefore = await mock.mutations()

@@ -265,7 +265,7 @@ for (const device of Object.keys(DEVICES)) {
     openApp,
   }) => {
     for (const language of ["en-US", "pt-BR"]) {
-      const { page, errors } = await openCatchUp(openApp, mock, device, {
+      const { context, page, errors } = await openCatchUp(openApp, mock, device, {
         long: true,
         settings: { language },
       })
@@ -306,6 +306,9 @@ for (const device of Object.keys(DEVICES)) {
       }
       await expectFoot(page, `${language} 200%, scrolled to the end`)
       expect(errors).toEqual([])
+      // Close this variant before the next one resets the one mock: a page left open keeps
+      // marking the mock's stories read after the reset (run 53150404101).
+      await context.close()
     }
   })
 }
@@ -405,7 +408,7 @@ for (const device of Object.keys(DEVICES)) {
       { id: "long-200", long: true, language: "en-US", large: true },
     ]
     for (const { id, language, large, long } of variants) {
-      const { page, errors } = await openCatchUp(openApp, mock, device, {
+      const { context, page, errors } = await openCatchUp(openApp, mock, device, {
         long,
         settings: { language },
       })
@@ -420,6 +423,10 @@ for (const device of Object.keys(DEVICES)) {
       expect(seen).toHaveLength(total)
       expectWholePages(seen, id)
       expect(errors).toEqual([])
+      // The next variant resets the one mock (openCatchUp). A page left open keeps marking the
+      // mock's stories read as its pages turn, and those writes can land after the reset and leave
+      // the next variant with nothing unread (run 53150404101), so close this one first.
+      await context.close()
     }
   })
 }

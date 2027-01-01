@@ -217,6 +217,9 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
       await list.evaluate((node) => {
         node.scrollTop = 0
       })
+      // The jump back renders the top rows on a later frame; wait for the group's card to be
+      // there before its button is asked for.
+      await expect(page.locator(`a.article-entry[data-entry-id="${seed.A[0]}"]`)).toBeVisible()
       await showButton(page, 2).click()
       await expectCopies(page, seed.A.slice(1))
       expect(await firstIds(page, 3)).toEqual([seed.A[0], seed.U, seed.B[0]])
