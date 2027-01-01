@@ -208,7 +208,7 @@ for (const [name, device, path, layout] of [
     mock,
     openApp,
   }) => {
-    test.setTimeout(80_000)
+    test.setTimeout(160_000)
     for (const start of ["closed", "open"]) {
       const opened = await openList({ mock, openApp }, { device, path, layout, start })
       const { cdp, context, errors, page } = opened

@@ -20,7 +20,7 @@ import { createMagazineSession } from "@/utils/feed-magazine"
 import layOutPages, { createFoldPagesSession, getFoldPageHeight } from "@/utils/fold-pages"
 import { notePlace, putBack } from "@/utils/fold-place"
 import { getListColumns } from "@/utils/list-views"
-import { announcePageScroll } from "@/utils/page-scroll"
+import { announcePageScroll, SCROLL_INPUTS } from "@/utils/page-scroll"
 import { getPinnedBarHeight } from "@/utils/pinned-bar"
 
 // Column and Card lay their entries out in rows of one to three cards.
@@ -298,7 +298,7 @@ const useArticleListLayout = ({
   const heldAnchorRef = useRef(null)
   const captureFrameRef = useRef(null)
   const restoreFrameRef = useRef(null)
-  const holdFrameRef = useRef(null)
+  const holdRef = useRef(null)
   // Scrolls to a story's row as the rows are arranged now.
   const showEntryRef = useRef(null)
 
@@ -366,21 +366,26 @@ const useArticleListLayout = ({
   // Puts the noted headline back at its height in each frame while the new rows are measured.
   const holdPlace = useCallback(
     (place) => {
-      cancelFrame(holdFrameRef.current)
+      holdRef.current?.abort()
+      const hold = new AbortController()
+      const { signal } = hold
+      holdRef.current = hold
       place.isMoving = true
       place.isHeld = true
-      // The reader's own scroll ends it.
-      const hold = new AbortController()
-      for (const input of ["touchmove", "wheel"]) {
-        const end = { passive: true, signal: hold.signal }
-        globalThis.addEventListener(input, () => hold.abort(), end)
+      // What the reader does next ends it.
+      for (const input of SCROLL_INPUTS) {
+        globalThis.addEventListener(input, () => hold.abort(), { passive: true, signal })
       }
+      let frame = null
       let frames = 0
+      signal.addEventListener("abort", () => {
+        cancelFrame(frame)
+        place.isMoving = false
+      })
       const step = () => {
         const scroller = scrollRootElementRef.current ?? scrollRootRef.current
         frames += 1
-        place.isMoving = frames < HOLD_FRAMES && !hold.signal.aborted
-        if (!place.isMoving) {
+        if (frames === HOLD_FRAMES) {
           hold.abort()
           return
         }
@@ -389,9 +394,9 @@ const useArticleListLayout = ({
           announcePageScroll(scroller)
           showEntryRef.current?.(place.entryId)
         }
-        holdFrameRef.current = requestFrame(step)
+        frame = requestFrame(step)
       }
-      holdFrameRef.current = requestFrame(step)
+      frame = requestFrame(step)
     },
     [scrollRootRef],
   )
@@ -517,6 +522,7 @@ const useArticleListLayout = ({
     globalThis.addEventListener?.("resize", updateColumnCount)
     return () => {
       globalThis.removeEventListener?.("resize", updateColumnCount)
+      column?.removeEventListener("transitionend", scheduleAnchorCapture)
     }
   }, [
     captureVisibleAnchor,
@@ -640,7 +646,7 @@ const useArticleListLayout = ({
       if (restoreFrameRef.current !== null) {
         restoreFrameRef.current.cancelled = true
       }
-      cancelFrame(holdFrameRef.current)
+      holdRef.current?.abort()
     },
     [],
   )

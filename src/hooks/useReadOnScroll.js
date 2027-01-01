@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
 
 import { markEntriesAsRead } from "@/hooks/useEntryActions"
-import { PAGE_SCROLL_EVENT } from "@/utils/page-scroll"
+import { PAGE_SCROLL_EVENT, SCROLL_INPUTS } from "@/utils/page-scroll"
 
 const READ_UPDATE_BATCH_DELAY_MS = 50
 
 // How long the rows may take to find their places after stories left the list.
 const LIST_SETTLE_MS = 300
-// What the reader does to scroll; each comes before the scroll itself.
-const SCROLL_INPUTS = ["wheel", "touchmove", "pointerdown", "keydown"]
 const VISIBLE_SHARE = 0.2
 // A story that leaves the screen later than this after the last scroll was moved by the page.
 const SCROLL_RECENT_MS = 500
