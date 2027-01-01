@@ -369,19 +369,27 @@ const useArticleListLayout = ({
       cancelFrame(holdFrameRef.current)
       place.isMoving = true
       place.isHeld = true
+      // The reader's own scroll ends it.
+      const hold = new AbortController()
+      for (const input of ["touchmove", "wheel"]) {
+        const end = { passive: true, signal: hold.signal }
+        globalThis.addEventListener(input, () => hold.abort(), end)
+      }
       let frames = 0
       const step = () => {
         const scroller = scrollRootElementRef.current ?? scrollRootRef.current
         frames += 1
+        place.isMoving = frames < HOLD_FRAMES && !hold.signal.aborted
+        if (!place.isMoving) {
+          hold.abort()
+          return
+        }
         // The rows can be laid out again after the jump to the story (a page's height changed).
         if (!putBack(scroller, place) && frames % HOLD_RETRY === 0) {
           announcePageScroll(scroller)
           showEntryRef.current?.(place.entryId)
         }
-        place.isMoving = frames < HOLD_FRAMES
-        if (place.isMoving) {
-          holdFrameRef.current = requestFrame(step)
-        }
+        holdFrameRef.current = requestFrame(step)
       }
       holdFrameRef.current = requestFrame(step)
     },

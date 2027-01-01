@@ -90,14 +90,14 @@ const resize = async (page, cdp, device, posture) => {
   })
 }
 
-const settle = (page) =>
+const settle = (page, frames = 36) =>
   page.evaluate(
-    () =>
+    (count) =>
       new Promise((resolve) => {
-        const next = (frames) =>
-          requestAnimationFrame(() => (frames > 1 ? next(frames - 1) : resolve()))
-        next(36)
+        const next = (left) => requestAnimationFrame(() => (left > 1 ? next(left - 1) : resolve()))
+        next(count)
       }),
+    frames,
   )
 
 const position = (page, id) =>
@@ -228,6 +228,19 @@ for (const [name, device, path, layout] of [
           )
         }
       }
+      // The reader scrolls while the rows are still being measured: the list goes with them. One
+      // push is not enough: the virtualizer's own jump to the row lasts up to 150 ms.
+      const { first } = await position(page)
+      const { width, height } = device[other]
+      await page.mouse.move(width / 4, height / 2)
+      await resize(page, cdp, device, other)
+      for (let push = 0; push < 5; push += 1) {
+        await page.mouse.wheel(0, 120)
+        await settle(page, 3)
+      }
+      await settle(page)
+      const { anchor } = await position(page, first.id)
+      expect(anchor === null || Math.abs(anchor.y - first.y) > 100, `${start}: scrolled`).toBe(true)
       expect(errors).toEqual([])
       await context.close()
     }

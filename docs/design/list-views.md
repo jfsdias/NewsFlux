@@ -167,7 +167,8 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 - **Folding keeps the place** [2027-01-01]. When the phone folds or unfolds, the first story whose
   headline was whole below the pinned bar is still whole below it, at the same height where the
   layout allows it, and back at exactly that height when folded back. On two columns another story
-  may stand beside or above it. The place holds through fold after fold until the list is scrolled.
+  may stand beside or above it. The place holds through fold after fold until the list is scrolled,
+  which ends it at once.
   The top of the list stays the top, and an open story keeps its own rules (`src/utils/fold-place.js`).
 
 ## Column
