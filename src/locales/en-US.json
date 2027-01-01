@@ -208,7 +208,7 @@
       "resume_success": "%{title} is back on",
       "resume_error": "Could not resume %{title}",
       "result_recovered": "Recovered: the source updated.",
-      "result_still_error": "Still failing. Check the details or the URL.",
+      "result_still_error": "Still failing. Check the details or the feed address.",
       "result_request_failure": "Could not retry. Check your connection.",
       "result_paused": "This source is paused.",
       "result_refreshed": "Refreshed.",

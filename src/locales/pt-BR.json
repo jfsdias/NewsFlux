@@ -208,7 +208,7 @@
       "resume_success": "%{title} voltou a ser verificada",
       "resume_error": "Não foi possível retomar %{title}",
       "result_recovered": "Recuperada: a fonte foi atualizada.",
-      "result_still_error": "Continua falhando. Veja os detalhes ou a URL.",
+      "result_still_error": "Continua falhando. Veja os detalhes ou o endereço do feed.",
       "result_request_failure": "Não foi possível tentar novamente. Verifique sua conexão.",
       "result_paused": "Esta fonte está pausada.",
       "result_refreshed": "Atualizada.",

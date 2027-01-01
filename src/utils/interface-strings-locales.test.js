@@ -121,6 +121,7 @@ const FEED_ADDRESS_KEYS = [
   "sources.attention.edit_url_label",
   "sources.attention.error.gone",
   "sources.attention.error.invalid_feed",
+  "sources.attention.result_still_error",
 ]
 
 for (const locale of ["en-US", "pt-BR"]) {
