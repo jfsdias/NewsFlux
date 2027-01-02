@@ -115,13 +115,6 @@
 /* "Highlights" is the widest word of the rail: the item is wider so the word keeps clear of the edges. */
 .medium-navigation-item[data-nav-key="highlights"] {
   width: 72px;
-  min-height: 62px;
-  padding: 0 4px;
-}
-
-.medium-navigation-item[data-nav-key="highlights"] .medium-navigation-label {
-  overflow-wrap: anywhere;
-  text-wrap: balance;
 }
 
 .medium-navigation-badge {

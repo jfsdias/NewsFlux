@@ -242,7 +242,7 @@ const captureHighlightsNavigation = async (openApp) => {
               '.custom-menu-link[href="/starred"] + .custom-menu-link[href="/highlights"]',
             )
     await expect(selected).toHaveAttribute("aria-current", "page")
-    await expect(selected).toHaveAccessibleName("Highlights & Notes")
+    await expect(selected).toHaveAccessibleName(width < 993 ? "Highlights" : "Highlights & Notes")
     await page.screenshot({
       path: test.info().outputPath(`nav-${name}.png`),
       animations: "disabled",
@@ -297,10 +297,11 @@ test("BAR-PICK-3: toggling a row in the Bottom bar picker changes the bar and su
   await closeSettings(page, reopened.dialog)
   expect(await navKeys(page)).toEqual(["home", "starred", "highlights", "sources"])
 
-  const highlightsTab = page.getByRole("button", { name: highlightsLabel, exact: true })
+  const highlightsTab = page.getByRole("button", { name: "Highlights", exact: true })
   await highlightsTab.tap()
   await expect(page).toHaveURL(/\/highlights$/)
   await expect(highlightsTab).toHaveAttribute("aria-current", "page")
+  // One line, like the other names of the bar.
   const labelFits = await highlightsTab.locator(".compact-nav-label").evaluate((label) => {
     const tab = label.closest("button").getBoundingClientRect()
     const bar = label.closest(".compact-nav-items").getBoundingClientRect()
@@ -337,7 +338,7 @@ test("BAR-PICK-3: toggling a row in the Bottom bar picker changes the bar and su
     await expect(rail.locator(".navigation-unread-dot").first()).toHaveCSS("width", "8px")
     await expect(rail).not.toContainText(/\d/)
     const highlightsLink = wide.getByTestId("medium-nav-highlights")
-    await expect(highlightsLink).toHaveAccessibleName(highlightsLabel)
+    await expect(highlightsLink).toHaveAccessibleName("Highlights")
     await expect(wide.locator(".entry-list a.article-entry").first()).toBeVisible()
     await expect(wide.locator(".list-title-count")).toHaveCount(0)
     await wide.screenshot({ path: test.info().outputPath(`hidden-rail-${width}.png`) })

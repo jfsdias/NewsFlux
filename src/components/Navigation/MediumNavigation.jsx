@@ -125,7 +125,7 @@ const MediumNavigation = () => {
     },
     {
       key: COMPACT_NAV_DESTINATIONS.HIGHLIGHTS,
-      label: polyglot.t("highlights.title"),
+      label: polyglot.t("sidebar.highlights"),
       Icon: IconHighlight,
       to: "/highlights",
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.HIGHLIGHTS,
