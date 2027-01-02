@@ -7,7 +7,7 @@ through a bounded, per-account fair queue, because one inference request keeps t
 long time. Near-duplicates and affinity only compare title vectors, so they have a queue of their
 own and do not need the ranking's place. /v1/triage-review uses the same auth and Origin checks, but talks to the LiteLLM gateway
 (concurrency 1, 30 s timeout) instead of the queue. /v1/same-story reads the authenticated
-owner's in-memory links without inference.
+owner's in-memory links without inference: the copies of `ids`, or what came after the stories of `follow`.
 
 Ranking runs on a similarity profile: the client may pass a `profile` id in the request body, but only
 one the server declares in GET /v1/profiles; without one it gets the deployment's default. When
@@ -81,6 +81,7 @@ from services.story_ranker.core import (
     near_duplicate_min_cosine,
     rank_story_candidates,
 )
+from services.story_ranker.follow import validate_follow
 from services.story_ranker.same_story import validate_ids
 from services.story_ranker.profiles import (
     REASON_INFERENCE_FAILED,
@@ -511,13 +512,17 @@ def make_handler(
                 return
 
             if self.path == "/v1/same-story":
+                following = isinstance(payload, dict) and "follow" in payload
                 try:
-                    ids = validate_ids(payload)
+                    ids = validate_follow(payload) if following else validate_ids(payload)
                 except AffinityValidationError as exc:
                     self._write_json(HTTPStatus.BAD_REQUEST, {"reason_code": exc.reason_code})
                     return
                 index = background.index if background else None
-                answer = index.answer(principal.user_id, ids) if index else {"available": False, "reason_code": "INDEX_OFF"}
+                if index is None:
+                    answer = {"available": False, "reason_code": "INDEX_OFF"}
+                else:
+                    answer = (index.follow if following else index.answer)(principal.user_id, ids)
                 self._write_json(HTTPStatus.OK, answer)
                 return
 

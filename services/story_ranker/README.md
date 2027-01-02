@@ -292,6 +292,15 @@ restart. Nothing is written to Miniflux.
   many entries of other feeds have a cosine of at least 0.75 with that title: on a subject that dozens of headlines repeat,
   a high score says little; it is counted for every entry before the first score. `pending` are ids not compared yet, `complete` says that none is left. The caller decides what
   counts as the same story.
+- **What came after a story.** `{"follow": [1]}` at the same address (1 to 10 ids) gives
+  `{"available", "complete", "stories": {"<id>": {"chapters": [{"id", "feed_id", "published_at", "title"}]}}, "persistent_state": false}`:
+  the later pieces of each story, oldest first, the newest 50. No model runs and nothing is kept: the answer is worked out
+  from the week as it stands (`follow.py`; about 0.1 s for 6,000 real titles). A piece joins when it has a link of at least 3.0 to
+  one gathered before it, or, in any feed, when it shares two rare words with the first title (a word that at most 1 title in
+  150 has, or 5 in a small week) and a cosine of at least 0.55. Copies of the same news are in it too. A story whose first
+  piece left the week is absent from `stories`. Measured on two sets judged by hand (15 stories
+  each, some in both), in weeks of 700 to 4,300 real headlines: 199 of 287 later pieces found, 5 wrong. What it misses most is
+  a wide subject whose first title has one name only; titles without spaces between words join by their links alone.
 - **Whose.** Only the key's account gets an answer; another one gets `{"available": false, "reason_code": "OTHER_ACCOUNT"}`.
   Without the key file, or with a default profile that is not local, the code is `INDEX_OFF`; until the first turn after a
   start has read the account, `INDEX_STARTING`.

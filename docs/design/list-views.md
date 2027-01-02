@@ -197,7 +197,8 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 - **Each tab keeps its place** [lead, 2027-01-02]. Leaving Home, Today, All, Saved, History,
   Highlights, Sources, a source or a folder and coming back in the same session puts the story that
   was at the top of the reading area back at the same height below the pinned bar, on the same list
-  (same stories, filters, order and columns), with nothing asked of the server. The bar itself may
+  (same stories, filters, order and columns), with nothing asked of the server. It is there from the
+  first frame that is seen: rows measured afterwards do not move it. The bar itself may
   come back open. A list left at its top is asked for again, and shows what is new; Home there keeps
   its edition while it is not old. A tab starts at its top instead once a list was marked read as a
   whole or refreshed by the reader, the filter or order changed, Home began another edition, the reader signed
