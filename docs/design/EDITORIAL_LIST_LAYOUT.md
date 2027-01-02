@@ -116,9 +116,10 @@ never ends a column.
 - **Stories keep page and side** while the list is open: read, saved, a late photo, more stories
   loaded. New ones complete the right column of a short last page, without moving the ones there, or
   start other pages. A story that the reader takes away (muted, "Not news") leaves the others in their
-  column and its room empty, and one that comes back takes its place and its shape again. A new scope, other page widths or another text
-  size lay the list out again; back at the same widths (a story closes, the phone opens again) the
-  stories are where they were.
+  column and its room empty, and one that comes back takes its place and its shape again. A new
+  scope, other page widths or another text size lay the list out again. A text-size change also
+  recalculates the cuts when the app returns to the screen at the same width. Back at the same
+  widths and text size, the stories are where they were.
 - **Stories that arrive among the others** ("This is news", a source restored after a refresh) join
   the column of the story before them. If that leaves the page uneven or too tall, it is laid out
   again, with as few of the pages after it as it takes to end level; the rest stays. So is a short

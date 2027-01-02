@@ -30,7 +30,11 @@ if (
     root.append(probe)
     const scale = bodyScale(Number.parseFloat(getComputedStyle(probe).fontSize))
     probe.remove()
-    root.style.fontSize = scale > 1 ? `${16 * scale}px` : ""
+    const fontSize = scale > 1 ? `${16 * scale}px` : ""
+    if (root.style.fontSize !== fontSize) {
+      root.style.fontSize = fontSize
+      globalThis.dispatchEvent(new Event("nf-root-font-size-change"))
+    }
   }
   updateScale()
   document.addEventListener("visibilitychange", () => {

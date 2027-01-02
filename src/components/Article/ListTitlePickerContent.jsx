@@ -273,6 +273,12 @@ const ListTitlePickerContent = ({
   const scrollRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const groupsRef = useRef(/** @type {HTMLDivElement | null} */ (null))
 
+  useLayoutEffect(() => {
+    if (!isCompact && !touchUi && showSearch) {
+      searchInputRef.current?.focus({ preventScroll: true })
+    }
+  }, [isCompact, searchInputRef, showSearch, touchUi])
+
   // The results of a search start at the top; without one, the current row is in sight.
   const searchText = query.trim()
   useLayoutEffect(() => {

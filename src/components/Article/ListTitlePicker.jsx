@@ -2,10 +2,8 @@ import { Popover } from "@arco-design/web-react"
 import { IconDown } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { Suspense, useCallback, useEffect, useId, useRef, useState } from "react"
 import { useNavigate } from "react-router"
-
-import ListTitlePickerContent from "./ListTitlePickerContent"
 
 import HomeSheet from "@/components/Home/HomeSheet"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -14,8 +12,13 @@ import useWindowClass from "@/hooks/useWindowClass"
 import bookFoldState from "@/store/bookFoldState"
 import { visibleCategoriesState, visibleFeedsState } from "@/store/dataState"
 import { getCrease } from "@/utils/book-fold"
+import scheduleWhenIdle from "@/utils/idle-callback"
+import createLateComponent from "@/utils/late-component"
 import { shouldShowPickerSearch } from "@/utils/pinned-sources"
 import { isTouchUi } from "@/utils/window-class"
+
+// Not part of the first screen: loaded when the browser is idle, or at a tap made before that.
+const ListTitlePickerContent = createLateComponent(() => import("./ListTitlePickerContent"))
 
 // One width for every query, so the popover does not resize while typing. From the title beside the
 // navigation rail it also ends before the crease of a Fold held flat (x = 466 of 933), which the
@@ -96,6 +99,11 @@ const ListTitlePicker = ({ className = "list-title", current, title }) => {
     }
   }, [bookFold])
 
+  useEffect(
+    () => scheduleWhenIdle(() => void ListTitlePickerContent.preload().catch(() => null)),
+    [],
+  )
+
   const open = () => {
     setOpenings((count) => count + 1)
     layOutPopover()
@@ -137,11 +145,12 @@ const ListTitlePicker = ({ className = "list-title", current, title }) => {
       return
     }
     const frame = globalThis.requestAnimationFrame(() => {
-      const target = !touchUi && showSearch ? searchInputRef.current : dialogRef.current
-      target?.focus({ preventScroll: true })
+      if (!dialogRef.current?.contains(document.activeElement)) {
+        dialogRef.current?.focus({ preventScroll: true })
+      }
     })
     return () => globalThis.cancelAnimationFrame(frame)
-  }, [popoverVisible, showSearch, touchUi])
+  }, [popoverVisible])
 
   // The window or its fold changed while the popover is open.
   useEffect(() => {
@@ -156,17 +165,20 @@ const ListTitlePicker = ({ className = "list-title", current, title }) => {
     }
   }, [layOutPopover, popoverVisible])
 
-  const content = (
-    <ListTitlePickerContent
-      key={openings}
-      current={current}
-      id={pickerId}
-      isCompact={isCompact}
-      searchInputRef={searchInputRef}
-      showSearch={showSearch}
-      touchUi={touchUi}
-      onSelect={handleSelect}
-    />
+  // Kept while the picker closes, so that it does not leave empty.
+  const content = openings > 0 && (
+    <Suspense fallback={<span role="status">{polyglot.t("home_page.loading")}</span>}>
+      <ListTitlePickerContent
+        key={openings}
+        current={current}
+        id={pickerId}
+        isCompact={isCompact}
+        searchInputRef={searchInputRef}
+        showSearch={showSearch}
+        touchUi={touchUi}
+        onSelect={handleSelect}
+      />
+    </Suspense>
   )
 
   return (

@@ -115,3 +115,30 @@ test("globally visible lists leave out feeds hidden directly or through their ca
     [1, 2, 3, 4],
   )
 })
+
+test("reads only the fields needed by the query", () => {
+  const reads = { content: 0, published_at: 0, changed_at: 0 }
+  const rows = [1, 2].map((id) => ({
+    id,
+    get content() {
+      reads.content += 1
+      return "<p>Story</p>"
+    },
+    get published_at() {
+      reads.published_at += 1
+      return at(id)
+    },
+    get changed_at() {
+      reads.changed_at += 1
+      return at(id)
+    },
+  }))
+  const run = (params) => runEntryQuery(rows, parseEntryQuery(`/v1/entries?${params}`))
+
+  assert.deepEqual(ids(run("order=id&search=%20")), [2, 1])
+  assert.deepEqual(reads, { content: 0, published_at: 0, changed_at: 0 })
+  assert.deepEqual(ids(run("order=published_at")), [2, 1])
+  assert.deepEqual(reads, { content: 0, published_at: 2, changed_at: 0 })
+  assert.deepEqual(ids(run(`order=id&changed_after=${seconds(1)}&search=story`)), [2])
+  assert.deepEqual(reads, { content: 1, published_at: 2, changed_at: 2 })
+})

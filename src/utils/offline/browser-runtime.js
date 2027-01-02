@@ -12,7 +12,7 @@ import { takeRecentSnapshot } from "@/apis/offline-snapshot"
 import { callNative, nativeBridge } from "@/platform/bridge"
 import phonePicture from "@/platform/pictures"
 import { authState } from "@/store/authState"
-import { setActiveContent, setEntries } from "@/store/contentState"
+import { contentState, setActiveContent, setEntries } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
 import {
   offlineState,
@@ -31,6 +31,39 @@ const storageManager = globalThis.navigator?.storage
 const isInstalledApp = () =>
   globalThis.navigator?.standalone === true ||
   Boolean(globalThis.matchMedia?.("(display-mode: standalone)").matches)
+
+const correctEntries = (fieldsById) => {
+  // Replace just the corrected fields, leaving an open reader's content and position alone.
+  batch(() => {
+    setActiveContent((entry) => {
+      const fields = fieldsById.get(entry?.id)
+      return fields ? { ...entry, ...fields } : entry
+    })
+    setEntries((entries) => patchEntries(entries, fieldsById))
+  })
+}
+
+const refreshVisibleOfflineEntries = async (loadEntries) => {
+  if (!offlineState.get().servedOffline) {
+    return
+  }
+  const stored = await loadEntries()
+  if (!offlineState.get().servedOffline) {
+    return
+  }
+
+  const { activeContent, entries } = contentState.get()
+  const changed = new Map()
+  for (const story of [...entries, activeContent]) {
+    const entry = stored.get(story?.id)
+    if (entry && (story.status !== entry.status || story.starred !== entry.starred)) {
+      changed.set(entry.id, { status: entry.status, starred: entry.starred })
+    }
+  }
+  if (changed.size > 0) {
+    correctEntries(changed)
+  }
+}
 
 const browser = {
   openStore: () => openIndexedDbStore(globalThis.indexedDB),
@@ -68,16 +101,8 @@ const browser = {
     shouldPersist: isInstalledApp,
   },
   publish: {
-    correctEntries: (fieldsById) => {
-      // Replace just the corrected fields, leaving an open reader's content and position alone.
-      batch(() => {
-        setActiveContent((entry) => {
-          const fields = fieldsById.get(entry?.id)
-          return fields ? { ...entry, ...fields } : entry
-        })
-        setEntries((entries) => patchEntries(entries, fieldsById))
-      })
-    },
+    correctEntries,
+    refreshVisibleOfflineEntries,
     setAvailable: setOfflineAvailable,
     setPending: (changesByEntryId) => {
       rememberWaitingChanges(changesByEntryId.size > 0)
@@ -94,7 +119,18 @@ const browser = {
   },
 }
 
-const createBrowserRuntime = (getWaitingChanges) =>
-  createOfflineRuntime({ ...browser, getWaitingChanges })
+const createBrowserRuntime = (getWaitingChanges) => {
+  const changeChannel =
+    globalThis.indexedDB && typeof BroadcastChannel === "function"
+      ? new BroadcastChannel("newsflux-offline-copy")
+      : null
+  const runtime = createOfflineRuntime({ ...browser, changeChannel, getWaitingChanges })
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      void runtime.checkCopyRevision().catch(() => null)
+    }
+  })
+  return runtime
+}
 
 export default createBrowserRuntime

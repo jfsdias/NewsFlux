@@ -132,6 +132,21 @@ for (const [id, device] of [
     // From "All": every folder closed, each with its own button of 44px and a down arrow.
     await expect(menu(page).locator(".list-title-picker-expand")).toHaveCount(4)
     expect(await openFolders(page)).toEqual([])
+    if (id === "air") {
+      // The sheet goes down with its rows in it, not empty.
+      await page.evaluate(() => {
+        globalThis.rowsOnTheWayDown = new Promise((resolve) => {
+          const count = () => resolve(document.querySelectorAll(".list-title-picker-expand").length)
+          const waitOneFrame = () => requestAnimationFrame(count)
+          const options = { capture: true, once: true }
+          addEventListener("keydown", () => requestAnimationFrame(waitOneFrame), options)
+        })
+      })
+      await page.keyboard.press("Escape")
+      expect(await page.evaluate(() => globalThis.rowsOnTheWayDown)).toBe(4)
+      await expect(menu(page)).toBeHidden()
+      await openMenu(page)
+    }
     await expect(folderSources(page)).toHaveCount(0)
     const kitchen = expander(page, "Kitchen")
     await expect(kitchen).toHaveAttribute("aria-expanded", "false")

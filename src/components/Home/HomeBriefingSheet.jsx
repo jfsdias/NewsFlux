@@ -1,12 +1,14 @@
 import { IconDown, IconUp } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { useId, useState } from "react"
+import { useId, useMemo, useState } from "react"
 
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import TimeLabel from "@/components/ui/TimeLabel"
+import useSourceNames from "@/hooks/useHomeSourceNames"
 import useWindowClass from "@/hooks/useWindowClass"
 import bookFoldState from "@/store/bookFoldState"
+import { buildHomeBriefingView, indexEntriesById } from "@/utils/home-briefing-view"
 
 import "./HomeBriefing.css"
 
@@ -184,8 +186,8 @@ const BriefingStory = ({
  */
 const HomeBriefingSheet = ({
   articleActivation,
-  briefing,
-  entriesById,
+  items,
+  now,
   onClose,
   open,
   polyglot,
@@ -195,6 +197,17 @@ const HomeBriefingSheet = ({
   const { isMedium } = useWindowClass()
   const bookPage = isMedium && bookFold ? bookFold : null
   const [navigated, setNavigated] = useState(false)
+  // The briefing uses the same items and time as Essentials.
+  const resolveSource = useSourceNames()
+  const briefing = useMemo(
+    () =>
+      buildHomeBriefingView(items, {
+        now,
+        resolveSourceName: (entry) => resolveSource(entry).name,
+      }),
+    [items, now, resolveSource],
+  )
+  const entriesById = useMemo(() => indexEntriesById(items), [items])
   const title = polyglot.t("home_page.essentials_briefing_title")
   return (
     <AccessibleModal

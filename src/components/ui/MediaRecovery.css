@@ -1,3 +1,7 @@
+.media-recovery-frame {
+  display: grid;
+}
+
 /* A media that cannot be played: the player stays, unseen, to hold its place, and the notice lies
    over it in the same grid cell. Where the words need more room than the player had (an audio line,
    large text), the cell grows instead of hiding them. */

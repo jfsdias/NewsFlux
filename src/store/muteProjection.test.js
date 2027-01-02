@@ -48,6 +48,7 @@ const {
   displayedEntriesState,
   mutedProjectionState,
   resetContent,
+  setActiveContent,
   setArticleListSource,
   setEntries,
 } = await load("store/contentState.js")
@@ -139,4 +140,24 @@ test("the settings backup carries active mutes and old backups leave them alone"
   delete legacy.data.mutes
   applySettingsBackup(parseSettingsBackup(JSON.stringify(legacy)))
   assert.equal(muteState.get().length, 1)
+})
+
+test("opening and closing a story reuse the mute projection until a list input changes", () => {
+  start()
+  addMuteRule({ kind: "word", term: "storm", duration: "week" })
+  const projection = mutedProjectionState.get()
+  assert.deepEqual(
+    projection.visible.map(({ id }) => id),
+    [2, 3],
+  )
+  setActiveContent(entries[1])
+  assert.equal(mutedProjectionState.get(), projection)
+  setActiveContent(null)
+  assert.equal(mutedProjectionState.get(), projection)
+
+  setArticleListSource({ from: "history", id: null })
+  assert.equal(mutedProjectionState.get().visible, entries)
+  setArticleListSource({ from: "all", id: null })
+  muteClockState.set(muteState.get()[0].expiresAt + 1)
+  assert.equal(mutedProjectionState.get().visible, entries)
 })

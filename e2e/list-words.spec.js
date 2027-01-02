@@ -340,14 +340,19 @@ test("LIST-WORDS-B: the list's rail writes its names, keeps two tools and More, 
   await expect(plain.page.locator(`${RAIL} .rail-action-word:visible`)).toHaveCount(0)
   const discs = plain.page.locator(`${RAIL} :is(.list-rail-button, .nf-undo-slot):visible`)
   await expect(discs).toHaveCount(8)
-  // All at once: the date button is replaced when its picker has loaded.
-  const sizes = await discs.evaluateAll((nodes) =>
-    nodes.map((node) => {
-      const { height, width } = node.getBoundingClientRect()
-      return `${width}x${height}`
-    }),
-  )
-  expect(new Set(sizes)).toEqual(new Set(["48x48"]))
+  // Asked again until it holds: the date button is replaced once, when its picker has loaded, and a
+  // button replaced between the look for it and its measure is 0 by 0.
+  await expect
+    .poll(async () => {
+      const sizes = await discs.evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { height, width } = node.getBoundingClientRect()
+          return `${width}x${height}`
+        }),
+      )
+      return [...new Set(sizes)]
+    })
+    .toEqual(["48x48"])
   await plain.context.close()
 
   // The choice stored under the old key: all seven was nobody's, a smaller set stays.

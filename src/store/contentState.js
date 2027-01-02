@@ -83,13 +83,15 @@ export const articleHeadingsState = selectStore(activeContentState, (activeConte
 // entries stay in `contentState` so paging, read state and counts reconcile with the server.
 // Starred and History are what the user saved or read on purpose, so mutes do not apply there.
 export const mutedProjectionState = computed(
-  [contentState, muteState, muteScopeState, muteClockState],
-  (content, mutes, scope, now) =>
-    partitionMutedEntries(
-      content.entries,
-      ["starred", "history"].includes(content.infoFrom) ? [] : mutes,
-      { now, scope },
-    ),
+  [
+    selectStore(contentState, ({ entries }) => entries),
+    selectStore(contentState, ({ infoFrom }) => !["starred", "history"].includes(infoFrom)),
+    muteState,
+    muteScopeState,
+    muteClockState,
+  ],
+  (entries, applies, mutes, scope, now) =>
+    partitionMutedEntries(entries, applies ? mutes : [], { now, scope }),
 )
 
 // What is not news leaves the list here: gathered at its end, or hidden, as the reader chose for each

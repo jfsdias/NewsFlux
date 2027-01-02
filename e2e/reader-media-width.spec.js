@@ -27,7 +27,11 @@ const STORY = [
   "<p>End of the story.</p>",
 ].join("")
 
-const openStory = async (openApp, mock, { width, height, immersive, edgeToEdge = false }) => {
+const openStory = async (
+  openApp,
+  mock,
+  { width, height, immersive, edgeToEdge = false, offline = false },
+) => {
   const { context, page } = await openApp({
     path: null,
     width,
@@ -39,6 +43,11 @@ const openStory = async (openApp, mock, { width, height, immersive, edgeToEdge =
       edgeToEdgeImages: edgeToEdge,
     },
   })
+  if (offline) {
+    await context.addInitScript(() => {
+      Object.defineProperty(navigator, "onLine", { configurable: true, value: false })
+    })
+  }
   const entry = await mock.json("/v1/entries/1")
   // The first photo opens the immersive story, above the text.
   const content = `<figure>${photo("opening")}</figure>${STORY}`
@@ -145,5 +154,19 @@ for (const { id, width, height, immersive } of [
     await last.evaluate((node) => node.scrollIntoView({ inline: "end", block: "center" }))
     expect(await rightEdge(last)).toBeLessThanOrEqual(await rightEdge(table))
     await expectNoSidewaysRoom(page)
+
+    if (id === "READER-MEDIA-2-420") {
+      const firstOffline = await openStory(openApp, mock, {
+        width,
+        height,
+        immersive,
+        offline: true,
+      })
+      await firstOffline.getByText("End of the story.").scrollIntoViewIfNeeded()
+      await expect(
+        firstOffline.getByText("You're offline. This video plays when you're back."),
+      ).toBeVisible()
+      await expect(firstOffline.getByRole("button", { name: "Try again" })).toBeVisible()
+    }
   })
 }

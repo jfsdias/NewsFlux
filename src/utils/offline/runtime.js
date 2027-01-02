@@ -5,12 +5,15 @@ import {
   mergeEntryChange,
   planSettlement,
 } from "./action-queue"
+import createCopyRevision from "./copy-revision"
 import { getGloballyHiddenFeedIds, parseEntryQuery, runEntryQuery } from "./entry-query"
 import createImageSync from "./image-sync"
 import { keepOnlyWaiting, takeKept } from "./kept"
 import { toKeptEntry, toKeptSnapshot } from "./private-fields"
+import recount from "./recount"
 import createReplay from "./replay"
 import { COUNTERS_PATH, isKeepable, OFFLINE_SNAPSHOT_PATHS, requestLists } from "./server-lists"
+import describeCopy from "./summary"
 import { createTakenChanges, withOwnChange } from "./taken-changes"
 
 import { validateMinifluxEntryList } from "@/utils/miniflux-response-validation"
@@ -20,6 +23,7 @@ import { createOfflineUnavailableError } from "@/utils/safe-request-error"
 // belongs to the current one, and wipes it when it does not (another account or server).
 const createOfflineRuntime = ({
   openStore,
+  changeChannel,
   imageCache,
   api,
   getSessionKey,
@@ -41,22 +45,26 @@ const createOfflineRuntime = ({
   let account = null
   let entries = null
   let records = new Map()
+  // The revision of each, by entry ID, as this tab knew them when it last acted. What the others
+  // tell it in between is shown, and still counts as theirs.
+  let known = new Map()
   let unstoredArrivals = null
   // Set while a sync waits for the server's lists; aborting it ends that sync.
   let listRequests = null
   let chain = Promise.resolve()
+  const copy = createCopyRevision(changeChannel)
   const takenChanges = createTakenChanges()
   const syncImages = createImageSync({ imageCache, storage, now })
 
   // Operations run one at a time so a clear, a replay and a queued change never interleave.
   const exclusive = (operation) => {
-    const result = chain.then(operation)
+    const result = chain.then(operation).finally(copy.announce)
     chain = result.catch(() => null)
     return result
   }
 
   const getStore = async () => {
-    const store = await (storePromise ??= openStore())
+    const store = await (storePromise ??= openStore().then(copy.track))
     if (store.isClosed()) {
       storePromise = null
       return getStore()
@@ -74,6 +82,7 @@ const createOfflineRuntime = ({
     account = null
     entries = null
     records = new Map()
+    known = new Map()
     takenChanges.clear()
     publish.setAvailable(false)
     publishPending()
@@ -81,7 +90,10 @@ const createOfflineRuntime = ({
 
   const loadRecords = async (store) => {
     const stored = await store.getAll("actions")
-    records = new Map(stored.map((record) => [record.entryId, record]))
+    records.clear() // In place: a replay under way holds this map.
+    for (const record of stored) {
+      records.set(record.entryId, record)
+    }
     publishPending()
   }
 
@@ -94,17 +106,25 @@ const createOfflineRuntime = ({
   }
 
   // Returns the meta record of the current account's copy, or null when there is none.
-  const activate = async () => {
+  const activate = async ({ external = false } = {}) => {
     const sessionKey = getSessionKey()
-    if (account?.sessionKey === sessionKey) {
+    const isActive = account?.sessionKey === sessionKey
+    if (isActive && !copy.hasMissedChanges()) {
       return account.meta
     }
 
     const server = getServer()
     const store = await getStore()
+    if (await copy.check(store)) {
+      entries = null
+    }
     const key = sessionKey ? await digest(sessionKey) : null
     const accountRecord = await store.get("meta", "account")
     let meta = accountRecord?.value ?? null
+    if (external && meta?.key !== key) {
+      reset()
+      return null
+    }
     // Signed out, nothing is read and nothing is erased: signing out does that by itself.
     if (meta && key && meta.key !== key) {
       await wipe(store)
@@ -119,6 +139,9 @@ const createOfflineRuntime = ({
     meta ??= await takeKept(store, { key, server, digest, wipe })
     account = { sessionKey, key, meta }
     await loadRecords(store)
+    if (!isActive && !external) {
+      known = new Map([...records.values()].map(({ entryId, revision }) => [entryId, revision]))
+    }
     publish.setAvailable(Boolean(account.meta?.syncedAt))
     return account.meta
   }
@@ -126,10 +149,21 @@ const createOfflineRuntime = ({
   // Every tab shares the storage, and `account` and `records` are only what this one last saw of it.
   // What decides on a waiting change reads them again: another tab may have added one, made the copy
   // or removed it.
-  const reactivate = () => {
+  const reactivate = (options) => {
     account = null
-    return activate()
+    return activate(options)
   }
+
+  const checkCopyRevision = () =>
+    exclusive(async () => {
+      if (account && (await copy.check(await getStore()))) {
+        entries = null
+        if (await reactivate({ external: true })) {
+          await publish.refreshVisibleOfflineEntries?.(loadEntries)
+        }
+      }
+    })
+  changeChannel?.addEventListener("message", () => void checkCopyRevision().catch(() => null))
 
   const loadEntries = async () => {
     if (!entries) {
@@ -153,24 +187,12 @@ const createOfflineRuntime = ({
     return record?.value
   }
 
+  // Whose copy is stored now: another tab may have removed it, or begun one of another account.
+  const readOwner = () => readMeta("account").then((meta) => meta?.key)
+
   const isAvailable = async () => {
     const meta = await activate()
     return Boolean(meta?.syncedAt)
-  }
-
-  // Brings the unread counters of the copy up to date with these: { feedId, from, to }, by status.
-  const recount = async (store, moves) => {
-    const moved = moves.filter(({ feedId, from, to }) => feedId !== null && from !== to)
-    const key = `response:${COUNTERS_PATH}`
-    const counters = moved.length > 0 && (await readMeta(key))
-    if (!counters) {
-      return
-    }
-    const unreads = { ...counters.unreads }
-    for (const { feedId, to } of moved) {
-      unreads[feedId] = Math.max(0, (unreads[feedId] ?? 0) + (to === "unread" ? 1 : -1))
-    }
-    await store.write("meta", { put: [{ key, value: { ...counters, unreads } }] })
   }
 
   // Stories that reached the phone after the last sync join the copy, counted as unread, so they
@@ -287,9 +309,11 @@ const createOfflineRuntime = ({
     for (const [entryId, record] of changed) {
       if (record) {
         records.set(entryId, record)
+        known.set(entryId, record.revision)
         put.push(record)
       } else {
         records.delete(entryId)
+        known.delete(entryId)
         remove.push(entryId)
       }
     }
@@ -300,6 +324,8 @@ const createOfflineRuntime = ({
   // What the server settled does not wait any more: { entryId, field, revision, value }, with the
   // value it has now. Keep the copy's counters and any corrected choices on screen in step.
   const settleWaiting = async (store, settled) => {
+    // Another tab may have changed one of them again while the server answered.
+    await loadRecords(store)
     const { changed, moves, corrections } = planSettlement(records, settled)
     if (changed.size > 0) {
       takenChanges.note([], {}) // The app's loaded counters are old now: sync asks again.
@@ -314,10 +340,10 @@ const createOfflineRuntime = ({
   // For a change that the server answered: these entries, and what still waits for the same fields.
   // Without those that this tab had saved and another one changed again: that later change waits.
   const reactivateFor = async (entryIds, updates) => {
-    const known = records
+    const before = known
     await reactivate()
     const isLatest = (id) =>
-      !known.has(id) || !records.has(id) || records.get(id).revision === known.get(id).revision
+      !before.has(id) || !records.has(id) || records.get(id).revision === before.get(id)
     const ids = [...new Set(entryIds.map(Number))].filter((id) => isLatest(id))
     const waiting = ids.flatMap((entryId) => {
       const { changes = {}, revision } = records.get(entryId) ?? {}
@@ -447,6 +473,7 @@ const createOfflineRuntime = ({
   const { interrupt, send } = createReplay({
     api,
     readStored,
+    readWaiting: loadRecords,
     settleWaiting,
     writeEntries,
     writeRecords,
@@ -493,17 +520,22 @@ const createOfflineRuntime = ({
         ...(typeof starred === "boolean" && { starred }),
       })
     }
-    return { isCurrent, limit, sent, signal: listRequests.signal }
+    return { isCurrent, limit, sent, owner: await readOwner(), signal: listRequests.signal }
   }
 
-  const keepLists = async ({ isCurrent, signal }, { snapshots, unread, starred }) => {
+  const keepLists = async ({ isCurrent, owner, signal }, { snapshots, unread, starred }) => {
     await activate()
-    if (!account || signal.aborted || !isCurrent()) {
+    if (!account || signal.aborted || !isCurrent() || (await readOwner()) !== owner) {
+      return null
+    }
+    const store = await getStore()
+    // What waited was sent or settled before the lists were requested. What waits now came from
+    // another tab since, and the lists do not have it: the next sync sends it first.
+    await loadRecords(store)
+    if (records.size > 0) {
       return null
     }
 
-    // This tab's changes were sent or settled before the lists were requested; none came since.
-    const store = await getStore()
     // What the server took meanwhile may be missing from them.
     const listed = new Map([...unread, ...starred].map((entry) => [entry.id, entry]))
     const nextEntries = new Map(
@@ -635,21 +667,8 @@ const createOfflineRuntime = ({
   const getSummary = () =>
     exclusive(async () => {
       const meta = await activate()
-      const store = await getStore()
-      const [storedEntries, images, estimate, persisted] = await Promise.all([
-        meta ? loadEntries() : new Map(),
-        meta ? store.getAll("images") : [],
-        storage.estimate().catch(() => null),
-        storage.persisted().catch(() => false),
-      ])
-      return {
-        entryCount: storedEntries.size,
-        imageBytes: images.reduce((total, { bytes }) => total + bytes, 0),
-        syncedAt: meta?.syncedAt ?? null,
-        persisted,
-        usage: estimate?.usage ?? null,
-        quota: estimate?.quota ?? null,
-      }
+      const stored = meta ? await loadEntries() : new Map()
+      return describeCopy({ meta, entryCount: stored.size, store: await getStore(), storage })
     })
 
   const getServerVersionForResume = () =>
@@ -659,6 +678,7 @@ const createOfflineRuntime = ({
     })
 
   return {
+    checkCopyRevision,
     clear,
     discardChanges,
     enqueueEntryUpdates,

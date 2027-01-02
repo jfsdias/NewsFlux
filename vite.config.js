@@ -7,6 +7,7 @@ import { visualizer } from "rollup-plugin-visualizer"
 import { defineConfig, loadEnv } from "vite"
 import { VitePWA } from "vite-plugin-pwa"
 
+import { createReaderAssetPolicy } from "#scripts/reader-assets.js" // eslint-disable-line import/extensions
 import textUnits from "#scripts/text-units.js" // eslint-disable-line import/extensions
 
 import {
@@ -60,6 +61,7 @@ const NATIVE_CONTENT_SECURITY_POLICY = [
 
 export default defineConfig(({ mode }) => {
   const native = mode === "native"
+  const readerAssets = createReaderAssetPolicy()
   const basePath = native ? "/" : getBasePath(loadEnv(mode, __dirname).VITE_BASE_PATH)
 
   return {
@@ -89,6 +91,7 @@ export default defineConfig(({ mode }) => {
       babel({
         presets: [reactCompilerPreset()],
       }),
+      !native && readerAssets.plugin,
       VitePWA({
         disable: native,
         registerType: "prompt",
@@ -163,9 +166,16 @@ export default defineConfig(({ mode }) => {
           // A new worker waits for the user (see src/utils/pwa-update.js), so there is no skipWaiting.
           // Claiming clients keeps a first install in control of the page without a reload.
           clientsClaim: true,
-          // Every JavaScript and CSS file of the build, so any route opens offline, not only the
-          // ones visited before. Hashed names mean an update downloads only the files that changed.
-          globPatterns: ["boot-theme.js", "**/*.html", "styles/*.css", "assets/*.{js,css}"],
+          // Routes still open before their first visit. Media and highlighting files are
+          // cached by the build-asset route when first used.
+          globPatterns: [
+            "boot-theme.js",
+            "reader-assets.json",
+            "**/*.html",
+            "styles/*.css",
+            "assets/*.{js,css}",
+          ],
+          manifestTransforms: [readerAssets.filter],
           runtimeCaching: [
             {
               urlPattern: /\/assets\/.*\.(?:css|js)$/,
@@ -222,6 +232,7 @@ export default defineConfig(({ mode }) => {
       port: 3000,
     },
     build: {
+      manifest: !native,
       outDir: native ? "native/www" : "build",
       chunkSizeWarningLimit: 600,
       rolldownOptions: {

@@ -15,7 +15,14 @@ const wasNotTaken = (status) => status >= 400 && status < 500 && status !== 408
  * calls `interrupt()` instead of waiting for the server's answer: what is left goes the next time.
  * It calls the returned function once it is on the device.
  */
-const createReplay = ({ api, readStored, settleWaiting, writeEntries, writeRecords }) => {
+const createReplay = ({
+  api,
+  readStored,
+  readWaiting,
+  settleWaiting,
+  writeEntries,
+  writeRecords,
+}) => {
   /** @type {AbortController | null} */
   let requests = null
   let interruptions = 0
@@ -88,7 +95,7 @@ const createReplay = ({ api, readStored, settleWaiting, writeEntries, writeRecor
     return changed
   }
 
-  // `records`: what waits, by entry ID, kept up to date by `writeRecords`.
+  // `records`: what waits, by entry ID, kept up to date by `readWaiting` and `writeRecords`.
   const send = async (store, records) => {
     const result = { sent: 0, conflicts: 0, refused: 0 }
     const stop = () => ({ ...result, stopped: true })
@@ -120,9 +127,20 @@ const createReplay = ({ api, readStored, settleWaiting, writeEntries, writeRecor
       return entry && { status: entry.status, starred: entry.starred, changedAt }
     })
 
+    // Another tab may have changed or taken back some of these while the server answered: that is
+    // what counts now, and it waits for its own turn.
+    const stillWaiting = async (changes, field) => {
+      await readWaiting(store)
+      return changes.filter((change) => {
+        const record = records.get(change.entryId)
+        return record?.revision === change.revision && record.changes[field ?? change.field]
+      })
+    }
+
     // Merge all corrections for a story before writing it back.
     const corrected = new Map()
-    for (const { entryId, field, value } of conflicts) {
+    const lost = await stillWaiting(conflicts)
+    for (const { entryId, field, value } of lost) {
       const entry = corrected.get(entryId) ?? stored.get(entryId)
       if (entry) {
         corrected.set(entryId, { ...entry, [field]: value })
@@ -131,13 +149,17 @@ const createReplay = ({ api, readStored, settleWaiting, writeEntries, writeRecor
     await writeEntries(store, [...corrected.values()])
     await settleWaiting(store, [
       ...settled,
-      ...conflicts.map((change) => ({ ...change, corrected: true })),
+      ...lost.map((change) => ({ ...change, corrected: true })),
     ])
-    result.conflicts = conflicts.length
+    result.conflicts = lost.length
 
-    const sendBatch = async (batch, field, value) => {
+    const sendBatch = async (planned, field, value) => {
       if (signal.aborted) {
         return false
+      }
+      const batch = await stillWaiting(planned, field)
+      if (batch.length === 0) {
+        return true
       }
       const entryIds = batch.map(({ entryId }) => entryId)
       const before = entryIds.map((entryId) => records.get(entryId))
@@ -161,13 +183,14 @@ const createReplay = ({ api, readStored, settleWaiting, writeEntries, writeRecor
         const isRefused = classifyRefusal(status) === "refused"
         const single = isRefused && batch.length === 1
         const previousValue = single ? getValueInCopy(before[0].changes[field]) : undefined
+        const [refused] = single ? await stillWaiting(batch, field) : []
         const current = await readStored(store, entryIds)
         await writeEntries(
           store,
           [...current.values()].map((entry) => ({
             ...entry,
             changed_here: kept.get(entry.id)?.changed_here,
-            ...(single && { [field]: previousValue }),
+            ...(refused && { [field]: previousValue }),
           })),
         )
 

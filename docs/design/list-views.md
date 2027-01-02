@@ -164,6 +164,9 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 - **Source named once (COMPACT, one source).** The favicon (28px) stands beside the name in the
   header, and the stories drop their icon and name, in every appearance. The time starts the line in
   their place. The name still describes each story to assistive tech. In folders both stay.
+- **What loads late.** The calendar, the contents of the list title's picker and Home's briefing are
+  fetched when the browser is idle, or at a tap made before that, never to draw the closed button. A
+  first tap on the date opens the popup at once, with a loading line in it.
 - **Date filter.** The calendar's foot offers five shortcuts, Today, Yesterday, 3, 7 and 30 days,
   then Clear. A period counts whole days with today included, as the day sections do; Yesterday is
   the whole local day before today, whatever its length. In force, the filter is
@@ -229,7 +232,7 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 - Tiles at least 240px wide, up to three per row: three at 951, two at 678 and on each fold half,
   one at 466. Radius 20, 12px gaps.
 - Image 16:10, `object-fit: cover`, lazy. Under it the body takes the image's tint
-  (`useCardTint`, sampled once per image and cached): OKLCH-clamped deep tint in dark, a pale tint
+  (`useCardTint` shares samples by story and image, keeping the 300 most recently used): OKLCH-clamped deep tint in dark, a pale tint
   (L 0.955, C ≤ 0.03) in light.
 - Body padding 14/16/16/22: media label, title (three lines), excerpt (two lines, inside the
   padding), meta at the bottom.

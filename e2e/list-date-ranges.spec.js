@@ -219,11 +219,31 @@ test("LIST-DATE-4-420: a view saved from a period needs no search and still mean
 })
 
 test("LIST-DATE-5-420: Today holds the whole day, both midnights included", async ({ openApp }) => {
-  const { page } = await openApp({ path: "/all", ...AIR, settings: { showStatus: "all" } })
+  const { context, page } = await openApp({ path: null, ...AIR, settings: { showStatus: "all" } })
+  await context.addInitScript(() => {
+    globalThis.requestIdleCallback = () => 0
+  })
+  const { promise: releaseCalendar, resolve: release } = Promise.withResolvers()
+  let downloads = 0
+  await page.route(/\/assets\/arco-date-picker-[^/]+\.js$/, async (route) => {
+    downloads += 1
+    await releaseCalendar
+    await route.continue()
+  })
+  await page.goto("/all")
   await expect(cards(page).first()).toBeVisible()
   const today = await midnight(page)
+  try {
+    expect(downloads).toBe(0)
+    await page.getByRole("button", { name: "More list options" }).click()
+    await page.getByRole("menuitem", { name: /^Date/ }).click()
+    await expect(page.getByRole("status").filter({ hasText: "Loading calendar" })).toBeVisible()
+    await expect.poll(() => downloads).toBe(1)
+  } finally {
+    release()
+  }
+  await expect(page.getByRole("group", { name: "Period" })).toBeVisible()
   // One day picked on the calendar: Miniflux leaves both limits out, so each is a second outside.
-  await openPicker(page)
   let query = listQuery(page)
   await page.locator(".arco-picker-cell-today").click()
   let searchParams = await query
@@ -248,7 +268,7 @@ test("LIST-DATE-6-884: a hint whose mouse left before it was drawn does not stay
   const button = page.getByRole("button", { name: "Select date" })
   const hint = page.getByRole("tooltip").filter({ hasText: "Select date" })
   await expect(cards(page).first()).toBeVisible()
-  // The calendar loads when the page is idle, and its button takes the place of the first one.
+  // Let the idle calendar warm-up finish before checking the closed button's hint.
   await page.waitForLoadState("networkidle")
   await button.hover()
   await expect(hint).toBeVisible()
@@ -276,6 +296,18 @@ test("LIST-DATE-6-884: a hint whose mouse left before it was drawn does not stay
   // Longer than an ordinary hint takes to leave.
   await page.waitForTimeout(700)
   await expect(hint).toBeHidden({ timeout: 1 })
+
+  // The calendar opens and closes around the button, which stays the same one and keeps the focus.
+  const periods = page.getByRole("group", { name: "Period" })
+  await button.evaluate((element) => {
+    element.dataset.kept = "yes"
+  })
+  await button.click()
+  await expect(periods).toBeVisible()
+  await expect(button).toBeFocused()
+  await periods.getByRole("button", { name: "Today" }).click()
+  await expect(periods).toBeHidden()
+  await expect(button).toHaveAttribute("data-kept", "yes")
 })
 
 test("LIST-DATE-7-884: a hint never holds the button it covers", async ({ openApp }) => {

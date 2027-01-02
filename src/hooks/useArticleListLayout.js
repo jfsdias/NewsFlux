@@ -16,6 +16,7 @@ import { getFoldPageHeight } from "@/utils/fold-pages"
 import { notePlace } from "@/utils/fold-place"
 import { cancelFrame, holdListPlace, requestFrame } from "@/utils/hold-list-place"
 import { getListColumns } from "@/utils/list-views"
+import observeListSize from "@/utils/observe-list-size"
 import { announcePageScroll, SCROLL_INPUTS } from "@/utils/page-scroll"
 import { getPinnedBarHeight } from "@/utils/pinned-bar"
 
@@ -470,18 +471,9 @@ const useArticleListLayout = ({
     const column = layoutElement.closest(".entry-col")
     column?.addEventListener("transitionend", scheduleAnchorCapture)
 
-    if (typeof globalThis.ResizeObserver === "function") {
-      const resizeObserver = new globalThis.ResizeObserver(updateColumnCount)
-      resizeObserver.observe(layoutElement)
-      return () => {
-        resizeObserver.disconnect()
-        column?.removeEventListener("transitionend", scheduleAnchorCapture)
-      }
-    }
-
-    globalThis.addEventListener?.("resize", updateColumnCount)
+    const stopObservingSize = observeListSize(layoutElement, updateColumnCount)
     return () => {
-      globalThis.removeEventListener?.("resize", updateColumnCount)
+      stopObservingSize()
       column?.removeEventListener("transitionend", scheduleAnchorCapture)
     }
   }, [

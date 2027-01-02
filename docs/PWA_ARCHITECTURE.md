@@ -83,6 +83,13 @@ The repository already ships a partial PWA. **PWA-01 is therefore an audit-and-h
 
 > Record of 2026-10-22. Today: `vite.config.js` is the source for the plugin, manifest, icons and caches. An update waits for the reader (`registerType: "prompt"`, no `skipWaiting()`, still `clientsClaim()`), maskable icons exist, the manifest's `theme_color` is the dark palette's `#0B0D10`, `/assets/` keeps 240 entries, and the root compose file was removed on 2027-01-02.
 
+The web app installs the reading shell and its routes. The video player, HLS and code colouring
+are cached after use. A story opened offline shows an in-place connection message for a missing
+player or highlighter and keeps the plain code readable. Their files are asked for before the
+import, because the browser may say it is online with no way to the server, and may remember a
+failed import for the life of the page. The native build includes the same modules on disk and has
+no service worker.
+
 | Area                  | Finding                                                                                                                                                                                                                                                                                                                                                          | Evidence                                                           |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | Plugin                | `vite-plugin-pwa` with `registerType: "autoUpdate"`, Workbox `generateSW`, `devOptions.enabled: false` (`vite.config.js`).                                                                                                                                                                                                                                       | `CODE_VERIFIED`                                                    |

@@ -43,6 +43,11 @@ const matchesSearch = (entry, terms) => {
   return terms.every((term) => text.includes(term))
 }
 
+const matchesDate = (value, after, before) => {
+  const seconds = Date.parse(value) / 1000
+  return (after === null || seconds > after) && (before === null || seconds < before)
+}
+
 const createFilter = ({ feedId, categoryId, params }, hiddenFeedIds) => {
   const status = params.get("status")
   const starred = params.get("starred")
@@ -51,27 +56,25 @@ const createFilter = ({ feedId, categoryId, params }, hiddenFeedIds) => {
   const publishedBefore = toNumber(params.get("published_before"))
   const changedAfter = toNumber(params.get("changed_after"))
   const changedBefore = toNumber(params.get("changed_before"))
+  const needsPublished = publishedAfter !== null || publishedBefore !== null
+  const needsChanged = changedAfter !== null || changedBefore !== null
   const afterEntryId = toNumber(params.get("after_entry_id"))
   const beforeEntryId = toNumber(params.get("before_entry_id"))
   const globallyVisible = params.get("globally_visible") === "true"
 
   return (entry) => {
     const entryFeedId = entry.feed_id ?? entry.feed?.id
-    const published = Date.parse(entry.published_at) / 1000
-    const changed = Date.parse(entry.changed_at) / 1000
     return (
       (!status || entry.status === status) &&
       (starred !== "true" || entry.starred === true) &&
       (feedId === null || entryFeedId === feedId) &&
       (categoryId === null || entry.feed?.category?.id === categoryId) &&
       (!globallyVisible || !hiddenFeedIds.has(entryFeedId)) &&
-      (publishedAfter === null || published > publishedAfter) &&
-      (publishedBefore === null || published < publishedBefore) &&
-      (changedAfter === null || changed > changedAfter) &&
-      (changedBefore === null || changed < changedBefore) &&
       (afterEntryId === null || entry.id > afterEntryId) &&
       (beforeEntryId === null || entry.id < beforeEntryId) &&
-      matchesSearch(entry, search)
+      (!needsPublished || matchesDate(entry.published_at, publishedAfter, publishedBefore)) &&
+      (!needsChanged || matchesDate(entry.changed_at, changedAfter, changedBefore)) &&
+      (search.length === 0 || matchesSearch(entry, search))
     )
   }
 }
@@ -81,14 +84,19 @@ export const runEntryQuery = (entries, query, { hiddenFeedIds = new Set() } = {}
   const { params } = query
   const sortBy = ORDER_FIELDS[params.get("order")] ?? ORDER_FIELDS.published_at
   const sign = params.get("direction") === "asc" ? 1 : -1
-  const matches = entries
-    .filter(createFilter(query, hiddenFeedIds))
-    .toSorted((a, b) => sign * (sortBy(a) - sortBy(b) || a.id - b.id))
+  const matches = entries.filter(createFilter(query, hiddenFeedIds))
+  const ordered =
+    matches.length < 2
+      ? matches
+      : matches
+          .map((entry) => ({ entry, order: sortBy(entry) }))
+          .toSorted((a, b) => sign * (a.order - b.order || a.entry.id - b.entry.id))
+          .map(({ entry }) => entry)
 
   const offset = toNumber(params.get("offset")) ?? 0
   const limit = toNumber(params.get("limit"))
   return {
     total: matches.length,
-    entries: matches.slice(offset, limit === null ? undefined : offset + limit),
+    entries: ordered.slice(offset, limit === null ? undefined : offset + limit),
   }
 }
