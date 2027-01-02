@@ -44,6 +44,19 @@ test("a range moves with the calendar, not with the clock", () => {
   assert.equal(getListDateBounds("7d").after - morning.after, 24 * 3600)
 })
 
+test("past midnight a range still means the days of the list on screen", () => {
+  at(2026, 5, 10, 23, 50)
+  const shown = Object.fromEntries(
+    LIST_DATE_RANGES.map((range) => [range, getListDateBounds(range)]),
+  )
+  mock.timers.setTime(new Date(2026, 5, 11, 0, 5).getTime())
+  for (const range of LIST_DATE_RANGES) {
+    assert.deepEqual(getListDateBounds(range, "2026-06-10"), shown[range], range)
+    assert.notDeepEqual(getListDateBounds(range), shown[range], `${range} moves when asked again`)
+  }
+  assert.deepEqual(getListDateBounds("2026-06-02", "2026-06-10"), getListDateBounds("2026-06-02"))
+})
+
 test("a single day holds all of it, both midnights included and neither neighbour", () => {
   for (const day of ["2026-06-10", dayjs("2026-06-10"), dayjs("2026-06-10T15:00")]) {
     const bounds = getListDateBounds(day)

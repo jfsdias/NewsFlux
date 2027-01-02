@@ -92,12 +92,19 @@ test("LIST-DATE-2-420: Mark all as read inside a period leaves the older stories
   })
   await expect(cards(page).first()).toBeVisible()
   await openPicker(page)
+  const asked = listQuery(page)
   await page.getByRole("button", { name: "Last 7 days" }).click()
+  const listParams = await asked
   await expect(chip(page)).toBeVisible()
   await expect(cards(page).first()).toBeVisible()
 
+  // Midnight passes with the list open: it still shows, and marks, the days it was asked for.
+  await page.clock.setFixedTime(Date.now() + 24 * 3600 * 1000)
+  const marked = listQuery(page)
   await page.getByRole("button", { name: "More list options" }).click()
   await page.getByRole("menuitem", { name: "Mark all as read", exact: true }).click()
+  const markParams = await marked
+  expect(markParams.get("published_after")).toBe(listParams.get("published_after"))
   await expect.poll(() => readCount(mock)).toBeGreaterThan(1)
 
   await chip(page).click()

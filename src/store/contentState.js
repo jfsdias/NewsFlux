@@ -34,6 +34,7 @@ const defaultValue = {
   articleListUpdatedAt: null, // Epoch ms of the last committed list response
   entries: [], // All articles returned by the API
   filterDate: null, // A day, or a range name (@/utils/list-date-ranges)
+  listDay: null, // The day ("YYYY-MM-DD") the list was asked on; a date range counts from it
   filterString: "", // Search text
   searchStatus: null, // The list's own status while a search is in force; null without one
   homePaginationBoundary: null,
@@ -350,6 +351,7 @@ export const setFilterString = (filterString) => {
   })
 }
 export const setSearchStatus = createSetter(contentState, "searchStatus")
+export const setListDay = createSetter(contentState, "listDay")
 export const setArticleListSource = ({ from, id }) => {
   const current = contentState.get()
   const nextScope = { from: from ?? "all", id: id ?? null }

@@ -47,21 +47,22 @@ export const getListDateRangeLabel = (range, t, { short = false } = {}) => {
  * each bound is one second outside the days wanted: feeds that give only a date publish at exactly
  * midnight, and the day filter used to lose them.
  *
- * A range counts whole days, like the list's own day sections. Its limit changes at midnight only,
- * so paging, refreshing and marking as read during the day all mean the same stories.
+ * A range counts whole days, like the list's own day sections, from `listDay`: the day its list was
+ * asked on. Past midnight the next pages and "Mark all" still mean the days on screen; the list moves
+ * to the new day when it is asked again.
  *
  * @param {import("dayjs").ConfigType} filterDate
+ * @param {string | null} [listDay] "YYYY-MM-DD"; today without one
  * @returns {{ after: number, before: number | null }}
  */
-export const getListDateBounds = (filterDate) => {
+export const getListDateBounds = (filterDate, listDay = null) => {
   if (isListDateRange(filterDate)) {
+    const today = dayjs(listDay ?? undefined)
     if (filterDate === YESTERDAY) {
-      const day = dayjs().subtract(1, "day")
+      const day = today.subtract(1, "day")
       return { after: day.startOf("day").unix() - 1, before: day.endOf("day").unix() + 1 }
     }
-    const firstDay = dayjs()
-      .startOf("day")
-      .subtract(RANGE_DAYS[filterDate] - 1, "day")
+    const firstDay = today.startOf("day").subtract(RANGE_DAYS[filterDate] - 1, "day")
     return { after: firstDay.unix() - 1, before: null }
   }
   const day = dayjs(filterDate)

@@ -131,6 +131,7 @@ export interface ContentState {
   filterDate: string | null
   filterString: string
   searchStatus: string | null
+  listDay: string | null
   homePaginationBoundary: { cursor: any; requestKey?: string; [key: string]: unknown } | null
   isHomeSnapshotOffline: boolean
   infoFrom: string

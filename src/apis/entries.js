@@ -197,7 +197,7 @@ export const saveToThirdPartyServices = async (entryId) =>
   apiClient.raw(`/v1/entries/${entryId}/save`, { method: "POST" })
 
 const addTimeRangeParams = (queryParams, afterParam, beforeParam, filterDate) => {
-  const { after, before } = getListDateBounds(filterDate)
+  const { after, before } = getListDateBounds(filterDate, contentState.get().listDay)
   if (!queryParams.get(afterParam)) {
     queryParams.append(afterParam, after)
   }

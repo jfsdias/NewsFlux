@@ -1,4 +1,5 @@
 import { useStore } from "@nanostores/react"
+import dayjs from "dayjs"
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
 import { useLocation } from "react-router"
 
@@ -14,6 +15,7 @@ import {
   setArticleListSource,
   setEntries,
   setIsArticleListReady,
+  setListDay,
   setLoadMoreError,
   setLoadMoreVisible,
   setSearchStatus,
@@ -293,6 +295,7 @@ const useArticleList = (source, sourceId, getEntries) => {
           continue
         }
 
+        setListDay(dayjs().format("YYYY-MM-DD"))
         if (source === "home") {
           response = await getEntries({ pageSize: settings.pageSize })
         } else {
