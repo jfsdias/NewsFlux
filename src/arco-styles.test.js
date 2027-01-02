@@ -101,7 +101,7 @@ test("ARCO_ENTRY_STYLES_EXCLUDE_DEFERRED_COMPONENTS_AND_STAY_WITHIN_BUDGET", () 
   const deferred = new Set(
     Object.keys(DEFERRED_STYLE_OWNERS).flatMap((file) => [...collectLoadedComponents(file)]),
   )
-  for (const component of ["datepicker", "inputnumber", "slider", "table", "tabs"]) {
+  for (const component of ["datepicker", "inputnumber", "slider", "table"]) {
     assert.ok(deferred.has(component), `${component} styles must be loaded by a lazy chunk`)
     assert.ok(!entry.has(component), `${component} styles must stay out of the entry CSS`)
   }

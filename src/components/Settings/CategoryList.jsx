@@ -104,7 +104,7 @@ const CategoryList = () => {
       {selectedCategory && (
         <EditCategoryModal
           categoryForm={categoryForm}
-          fallbackFocusSelector={`.settings-modal [data-category-edit-id="${selectedCategory.id}"], .settings-modal .arco-tabs-header-title-active, .sidebar-profile-trigger`}
+          fallbackFocusSelector={`.settings-modal [data-category-edit-id="${selectedCategory.id}"], .settings-modal [data-settings-tab-key][aria-current="page"], .sidebar-profile-trigger`}
           selectedCategory={selectedCategory}
           setVisible={setCategoryModalVisible}
           useNotification={false}

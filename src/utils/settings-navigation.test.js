@@ -17,14 +17,13 @@ const {
 const constantNameOf = (key) =>
   Object.entries(SETTINGS_TAB_KEYS).find(([, value]) => value === key)?.[0]
 
-test("paged Settings lists the same tabs as the tabbed Settings at every width", () => {
-  const source = fs.readFileSync(
-    path.resolve("src/components/Settings/SettingsCompact.jsx"),
-    "utf8",
-  )
+test("Settings lists the same pages as visible tabs at every width without hard-coding", () => {
+  const source = fs.readFileSync(path.resolve("src/components/Settings/SettingsTabs.jsx"), "utf8")
   assert.ok(source.includes("getVisibleSettingsTabs(\n    isBelowMedium,"))
+  assert.ok(source.includes("groupSettingsTabs(categories)"))
+  assert.ok(!source.includes("<Tabs"))
   for (const key of Object.values(SETTINGS_TAB_KEYS)) {
-    assert.ok(!source.includes(`"${key}"`), `SettingsCompact must not hard-code the ${key} tab`)
+    assert.ok(!source.includes(`"${key}"`), `SettingsTabs must not hard-code the ${key} tab`)
   }
 })
 
@@ -160,18 +159,16 @@ test("a compact page that is no longer available resolves to the list, never to 
   assert.equal(resolveSettingsCompactPage("no-such-tab", true, true, true), null)
 })
 
-test("SettingsCompact resolves the page and clears a stale selection through the controller", () => {
-  const source = fs.readFileSync(
-    path.resolve("src/components/Settings/SettingsCompact.jsx"),
-    "utf8",
-  )
+test("SettingsTabs resolves the page and clears a stale selection through the controller", () => {
+  const source = fs.readFileSync(path.resolve("src/components/Settings/SettingsTabs.jsx"), "utf8")
   assert.ok(
     source.includes("resolveSettingsCompactPage("),
-    "SettingsCompact must resolve the requested page against the visible tabs",
+    "SettingsTabs must resolve the requested page against the visible tabs",
   )
   assert.ok(
-    source.includes("page !== resolvedPage") && source.includes("onPageChange(resolvedPage)"),
-    "a page that is no longer available must be cleared via onPageChange, so the list shows, " +
+    source.includes("page !== resolvedPage") &&
+      source.includes("onCompactPageChange?.(resolvedPage)"),
+    "a page that is no longer available must be cleared via onCompactPageChange, so the list shows, " +
       "restoring the key does not reopen the page, and Escape closes Settings in one press",
   )
 })
