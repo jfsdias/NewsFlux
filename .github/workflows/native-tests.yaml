@@ -6,12 +6,14 @@ on:
     paths:
       - "native/**"
       - ".github/workflows/native-tests.yaml"
+      - "scripts/ios-test-device.js"
   # On main too: only its caches serve every pull request.
   push:
     branches: [main]
     paths:
       - "native/**"
       - ".github/workflows/native-tests.yaml"
+      - "scripts/ios-test-device.js"
   workflow_dispatch:
 
 permissions:
@@ -101,12 +103,14 @@ jobs:
           mkdir -p www && touch www/index.html
           npx cap sync ios
 
+      # No device by name: a new runner image can lose it.
       - name: Run the unit tests
-        run: >-
-          xcodebuild test -quiet
-          -project native/ios/App/App.xcodeproj -scheme NewsFluxTests
-          -destination "platform=iOS Simulator,name=iPhone Air"
-          -resultBundlePath "$RUNNER_TEMP/iphone.xcresult"
+        run: |
+          device=$(node scripts/ios-test-device.js)
+          xcodebuild test -quiet \
+            -project native/ios/App/App.xcodeproj -scheme NewsFluxTests \
+            -destination "platform=iOS Simulator,id=$device" \
+            -resultBundlePath "$RUNNER_TEMP/iphone.xcresult"
 
       - name: Fail when no test ran
         run: |

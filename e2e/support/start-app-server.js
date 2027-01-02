@@ -6,6 +6,7 @@ import process from "node:process"
 // eslint-disable-next-line import/no-relative-parent-imports -- the E2E server must independently verify the exact shared build helper before serving.
 import { writeServerProvenance } from "#scripts/e2e-provenance.js"
 
+import keepConnections from "./keep-connections.js"
 import { appSecurityHeaders } from "./security-headers.js"
 
 /**
@@ -175,7 +176,7 @@ const proxyStoryCandidates = (request, response, pathname) => {
   request.pipe(upstream)
 }
 
-createServer((request, response) => {
+const server = createServer((request, response) => {
   const { pathname } = new URL(request.url, "http://app")
   if (pathname.startsWith("/api/discover/")) {
     proxyDiscover(request, response, pathname)
@@ -198,6 +199,8 @@ createServer((request, response) => {
     ...siteHeaders,
   })
   createReadStream(file).pipe(response)
-}).listen(port, "127.0.0.1", () => {
+})
+
+keepConnections(server).listen(port, "127.0.0.1", () => {
   console.log(`Serving ${root} on http://127.0.0.1:${port}`)
 })

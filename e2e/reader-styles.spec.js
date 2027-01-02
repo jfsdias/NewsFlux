@@ -1,4 +1,4 @@
-import { customizeText } from "./support/app.js"
+import { customizeText, expectStoryDrawn } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
@@ -28,7 +28,7 @@ const openStory = async (openApp, mock, options) => {
     ...options,
     settings: { ...SETTINGS, ...options.settings },
   })
-  await expect(opened.page.locator(".article-title")).toBeVisible()
+  await expectStoryDrawn(opened.page)
   return opened
 }
 

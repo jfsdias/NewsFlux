@@ -57,7 +57,10 @@ The GitHub Actions E2E workflow runs one verified pass on pull requests and `pnp
 
 ### Shards in CI
 
-One pass takes about half an hour with its single worker, so CI splits it into shards that run at the same time, each on its own machine with one worker and its own synthetic backend. `E2E_SHARD=2/6` makes `pnpm test:e2e` and `pnpm test:e2e:stability` run the second of six shards. Playwright deals out whole spec files, so the scenarios of one file stay together and in order.
+One pass takes over an hour of test time with its single worker, so CI splits it into shards that run at the same time, each on its own machine with one worker and its own synthetic backend. `E2E_SHARD=2/6` makes `pnpm test:e2e` and `pnpm test:e2e:stability` run the second of six shards. A shard takes whole spec files, so the scenarios of one file stay together and in order.
+
+- **How the files are shared out:** by measured time, so the shards end together (`scripts/e2e-shards.js`; Playwright's own `--shard` goes by the number of tests). `e2e/spec-seconds.json` has the seconds of each spec file: the longest go first, each to the lightest shard. A spec without a number counts as its number of tests times the average. An old number only makes the shards less even; every spec file is still in exactly one of them.
+- **Refreshing the numbers:** download the logs of all the jobs of one pass (`gh api repos/<owner>/<repo>/actions/jobs/<id>/logs > part-1.log`) and run `node scripts/e2e-shards.js part-*.log`.
 
 - **What a shard checks:** everything a whole run checks (clean source, build receipt, server receipt, outcomes, no unknown and no repeated scenario), except that a scenario may be missing.
 - **What the merge checks:** `scripts/merge-e2e-shards.js` reads the receipts of all shards. It accepts them only when every shard is there as often as expected, all tested the same commit, the same build digest and the same runtime versions, and the scenarios together are exactly the frozen contract, each once. The checks `Playwright scenarios` and `e2e (chromium, ranking on)` are this verdict; the `part N of 6` checks are the shards.
