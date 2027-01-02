@@ -1,0 +1,59 @@
+.trouble-record {
+  overflow-wrap: anywhere;
+}
+
+.trouble-record p,
+.trouble-record time {
+  color: var(--nf-text-secondary);
+}
+
+.trouble-record .trouble-record-version {
+  margin: 0;
+  padding: 14px 20px 0;
+  font: var(--nf-type-meta);
+}
+
+.setting-row.trouble-record-toggle {
+  width: 100%;
+  align-items: center;
+  flex-direction: row;
+  justify-content: space-between;
+  color: var(--nf-text-primary);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.trouble-record-toggle svg {
+  flex: none;
+}
+
+.trouble-record-details {
+  padding: 0 20px 14px;
+}
+
+.settings-compact .trouble-record-version,
+.settings-compact .trouble-record-details {
+  padding-inline: 16px;
+}
+
+.trouble-record-details p {
+  margin: 0 0 8px;
+}
+
+.trouble-record-notes {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.trouble-record-notes li {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--nf-separator-subtle);
+}
+
+.trouble-record time {
+  display: block;
+}

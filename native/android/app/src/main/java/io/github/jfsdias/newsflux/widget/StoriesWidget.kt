@@ -35,7 +35,7 @@ abstract class StoriesWidget(
     private val titleRes: Int,
     private val route: String,
     private val stories: (Snapshot) -> List<Story>,
-) : GlanceAppWidget() {
+) : RecordedWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(WidgetSizes.NARROW, WidgetSizes.WIDE))
 
@@ -84,7 +84,7 @@ class LatestWidget : StoriesWidget(
 )
 
 /** How many stories wait, and the button that reads the Essentials aloud. */
-class UnreadWidget : GlanceAppWidget() {
+class UnreadWidget : RecordedWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
         GlanceTheme {
             val data = widgetData()

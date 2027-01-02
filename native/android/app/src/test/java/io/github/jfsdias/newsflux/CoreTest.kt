@@ -1,6 +1,7 @@
 package io.github.jfsdias.newsflux
 
 import android.speech.tts.TextToSpeech
+import io.github.jfsdias.newsflux.core.TroubleRecord
 import io.github.jfsdias.newsflux.core.Addresses
 import io.github.jfsdias.newsflux.core.Change
 import io.github.jfsdias.newsflux.core.ChangeQueue
@@ -1325,6 +1326,33 @@ class RefresherTest {
         assertFalse(store.isAuthInvalid())
         // Still to be sent: the worker that only sends tries again.
         assertFalse(refresher(store, server).flushQueue())
+    }
+
+    @Test
+    fun fiveChangeFailuresGiveOneCauseAndTheRunsOwnNote() {
+        val dir = java.nio.file.Files.createTempDirectory("trouble-record-test").toFile()
+        try {
+            val record = TroubleRecord(java.io.File(dir, "notes.json"))
+            val store = waiting(1, 2, 3, 4, 5)
+            val server = FakeServer { 503 }
+            val refresher = Refresher(store, { session }, MinifluxClient(server::connect),
+                writeRecord = { it(record) })
+            assertTrue(refresher.refresh() is Refresher.Outcome.Ok)
+            val notes = record.read()
+            assertEquals(2, notes.length())
+            assertEquals("503", notes.getJSONObject(0).getString("code"))
+            assertEquals(5, notes.getJSONObject(0).getInt("count"))
+            assertEquals("OK", notes.getJSONObject(1).getString("code"))
+            assertEquals("PERIODIC", notes.getJSONObject(1).getString("how"))
+            assertEquals(5, notes.getJSONObject(1).getInt("kept"))
+            assertFalse(refresher.flushQueue())
+            val finished = record.read().getJSONObject(2)
+            assertEquals("CHANGE_WORK", finished.getString("how"))
+            assertEquals("503", finished.getString("code"))
+            assertEquals(5, finished.getInt("kept"))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

@@ -8,15 +8,34 @@ struct RefreshResult: Sendable {
 
 /// One refresh: send waiting changes, read the unread stories, keep the reader's Essentials order.
 enum Refresher {
+    private enum Interrupted: Error { case stopped, outOfTime }
+
+    private static func outcome(for error: Error) -> String {
+        switch error {
+        case Interrupted.stopped, is CancellationError: return "STOPPED"
+        case let url as URLError where url.code == .cancelled: return "STOPPED"
+        case Interrupted.outOfTime: return "OUT_OF_TIME"
+        default: return TroubleRecord.cause(error)
+        }
+    }
+
     static func run(
         store: SharedStore = .shared, account: () -> Session? = SessionVault.load, seconds: TimeInterval = 25,
+        origin: String = "PERIODIC",
         client connect: (Session) -> MinifluxClient = { MinifluxClient(session: $0) }
     ) async -> RefreshResult? {
-        guard let session = account(), store.read(.status, as: SharedStore.Status.self)?.refused != true else { return nil }
+        let run = TroubleRecord.begin(.refresh, how: origin, in: store.folder)
+        var outcome = "NO_SESSION"
+        var sent = 0
+        defer { TroubleRecord.finish(run, outcome, sent: sent, kept: store.waitingChanges.count) }
+        guard let session = account() else { return nil }
+        outcome = "REFUSED"
+        guard store.read(.status, as: SharedStore.Status.self)?.refused != true else { return nil }
+        outcome = "STOPPED"
         let deadline = Date().addingTimeInterval(seconds)
         let client = connect(session)
         do {
-            try await sendWaiting(client, store: store, until: deadline, account: account)
+            _ = try await sendWaiting(client, store: store, until: deadline, account: account, sent: &sent)
             let waiting: [StoryChange] = store.read(.queue) ?? []
             let before = store.snapshot
             let answer = try await client.unread(timeout: max(1, deadline.timeIntervalSinceNow))
@@ -33,27 +52,38 @@ enum Refresher {
                 store.remove(.articles)
                 return nil
             }
+            outcome = "OK"
             return RefreshResult(snapshot: next, stories: answer.stories)
         } catch ServerError.refused {
+            outcome = "REFUSED"
             // The answer to an account that is gone says nothing about the one signed in now.
             if account() == session { store.update(.status, SharedStore.Status()) { $0.refused = true } }
             return nil
         } catch {
+            outcome = Self.outcome(for: error)
             return nil
         }
     }
 
     /// Sends only the waiting changes, soon after a tap in a widget or notification.
     static func flush(store: SharedStore = .shared, seconds: TimeInterval = 10) async {
-        guard let session = SessionVault.load(),
-              store.read(.status, as: SharedStore.Status.self)?.refused != true else { return }
+        let run = TroubleRecord.begin(.queue, how: "CHANGE_WORK", in: store.folder)
+        var sent = 0
+        var outcome = "NO_SESSION"
+        defer { TroubleRecord.finish(run, outcome, sent: sent, kept: store.waitingChanges.count) }
+        guard let session = SessionVault.load() else { return }
+        outcome = "REFUSED"
+        guard store.read(.status, as: SharedStore.Status.self)?.refused != true else { return }
         do {
-            try await sendWaiting(
+            outcome = try await sendWaiting(
                 MinifluxClient(session: session), store: store, until: Date().addingTimeInterval(seconds),
-                account: SessionVault.load)
+                account: SessionVault.load, sent: &sent) ?? "OK"
         } catch ServerError.refused {
+            outcome = "REFUSED"
             if SessionVault.load() == session { store.update(.status, SharedStore.Status()) { $0.refused = true } }
-        } catch {}
+        } catch {
+            outcome = Self.outcome(for: error)
+        }
     }
 
     /// The saved stories for the phone's search, when it is time to ask for them again; nil before that
@@ -111,26 +141,35 @@ enum Refresher {
 
     /// The reader may change a story while the others are sent: its newer value then follows the older one.
     private static func sendWaiting(
-        _ client: MinifluxClient, store: SharedStore, until deadline: Date, account: () -> Session?
-    ) async throws {
+        _ client: MinifluxClient, store: SharedStore, until deadline: Date, account: () -> Session?, sent: inout Int
+    ) async throws -> String? {
         var tried: Set<StoryChange> = []
+        var lastFailure: String?
         while let change = store.nextToSend(except: tried) {
             tried.insert(change)
             let left = deadline.timeIntervalSinceNow
             // What waits by now may belong to another account.
-            guard left > 1, account() == client.session else { throw ServerError.failed }
+            guard left > 1 else { throw Interrupted.outOfTime }
+            guard account() == client.session else { throw Interrupted.stopped }
             do {
                 try await client.send(change, timeout: min(left, 10))
                 store.sent([change])
+                sent += 1
             } catch ServerError.rejected {
+                TroubleRecord.note(.queue, "REJECTED", in: store.folder)
                 store.sent([change])
             } catch ServerError.refused {
+                TroubleRecord.note(.queue, "REFUSED", in: store.folder)
                 throw ServerError.refused
             } catch {
+                let cause = TroubleRecord.cause(error)
+                lastFailure = cause
+                TroubleRecord.note(.queue, cause, in: store.folder)
                 // A change the server cannot take now, or does not answer, goes on waiting and holds
                 // neither the others nor the stories.
                 continue
             }
         }
+        return lastFailure
     }
 }

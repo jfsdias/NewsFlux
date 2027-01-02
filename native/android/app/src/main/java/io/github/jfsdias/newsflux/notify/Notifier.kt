@@ -14,6 +14,7 @@ import io.github.jfsdias.newsflux.R
 import io.github.jfsdias.newsflux.core.Refresher
 import io.github.jfsdias.newsflux.core.Snapshot
 import io.github.jfsdias.newsflux.core.Store
+import io.github.jfsdias.newsflux.core.TroubleRecord
 import io.github.jfsdias.newsflux.core.Story
 
 /**
@@ -133,15 +134,13 @@ class Notifier(private val context: Context) {
     /** At most 3 single notifications; the others share one with their titles. */
     @SuppressLint("MissingPermission")
     fun notifyNewStories(stories: List<Story>, feedIds: Set<Long>) {
-        if (!canPost()) return
         val filtered = stories.filter { it.feedId in feedIds }
-        if (filtered.isEmpty()) return
-        val nm = NotificationManagerCompat.from(context)
+        if (filtered.isEmpty() || !canPostWithNote()) return
         val rest = filtered.drop(MAX_SINGLE)
         if (rest.isNotEmpty()) {
             val titles = NotificationCompat.InboxStyle()
             rest.take(MAX_TITLES).forEach { titles.addLine(it.title) }
-            nm.notify(
+            post(
                 MORE_ID,
                 base(if (rest.size == 1) "1 more new story" else "${rest.size} more new stories")
                     .setContentText(rest.first().title)
@@ -152,10 +151,10 @@ class Notifier(private val context: Context) {
         // The last one sent shows first: the newest story.
         for (story in filtered.take(MAX_SINGLE).reversed()) {
             val id = notificationId(story.id)
-            nm.notify(id, storyNotification(story, id))
+            post(id, storyNotification(story, id))
         }
         if (filtered.size > 1) {
-            nm.notify(
+            post(
                 GROUP_ID,
                 base("${filtered.size} new stories")
                     .setSubText("${filtered.size} new stories")
@@ -176,8 +175,7 @@ class Notifier(private val context: Context) {
     /** One summary notification: "Stories to catch up on", unread count, up to 3 Essentials titles. */
     @SuppressLint("MissingPermission")
     fun notifyDigest(snapshot: Snapshot) {
-        if (!canPost()) return
-        val nm = NotificationManagerCompat.from(context)
+        if (!canPostWithNote()) return
         val (contentText, bigText) = digestText(snapshot, Store.of(context).isHideCounts())
         val b = NotificationCompat.Builder(context, CH_DIGEST)
             .setSmallIcon(R.drawable.ic_stat_newsflux)
@@ -186,16 +184,16 @@ class Notifier(private val context: Context) {
             .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setContentIntent(contentIntent("/catch-up", ""))
             .setAutoCancel(true)
-        nm.notify(99_998, b.build())
+        post(99_998, b.build())
     }
 
     /** One local notification now with the newest story of the snapshot. */
     @SuppressLint("MissingPermission")
     fun testNotification(snapshot: Snapshot) {
-        if (!canPost()) return
+        if (!canPostWithNote()) return
         val newest = snapshot.latest.firstOrNull() ?: snapshot.essentials.firstOrNull()
         if (newest != null) {
-            NotificationManagerCompat.from(context).notify(99_997, storyNotification(newest, 99_997))
+            post(99_997, storyNotification(newest, 99_997))
         } else {
             val b = NotificationCompat.Builder(context, CH_NEW)
                 .setSmallIcon(R.drawable.ic_stat_newsflux)
@@ -203,7 +201,25 @@ class Notifier(private val context: Context) {
                 .setContentText("No stories yet")
                 .setContentIntent(contentIntent("/", ""))
                 .setAutoCancel(true)
-            NotificationManagerCompat.from(context).notify(99_997, b.build())
+            post(99_997, b.build())
+        }
+    }
+
+    private fun canPostWithNote(): Boolean {
+        val allowed = canPost()
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            TroubleRecord.note(context, TroubleRecord.Area.notification, "REFUSED")
+        }
+        return allowed
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun post(id: Int, notification: android.app.Notification) {
+        try {
+            NotificationManagerCompat.from(context).notify(id, notification)
+        } catch (error: Exception) {
+            TroubleRecord.failure(context, TroubleRecord.Area.notification, error)
+            throw error
         }
     }
 

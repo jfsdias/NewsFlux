@@ -6,7 +6,7 @@ enum ServerError: Error, Equatable {
     /// The server will never accept this request, such as a story it no longer has.
     case rejected
     /// The server answered, but could not do it now.
-    case unavailable
+    case httpStatus(Int)
     case failed
 }
 
@@ -91,7 +91,7 @@ struct MinifluxClient: Sendable {
         case 200..<300: return data
         case 401, 403: throw ServerError.refused
         case let status where rejects.contains(status): throw ServerError.rejected
-        default: throw ServerError.unavailable
+        default: throw ServerError.httpStatus(response.statusCode)
         }
     }
 

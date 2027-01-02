@@ -47,7 +47,14 @@ enum Notifier {
         ]
     }
 
-    static func request() async { _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge]) }
+    static func request() async {
+        do {
+            let allowed = try await center.requestAuthorization(options: [.alert, .sound, .badge])
+            if !allowed {
+                TroubleRecord.note(.notification, "REFUSED")
+            }
+        } catch { TroubleRecord.failure(.notification, error) }
+    }
 
     static func save(_ next: NotificationSettings) async {
         let before = settings
@@ -56,7 +63,7 @@ enum Notifier {
             // Start from now: what is already on the server is not news. Recording it here, and not in
             // the first background run, lets that run already notify.
             SharedStore.shared.update(.seen, SharedStore.Seen()) { $0.primed = false }
-            Task { await Background.refresh(seconds: 25) }
+            Task { await Background.refresh(seconds: 25, origin: "NOTIFICATION_REFRESH") }
         }
         await scheduleDigests(SharedStore.shared.snapshot)
         Background.schedule()
@@ -122,7 +129,13 @@ enum Notifier {
 
     @discardableResult
     private static func add(_ id: String, _ content: UNNotificationContent, trigger: UNNotificationTrigger? = nil) async -> Bool {
-        (try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))) != nil
+        do {
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+            return true
+        } catch {
+            TroubleRecord.failure(.notification, error)
+            return false
+        }
     }
 
     private static func removeRead(unread: Set<Int>, complete: Bool, oldest: Int?) async {

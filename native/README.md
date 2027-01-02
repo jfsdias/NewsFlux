@@ -77,6 +77,9 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 At the first sign-in to a server on the home network Android 17 asks to find nearby devices. Allow it, or the server cannot be reached. Android Auto lists apps installed this way only with **Unknown sources** on in its developer settings.
 
+Release tasks require `android/keystore.properties`. Pass `-PallowDebugSigning` for a debug-key release with a `-debugkey` version suffix.
+Keep Android versionCode/versionName in step with iOS CURRENT_PROJECT_VERSION/MARKETING_VERSION.
+
 ## Device checks for ADR 0005
 
 - [ ] Sign in, force quit and reopen. Confirm the same account and feed appear without a prompt.

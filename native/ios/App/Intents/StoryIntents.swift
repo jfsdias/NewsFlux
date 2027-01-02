@@ -136,7 +136,7 @@ struct RefreshStoriesIntent: AppIntent {
     static let description = IntentDescription("Gets the newest stories for the widgets.")
 
     func perform() async throws -> some IntentResult & ReturnsValue<Int> {
-        let result = await Refresher.run(seconds: 20)
+        let result = await Refresher.run(seconds: 20, origin: "SHORTCUT")
         return .result(value: result?.snapshot.unread ?? SharedStore.shared.snapshot?.unread ?? 0)
     }
 }

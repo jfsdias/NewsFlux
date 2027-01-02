@@ -25,8 +25,8 @@ import androidx.glance.currentState
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
@@ -70,7 +70,7 @@ import kotlinx.coroutines.withContext
  * which the system keeps alive while the widget is drawn; the kept answer is on
  * screen at once.
  */
-class SourceWidget : GlanceAppWidget() {
+class SourceWidget : RecordedWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(WidgetSizes.NARROW, WidgetSizes.WIDE))
     override val stateDefinition = PreferencesGlanceStateDefinition

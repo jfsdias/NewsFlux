@@ -8,15 +8,25 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.widget.Toast
 import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.glance.GlanceId
+import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import io.github.jfsdias.newsflux.R
+import io.github.jfsdias.newsflux.core.TroubleRecord
 import io.github.jfsdias.newsflux.tile.ListenTileService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+
+abstract class RecordedWidget : GlanceAppWidget() {
+    override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
+        TroubleRecord.failure(context, TroubleRecord.Area.widget, throwable)
+        super.onCompositionError(context, glanceId, appWidgetId, throwable)
+    }
+}
 
 object Widgets {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -78,8 +88,8 @@ object Widgets {
         for (widget in listOf(EssentialsWidget(), LatestWidget(), UnreadWidget())) {
             try {
                 widget.updateAll(context)
-            } catch (_: Exception) {
-                // One widget that cannot be drawn must not stop the others.
+            } catch (error: Exception) {
+                TroubleRecord.failure(context, TroubleRecord.Area.widget, error)
             }
         }
         // The source widgets draw their kept answer at once; their composition loads
@@ -89,12 +99,12 @@ object Widgets {
             for (glanceId in manager.getGlanceIds(SourceWidget::class.java)) {
                 try {
                     SourceWidget().update(context, glanceId)
-                } catch (_: Exception) {
-                    // One widget that cannot be drawn must not stop the others.
+                } catch (error: Exception) {
+                    TroubleRecord.failure(context, TroubleRecord.Area.widget, error)
                 }
             }
-        } catch (_: Exception) {
-            // Without the widget list there is nothing more to draw.
+        } catch (error: Exception) {
+            TroubleRecord.failure(context, TroubleRecord.Area.widget, error)
         }
     }
 }

@@ -2,14 +2,18 @@ package io.github.jfsdias.newsflux.notify
 
 import android.content.Context
 import android.net.ConnectivityManager
+import androidx.work.Operation
+import androidx.work.WorkInfo
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import io.github.jfsdias.newsflux.core.Refresher
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.core.Story
+import io.github.jfsdias.newsflux.core.TroubleRecord
+import io.github.jfsdias.newsflux.core.TroubleRecord.Area.worker
 import io.github.jfsdias.newsflux.widget.Widgets
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeout
-import org.json.JSONObject
 
 /**
  * Background refresh: network connected, about every 30 minutes, the system
@@ -18,33 +22,38 @@ import org.json.JSONObject
  */
 class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
 
-    override fun doWork(): Result = try {
-        var fresh: Refresher.Outcome.Ok? = null
-        kotlinx.coroutines.runBlocking {
-        withTimeout(HARD_LIMIT_MS) {
-            val context = applicationContext
-            val refresher = Refresher(context)
-            val outcome = refresher.refresh()
-            when (outcome) {
-                is Refresher.Outcome.Ok -> {
-                    Notifier(context).announce(outcome)
-                    Widgets.refreshAll(context)
-                    DigestScheduler.scheduleAll(context)
-                    fresh = outcome
+    override fun doWork(): Result {
+        var inRun = false
+        return try {
+            var fresh: Refresher.Outcome.Ok? = null
+            kotlinx.coroutines.runBlocking {
+                withTimeout(HARD_LIMIT_MS) {
+                    val context = applicationContext
+                    val refresher = Refresher(context)
+                    val origin = if (inputData.getBoolean("immediate", false)) "IMMEDIATE" else "PERIODIC"
+                    inRun = true
+                    val outcome = refresher.refresh(origin)
+                    inRun = false
+                    if (outcome is Refresher.Outcome.Ok) {
+                        Notifier(context).announce(outcome)
+                        Widgets.refreshAll(context)
+                        DigestScheduler.scheduleAll(context)
+                        fresh = outcome
+                    }
                 }
-                is Refresher.Outcome.AuthStopped -> {
-                    // Stops refreshing until the next setSession; no retry storm.
-                    Result.success()
-                }
-                else -> Result.success() // keep old snapshot, system retries later
             }
+            fresh?.let { keepPictures(it.entries) }
+            Result.success()
+        } catch (_: CancellationException) {
+            if (!isStopped) TroubleRecord.note(applicationContext, worker, "CANCELLED")
+            Result.success()
+        } catch (error: Exception) {
+            if (!inRun) TroubleRecord.failure(applicationContext, worker, error)
+            Result.success() // transient; WorkManager retries on its own schedule
         }
-        }
-        fresh?.let { keepPictures(it.entries) }
-        Result.success()
-    } catch (_: Exception) {
-        Result.success() // transient; WorkManager retries on its own schedule
     }
+
+    override fun onStopped() = noteSystemStop(applicationContext, stopReason)
 
     /** One picture per story, and only over a connection that does not cost by the megabyte. */
     private fun keepPictures(stories: List<Story>) {
@@ -74,8 +83,10 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
                 )
                 .addTag(TAG)
                 .build()
-            androidx.work.WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork(UNIQUE, androidx.work.ExistingPeriodicWorkPolicy.UPDATE, req)
+            trackSchedule(context) {
+                androidx.work.WorkManager.getInstance(context)
+                    .enqueueUniquePeriodicWork(UNIQUE, androidx.work.ExistingPeriodicWorkPolicy.UPDATE, req)
+            }
         }
 
         /**
@@ -92,8 +103,10 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
             if (android.os.Build.VERSION.SDK_INT >= 31) {
                 request.setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             }
-            androidx.work.WorkManager.getInstance(context)
-                .enqueueUniqueWork("newsflux_changes", androidx.work.ExistingWorkPolicy.REPLACE, request.build())
+            trackSchedule(context) {
+                androidx.work.WorkManager.getInstance(context)
+                    .enqueueUniqueWork("newsflux_changes", androidx.work.ExistingWorkPolicy.REPLACE, request.build())
+            }
         }
 
         fun enqueueNow(context: Context) {
@@ -104,13 +117,35 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
                         .build(),
                 )
                 .addTag(TAG)
+                .setInputData(androidx.work.workDataOf("immediate" to true))
                 .build()
-            androidx.work.WorkManager.getInstance(context).enqueueUniqueWork("newsflux_refresh_now", androidx.work.ExistingWorkPolicy.REPLACE, req)
+            trackSchedule(context) {
+                androidx.work.WorkManager.getInstance(context)
+                    .enqueueUniqueWork("newsflux_refresh_now", androidx.work.ExistingWorkPolicy.REPLACE, req)
+            }
+        }
+
+        private fun trackSchedule(context: Context, enqueue: () -> Operation) {
+            val result = try {
+                enqueue().result
+            } catch (error: Exception) {
+                TroubleRecord.failure(context, worker, error)
+                throw error
+            }
+            result.addListener({
+                try {
+                    result.get()
+                } catch (error: Exception) {
+                    TroubleRecord.failure(context, worker, error.cause ?: error)
+                }
+            }, Runnable::run)
         }
     }
 }
 
 class ChangesWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun onStopped() = noteSystemStop(applicationContext, stopReason)
+
     override fun doWork(): Result {
         val store = Store.of(applicationContext)
         return if (Refresher(applicationContext).flushQueue() || store.getSessionBlob() == null || store.isAuthInvalid()) {
@@ -118,5 +153,13 @@ class ChangesWorker(context: Context, params: WorkerParameters) : Worker(context
         } else {
             Result.retry()
         }
+    }
+}
+
+private fun noteSystemStop(context: Context, reason: Int) {
+    // A logout or a newer request can cancel work explicitly.
+    when (reason) {
+        WorkInfo.STOP_REASON_CANCELLED_BY_APP, WorkInfo.STOP_REASON_UNKNOWN, WorkInfo.STOP_REASON_NOT_STOPPED -> Unit
+        else -> { TroubleRecord.note(context, worker, "CANCELLED") }
     }
 }

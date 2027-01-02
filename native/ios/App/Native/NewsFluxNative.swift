@@ -15,7 +15,7 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
         "speechResume", "speechStop", "speechSkip", "speechSetRate", "speechState", "share", "saveFile", "haptic",
         "keepAwake", "setReading", "setAppearance", "notificationStatus", "requestNotifications", "setNotifications",
         "testNotification", "openNotificationSettings", "intelligence", "summarize", "cancelSummary", "setSummaryStyle",
-        "translate", "takeLaunch", "foldPosture",
+        "translate", "takeLaunch", "foldPosture", "recordBridgeFailure", "getTroubleRecord", "eraseTroubleRecord",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private static let maxBody = 4 * 1024 * 1024
@@ -60,8 +60,44 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
 
     @objc func clearSession(_ call: CAPPluginCall) {
         let keepWaiting = call.getBool("keepWaiting") ?? false
+        let logout = call.getBool("logout") ?? false
         Task { @MainActor in
             Hub.shared.signOut(keepWaiting: keepWaiting)
+            if logout {
+                TroubleRecord.onDisk { record in
+                    record.sessionEnded(logout: logout)
+                    call.resolve()
+                }
+            } else {
+                call.resolve()
+            }
+        }
+    }
+
+    @objc func recordBridgeFailure(_ call: CAPPluginCall) {
+        let androidMethods = ["addableItems", "addItem", "pinSource", "prepareIntelligence", "prepareServer"]
+        if let method = call.getString("method"), let code = call.getString("code") {
+            let known = androidMethods.contains(method) || pluginMethods.contains(where: { $0.name == method })
+            TroubleRecord.onDisk { $0.bridge(known ? method : "unknown", code) }
+        }
+        call.resolve()
+    }
+
+    @objc func getTroubleRecord(_ call: CAPPluginCall) {
+        let app = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        TroubleRecord.onDisk { record in
+            call.resolve([
+                "notes": self.json(record.read()) ?? [],
+                "appVersion": app,
+                "systemVersion": "iOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
+            ])
+        }
+    }
+
+    @objc func eraseTroubleRecord(_ call: CAPPluginCall) {
+        TroubleRecord.onDisk {
+            $0.erase()
             call.resolve()
         }
     }

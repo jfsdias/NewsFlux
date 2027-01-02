@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import io.github.jfsdias.newsflux.core.Refresher
 import io.github.jfsdias.newsflux.core.Store
+import io.github.jfsdias.newsflux.core.TroubleRecord
 import io.github.jfsdias.newsflux.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,8 +51,13 @@ object DigestScheduler {
         if (delay == null) return cancel(context)
         val at = at(store.getDigestDue(), delay, System.currentTimeMillis())
         store.setDigestDue(at)
-        context.getSystemService(AlarmManager::class.java)
-            .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context))
+        try {
+            context.getSystemService(AlarmManager::class.java)
+                .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context))
+        } catch (error: Exception) {
+            TroubleRecord.failure(context, TroubleRecord.Area.worker, error)
+            throw error
+        }
     }
 
     /** Other times were chosen: what was waiting no longer counts. */
@@ -81,7 +87,7 @@ class DigestReceiver : BroadcastReceiver() {
                 // Newer stories when the network answers in time; the ones already here otherwise.
                 val refresh = CoroutineScope(Dispatchers.IO).launch {
                     runCatching {
-                        (Refresher(app).refresh() as? Refresher.Outcome.Ok)?.let { Notifier(app).announce(it) }
+                        (Refresher(app).refresh("DIGEST") as? Refresher.Outcome.Ok)?.let { Notifier(app).announce(it) }
                     }
                 }
                 withTimeoutOrNull(8_000) { refresh.join() }

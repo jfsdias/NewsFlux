@@ -46,7 +46,11 @@ struct StoriesEntry: TimelineEntry {
         var copy = self
         copy.pictures = await withTaskGroup(of: (Int, UIImage?).self) { group in
             for (index, story) in stories.prefix(wanted).enumerated() {
-                group.addTask { (story.id, await Pictures.load(story.image, side: index == 0 ? 700 : 200, timeout: 5)) }
+                group.addTask {
+                    let picture = await Pictures.load(story.image, side: index == 0 ? 700 : 200, timeout: 5)
+                    if picture == nil, !story.image.isEmpty { TroubleRecord.note(.widget, "PICTURE_FAILED") }
+                    return (story.id, picture)
+                }
             }
             return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
         }
@@ -85,7 +89,7 @@ struct StoriesProvider: AppIntentTimelineProvider {
     func timeline(for configuration: StoriesConfiguration, in context: Context) async -> Timeline<StoriesEntry> {
         // The system may run the widget more often than the app's own refresh.
         let updated = SharedStore.shared.snapshot?.updated ?? .distantPast
-        if updated.timeIntervalSinceNow < -Self.interval { _ = await Refresher.run(seconds: 10) }
+        if updated.timeIntervalSinceNow < -Self.interval { _ = await Refresher.run(seconds: 10, origin: "WIDGET_REFRESH") }
         return Timeline(
             entries: [await entry(configuration, context)],
             policy: .after(.now.addingTimeInterval(Self.interval)))
@@ -95,6 +99,7 @@ struct StoriesProvider: AppIntentTimelineProvider {
         let heading = configuration.list == .essentials ? "Essentials" : "Latest"
         let hideCounts = SharedStore.shared.hidesCounts
         guard let snapshot = SharedStore.shared.snapshot else {
+            if SessionVault.load() != nil { TroubleRecord.note(.widget, "NO_SNAPSHOT") }
             return StoriesEntry(
                 heading: heading, hideCounts: hideCounts, status: SessionVault.load() == nil ? .signedOut : .ready)
         }

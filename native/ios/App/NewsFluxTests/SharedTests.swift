@@ -447,6 +447,19 @@ final class SharedTests: XCTestCase {
         XCTAssertEqual(result?.stories.map(\.id), [9])
     }
 
+    func testFiveChangeFailuresGiveOneCauseAndTheRunsOwnNote() async {
+        wait([1, 2, 3, 4, 5])
+        let result = await refresh(server(Log()) { _ in 503 })
+        XCTAssertNotNil(result)
+        let notes = await withCheckedContinuation { done in
+            TroubleRecord.onDisk(in: store.folder) { done.resume(returning: $0.read()) }
+        }
+        XCTAssertEqual(notes.map(\.code), ["503", "OK"])
+        XCTAssertEqual(notes.first?.count, 5)
+        XCTAssertEqual(notes.last?.how, "PERIODIC")
+        XCTAssertEqual(notes.last?.kept, 5)
+    }
+
     func testSigningOutWhileTheAnswerIsWrittenLeavesNothingOfIt() async {
         store.save(.keep, true)
         // Gone as soon as the first part of the answer is on the phone.

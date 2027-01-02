@@ -9,8 +9,8 @@ import { clearSession } from "@/utils/session-state"
 // positions (reading continuity) and the unsent reading-signal buffer.
 const clearSignedOutSession = () => {
   clearSession()
-  // Also when the server ended the session first: the phone forgets what it kept for a sign-in.
-  void callNative("clearSession")
+  // The native record is erased only for a Logout tap, including after the key was refused.
+  void callNative("clearSession", { logout: true })
   clearAllReadingContinuity()
   clearLocalReadingSignals()
 }
