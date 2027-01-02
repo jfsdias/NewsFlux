@@ -435,8 +435,15 @@ def make_handler(
                 return parsed
             try:
                 request = parse_sync_request(parsed)
-                answer = choices.sync(account, request.epoch, request.since, request.changes, now_ms(),
-                                      joined=request.joined)
+                answer = choices.sync(
+                    account,
+                    request.epoch,
+                    request.since,
+                    request.changes,
+                    now_ms(),
+                    joined=request.joined,
+                    read_only=request.read_only,
+                )
             except ChoicesEnvelopeError:
                 return HTTPStatus.BAD_REQUEST, {"error": "invalid_choices"}
             except ChoicesError as exc:
