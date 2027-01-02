@@ -95,7 +95,7 @@ const joinPieces = (left, right, kind) =>
 // consecutive list items form one list, and headings stay below the article title (h1).
 export const buildTranslationView = (progress) => {
   const nodes = []
-  let pending = null
+  let pending = /** @type {Object | null} */ (null)
   let missing = false
   const push = (block) => {
     if (block.kind === "list_item") {

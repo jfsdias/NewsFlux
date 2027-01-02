@@ -81,7 +81,7 @@ export function getHomeStoryProjectionContext({
  * @param {number|string} params.sessionRevision - Current session revision
  * @param {boolean} [params.enabled] - Defaults to the VITE_STORY_IDENTITY_ENABLED flag
  * @param {string} [params.scoreRevision] - Recompute when the provider's scores change
- * @param {import('./request-controller').StoryRequestController} [params.controller] - Defaults to
+ * @param {import('./request-controller').StoryRequestController | null} [params.controller] - Defaults to
  *   the global controller
  * @returns {Array<import('./home-story-adapter').HomeItem> | null}
  */
@@ -103,7 +103,9 @@ export function useHomeStoryProjection({
     recentEntriesRef.current = recentEntries
   })
 
-  const [projectionState, setProjectionState] = useState(null)
+  const [projectionState, setProjectionState] = useState(
+    /** @type {{ projectionKey: string, projections: Object[] } | null} */ (null),
+  )
 
   useEffect(() => {
     if (!isEnabled || !articleRevision) {
@@ -127,7 +129,8 @@ export function useHomeStoryProjection({
         if (
           result?.status === "ready" &&
           Array.isArray(result?.projections) &&
-          result.articleRevision === targetRevision
+          // The ready answer carries the revision the request was keyed by; the status check gated it.
+          /** @type {{ articleRevision?: string }} */ (result).articleRevision === targetRevision
         ) {
           setProjectionState({
             projectionKey: targetKey,

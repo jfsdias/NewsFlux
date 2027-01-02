@@ -215,6 +215,10 @@ export const isDupPairReviewId = (value) => {
  * ([{ entryAId, entryBId, cosine }], optional — fail-open means L1 still works without it).
  * Deterministic: union-find over pairs in id order, representative = most words, then oldest,
  * then smallest id.
+ *
+ * @param {Array<Object>} prepared
+ * @param {{ nearDupPairs?: Array<Object>, minCosine?: number, confirmedPairs?: Set<string>,
+ *   nowMs?: number }} [options]
  */
 export const findRepeatedGroups = (
   prepared,
@@ -256,8 +260,10 @@ export const findRepeatedGroups = (
     const rootB = find(b)
     if (rootA !== rootB) {
       // Check every cross-component pair before joining, including indirect links.
-      const left = components.get(rootA)
-      const right = components.get(rootB)
+      // find() only returns ids that are keys of components (every prepared id is one), so both
+      // lookups hit.
+      const left = /** @type {Array<Object>} */ (components.get(rootA))
+      const right = /** @type {Array<Object>} */ (components.get(rootB))
       if (left.some((x) => right.some((y) => headlineConflict(x.signature, y.signature)))) {
         return
       }
@@ -439,6 +445,10 @@ export const projectRepeatedGroups = (entries, groups) => {
  * The whole triage of one view: large-view gate and repeated groups. Pure.
  * `entries` are the loaded entries of the current view (feed/category/All/Today); `confirmedPairs`
  * those of `listConfirmedPairs`.
+ *
+ * @param {Array<Object>} entries
+ * @param {{ confirmedPairs?: Array<string>, nearDupPairs?: Array<Object>,
+ *   nearDupMinCosine?: number | null, nowMs?: number }} [options]
  */
 export const triageView = (
   entries,
@@ -453,9 +463,12 @@ export const triageView = (
     .filter((item) => Number.isFinite(item.id))
   // The L2 cosine floor comes from the active similarity profile (the server echoes it in the
   // near-duplicates response); the frozen constant is the fallback for an older sidecar.
+  // Number.isFinite guards the comparisons, so nearDupMinCosine is a number in the true branch.
   const minCosine =
-    Number.isFinite(nearDupMinCosine) && nearDupMinCosine >= 0 && nearDupMinCosine <= 1
-      ? nearDupMinCosine
+    Number.isFinite(nearDupMinCosine) &&
+    /** @type {number} */ (nearDupMinCosine) >= 0 &&
+    /** @type {number} */ (nearDupMinCosine) <= 1
+      ? /** @type {number} */ (nearDupMinCosine)
       : NEAR_DUP_COSINE_MIN
   const groups = findRepeatedGroups(prepared, {
     confirmedPairs: new Set(confirmedPairs),
@@ -548,8 +561,10 @@ export const uncertainReviewItems = (
  * @param {Map<any, number[]>} pairById - From `uncertainReviewItems`.
  */
 export const listConfirmedPairs = (verdicts, pairById) =>
-  verdicts
-    .filter(({ kind, verdict }) => kind === "dup_pair" && verdict === "confirm")
-    .map(({ id }) => pairById.get(id))
-    .filter(Boolean)
-    .map(([a, b]) => pairKeyOf(a, b))
+  // filter(Boolean) drops the lookups that missed; the cast records that post-filter guarantee.
+  /** @type {number[][]} */ (
+    verdicts
+      .filter(({ kind, verdict }) => kind === "dup_pair" && verdict === "confirm")
+      .map(({ id }) => pairById.get(id))
+      .filter(Boolean)
+  ).map(([a, b]) => pairKeyOf(a, b))

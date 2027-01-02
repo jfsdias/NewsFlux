@@ -56,6 +56,11 @@ const stableRequestHash = (entries) => {
 // The newest `limit` titled entries (at most STORY_CANDIDATE_ENTRY_LIMIT), oldest-id tie break.
 // `profile` is the similarity profile id chosen in Settings (null = the server default); it is part
 // of the request key, so switching profiles invalidates the local candidate cache and re-ranks.
+/**
+ * @param {Array<Object>} entries
+ * @param {number} [limit]
+ * @param {string | null} [profile]
+ */
 export const createStoryCandidateRequest = (
   entries,
   limit = STORY_CANDIDATE_ENTRY_LIMIT,

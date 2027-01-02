@@ -56,7 +56,7 @@ const bestVoice = (candidates) => {
  *
  * @param {Array<{ lang: string, default?: boolean, localService?: boolean }>} voices
  * @param {unknown} lang
- * @returns {object | null}
+ * @returns {SpeechSynthesisVoice | null}
  */
 export const selectSpeechVoice = (voices, lang) => {
   const wanted = normalizeSpeechLang(lang)

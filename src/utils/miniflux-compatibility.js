@@ -11,11 +11,17 @@ const MINIMUM_MINIFLUX_MAJOR_MINOR_VERSION = MINIMUM_MINIFLUX_VERSION.split(".")
   .slice(0, 2)
   .join(".")
 
+/**
+ * @param {Object} auth
+ * @returns {Record<string, string>}
+ */
 const getAuthHeaders = ({ token, username, password }) =>
   token ? { "X-Auth-Token": token } : { Authorization: `Basic ${btoa(`${username}:${password}`)}` }
 
 export const createCompatibilityRequestError = (error) => {
-  const requestError = new Error("Compatibility request failed")
+  const requestError = /** @type {Error & { status?: number, networkUnavailable?: boolean }} */ (
+    new Error("Compatibility request failed")
+  )
   requestError.name = "MinifluxCompatibilityError"
   requestError.status = error?.response?.status ?? error?.status
   if (isUnansweredFetch(error)) {
@@ -24,6 +30,10 @@ export const createCompatibilityRequestError = (error) => {
   return requestError
 }
 
+/**
+ * @param {Object} auth
+ * @param {{ signal?: AbortSignal }} [options]
+ */
 export const checkMinifluxCompatibility = async (auth, { signal } = {}) => {
   let response
 

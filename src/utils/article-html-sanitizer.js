@@ -421,13 +421,13 @@ const sanitizeIframe = (node) => {
       .map((permission) => permission.trim())
       .filter((permission) => VIDEO_EMBED_PERMISSIONS.has(permission.split(/\s+/, 1)[0]))
       .join("; ")
-    const iframeAttribs = {
+    const iframeAttribs = /** @type {Record<string, string>} */ ({
       ...attribs,
       loading: "lazy",
       referrerpolicy: VIDEO_EMBED_REFERRER_POLICY,
       sandbox: VIDEO_EMBED_SANDBOX,
       src: embedUrl,
-    }
+    })
     if (allow) {
       iframeAttribs.allow = allow
     } else {

@@ -224,6 +224,9 @@ const extendStoryIndex = (index, entries) =>
  * The index's groups of two or more entries, each `{ entries, reason }` with entries oldest first
  * and `reason` "duplicate" when every member is the same article, otherwise "headline". With
  * `isLive`, members it rejects (muted, hidden) are left out first.
+ *
+ * @param {Object} index
+ * @param {(entry: Object) => boolean} [isLive]
  */
 const storyGroupsOf = (index, isLive = () => true) => {
   const groups = []
@@ -310,6 +313,25 @@ const EMPTY_BRIEFING = Object.freeze({
 // Picks up to five stories from the last story window by their Home score (home-story-score.js),
 // leaving out headlines that name no event (home-headline-substance.js), at most one entry per story, preferring new categories first. One entry per source too, unless
 // that leaves the list short (few sources, or Focus on one source): then a source may repeat.
+/**
+ * @typedef {Object} BriefingResult
+ * @property {readonly Object[]} entries
+ * @property {number} recentCount
+ * @property {number} sourceCount
+ * @property {number} unreadCount
+ * @property {Map<string | number, string>} [reasons]
+ * @property {Set<string | number>} [lifted]
+ * @property {Object} [relaxedConstraints]
+ */
+
+/**
+ * @param {Array<Object>} entries
+ * @param {{ now?: number, preferences?: Object, categoryPreferences?: Object,
+ *   groups?: Array<Object>, profile?: Object | null, learnedAffinity?: Map<string, number> | null,
+ *   readEntryIds?: Set<string | number> | null, homeQuietSourceDiversity?: boolean,
+ *   activeFeedId?: string | number }} [options]
+ * @returns {BriefingResult}
+ */
 export const buildBriefing = (
   entries,
   {
@@ -431,6 +453,9 @@ export const buildBriefing = (
 }
 
 // The briefing is only displayed while the editorial tools are enabled, so skip the work otherwise.
+/**
+ * @returns {BriefingResult}
+ */
 export const selectBriefing = (enabled, entries, options = {}, build = buildBriefing) => {
   if (!enabled) {
     return EMPTY_BRIEFING

@@ -41,7 +41,7 @@ const isDuoScreen = (long, short) =>
 
 // The half-open fold the Android app reports: `{ axis, bounds }`, or null. A foldable held flat is one
 // surface, as the Viewport Segments API has it.
-let nativeFold = null
+let nativeFold = /** @type {{ axis: string, bounds: Object } | null} */ (null)
 
 /** Keeps the phone app's fold posture (docs/native-bridge.md); true when it changed. */
 export const setNativeFold = (posture) => {
@@ -150,8 +150,10 @@ const describeWindow = (win) => ({
  */
 export const readWindowSegments = (win) => {
   const reported = hasViewportSegmentsApi(win) ? readViewportSegments(win) : null
-  if (reported?.length >= 2) {
-    return { segments: reported, synthetic: false }
+  // undefined >= 2 is false, so the optional chain compares safe when no segments are reported.
+  if (/** @type {number} */ (reported?.length) >= 2) {
+    // The length guard above proves reported is set here.
+    return { segments: /** @type {Array<object>} */ (reported), synthetic: false }
   }
   if (nativeFold) {
     const segments = nativeFoldSegments(nativeFold, {

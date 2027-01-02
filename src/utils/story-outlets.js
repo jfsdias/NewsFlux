@@ -7,6 +7,8 @@
 /**
  * The outlet of one feed: the hostname of `siteUrl` without a leading "www." (any scheme or
  * port), or `feed:<feedId>` when `siteUrl` is missing or not a URL with a host.
+ *
+ * @param {{ siteUrl?: string, feedId?: string | number }} [feed]
  */
 export const outletOf = ({ siteUrl, feedId } = {}) => {
   if (typeof siteUrl === "string" && siteUrl.trim()) {

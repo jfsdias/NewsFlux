@@ -63,7 +63,12 @@ export const findTextAnchor = (scroller, element) => {
   const isBelowEdge = (box) => box.height > 0 && box.top + box.height / 2 >= edge
   const range = document.createRange()
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+  // The walker shows only text nodes (NodeFilter.SHOW_TEXT), so nextNode answers Text.
+  for (
+    let node = /** @type {Text | null} */ (walker.nextNode());
+    node;
+    node = /** @type {Text | null} */ (walker.nextNode())
+  ) {
     // Only single characters are measured, a dozen or so per call: the boxes of a whole text node
     // take several milliseconds in a code block of thousands of lines.
     const last = node.data.trimEnd().length - 1

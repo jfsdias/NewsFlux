@@ -233,6 +233,11 @@ const validateArticleSummaryResponseV3 = (
   return validateArticleSummaryResponseV2(asV2, { entryId, requestId, modelId }) ? payload : null
 }
 
+/**
+ * @param {Object} payload
+ * @param {{ entryId?: string | number, requestId?: string | null, modelId?: string | null,
+ *   fallbackModelId?: string | null }} [options]
+ */
 export const validateArticleSummaryResponse = (
   payload,
   { entryId, requestId, modelId, fallbackModelId } = {},
@@ -316,6 +321,10 @@ export const validateArticleSummaryResponse = (
   return payload
 }
 
+/**
+ * @param {Object} payload
+ * @param {{ requestId?: string | null }} [options]
+ */
 export const validateArticleSummaryError = (payload, { requestId } = {}) => {
   if (
     !payload ||

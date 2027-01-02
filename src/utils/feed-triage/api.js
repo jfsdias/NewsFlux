@@ -83,6 +83,11 @@ const authHeaders = (auth) => {
   return { "X-Miniflux-API-Key": auth.token, "X-NewsFlux-Miniflux-Server": auth.server }
 }
 
+/**
+ * @param {Array<Object>} entries
+ * @param {{ fetchImpl?: Function, signal?: AbortSignal, auth?: Object,
+ *   profile?: string | null }} [options]
+ */
 export const getNearDuplicates = async (
   entries,
   { fetchImpl = globalThis.fetch, signal, auth, profile = null } = {},
@@ -125,7 +130,7 @@ export const getNearDuplicates = async (
     // A chosen profile the server does not know or cannot run answers 400 PROFILE_UNAVAILABLE:
     // fall back to the server default exactly once and report it (same rule as /v1/rank).
     if (response?.status === 400 && typeof profile === "string" && profile) {
-      let errorBody = null
+      let errorBody = /** @type {{ code?: string } | null} */ (null)
       try {
         errorBody = await response.json()
       } catch {

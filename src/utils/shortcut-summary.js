@@ -170,7 +170,10 @@ export const readShortcutCallback = ({ search = "", hash = "" } = {}) => {
   const fragmentParams = new URLSearchParams(fragment.replace(/[?]/u, "&"))
   const queryParams = new URLSearchParams(search)
   const kind = fragmentParams.get(CALLBACK_MARKER)
-  if (!["success", "cancel", "error"].includes(kind)) {
+  // kind may be null (no marker); null simply matches none of the known kinds.
+  if (
+    !(/** @type {readonly (string | null)[]} */ (["success", "cancel", "error"]).includes(kind))
+  ) {
     return null
   }
   const pick = (name) => fragmentParams.get(name) ?? queryParams.get(name)

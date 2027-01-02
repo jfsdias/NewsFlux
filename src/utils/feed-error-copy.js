@@ -9,7 +9,7 @@ const MAX_DETAILS_LENGTH = 500
 const code = (digits) => String.raw`(?<![\w/.-])${digits}(?![\w/.-])`
 
 // Order matters: the first match wins, most specific first.
-const RULES = [
+const RULES = /** @type {Array<[string, RegExp]>} */ ([
   ["rate_limited", new RegExp(`${code("429")}|too many requests|rate.?limit`, "i")],
   ["access_denied", new RegExp(`${code("40[13]")}|unauthori[sz]ed|forbidden|access denied`, "i")],
   ["gone", new RegExp(String.raw`${code("4(?:04|10)")}|not found|\bgone\b`, "i")],
@@ -29,7 +29,7 @@ const RULES = [
     "invalid_feed",
     /\bxml\b|(?<![\w./-])invalid(?![\w./-])|pars(?:e|ing)|not a valid|unsupported feed|syntax|unexpected/i,
   ],
-]
+])
 
 // eslint-disable-next-line no-control-regex -- control characters are stripped from provider text
 const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F]+/g

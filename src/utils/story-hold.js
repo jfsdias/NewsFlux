@@ -33,8 +33,8 @@ export const createStoryHold = ({
   root = globalThis,
   startLongPressImpl = startLongPress,
 }) => {
-  let hold = null
-  let releaseTimer = null
+  let hold = /** @type {ReturnType<typeof startLongPress> | null} */ (null)
+  let releaseTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null)
 
   // On the window: once the sheet is up, a mouse lets go over it, not over the card, and may do so
   // outside the page, where no click follows.
@@ -44,7 +44,8 @@ export const createStoryHold = ({
     root[method]("pointercancel", release, { capture: true })
   }
   const stopSwallowing = () => {
-    clearTimeout(releaseTimer)
+    // clearTimeout(null) is a no-op; the cast only satisfies the timer overloads.
+    clearTimeout(/** @type {ReturnType<typeof setTimeout>} */ (releaseTimer))
     listen("removeEventListener")
   }
   const swallow = (event) => {

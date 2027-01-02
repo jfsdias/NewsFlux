@@ -151,6 +151,10 @@ const authHeaders = (auth) => {
  * HTTP errors so the caller can fail open; an {available: false} body is a normal answer, not an
  * error.
  */
+/**
+ * @param {Array<Object>} items
+ * @param {{ fetchImpl?: Function, signal?: AbortSignal, auth?: Object }} [options]
+ */
 export const getTriageReview = async (
   items,
   { fetchImpl = globalThis.fetch, signal, auth } = {},

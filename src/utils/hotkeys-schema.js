@@ -27,6 +27,8 @@ const DEFAULT_HOTKEYS = {
 
 const HOTKEY_ACTIONS = Object.keys(DEFAULT_HOTKEYS)
 
+/** The keys bound to each action. @typedef {Record<string, string[]>} Hotkeys */
+
 const isHotkeysObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value)
 
@@ -43,6 +45,7 @@ const sanitizeKeys = (value, fallback) => {
   return [...new Set(sanitizedKeys)]
 }
 
+/** @returns {Hotkeys} */
 export const createDefaultHotkeys = (contentBrowsingDirection = CONTENT_BROWSING_DIRECTION_LTR) => {
   const hotkeys = Object.fromEntries(
     Object.entries(DEFAULT_HOTKEYS).map(([action, keys]) => [action, [...keys]]),
@@ -65,9 +68,15 @@ export const findDuplicateHotkeys = (hotkeys) => {
     .map(([key]) => key)
 }
 
+/**
+ * @param {any} value
+ * @param {Hotkeys} [fallbackHotkeys]
+ * @returns {Hotkeys}
+ */
 export const sanitizeHotkeys = (value, fallbackHotkeys = DEFAULT_HOTKEYS) => {
   const hotkeys = isHotkeysObject(value) ? value : {}
   const fallbacks = isHotkeysObject(fallbackHotkeys) ? fallbackHotkeys : DEFAULT_HOTKEYS
+  /** @type {Hotkeys} */
   const sanitizedHotkeys = {}
 
   for (const action of HOTKEY_ACTIONS) {
@@ -78,6 +87,11 @@ export const sanitizeHotkeys = (value, fallbackHotkeys = DEFAULT_HOTKEYS) => {
   return sanitizedHotkeys
 }
 
+/**
+ * @param {any} value
+ * @param {Hotkeys} [fallbackHotkeys]
+ * @returns {Hotkeys}
+ */
 export const decodeHotkeys = (value, fallbackHotkeys = DEFAULT_HOTKEYS) => {
   try {
     return sanitizeHotkeys(JSON.parse(value), fallbackHotkeys)
@@ -86,5 +100,10 @@ export const decodeHotkeys = (value, fallbackHotkeys = DEFAULT_HOTKEYS) => {
   }
 }
 
+/**
+ * @param {any} value
+ * @param {Hotkeys} [fallbackHotkeys]
+ * @returns {string}
+ */
 export const encodeHotkeys = (value, fallbackHotkeys = DEFAULT_HOTKEYS) =>
   JSON.stringify(sanitizeHotkeys(value, fallbackHotkeys))

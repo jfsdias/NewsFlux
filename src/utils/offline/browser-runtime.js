@@ -56,7 +56,9 @@ const refreshVisibleOfflineEntries = async (loadEntries) => {
   const changed = new Map()
   for (const story of [...entries, activeContent]) {
     const entry = stored.get(story?.id)
-    if (entry && (story.status !== entry.status || story.starred !== entry.starred)) {
+    // entry is only set for a story with an id, so story is not null when entry is.
+    const current = /** @type {Object} */ (story)
+    if (entry && (current.status !== entry.status || current.starred !== entry.starred)) {
       changed.set(entry.id, { status: entry.status, starred: entry.starred })
     }
   }
@@ -79,8 +81,17 @@ const browser = {
   }),
   // Sending what waits holds the copy: with a server that is not there, it ends in seconds.
   api: {
+    /**
+     * @param {string} path
+     * @param {{ signal?: AbortSignal }} [options]
+     */
     get: (path, { signal } = {}) =>
       requestWhileAnswering((ending) => apiClient.get(path, { signal: ending }), signal),
+    /**
+     * @param {string} path
+     * @param {Object} body
+     * @param {{ signal?: AbortSignal }} [options]
+     */
     put: (path, body, { signal } = {}) =>
       requestWhileAnswering((ending) => apiClient.put(path, body, { signal: ending }), signal),
   },
@@ -124,7 +135,14 @@ const createBrowserRuntime = (getWaitingChanges) => {
     globalThis.indexedDB && typeof BroadcastChannel === "function"
       ? new BroadcastChannel("newsflux-offline-copy")
       : null
-  const runtime = createOfflineRuntime({ ...browser, changeChannel, getWaitingChanges })
+  // createOfflineRuntime infers takeArrivals' type from its own `async () => null` default
+  // (Promise<null>), narrower than the real contract addArrivals reads ({ receivedAt, response } or
+  // null). The argument satisfies the runtime contract; the cast only bridges that inference gap.
+  const runtime = createOfflineRuntime(
+    /** @type {NonNullable<Parameters<typeof createOfflineRuntime>[0]>} */ (
+      /** @type {unknown} */ ({ ...browser, changeChannel, getWaitingChanges })
+    ),
+  )
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       void runtime.checkCopyRevision().catch(() => null)

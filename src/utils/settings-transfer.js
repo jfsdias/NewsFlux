@@ -106,6 +106,12 @@ const replaceSnapshot = ({ settings, hotkeys, expandedCategories, mutes }) => {
 }
 
 // Learning is consent-bound to this browser and is never carried by a backup (NF-0903).
+/**
+ * Strips the legacy keys the current schema no longer writes; snapshots from older backups may
+ * still carry them, so they are optional here.
+ *
+ * @param {Object} settings
+ */
 const getExportableSettings = ({
   homePage: _legacyHomePage,
   listRailButtons: _legacyListRailButtons,

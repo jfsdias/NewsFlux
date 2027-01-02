@@ -15,10 +15,13 @@ const findCardPhoto = (entryId) => {
   ) {
     return null
   }
-  const photo = document
-    .querySelector(`a.article-entry[data-entry-id="${CSS.escape(String(entryId))}"]`)
-    ?.closest(".article-entry-card-shell")
-    ?.querySelector(CARD_PHOTO)
+  // CARD_PHOTO selects the card's <img>, so the chain answers HTMLImageElement.
+  const photo = /** @type {HTMLImageElement | null} */ (
+    document
+      .querySelector(`a.article-entry[data-entry-id="${CSS.escape(String(entryId))}"]`)
+      ?.closest(".article-entry-card-shell")
+      ?.querySelector(CARD_PHOTO)
+  )
   if (!photo?.complete || photo.naturalWidth === 0) {
     return null
   }

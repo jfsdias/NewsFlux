@@ -106,6 +106,10 @@ const reasonOfKinds = (kinds, fallback = null) =>
  * representative itself carries the reason the group already holds. The group's own evidence is
  * decided across ALL member pairs, so a duplicate relation between two non-representatives still
  * makes the group "mixed". Pure: the group is never mutated and titles pass through unchanged.
+ *
+ * @param {Object} group
+ * @param {{ representativeId?: string | number | null, resolveSource?: Function,
+ *   duplicateOption?: string }} [options]
  */
 export const describeHomeCoverage = (
   group,
@@ -134,7 +138,7 @@ export const describeHomeCoverage = (
   const anchorCandidate = anchor == null ? null : candidateOf(anchor, duplicateOption)
   const candidates = ordered.map(({ entry }) => candidateOf(entry, duplicateOption))
   const members = ordered.map(({ entry }, memberIndex) => {
-    let evidence = null
+    let evidence = /** @type {string | null} */ (null)
     if (carried === "duplicate") {
       // storyGroupsOf reports "duplicate" only when every member is the same article under the
       // grouping's duplicate setting, so every member carries that evidence.

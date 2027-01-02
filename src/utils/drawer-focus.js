@@ -4,7 +4,7 @@ const MAX_DRAWER_FOCUS_RETRIES = 5
  * Checks whether an element can legally receive keyboard focus according to DOM connectivity,
  * disabled status, layout visibility, and absence of inert or aria-hidden ancestors.
  *
- * @param {Element | null | undefined} element
+ * @param {(Element & { disabled?: boolean }) | null | undefined} element
  * @returns {boolean}
  */
 export const canElementReceiveFocus = (element) => {
@@ -94,7 +94,7 @@ export const resolveCurrentDrawerFocusTarget = (invoker, options = {}) => {
  * cleanup from Drawer removal to complete.
  *
  * @param {object} options
- * @param {string | null | undefined} options.invoker
+ * @param {string | null | undefined} [options.invoker]
  * @param {{ current: Element | null }} [options.headerTriggerRef]
  * @param {number} [options.maxRetries=5]
  * @param {Document} [options.documentRef=globalThis.document]
@@ -133,7 +133,8 @@ export const restoreDrawerFocus = ({
     })
 
     if (targetElement) {
-      targetElement.focus({ preventScroll: true })
+      // The candidates are focusable HTMLElements; querySelector types them as plain Element.
+      ;/** @type {HTMLElement} */ (targetElement).focus({ preventScroll: true })
       const doc = documentRef || globalThis.document
       if (doc?.activeElement === targetElement) {
         onFocusSuccess?.(targetElement)
@@ -241,7 +242,8 @@ export const handoffRouteFocus = ({
     const targetElement = resolveDestinationFocusTarget({ documentRef })
 
     if (targetElement) {
-      targetElement.focus({ preventScroll: true })
+      // The candidates are focusable HTMLElements; querySelector types them as plain Element.
+      ;/** @type {HTMLElement} */ (targetElement).focus({ preventScroll: true })
       const doc = documentRef || globalThis.document
       if (doc?.activeElement === targetElement) {
         onFocusSuccess?.(targetElement)

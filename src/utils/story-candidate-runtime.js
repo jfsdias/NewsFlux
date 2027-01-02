@@ -67,6 +67,12 @@ const isHomeSnapshotReady = (content) =>
   !content?.articleListError &&
   Array.isArray(content?.entries)
 
+/**
+ * @param {{ contentStore: Object, identityKey: string, sessionRevision: number, pageSize: number,
+ *   profile?: Object | null, getCandidates?: Function, onPending?: (state: Object) => void,
+ *   onReady?: (state: Object) => void, onFailed?: (state: Object) => void,
+ *   onDispose?: () => void, onReturn?: (listener: () => void) => () => void }} options
+ */
 const startHomeStoryCandidateRuntime = ({
   contentStore,
   identityKey,
