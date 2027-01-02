@@ -19,6 +19,7 @@ import {
   IconSound,
   IconStar,
   IconStarFill,
+  IconSync,
   IconThunderbolt,
   IconTranslate,
   IconUnorderedList,
@@ -148,6 +149,7 @@ export const buildReaderSheetGroups = ({
   navigateToPreviousArticle,
   polyglot,
   setIsTocVisible,
+  sourceFullText,
   speech,
   summary,
   translation,
@@ -224,6 +226,20 @@ export const buildReaderSheetGroups = ({
           label: actionLabels.fetch,
           onClick: handleFetchOriginalContent,
         },
+        ...(sourceFullText.available
+          ? [
+              {
+                Icon: IconSync,
+                busy: sourceFullText.saving,
+                checked: sourceFullText.enabled,
+                disabled: sourceFullText.saving,
+                key: "full_text_source",
+                label: actionLabels.fullText,
+                onClick: sourceFullText.onToggle,
+                stateLabel: actionLabels.fullTextState,
+              },
+            ]
+          : []),
         ...(translation.available
           ? [
               {

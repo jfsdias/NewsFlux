@@ -162,6 +162,26 @@ test.describe("NF-MUTE mute a source or a word", () => {
       .getByRole("button", { name: /^Close/ })
       .tap()
     await expect(page.getByText(HEADLINE, { exact: true }).first()).toBeVisible()
+
+    // All sources: the same word hides the other source's story too, and the sentence says so.
+    await page.goto("/feed/1")
+    await expect(cards(page).first()).toBeVisible()
+    const everywhere = await openWordDialog(page)
+    await everywhere.getByText("All sources", { exact: true }).tap()
+    await everywhere.getByRole("textbox", { name: "Word or phrase" }).fill("Zeppelin")
+    await expect(everywhere.getByRole("status")).toHaveText(/^Would hide 5 of \d+ recent stories$/)
+    await expect(
+      everywhere.getByText("Stories with the word or phrase are hidden from every source"),
+    ).toBeVisible()
+    await expect(everywhere.getByText(/from this source/u)).toHaveCount(0)
+    await everywhere.getByRole("button", { name: "Mute word" }).tap()
+    await expect(everywhere).toBeHidden()
+    const [wide] = await storedMutes(page)
+    expect(wide).toMatchObject({ kind: "word", term: "zeppelin" })
+    expect(wide).not.toHaveProperty("feedId")
+    await page.goto("/all")
+    await expect(page.getByText(`${HEADLINE}, elsewhere`)).toHaveCount(0)
+    await expect(page.getByText(HEADLINE, { exact: true })).toHaveCount(0)
     expect(await mock.mutations()).toEqual([])
   })
 
@@ -223,6 +243,15 @@ test.describe("NF-MUTE mute a source or a word", () => {
     await expect(active.getByText("Word in one source · 7 days left")).toBeVisible()
     expect(await storedMutes(page)).toHaveLength(1)
     expect(await mock.mutations()).toEqual([])
+
+    // A word for all sources is a plain word mute: Settings lists it as a Word.
+    await settings.getByRole("combobox", { name: "Mute in" }).tap()
+    await page.getByRole("option", { name: "All sources" }).tap()
+    await input.fill("comet")
+    await settings.getByRole("button", { name: "Mute", exact: true }).tap()
+    await expect(active.locator('[data-mute-kind="word"]')).toContainText("comet")
+    await expect(active.locator('[data-mute-kind="word"]')).toContainText("Word · 7 days left")
+    expect(await storedMutes(page)).toHaveLength(2)
   })
 
   test("NF-MUTE-6-416: a long name and long headlines keep the title and the buttons in view", async ({

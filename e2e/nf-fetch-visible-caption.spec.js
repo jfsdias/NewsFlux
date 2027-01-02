@@ -3,6 +3,17 @@ import { expect, test } from "./support/fixtures.js"
 // The classic reader (Settings › Appearance › Immersive reader off): this spec covers its bars;
 // the immersive rail is covered by e2e/immersive-reader.spec.js.
 
+// The reader's More sheet, and the source's "Always get full text" switch inside it.
+const openMore = async (page) => {
+  await page
+    .getByTestId("reader-action-bar")
+    .getByRole("button", { name: "More actions", exact: true })
+    .click()
+  return page.getByRole("dialog", { name: "More", exact: true })
+}
+const sourceToggle = (sheet) => sheet.locator('[data-action="full_text_source"]')
+const refuse = (route) => route.fulfill({ status: 500, json: { error_message: "down" } })
+
 test("NF-FETCH-1: visible figure caption preserves editorial line breaks", async ({
   openApp,
   mock,
@@ -76,5 +87,44 @@ test("NF-FETCH-2: fetched full content saved in Miniflux replaces the teaser for
     await expect(article.getByText("Subtítulo", { exact: true })).toHaveCount(0)
   })
 
+  await test.step("always get full text from this source: a switch in More, refused then kept", async () => {
+    const entry = await mock.json("/v1/entries/3")
+    const feedId = entry.feed.id
+    let sheet = await openMore(page)
+    await expect(sourceToggle(sheet)).toHaveAttribute("role", "switch")
+    await expect(sourceToggle(sheet)).toHaveAttribute("aria-checked", "false")
+    await expect(sourceToggle(sheet)).toContainText("Always get full text from this source")
+    await expect(sourceToggle(sheet)).toContainText("Off")
+
+    // The server refuses the change: the switch stays off and the usual message says so.
+    await context.route(`${mock.url}/v1/feeds/${feedId}`, refuse)
+    await sourceToggle(sheet).click()
+    await expect(page.getByText("Failed to update source")).toBeVisible()
+    await context.unroute(`${mock.url}/v1/feeds/${feedId}`, refuse)
+
+    sheet = await openMore(page)
+    await expect(sourceToggle(sheet)).toHaveAttribute("aria-checked", "false")
+
+    // Turned on: only `crawler` is sent, the message names the source, and the state stays after
+    // the sheet closes.
+    const saved = page.waitForRequest(
+      (request) =>
+        request.method() === "PUT" && new URL(request.url()).pathname === `/v1/feeds/${feedId}`,
+    )
+    await sourceToggle(sheet).click()
+    const request = await saved
+    expect(request.postDataJSON()).toEqual({ crawler: true })
+    await expect(
+      page.getByText(`New stories from ${entry.feed.title} will come in full`),
+    ).toBeVisible()
+    await expect(page.getByRole("dialog", { name: "More", exact: true })).toBeHidden()
+
+    sheet = await openMore(page)
+    await expect(sourceToggle(sheet)).toHaveAttribute("aria-checked", "true")
+    await expect(sourceToggle(sheet)).toContainText("On")
+    await page.keyboard.press("Escape")
+    await expect(sheet).toBeHidden()
+    expect(await mock.json(`/v1/feeds/${feedId}`)).toMatchObject({ crawler: true })
+  })
   expect(errors).toEqual([])
 })

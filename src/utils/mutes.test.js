@@ -7,6 +7,7 @@ import {
   addMute,
   getActiveMutes,
   getEntriesMatchingTerm,
+  getMuteDescriptionKey,
   getMuteRemaining,
   getNextMuteExpiry,
   MUTE_DURATIONS,
@@ -351,4 +352,11 @@ test("the faster filter hides exactly what the previous filter hid", () => {
     actual.hidden.map(({ entry: { id }, muteIds }) => [id, muteIds]),
     expected.hidden.map(({ entry: { id }, muteIds }) => [id, muteIds]),
   )
+})
+
+test("the dialog sentence never says 'from this source' for every source", () => {
+  assert.equal(getMuteDescriptionKey(false, false), "mutes.source_dialog_description")
+  assert.equal(getMuteDescriptionKey(false, true), "mutes.source_dialog_description")
+  assert.equal(getMuteDescriptionKey(true, false), "mutes.word_dialog_description")
+  assert.equal(getMuteDescriptionKey(true, true), "mutes.word_all_description")
 })

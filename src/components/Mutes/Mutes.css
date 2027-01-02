@@ -135,8 +135,14 @@
 }
 
 .mute-dialog__what,
-.mute-dialog__word {
+.mute-dialog__word,
+.mute-dialog__where {
   margin-bottom: 12px;
+}
+
+.mute-dialog__where-label {
+  margin: 0 0 6px;
+  color: var(--color-text-2);
 }
 
 .mute-dialog__description {
