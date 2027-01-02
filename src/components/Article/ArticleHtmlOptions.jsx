@@ -80,12 +80,16 @@ const handleBskyVideo = (node) => {
   return null
 }
 
+/**
+ * @param {{ attribs: Record<string, string> }} node
+ * @returns {import("react").ImgHTMLAttributes<HTMLImageElement>}
+ */
 const getOptimizedImageProps = (node) => {
   const imageProps = attributesToProps(node.attribs, "img")
   return {
     ...imageProps,
-    decoding: imageProps.decoding ?? "async",
-    loading: imageProps.loading ?? "lazy",
+    decoding: /** @type {"async" | "auto" | "sync"} */ (imageProps.decoding ?? "async"),
+    loading: /** @type {"eager" | "lazy"} */ (imageProps.loading ?? "lazy"),
   }
 }
 

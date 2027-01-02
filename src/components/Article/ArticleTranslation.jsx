@@ -10,8 +10,11 @@ import {
 } from "@/utils/article-summary-errors"
 import "./ArticleTranslation.css"
 
+/**
+ * @param {{ level: number, children: import("react").ReactNode, key?: import("react").Key }} props
+ */
 const Heading = ({ level, children }) => {
-  const Tag = `h${level}`
+  const Tag = /** @type {"h1" | "h2" | "h3" | "h4" | "h5" | "h6"} */ (`h${level}`)
   return <Tag>{children}</Tag>
 }
 

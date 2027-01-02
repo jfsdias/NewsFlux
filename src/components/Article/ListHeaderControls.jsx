@@ -10,6 +10,21 @@ import useListLine from "@/hooks/useListLine"
 import { listRailWordsState } from "@/hooks/useListRailFit"
 import { spokenName } from "@/utils/rail-cell"
 
+/**
+ * @param {Object} props
+ * @param {boolean} [props.active]
+ * @param {import("react").Ref<HTMLButtonElement>} [props.buttonRef]
+ * @param {string} [props.className]
+ * @param {string} [props.controls]
+ * @param {boolean} [props.expanded]
+ * @param {"dialog" | "grid" | "listbox" | "menu" | "tree" | boolean} [props.hasPopup]
+ * @param {import("react").ReactNode} [props.icon]
+ * @param {boolean} [props.plain]
+ * @param {string | null} [props.railWord]
+ * @param {string} props.tooltip
+ * @param {boolean} [props.unavailable]
+ * @param {() => void} [props.onClick]
+ */
 export const ActiveButton = ({
   active,
   buttonRef,

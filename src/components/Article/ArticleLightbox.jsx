@@ -29,7 +29,9 @@ const ArticleLightbox = ({
   onView,
 }) => {
   const { polyglot } = useStore(polyglotState)
-  const controllerRef = useRef(null)
+  const controllerRef = useRef(
+    /** @type {import("yet-another-react-lightbox").ControllerRef | null} */ (null),
+  )
   const closeRequestHandledRef = useRef(false)
   // The library's own translatable labels (buttons and dialog names) are sourced from the locale.
   const labels = {

@@ -75,6 +75,27 @@ const getEntrySwipeUndoNotificationId = (token) => `entry-swipe-undo-${token}`
 const findCurrentEntry = (entry) =>
   contentState.get().entries.find((item) => item.id === entry.id) ?? entry
 
+/**
+ * @param {Object} props
+ * @param {Object} props.articleActivation
+ * @param {Array} [props.copies]
+ * @param {Object} props.entry
+ * @param {string} props.layout
+ * @param {Function} [props.observeRead]
+ * @param {string} [props.presentationClassName]
+ * @param {import("react").ComponentType<Object>} props.presenter
+ * @param {Object} [props.presenterProps]
+ * @param {Object} [props.prominence]
+ * @param {boolean} [props.hideKind]
+ * @param {boolean} [props.hideSource]
+ * @param {boolean} [props.selectionMode]
+ * @param {boolean} [props.bulkSelected]
+ * @param {boolean} [props.compactRow]
+ * @param {boolean} [props.swipeable]
+ * @param {boolean} [props.selectionDisabled]
+ * @param {Function} [props.onToggleSelection]
+ * @param {Function} [props.onSelectionCheckboxFocus]
+ */
 const ArticleEntry = ({
   articleActivation,
   copies,

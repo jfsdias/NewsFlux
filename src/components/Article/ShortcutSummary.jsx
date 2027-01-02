@@ -21,7 +21,7 @@ export const ShortcutSummaryWaiting = ({ articleSummary, polyglot }) => {
   const { shortcutError, shortcutName, shortcutOpened } = articleSummary
 
   const paste = async () => {
-    let clipboard = null
+    let clipboard = /** @type {string | null} */ (null)
     try {
       clipboard = await globalThis.navigator.clipboard.readText()
     } catch {
