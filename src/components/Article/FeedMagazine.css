@@ -1,5 +1,5 @@
-/* The feed as a magazine (docs/design/FEED_MAGAZINE.md): one source or one folder in the editorial
-   layout. Each story with a photo takes the photo's own colour: a small blurred copy of the file
+/* The feed as a magazine (docs/design/FEED_MAGAZINE.md): All, Today, one source or one folder in the
+   editorial layout. Each story with a photo takes the photo's own colour: a small blurred copy of the file
    fills the card (.grid-card-bleed) under a dark layer, and the photo dissolves into it where the
    headline starts. Every length of headline is shown whole, so cards grow with their text. */
 

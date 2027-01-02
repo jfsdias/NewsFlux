@@ -105,3 +105,21 @@ export const resolveDeskMode = ({ fold, preferred, spread, width, height }) => {
 /** The header toggle: only in landscape ≥ 600, and not when a real fold already decides. */
 export const canOfferDeskToggle = ({ fold, spread, width, height }) =>
   !fold && !spread && isLandscapeDesk({ width, height })
+
+const FOLD_GUTTER = 10
+
+// A vertical hinge (two side-by-side segments, real or the synthetic open book) the list's content
+// crosses: { left, gap } puts a two-up grid's gap over it, or null. Only when the list itself crosses
+// the hinge: a list docked in the left page beside the reader is clear of it. Stacked segments
+// (laptop posture) are not one.
+export const getFoldGrid = ({ contentLeft, contentRight, hinge }) => {
+  const spansFold = Boolean(
+    hinge && hinge.hingeLeft > contentLeft + 120 && contentRight > hinge.rightLeft + 120,
+  )
+  return spansFold
+    ? {
+        left: Math.round(hinge.hingeLeft - contentLeft - FOLD_GUTTER),
+        gap: Math.round(hinge.hingeWidth + FOLD_GUTTER * 2),
+      }
+    : null
+}

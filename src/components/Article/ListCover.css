@@ -1,5 +1,5 @@
-/* The list of one source or one folder opens on its first story's photo (FeedMagazine.css). The photo
-   reaches the top edge of the screen; the clock and the list's header stand on it. */
+/* All, Today, one source or one folder open on their first story's photo (FeedMagazine.css). The
+   photo reaches the top edge of the screen; the clock and the list's header stand on it. */
 
 /* What the list shows between its header and the first story stays above the photo. */
 .entry-col[data-list-cover]
@@ -22,7 +22,8 @@
   background-color: var(--nf-surface-elevated);
 }
 
-.entry-col[data-list-cover] :is(.skipped-notice, .muted-notice, .active-smart-view) {
+.entry-col[data-list-cover]
+  :is(.article-list-stale-state, .skipped-notice, .muted-notice, .active-smart-view) {
   margin: 6px 12px 8px;
   border: 0;
   border-radius: var(--nf-radius-card);
@@ -94,16 +95,35 @@
 /* ---------- wide windows ----------
    The header scrolls with the list and stands on the cover alone, whose width useListCoverEdge
    publishes; the status pills stay pinned and become glass once the headline reaches them. */
-.entry-col--rail[data-list-cover] .list-hero {
+/* Where the cover starts: the magazine stands in the middle of a list wider than it
+   (--feedmag-max, FeedMagazine.css). */
+.entry-col--rail[data-list-cover]
+  :is(
+    .list-hero,
+    .list-title-row,
+    .list-pill-bar,
+    .list-resume-button,
+    .article-list-stale-state,
+    .skipped-notice,
+    .muted-notice,
+    .active-smart-view
+  ) {
+  --list-cover-start: max(0px, (100cqw - 1180px) / 2);
+}
+
+/* The header is a folder's or a source's hero, or the title row of All and Today. */
+.entry-col--rail[data-list-cover] :is(.list-hero, .list-title-row) {
+  position: relative;
   z-index: 1;
-  max-width: var(--list-cover-width);
+  box-sizing: border-box;
+  max-width: calc(var(--list-cover-start) + var(--list-cover-width));
   min-height: 0;
   padding-inline-end: 16px;
   background-image: none;
   pointer-events: none;
 }
 
-.entry-col--rail[data-list-cover] .list-hero::after {
+.entry-col--rail[data-list-cover] :is(.list-hero, .list-title-row)::after {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -115,18 +135,24 @@
   content: "";
 }
 
-.entry-col--rail[data-list-cover] .list-hero :is(button, a) {
+/* The hero bleeds to the top edge by itself; the title row's veil has to reach up to it. */
+.entry-col--rail[data-list-cover] .list-title-row::after {
+  top: calc(-1 * var(--entry-list-pad-top));
+}
+
+.entry-col--rail[data-list-cover] :is(.list-hero, .list-title-row) :is(button, a) {
   pointer-events: auto;
 }
 
-.entry-col--rail[data-list-cover] .list-hero-count,
-.entry-col--rail[data-list-cover] .list-hero-count .list-header-updated {
+.entry-col--rail[data-list-cover] :is(.list-hero-count, .list-title-count),
+.entry-col--rail[data-list-cover] .list-title-line .list-said,
+.entry-col--rail[data-list-cover] :is(.list-hero, .list-title-row) .list-header-updated {
   color: var(--nf-text-primary);
 }
 
 .entry-col--rail[data-list-cover="over"] .list-pill-bar:not(:has(.article-selection-controls)) {
   box-sizing: border-box;
-  max-width: var(--list-cover-width);
+  max-width: calc(var(--list-cover-start) + var(--list-cover-width));
   background-color: transparent;
   background-image: linear-gradient(
     to bottom,
@@ -142,10 +168,29 @@
   pointer-events: auto;
 }
 
+/* What stands under the header (a saved view, hidden or skipped stories) is part of it: above the
+   photo and no wider than the cover, so it covers no story and clears the fold. 12px is the
+   notices' margin, on each side. */
+.entry-col--rail[data-list-cover]
+  .entry-list
+  :is(
+    .list-resume-button,
+    .article-list-stale-state,
+    .skipped-notice,
+    .muted-notice,
+    .active-smart-view
+  ) {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  max-width: calc(var(--list-cover-width) - 24px);
+  margin-inline-start: calc(12px + var(--list-cover-start));
+}
+
 /* The name keeps the place it has past the photo; only the shade stays on the photo. */
 .entry-col--rail[data-list-cover="over"] .list-pill-bar[data-pinned] {
   max-width: none;
-  background-size: var(--list-cover-width) 100%;
+  background-size: calc(var(--list-cover-start) + var(--list-cover-width)) 100%;
   background-repeat: no-repeat;
 }
 

@@ -290,7 +290,7 @@ const ArticleList = forwardRef(
       scrollRootRevision,
     })
 
-    // The first story's photo opens the list of one source or folder, behind the header.
+    // The first story's photo opens a magazine list, behind the header.
     const coverKey = isMagazine ? getCoverKey(virtualItems) : null
     useListCoverEdge({ coverKey, listElement, scrollRootRef: cardsRef, scrollRootRevision })
     // The header names the one source of every story.

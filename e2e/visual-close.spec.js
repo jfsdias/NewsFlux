@@ -1,5 +1,6 @@
 import { cards, isSameColour, paintedColour } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { savedHoldsAll } from "./support/saved-list.js"
 
 /*
  * VISUAL-CLOSE — the closing visual pass (DESIGN-CLOSE-00), one scenario per finding, on the sizes
@@ -190,13 +191,16 @@ test("VISUAL-CLOSE-6-933: a medium story alone in its row keeps the image beside
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ entry_ids: [522], status: "read" }),
   })
-  const { page, errors } = await openApp({
-    path: "/all",
+  const { context, page, errors } = await openApp({
+    path: null,
     width: 933,
     height: 704,
     touch: true,
     settings: { ...SETTINGS, showStatus: "all" },
   })
+  // The plain editorial list: Saved, served the stories of All.
+  await savedHoldsAll(context)
+  await page.goto("/starred")
   await expect(cards(page).first()).toBeVisible()
   const lone = page.locator(".editorial-item-medium:has(.grid-card-media)")
   await expect(lone.first()).toBeVisible()

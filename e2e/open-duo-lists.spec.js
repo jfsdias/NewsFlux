@@ -4,16 +4,23 @@ import { expect, test } from "./support/fixtures.js"
 import { settle } from "./support/list-place.js"
 import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 import { toggle } from "./support/not-news.js"
+import { savedHoldsAll } from "./support/saved-list.js"
 
-const openDuo = async (openApp, options = {}) => {
+// `plain`: the plain editorial list, for what is checked of its two pages and its bar. It is Saved,
+// served the stories of All; All itself is a magazine.
+const openDuo = async (openApp, { plain = false, ...options } = {}) => {
   const { context, page } = await openApp({
     ...LANDSCAPE,
-    path: "/all",
+    path: plain ? null : "/all",
     touch: true,
     userAgent: IPHONE_UA,
     ...options,
     settings: { markReadBy: "manually", showStatus: "all", themeMode: "dark", ...options.settings },
   })
+  if (plain) {
+    await savedHoldsAll(context)
+    await page.goto("/starred")
+  }
   const cdp = await context.newCDPSession(page)
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 34, right: 84 } })
   return page
@@ -27,7 +34,8 @@ const expectSplit = async (page) => {
 }
 
 const CREASE = [467, 483]
-const spreads = ".article-fold-pair"
+// A page of two columns, one on each page of the book: of the magazine of All, or of the plain list.
+const spreads = ".feedmag-page, .article-fold-pair"
 const listBar = ".entry-col .list-pill-bar"
 const listScroller = (page) =>
   page
@@ -48,10 +56,12 @@ const closeStory = async (page) => {
 const readSpreads = (page) =>
   page.locator(spreads).evaluateAll((pairs) =>
     pairs.map((pair) =>
-      [...pair.querySelectorAll(":scope > .article-fold-page")].map((column) => ({
-        bottom: column.lastElementChild?.getBoundingClientRect().bottom ?? null,
-        ids: [...column.querySelectorAll("a[data-entry-id]")].map((row) => row.dataset.entryId),
-      })),
+      [...pair.querySelectorAll(":scope > .feedmag-column, :scope > .article-fold-page")].map(
+        (column) => ({
+          bottom: column.lastElementChild?.getBoundingClientRect().bottom ?? null,
+          ids: [...column.querySelectorAll("a[data-entry-id]")].map((row) => row.dataset.entryId),
+        }),
+      ),
     ),
   )
 
@@ -137,10 +147,16 @@ for (const dataset of ["lists", "sidebar", "default"]) {
     }
     // Without the folding of repeated stories, which has its own scenarios: here and in
     // feed-triage.spec.js, for what it does to a list on the move.
-    const page = await openDuo(openApp, { settings: { feedTriage: false } })
+    // With this dataset the magazine of a big folder, as of All, moves 106px on the first step down:
+    // the plain list is what stands still here.
+    const page = await openDuo(openApp, {
+      plain: dataset === "sidebar",
+      settings: { feedTriage: false },
+    })
     await expect(page.locator(spreads).first()).toBeVisible()
-    // A day's label stands in a column, over its first story.
-    await expect(page.locator(`${spreads} .editorial-section`).first()).toBeAttached()
+    // A day's label stands in a column, over its first story. Of the magazine's first day, it is
+    // the one assistive tech reads.
+    await expect(page.locator(spreads).locator("h2").first()).toBeAttached()
 
     const story = cards(page).first()
     const before = await box(story)
@@ -264,7 +280,12 @@ test("OPEN-DUO-RETURN: stories that were muted, a few on every page, come back t
   await scatter(mock, "Lighthouse", 7)
   // Without the folding of repeated stories, which has its own scenario.
   const page = await openDuo(openApp, { settings: { feedTriage: false } })
-  await expect(page.locator(spreads).first()).toBeVisible()
+  // A search keeps the plain list, and mutes apply to it (Saved and History ignore them). Every
+  // headline of this scenario has the letter.
+  await inRail(page, "Search").tap()
+  await page.getByRole("dialog").getByRole("textbox").first().fill("e")
+  await page.keyboard.press("Enter")
+  await expect(page.locator(".article-fold-pair").first()).toBeVisible()
   const before = await readWholeList(page)
   await muteWord(page, "zeppelin")
   const without = await readWholeList(page, before.ids.length - 9)
@@ -296,11 +317,14 @@ test("OPEN-DUO-REPEATED: repeated stories, folded a moment after the list opens,
       await mock.inject(1, { age: 30 + group * 200 + copy, feed: 1 + copy, title })
     }
   }
-  const page = await openDuo(openApp)
-  await expect(page.locator(spreads).first()).toBeVisible()
-  const { gaps, ids } = await readWholeList(page, (await countInTitle(page)) - 9)
-  expect(new Set(ids).size, "no story is in two spreads").toBe(ids.length)
-  expect(Math.max(...gaps.slice(0, -1)), "all but the last end together").toBeLessThanOrEqual(8)
+  for (const plain of [false, true]) {
+    const page = await openDuo(openApp, { plain })
+    await expect(page.locator(spreads).first()).toBeVisible()
+    const { gaps, ids } = await readWholeList(page, (await countInTitle(page)) - 9)
+    expect(new Set(ids).size, "no story is in two spreads").toBe(ids.length)
+    expect(Math.max(...gaps.slice(0, -1)), "all but the last end together").toBeLessThanOrEqual(8)
+    await page.context().close()
+  }
 })
 
 /** The stories of the list itself, without those of the row at its end. */
@@ -425,7 +449,10 @@ test("OPEN-DUO-DOCK-TOOLS: beside a story the list takes its whole page and its 
   openApp,
 }) => {
   await mock.dataset("lists")
-  const page = await openDuo(openApp, { settings: { listTools: ["refresh", "mark-all"] } })
+  const page = await openDuo(openApp, {
+    plain: true,
+    settings: { listTools: ["refresh", "mark-all"] },
+  })
   await expect(inRail(page, "Refresh")).toBeVisible()
   // One size of icon, in the rail and in the bar.
   const readIcons = (tools) =>
@@ -583,7 +610,7 @@ test("OPEN-DUO-DOCK-MENU: More has all the rail had, its dialog outlives the sto
 test("OPEN-DUO-DOCK-FILTER: a search made from More keeps its chip beside the three buttons", async ({
   openApp,
 }) => {
-  const page = await openDuo(openApp)
+  const page = await openDuo(openApp, { plain: true })
   await openStory(page)
   const before = await box(inBar(page, MORE))
   await inBar(page, MORE).tap()
@@ -666,9 +693,10 @@ for (const [size, percent] of [
       settings: { language: "pt-BR", skipMarkAllReadConfirmation: false },
     })
     await page.addStyleTag({ content: `html { font-size: ${percent}% !important }` })
-    // The headline, clear of the story's own menu.
+    // The headline, clear of the story's own menu. Of the second story: the header stands on the
+    // first one's photo.
     await cards(page)
-      .first()
+      .nth(1)
       .tap({ position: { x: 40, y: 40 } })
     await expectSplit(page)
     await page.locator(`${listBar} .mark-all-read-action`).tap()

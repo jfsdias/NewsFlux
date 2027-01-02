@@ -196,8 +196,8 @@ test("opening the phone lays the same stories out in columns; the index finds ea
   assert.equal(getCoverKey(session([row(5, "row", {})], { scopeKey: "b" }).items), null)
 })
 
-const paged = (session, rows, tiles = true) =>
-  session(rows, { columns: 2, cover: true, scopeKey: "feed-1", tiles }).items
+const paged = (session, rows, tiles = true, folded = null) =>
+  session(rows, { columns: 2, cover: true, folded, scopeKey: "feed-1", tiles }).items
 const many = (count) =>
   Array.from({ length: count }, (_, index) => row(index + 1, index ? "row" : "lead"))
 
@@ -215,7 +215,9 @@ test("pages keep the order when stories leave, come back or open among the other
     for (let step = 0; step < 4; step += 1) {
       const chance = random(4)
       const rows = all.filter(() => random(4) >= chance)
-      const items = paged(session, rows)
+      // Some of those that left, the app itself folded.
+      const gone = all.filter((one) => !rows.includes(one) && random(2) === 0)
+      const items = paged(session, rows, true, new Set(gone.map(({ entry }) => entry.id)))
       const blockKeys = items.flatMap(({ columns }) => columns.flat()).map(({ key }) => key)
       assert.equal(new Set(blockKeys).size, blockKeys.length)
       const narrow = phone(rows, { cover: true, scopeKey: "feed-1", tiles: true }).items
@@ -241,6 +243,44 @@ test("a story that comes back among the others joins their page; the rest stay w
   const after = paged(session, rows)
   assert.deepEqual(idsOf(after), idsOf(paged(createMagazineSession(), rows)))
   assert.deepEqual(after.slice(1), before.slice(1))
+})
+
+const sidesOf = ({ items }) =>
+  items.map(({ columns }) =>
+    columns.map((side) => side.map(({ cells }) => cells[0].entry.id).join(" ")),
+  )
+
+const makeBlock = (id, type) => ({ type, key: `story-${id}`, cells: [{ entry: { id } }] })
+
+test("a page the app took repeated stories from is shared out again; one the reader thinned is not", () => {
+  const copies = ["copy1", "copy2", "copy3"]
+  const all = [
+    makeBlock("brief", "brief"),
+    makeBlock("first", "text"),
+    ...copies.map((id) => makeBlock(id, "text")),
+    makeBlock("kept", "text"),
+    makeBlock("photo", "poster"),
+    ...["a", "b", "c", "d"].map((id) => makeBlock(id, "poster")),
+  ]
+  const rest = all.filter(({ cells }) => !copies.includes(cells[0].entry.id))
+  const before = paginateMagazine(all)
+  assert.deepEqual(sidesOf(before), [
+    ["brief first copy1 copy2 copy3", "kept photo"],
+    ["a", "b"],
+    ["c", "d"],
+  ])
+  const { places: previous } = before
+  const folded = new Set([...copies, "never shown"])
+  const after = paginateMagazine(rest, { folded, previous })
+  // One photo cannot end both columns, so it takes the page after it; the last one is as it was.
+  assert.deepEqual(sidesOf(after), [
+    ["brief first kept photo", "a b"],
+    ["c", "d"],
+  ])
+  assert.deepEqual(after.items.at(-1), before.items.at(-1))
+  // Once: later layouts, with the same stories folded, keep the page as it is now.
+  assert.deepEqual(paginateMagazine(rest, { folded, previous: after.places }), after)
+  assert.deepEqual(sidesOf(paginateMagazine(rest, { previous }))[0], ["brief first", "kept photo"])
 })
 
 test("new stories on top: a few join the first page, many get pages of their own", () => {

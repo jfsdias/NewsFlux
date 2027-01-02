@@ -3,6 +3,7 @@ import { ARTICLE_LIST_LAYOUT_OPTIONS } from "../src/utils/settings-options.js"
 
 import { cards, customizeText, hitExtents } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { savedHoldsAll } from "./support/saved-list.js"
 
 /*
  * DUO-BOOK / DUO-SPLIT: the iPhone Duo (a foldable phone, WebKit), from the owner's capture
@@ -45,7 +46,13 @@ const MIN_TARGET = 44
 // on every load of this app (N2 of the diagnosis): benign (the observers settle on the next frame)
 // and WebKit's alone. Only these WebKit scenarios drop it, and only that exact message.
 const WEBKIT_RESIZE_OBSERVER_LOOP = "ResizeObserver loop completed with undelivered notifications."
-const pageErrors = (errors) => errors.filter((message) => message !== WEBKIT_RESIZE_OBSERVER_LOOP)
+// It also reports a request cut short by a navigation as an access control failure. Here the app and
+// its API share one origin, where no such failure exists, and the scenarios open one page after another.
+const WEBKIT_CUT_REQUEST = /^\/localhost:\d+\/api\/\S+ due to access control checks\.$/u
+const pageErrors = (errors) =>
+  errors.filter(
+    (message) => message !== WEBKIT_RESIZE_OBSERVER_LOOP && !WEBKIT_CUT_REQUEST.test(message),
+  )
 
 const reader = (page) => page.locator(".article-container")
 const entryColumn = (page) => page.locator(".entry-col")
@@ -626,14 +633,16 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
       await expect(cards(page).first()).toBeVisible()
 
       // Editorial fills the left page before the right one; the others put two stories side by side.
+      // On All it is the magazine: the cover on the left page, the next stories beside it.
       const isEditorial = layout === "editorial"
-      const [first, second] = await Promise.all(
-        isEditorial
-          ? [0, 1].map((side) =>
-              boxOf(page.locator(".article-fold-page").nth(side).locator(":scope > *").first()),
-            )
-          : [boxOf(cards(page).first()), boxOf(cards(page).nth(1))],
-      )
+      const [first, second] = await Promise.all([
+        boxOf(cards(page).first()),
+        boxOf(
+          isEditorial
+            ? page.locator(".feedmag-column:nth-child(2) a.article-entry").first()
+            : cards(page).nth(1),
+        ),
+      ])
       expect
         .soft([first.right <= 467, second.left >= 483, Math.abs(first.top - second.top) < 2])
         .toEqual([true, true, true])
@@ -670,8 +679,9 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
             settings: { ...SETTINGS, articleListLayout: layout },
           })
           await expect(cards(list).nth(1)).toBeVisible()
-          // One source is a magazine: its cover says the day, and the right page starts beside it.
-          const isMagazine = path === "/feed/1"
+          // Today and one source are a magazine: the cover says the day, and the right page starts
+          // beside it.
+          const isMagazine = path !== "/starred"
           const [left, right] = await Promise.all(
             isMagazine
               ? [
@@ -1040,11 +1050,14 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
   test("DUO-BOOK-14: [touch] the list header lines up with its stories and Discover gives the headline the row", async ({
     openApp,
   }) => {
-    const { page, errors } = await openApp({
-      path: "/all",
+    const { context, page, errors } = await openApp({
+      path: null,
       ...BOOK,
       settings: { ...SETTINGS, articleListLayout: "editorial" },
     })
+    // The plain editorial list: Saved, served the stories of All.
+    await savedHoldsAll(context)
+    await page.goto("/starred")
     await expect(cards(page).first()).toBeVisible()
     const starts = await page.evaluate(() => {
       const title = document.createTreeWalker(

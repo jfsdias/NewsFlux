@@ -269,8 +269,9 @@
   }
 }
 
-/* The magazine of one source or folder is wider than that column (FeedMagazine.css). */
+/* The magazine is wider than that column (FeedMagazine.css). */
 .entry-list-magazine .list-hero.list-hero,
+.entry-list-magazine .list-title-row.list-title-row,
 .entry-list-magazine .list-pill-bar.list-pill-bar {
   padding-inline-start: calc(16px + max(0px, (100cqw - 1180px) / 2));
 }

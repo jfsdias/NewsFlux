@@ -2,8 +2,8 @@ import { expect, test } from "./support/fixtures.js"
 import { paintedContrast, solidPhotos } from "./support/painted-contrast.js"
 
 /*
- * FEED-MAG — one source or one folder reads as a magazine in the editorial layout: each story has a
- * shape by its photo and its score, in the order of the list, with every headline whole
+ * FEED-MAG — All, Today, one source or one folder read as a magazine in the editorial layout: each
+ * story has a shape by its photo and its score, in the order of the list, with every headline whole
  * (docs/design/FEED_MAGAZINE.md). Sizes and top insets of the owner's phones.
  */
 
@@ -43,7 +43,10 @@ const withStories = (context, stories) =>
       await route.fallback()
       return
     }
-    const response = await route.fetch()
+    // Saved, the plain editorial list, is served the stories of All.
+    const source = new URL(route.request().url())
+    source.searchParams.delete("starred")
+    const response = await route.fetch({ url: source.href })
     const body = await response.json()
     const base = body.entries ?? []
     if (base.length === 0) {
@@ -202,33 +205,35 @@ test("FEED-MAG-duo-open: a spread, read down the left page and then the right, c
   mock,
   openApp,
 }) => {
-  const { page } = await openMagazine({ mock, openApp }, DUO_OPEN, { prepare: withFold })
-  await expect(page.locator(".feedmag-page").first()).toBeVisible()
-  // DOM order is the order of the list, whichever column a story stands in.
-  const stories = await readWholeList(page)
-  expect(stories.map(({ id }) => id)).toEqual(IDS)
-  expect(stories.filter(({ isWhole }) => !isWhole)).toEqual([])
+  for (const path of ["/feed/21", "/all", "/today"]) {
+    const { page } = await openMagazine({ mock, openApp }, DUO_OPEN, { path, prepare: withFold })
+    await expect(page.locator(".feedmag-page").first()).toBeVisible()
+    // DOM order is the order of the list, whichever column a story stands in.
+    const stories = await readWholeList(page)
+    expect(stories.map(({ id }) => id)).toEqual(IDS)
+    expect(stories.filter(({ isWhole }) => !isWhole)).toEqual([])
 
-  await scrollTo(page, 0)
-  await expect(page.locator(".feedmag-cell-cover")).toBeVisible()
-  const first = await page
-    .locator(".feedmag-page")
-    .first()
-    .evaluate((element) => {
-      const { bottom, top } = element.getBoundingClientRect()
-      const columns = [...element.children].map((column) => {
-        const last = column.lastElementChild.getBoundingClientRect()
-        const { left, right } = column.getBoundingClientRect()
-        return { bottom: last.bottom, left, right }
+    await scrollTo(page, 0)
+    await expect(page.locator(".feedmag-cell-cover")).toBeVisible()
+    const first = await page
+      .locator(".feedmag-page")
+      .first()
+      .evaluate((element) => {
+        const { bottom, top } = element.getBoundingClientRect()
+        const columns = [...element.children].map((column) => {
+          const last = column.lastElementChild.getBoundingClientRect()
+          const { left, right } = column.getBoundingClientRect()
+          return { bottom: last.bottom, left, right }
+        })
+        return { bottom, columns, top }
       })
-      return { bottom, columns, top }
-    })
-  expect(first.top).toBe(0)
-  expect(first.columns).toHaveLength(2)
-  expect(first.columns[0].right).toBeLessThanOrEqual(CREASE.left)
-  expect(first.columns[1].left).toBeGreaterThanOrEqual(CREASE.right)
-  expect(Math.abs(first.columns[0].bottom - first.columns[1].bottom)).toBeLessThanOrEqual(1)
-  expect(first.bottom).toBeGreaterThanOrEqual(DUO_OPEN.height - 1)
+    expect(first.top).toBe(0)
+    expect(first.columns).toHaveLength(2)
+    expect(first.columns[0].right).toBeLessThanOrEqual(CREASE.left)
+    expect(first.columns[1].left).toBeGreaterThanOrEqual(CREASE.right)
+    expect(Math.abs(first.columns[0].bottom - first.columns[1].bottom)).toBeLessThanOrEqual(1)
+    expect(first.bottom).toBeGreaterThanOrEqual(DUO_OPEN.height - 1)
+  }
 })
 
 for (const themeMode of ["dark", "light"]) {
@@ -448,40 +453,44 @@ test("FEED-MAG-duo-cover: beside a tall right page the cover is one screen high 
     .toBe(0)
 })
 
+// Whole: under the pinned pills and above the foot of the window.
+const isBelowPills = (card, windowHeight) =>
+  card.evaluate((node, bottom) => {
+    const box = node.getBoundingClientRect()
+    const pills = document.querySelector(".entry-col .list-pill-bar").getBoundingClientRect()
+    return box.top >= pills.bottom && box.bottom <= bottom
+  }, windowHeight)
+
 test("FEED-MAG-beside: a story opened from two columns stays in view, marked, in the one beside it", async ({
   mock,
   openApp,
 }) => {
-  const { page } = await openMagazine({ mock, openApp }, DUO_REAL, { prepare: withFold })
-  const [id] = IDS.slice(9)
-  const card = page.locator(`.feedmag-cell:has(a.article-entry[data-entry-id="${id}"])`)
-  await scrollTo(page, 714)
-  await expect(card).toBeInViewport()
-  await card.locator("a.article-entry").tap()
-  await expect(page.locator(".article-container")).toHaveClass(/article-container-docked/)
-  await expect(page.locator(".feedmag-page")).toHaveCount(0)
-  await expect(card.locator("a.article-entry")).toHaveAttribute("aria-current", "true")
-  const isWhole = () =>
-    card.evaluate((node, bottom) => {
-      const box = node.getBoundingClientRect()
-      const pills = document.querySelector(".entry-col .list-pill-bar").getBoundingClientRect()
-      return box.top >= pills.bottom && box.bottom <= bottom
-    }, DUO_REAL.height)
-  await expect.poll(isWhole).toBe(true)
-  const ring = await card
-    .locator(".grid-card-content")
-    .evaluate((node) => getComputedStyle(node, "::after").boxShadow)
-  expect(ring).toContain("inset")
-  await page.waitForTimeout(600)
-  expect(await isWhole()).toBe(true)
+  for (const path of ["/feed/21", "/all"]) {
+    const { page } = await openMagazine({ mock, openApp }, DUO_REAL, { path, prepare: withFold })
+    const [id] = IDS.slice(9)
+    const card = page.locator(`.feedmag-cell:has(a.article-entry[data-entry-id="${id}"])`)
+    await scrollTo(page, 714)
+    await expect(card).toBeInViewport()
+    await card.locator("a.article-entry").tap()
+    await expect(page.locator(".article-container")).toHaveClass(/article-container-docked/)
+    await expect(page.locator(".feedmag-page")).toHaveCount(0)
+    await expect(card.locator("a.article-entry")).toHaveAttribute("aria-current", "true")
+    await expect.poll(() => isBelowPills(card, DUO_REAL.height)).toBe(true)
+    const ring = await card
+      .locator(".grid-card-content")
+      .evaluate((node) => getComputedStyle(node, "::after").boxShadow)
+    expect(ring).toContain("inset")
+    await page.waitForTimeout(600)
+    expect(await isBelowPills(card, DUO_REAL.height)).toBe(true)
 
-  await page
-    .locator(".article-container")
-    .getByRole("button", { name: "Back to list" })
-    .first()
-    .tap()
-  await expect(page.locator(".feedmag-page").first()).toBeVisible()
-  await expect(card).toBeInViewport()
+    await page
+      .locator(".article-container")
+      .getByRole("button", { name: "Back to list" })
+      .first()
+      .tap()
+    await expect(page.locator(".feedmag-page").first()).toBeVisible()
+    await expect(card).toBeInViewport()
+  }
 })
 
 test("FEED-MAG-beside-top: a story opened near the top of the list is whole under the name it gets", async ({
@@ -666,7 +675,7 @@ test("FEED-MAG-beside-turned: a story closed upright leaves the list where it is
 // "copy" opens the version of another source, which has no card: the card that lists it is the one that stays.
 for (const [name, path, settings, stories = LONG_LIST] of [
   ["magazine", "/feed/21", {}],
-  ["editorial", "/today", {}],
+  ["editorial", "/starred", { showStatus: "all" }],
   ["list", "/feed/21", { articleListLayout: "list" }],
   [
     "copy",
@@ -916,9 +925,9 @@ test("FEED-MAG-elsewhere: other lists and other layouts stay as they are", async
   mock,
   openApp,
 }) => {
-  const all = await openMagazine({ mock, openApp }, AIR, { path: "/all" })
-  await expect(all.page.locator("[data-editorial-module]").first()).toBeVisible()
-  await expect(all.page.locator(".feedmag-cell")).toHaveCount(0)
+  const saved = await openMagazine({ mock, openApp }, AIR, { path: "/starred" })
+  await expect(saved.page.locator("[data-editorial-module]").first()).toBeVisible()
+  await expect(saved.page.locator(".feedmag-cell")).toHaveCount(0)
   const column = await openMagazine({ mock, openApp }, AIR, {
     settings: { articleListLayout: "column" },
   })

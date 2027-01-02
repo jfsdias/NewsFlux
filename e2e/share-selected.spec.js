@@ -1,4 +1,5 @@
 import { expect, test } from "./support/fixtures.js"
+import { savedHoldsAll } from "./support/saved-list.js"
 
 /*
  * SHARE-SELECTED — several stories go to another app at once, through the system share sheet.
@@ -52,15 +53,20 @@ const LABELS = {
 
 const openSelection = async (
   openApp,
-  { path = "/all", language = "en-US", settings, sheet = "", ...device },
+  { path = "/all", plain = false, language = "en-US", settings, sheet = "", ...device },
 ) => {
   const labels = LABELS[language]
   const app = await openApp({
-    path,
+    path: plain ? null : path,
     ...device,
     settings: { markReadBy: "manually", showStatus: "all", language, ...settings },
   })
   const { page } = app
+  // The plain editorial list: Saved, served the stories of All.
+  if (plain) {
+    await savedHoldsAll(app.context)
+    await page.goto("/starred")
+  }
   await expect(page.locator("[data-entry-id]").first()).toBeVisible()
   await installSheet(page, sheet)
   const inRail = page.getByRole("button", { name: labels.select, exact: true })
@@ -231,7 +237,8 @@ test("SHARE-SELECTED-5-420: while selecting a story is no link, and holding it o
     ...AIR,
     settings: { openSourceOnCardClick: true },
   })
-  const row = rows(page).first()
+  // Not the first story: the header stands on its photo.
+  const row = rows(page).nth(1)
   await expect(row).not.toHaveAttribute("href")
   await row.tap()
   await expect(bar(page).getByText("1 selected")).toBeVisible()
@@ -243,7 +250,7 @@ test("SHARE-SELECTED-5-420: while selecting a story is no link, and holding it o
   await expect(bar(page).getByText("1 selected")).toBeVisible()
   expect(page.context().pages()).toHaveLength(1)
 
-  const held = rows(page).nth(1)
+  const held = rows(page).nth(2)
   const box = await held.boundingBox()
   const finger = {
     clientX: box.x + 60,
@@ -264,7 +271,7 @@ test("SHARE-SELECTED-5-420: while selecting a story is no link, and holding it o
 test("SHARE-SELECTED-6-1440: the menu of a row opens beside the pointer while selecting", async ({
   openApp,
 }) => {
-  const { errors, page } = await openSelection(openApp, { width: 1440, height: 900 })
+  const { errors, page } = await openSelection(openApp, { width: 1440, height: 900, plain: true })
   // The story under the pointer shows the tint of the selection, not a fill of its own.
   const chosen = rows(page).first()
   await expect(chosen).toHaveClass(/grid-card-wrapper/)

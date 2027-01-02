@@ -1,11 +1,13 @@
 # The feed as a magazine
 
-The list of one source (`/feed/:id`) or one folder (`/category/:id`) in the Editorial layout. Chosen
-by the owner on 2026-12-25 from three mockups: "A, with the rounded corners of C". A feed should not
-be simply a list; it is still read from top to bottom, never one story at a time.
+The list of one source (`/feed/:id`), one folder (`/category/:id`), All or Today in the Editorial
+layout. Chosen by the owner on 2026-12-25 from three mockups: "A, with the rounded corners of C", and
+taken to All and Today on 2027-01-01. A feed should not be simply a list; it is still read from top to
+bottom, never one story at a time.
 
-Everything else (All, Today, Saved, History, a search, the other layouts) keeps its look:
-`EDITORIAL_LIST_LAYOUT.md`, `list-views.md`.
+Everything else (Saved, History, a search, the other layouts) keeps its look:
+`EDITORIAL_LIST_LAYOUT.md`, `list-views.md`. A search stays a list wherever it was made, and so does a
+saved view that holds words to search for.
 
 ## What never changes
 
@@ -50,6 +52,20 @@ than 20.5rem has no tiles, so large text gets the whole width.
 - A photo whose file is narrower than 300px is shown at its own size over that colour, not stretched.
 - Text cards the score did not choose stay on the theme's neutral card surface.
 
+## All and Today
+
+They look as a folder does: several sources, so each story names its own. What else they show keeps
+its place:
+
+- **Days.** A day's label stands between the stories, as in a folder. Today holds the last 24 hours,
+  so it can show two.
+- **Saved view, date filter, hidden or skipped stories.** They stand between the header and the
+  stories, each on its own surface, above the cover's photo.
+- **Header.** On wide windows theirs is a title row (name, count, age) where a folder has its hero.
+  It stands on the cover as the hero does, and what follows it keeps to the cover's width, so nothing
+  covers the other column or crosses the fold.
+- **Outside the news** ends the list, and a repeated story keeps its "Also in" button on its card.
+
 ## Wide windows
 
 From 720px of list, or across a vertical fold, the blocks are laid out in pages of two columns
@@ -62,7 +78,10 @@ scrolls with it; the status pills stay pinned.
 Stories already placed stay on their page and side. New ones after them start new pages; new ones on
 top get pages of their own, or join the first page when they are few. A story that appears among the
 others (a repeated one opened, a muted one restored) joins the column of the story before it: the
-order of the list comes before the balance of the page. A page with one block only keeps to one side
+order of the list comes before the balance of the page. Where the reader takes a story out (a mute),
+the room stays; where the app does (repeated stories folded into one, a moment after the list opens),
+the page is shared out again, with the one or two after it when a column would be left without a photo
+to end it. A page with one block only keeps to one side
 of a fold, and fills the row on a window without one. The magazine is at most 1180px wide.
 
 ## Unread, read, selected
