@@ -40,6 +40,7 @@ import {
   SUMMARY_SECTIONS,
 } from "@/utils/article-intelligence-profile"
 import { getAuthSessionKey } from "@/utils/auth"
+import formatModelLimits from "@/utils/model-limits"
 import { formatModelPrice } from "@/utils/model-price"
 import { canRunShortcuts, offersShortcuts } from "@/utils/shortcut-launch"
 import {
@@ -89,32 +90,28 @@ const optionLabel = (polyglot, option) => {
   }
 }
 
-const ModelDetails = ({ model, polyglot, showId = false }) => (
-  <span className="ai-model-option__details">
-    <span>
-      {availabilityLine(polyglot, model)}
-      {showId ? ` · ${model.id}` : ""}
-    </span>
-    {model.pricing.status !== "gateway_governed" && (
-      <span>{formatModelPrice(polyglot, model.pricing)}</span>
-    )}
-    {model.limits.max_output_tokens !== null && (
+const ModelDetails = ({ model, polyglot, showId = false }) => {
+  const limitsLine = formatModelLimits(polyglot, model.limits)
+
+  return (
+    <span className="ai-model-option__details">
       <span>
-        {polyglot.t("article_intelligence.model_limits", {
-          input: model.limits.max_input_tokens,
-          output: model.limits.max_output_tokens,
-          rpm: model.limits.requests_per_minute,
-        })}
+        {availabilityLine(polyglot, model)}
+        {showId ? ` · ${model.id}` : ""}
       </span>
-    )}
-    {model.notices.includes("ARTICLE_SENT_TO_MODEL_PROVIDER") && (
-      <span>{polyglot.t("article_intelligence.notice_article_sent")}</span>
-    )}
-    {model.requiresPaidAuthorization && (
-      <span>{polyglot.t("article_intelligence.notice_paid")}</span>
-    )}
-  </span>
-)
+      {model.pricing.status !== "gateway_governed" && (
+        <span>{formatModelPrice(polyglot, model.pricing)}</span>
+      )}
+      {limitsLine && <span>{limitsLine}</span>}
+      {model.notices.includes("ARTICLE_SENT_TO_MODEL_PROVIDER") && (
+        <span>{polyglot.t("article_intelligence.notice_article_sent")}</span>
+      )}
+      {model.requiresPaidAuthorization && (
+        <span>{polyglot.t("article_intelligence.notice_paid")}</span>
+      )}
+    </span>
+  )
+}
 
 const ArticleIntelligence = () => {
   const { polyglot } = useStore(polyglotState)
