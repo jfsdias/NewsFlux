@@ -16,7 +16,7 @@ const HINT_CLEARANCE_PX = 96
  * hint. Decorative (aria-hidden): the Summarize command is the accessible path. Under reduced
  * motion there are no rings, just the arc.
  *
- * @param {{ hold: { phase: string, x?: number, y?: number }, hint: string, reducedMotion?: boolean }} props
+ * @param {{ hold: { phase: string, x: number, y: number }, hint: string, reducedMotion?: boolean }} props
  */
 const HoldRipple = ({ hint, hold, reducedMotion = false }) => {
   if (hold.phase !== "revealed") {

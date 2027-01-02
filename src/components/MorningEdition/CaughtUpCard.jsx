@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react"
  * `tally`: { read, saved } for this session's stories; `empty`: there was nothing to read.
  */
 const CaughtUpCard = ({ empty, onDone, onOpenLater, polyglot, tally }) => {
-  const headingRef = useRef(null)
+  const headingRef = useRef(/** @type {HTMLHeadingElement | null} */ (null))
 
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true })
