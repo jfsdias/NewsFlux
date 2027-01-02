@@ -280,6 +280,22 @@ connector.main([])
 """
 
 
+class ManySourcesTests(unittest.TestCase):
+    def test_a_folder_too_long_for_the_answer_still_lists_its_first_sources(self) -> None:
+        transport = SpyTransport()
+        model = transport.feeds[0]
+        transport.feeds = [
+            {**model, "id": 1000 + i, "title": f"Fonte {i:04d} " + "x" * 100, "parsing_error_count": 9 if i == 777 else 0}
+            for i in range(900)
+        ]
+        for out in (_service(transport).fontes(), _service(transport).fontes(pasta=model["category"]["title"])):
+            self.assertLessEqual(len(out.encode("utf-8")), 40 * 1024)
+            listed = [line for line in out.splitlines() if line.startswith("- ")]
+            self.assertGreater(len(listed), 100)
+            self.assertIn("Fonte 0777", listed[0])  # the one with an error comes first
+            self.assertIn(f"mostrando {len(listed)} de 900", out)
+
+
 class RealStartUpLogTests(unittest.TestCase):
     def test_a_foreign_record_prints_level_and_logger_name_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -1458,6 +1458,7 @@ class GatekeeperService:
 
         blocks: list[list[str]] = []
         for fname, srcs in sorted(by_folder.items(), key=folder_sort_key):
+            # One block per source: a folder too long for the answer is cut inside, not left out whole.
             lines = [f"## {fname} ({len(srcs)})"]
             for src in sorted(srcs, key=source_sort_key):
                 has_err, is_silent, unknown = is_problem(src)
@@ -1481,13 +1482,16 @@ class GatekeeperService:
                     tags.append("silenciada")
                 tag_str = f" · {' · '.join(tags)}" if tags else ""
                 lines.append(f"- {quote_third_party(src.title)} · última história: {last_str}{tag_str}")
-            blocks.append(lines)
+                blocks.append(lines)
+                lines = []
 
         return cap_response_bytes(
             header,
             blocks,
             total_available=len(blocks),
-            cut_hint="Filtre por pasta=<nome> para listar menos fontes.",
+            cut_hint="As fontes com erro ou silenciosas vêm primeiro."
+            if pasta
+            else "Filtre por pasta=<nome> para listar menos fontes.",
         )
 
     def salvas(self, *, limite: int = 20) -> str:

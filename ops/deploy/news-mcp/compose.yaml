@@ -46,6 +46,8 @@ services:
     container_name: newsflux-news-mcp-gatekeeper
     command: ["python", "-m", "services.news_mcp.gatekeeper"]
     user: "10005:10004"
+    # Six questions at once, each with up to eight threads of its own, and twelve more waiting.
+    pids_limit: 128
     networks: [egress]
     environment:
       TZ: "${TZ:?time zone required}"
