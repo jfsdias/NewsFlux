@@ -19,17 +19,26 @@ import { heldIn, openWithCopy } from "./support/offline.js"
 const card = (page, entryId) => page.locator(`a.article-entry[data-entry-id="${entryId}"]`)
 const unreadCount = (page) => page.getByText(/^\d[\d,]* unread$/u).first()
 
+// The star of a saved story: on a brief row, or in the footer of a magazine card, where it is there
+// for every story and drawn only for a saved one.
+const STAR = '.icon-starred, .grid-card-star[style*="opacity: 1"]'
+
 // The list says how many are unread only while it shows those; the choice lasts until a reload.
-const showUnread = (page) =>
-  page
+const showUnread = async (page) => {
+  // A magazine's stories are tall: back from one, the list can be past its status pills.
+  await page
+    .locator(".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper")
+    .evaluate((list) => list.scrollTo({ top: 0 }))
+  await page
     .getByRole("radiogroup", { name: "Filter stories by status" })
     .locator("label", { has: page.getByRole("radio", { name: "Unread" }) })
     .tap({ timeout: 5000 })
+}
 
 const expectReadAndSaved = async (page, entryId, options) => {
   // The card's link covers it; the star is drawn beside the link.
   const shell = page.locator(".article-entry-card-shell", { has: card(page, entryId) })
-  await expect(shell.locator(".icon-starred")).toBeVisible(options)
+  await expect(shell.locator(STAR)).toBeVisible(options)
   await expect(card(page, entryId)).toHaveClass(/\bread\b/u, options)
 }
 
@@ -136,7 +145,7 @@ test("OFFLINE-REOPEN-2-420: a server slow to take what waited does not hold the 
   await expect(cards(page).first()).toBeVisible({ timeout: 10_000 })
   await expectReadAndSaved(page, entryId, { timeout: 1 })
   const secondShell = page.locator(".article-entry-card-shell", { has: card(page, secondId) })
-  await expect(secondShell.locator(".icon-starred")).toBeVisible()
+  await expect(secondShell.locator(STAR)).toBeVisible()
   await expect(page.locator(".offline-status")).toContainText("2 changes to sync")
   await card(page, secondId).tap()
   const rail = page.getByTestId("reader-rail")
@@ -147,7 +156,7 @@ test("OFFLINE-REOPEN-2-420: a server slow to take what waited does not hold the 
   await page.getByRole("button", { name: "Back to list", exact: true }).tap()
   await expectReadAndSaved(page, entryId)
   await expect(card(page, secondId)).toHaveClass(/\bread\b/u)
-  await expect(secondShell.locator(".icon-starred")).toHaveCount(0)
+  await expect(secondShell.locator(STAR)).toHaveCount(0)
   await expect.poll(() => heldIn(page, "actions")).toBe(0)
   await showUnread(page)
   await expect(unreadCount(page)).toHaveText(`${unread - 2} unread`)

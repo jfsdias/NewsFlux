@@ -1,3 +1,4 @@
+import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 const longBody = (version) =>
@@ -129,7 +130,7 @@ test("NF-E03-5: going back in the middle of a scroll keeps the position", async 
     touch: true,
     settings: { markReadBy: "manually" },
   })
-  await page.locator(".card-wrapper").first().tap()
+  await cards(page).first().tap()
   await expect(page).toHaveURL(/\/entry\/\d+/)
   await expect(page.locator(".article-body p").first()).toBeVisible()
   // Wait until the asynchronous fingerprint and restoration setup is complete.

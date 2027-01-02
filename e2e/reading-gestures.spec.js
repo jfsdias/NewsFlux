@@ -166,10 +166,13 @@ test.describe("row swipes", () => {
     const backgrounds = await swipeRows(page).evaluateAll((shells) =>
       shells.map((shell) => {
         shell.classList.add("entry-swiping")
-        const story = shell.querySelector(
-          ":scope > .article-entry, :scope > .article-entry-card-content",
-        )
-        return `${story.className}: ${getComputedStyle(story).backgroundColor}`
+        // A magazine card is painted by its content, a photo's colour as an image over it.
+        const story = shell.classList.contains("feedmag-card")
+          ? shell.querySelector(".grid-card-content")
+          : shell.querySelector(":scope > .article-entry, :scope > .article-entry-card-content")
+        const { backgroundColor, backgroundImage } = getComputedStyle(story)
+        const isPhoto = story.closest(".feedmag-photo") && backgroundImage !== "none"
+        return `${story.className}: ${isPhoto ? "painted" : backgroundColor}`
       }),
     )
     expect(backgrounds.length).toBeGreaterThan(0)

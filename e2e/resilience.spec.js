@@ -187,7 +187,10 @@ test.describe("F12 Miniflux failures", () => {
     await expect(staleNotice(page)).toContainText(
       "Could not refresh. Showing the stories already loaded.",
     )
-    expect(await entryIds(page)).toEqual(loadedIds)
+    // The notice moves the magazine's cover, and more of the same list is then drawn under it: the
+    // stories already loaded are all there, first and in the same order.
+    const keptIds = await entryIds(page)
+    expect(keptIds.slice(0, loadedIds.length)).toEqual(loadedIds)
     expect(await page.getByRole("alert").count()).toBe(0)
 
     await context.unroute(`${mock.url}/**`)
@@ -251,8 +254,12 @@ test.describe("F12 Miniflux failures", () => {
     await expect(staleNotice(page)).toContainText(
       "Could not refresh. Showing the stories already loaded.",
     )
-    expect(await cards(page).count()).toBe(loadedCount)
-    expect(await entryIds(page)).toEqual(loadedIds)
+    // As above: more of the loaded list may be drawn, never less of it, and nothing of the answer
+    // that failed.
+    expect(await cards(page).count()).toBeGreaterThanOrEqual(loadedCount)
+    const keptIds = await entryIds(page)
+    expect(keptIds.slice(0, loadedIds.length)).toEqual(loadedIds)
+    expect(keptIds).not.toContain(0)
     const mutationsAfterRefresh = await mock.mutations()
     expect(mutationsAfterRefresh.length).toBe(mutationCount)
     await expect(page.getByRole("alert")).toHaveCount(0)
@@ -261,7 +268,12 @@ test.describe("F12 Miniflux failures", () => {
     await expect(staleNotice(page)).toContainText(
       "Could not refresh. Showing the stories already loaded.",
     )
-    expect(await entryIds(page), "malformed HTTP 200 keeps the committed list").toEqual(loadedIds)
+    const idsAfterMalformed = await entryIds(page)
+    expect(
+      idsAfterMalformed.slice(0, loadedIds.length),
+      "malformed HTTP 200 keeps the committed list",
+    ).toEqual(loadedIds)
+    expect(idsAfterMalformed).not.toContain(0)
     expect(await mock.mutations()).toHaveLength(mutationCount)
 
     await context.unroute(isArticleEntriesRequest)

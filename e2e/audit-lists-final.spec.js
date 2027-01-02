@@ -248,13 +248,16 @@ test("LISTS-FINAL-4: the feed hero takes at most 30% of a short wide window", as
 // list sorts by created_at), so both dates are set: the mock's own created_at spreads its entries
 // over hours, and a section boundary at local midnight would open a second section (with its own
 // lead) inside the crafted stories. Half past the hour is never midnight in the app's whole-hour zone.
+// On Saved too, the plain editorial list: it is served the stories of All.
 const craftStories = async (page, mock, kinds) => {
   await page.route("**/v1/entries?*", async (route) => {
     if (route.request().method() !== "GET") {
       await route.continue()
       return
     }
-    const response = await route.fetch()
+    const url = new URL(route.request().url())
+    url.searchParams.delete("starred")
+    const response = await route.fetch({ url: url.href })
     const body = await response.json()
     const entries = body.entries.slice(0, kinds.length).map((entry, index) => {
       const kind = kinds[index]
@@ -299,7 +302,7 @@ test("LISTS-FINAL-5: editorial blocks allow text leads and preserve failed media
     "text",
     "text",
   ])
-  await page.goto("/all")
+  await page.goto("/starred")
   const items = page.locator(".editorial-item")
   await expect(items).toHaveCount(11)
   const modules = await items.evaluateAll((nodes) => nodes.map((n) => n.dataset.editorialModule))
@@ -322,7 +325,7 @@ test("LISTS-FINAL-5: editorial blocks allow text leads and preserve failed media
     await gate.promise
     await route.abort()
   })
-  await broken.page.goto("/all", { waitUntil: "domcontentloaded" })
+  await broken.page.goto("/starred", { waitUntil: "domcontentloaded" })
   const frame = broken.page.locator(".editorial-item-lead .grid-card-media")
   await expect(frame.locator("img")).toHaveCount(1)
   await broken.page.evaluate(() => document.fonts.ready)

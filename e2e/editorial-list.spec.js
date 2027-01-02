@@ -1,4 +1,5 @@
 import { expect, test } from "./support/fixtures.js"
+import { savedHoldsAll } from "./support/saved-list.js"
 
 /*
  * EDITORIAL — the mixed-module list layout (docs/design/EDITORIAL_LIST_LAYOUT.md). The synthetic
@@ -17,9 +18,10 @@ const LIST_SCROLLER =
 // has an image frame and a text-only story is never promoted to one.
 const IMAGE_LEAD = '[data-editorial-module="lead"]'
 
-const openEditorial = (openApp, viewport, settings = {}) =>
-  openApp({
-    path: "/all",
+// The plain editorial list is Saved, here served the stories of All (All itself is a magazine).
+const openEditorial = async (openApp, viewport, settings = {}) => {
+  const app = await openApp({
+    path: null,
     ...viewport,
     touch: true,
     settings: {
@@ -30,6 +32,10 @@ const openEditorial = (openApp, viewport, settings = {}) =>
       ...settings,
     },
   })
+  await savedHoldsAll(app.context)
+  await app.page.goto("/starred")
+  return app
+}
 
 // The list is virtualized: scroll it half a screen at a time until a module is rendered.
 const scrollUntilAttached = async (page, selector) => {
