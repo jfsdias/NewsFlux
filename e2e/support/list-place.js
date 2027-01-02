@@ -5,9 +5,57 @@ import { expect } from "./fixtures.js"
 export const SCROLLER =
   ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper"
 
+// A page that stops drawing takes the whole time limit and leaves nothing to go by, as one did once
+// on GitHub after a fold, cause unknown. Past this, the failure says where the page's script stood.
+const FROZEN_AFTER_MS = 30_000
+const debuggers = new WeakMap()
+
+// Switched on beforehand: a page whose script never ends takes no new debugger.
+const debuggerOf = async (page) => {
+  if (!debuggers.has(page)) {
+    const session = await page.context().newCDPSession(page)
+    await session.send("Debugger.enable")
+    debuggers.set(page, session)
+  }
+  return debuggers.get(page)
+}
+
+const within = async (ms, promise) => {
+  let timer
+  const late = new Promise((resolve) => {
+    timer = setTimeout(resolve, ms, null)
+  })
+  try {
+    return await Promise.race([promise, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const describeFreeze = async (cdp) => {
+  if (await within(5000, cdp.send("Runtime.evaluate", { expression: "0" }))) {
+    return "its script answers: the browser draws no frame"
+  }
+  const paused = new Promise((resolve) => cdp.once("Debugger.paused", resolve))
+  await within(5000, cdp.send("Debugger.pause"))
+  const event = await within(5000, paused)
+  // Ends the script, so that the page can be closed.
+  await within(5000, cdp.send("Runtime.terminateExecution"))
+  await within(5000, cdp.send("Debugger.resume"))
+  const stack = event?.callFrames
+    .slice(0, 12)
+    .map(({ functionName, location, url }) => {
+      const file = url.split("/").at(-1)
+      return `${functionName} ${file}:${location.lineNumber + 1}:${location.columnNumber + 1}`
+    })
+    .join(" < ")
+  return `its script does not end: ${stack ?? "no stack"}`
+}
+
 // The app puts a place back over the frames after a fold.
-export const settle = (page, frames = 36) =>
-  page.evaluate(
+export const settle = async (page, frames = 36) => {
+  const cdp = await debuggerOf(page)
+  const drawn = page.evaluate(
     (count) =>
       new Promise((resolve) => {
         const next = (left) => requestAnimationFrame(() => (left > 1 ? next(left - 1) : resolve()))
@@ -15,6 +63,14 @@ export const settle = (page, frames = 36) =>
       }),
     frames,
   )
+  const done = drawn.then(() => true)
+  if (await within(FROZEN_AFTER_MS, done)) {
+    return
+  }
+  // The page is closed with this promise still open.
+  done.catch(() => {})
+  throw new Error(`The page stopped drawing; ${await describeFreeze(cdp)}`)
+}
 
 /** The headlines on screen with their height below the bar; `anchor` is the one of story `id`. */
 export const position = (page, id) =>

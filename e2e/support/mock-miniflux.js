@@ -3,6 +3,7 @@ import { createServer } from "node:http"
 import process from "node:process"
 import { deflateSync } from "node:zlib"
 
+import keepConnections from "./keep-connections.js"
 import { buildNotNewsEntries, buildNotNewsFeeds, notNewsCategories } from "./not-news-dataset.js"
 
 /**
@@ -2267,6 +2268,8 @@ const createMockMiniflux = ({ port }) => {
       }
     })
   })
+
+  keepConnections(server)
 
   return {
     server,

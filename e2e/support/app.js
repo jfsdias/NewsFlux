@@ -5,6 +5,15 @@ import { expect } from "@playwright/test"
 export const cards = (page) => page.locator("a.article-entry")
 
 /**
+ * The story is open with its text drawn: the headline comes a render before the body, so a scenario
+ * that measures the text cannot go by the headline.
+ */
+export const expectStoryDrawn = async (page) => {
+  await expect(page.locator(".article-title")).toBeVisible()
+  await expect(page.locator(".article-body p").first()).toBeVisible()
+}
+
+/**
  * Leaves the list of feed 1 for History and comes back with Back: a new visit, which lays the list
  * out again with what the server has answered since. The address changes before the list does, and
  * going back in that instant leaves the first list where it was; so its stories must be gone first.
