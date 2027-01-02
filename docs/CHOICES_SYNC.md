@@ -7,8 +7,9 @@ reader turns it on, on each device. The decision, the reasons and the server's c
 ## What passes
 
 Muted words and sources, My views and their order, pinned sources, their order and colours, More and
-Less on Home, highlights and notes. Text size, layout, excerpt lines, bars, theme, language, reading
-positions, offline copies and sign-in stay with each device. The settings backup is unchanged.
+Less on Home, highlights and notes, and where the reader stopped in a story. Text size, layout,
+excerpt lines, bars, theme, language, places in lists, offline copies and sign-in stay with each
+device. The settings backup is unchanged.
 
 The values are readable on the reader's own server, highlights and notes included.
 
@@ -19,12 +20,32 @@ exchanges on opening, on coming back to it (when the last exchange is more than 
 the network, a few seconds after a change, and again with growing pauses after a failure. It does not
 ask by the clock, and never while off.
 
+## Where the reader stopped
+
+A story left half read on one device opens at the same line on another. What passes is a list of at
+most 20 places, newest first: the story's number, the digest of its body, the line (two numbers, see
+[reading continuity](READING_CONTINUITY_STORAGE.md)) and when. No text, title or address.
+
+- **In:** a long story (1.5 screens or more) left with a screen or more read, and not at its end.
+- **Out:** a story read to its end or taken back to its title. The device that hears of it also
+  forgets what it had saved of that story up to then.
+- **When it leaves:** at the end of reading, once a minute while the reader moves on, and at once when
+  the app goes to the background, in a request that outlives the page. Not at each rest of the
+  scroll. A story left while it is still moving passes the line of its last rest.
+- **Opening a story:** the later of the place saved here and the shared one wins, and the shared one
+  only for the same body. Nothing moves a story that is already open.
+- **Clear reading positions** empties the list too, so it goes on every device.
+
+The list is kept in `shared-places-v1` only while sharing is on; signing out removes it.
+
 ## What wins
 
 The first time a device joins, nothing is deleted: both sides are added together, and what the reader
 changes meanwhile is a change like any other. Afterwards the side that changed stays, deletions included; when both changed, the later change stays. A highlight edited
 on one side survives its deletion on the other, two different notes are joined, and a mute that ran
-out never undoes a renewed one. The details are in ADR 0006.
+out never undoes a renewed one. The two lists of places are put together story by story, the later
+place of each, and a story finished on one side does not come back with the other's list. The details
+are in ADR 0006.
 
 ## Off, and erasing
 
@@ -57,6 +78,9 @@ server does not offer this yet and stays off.
 | `src/utils/choices-record.js`             | What was agreed, and what changed since      |
 | `src/utils/choices-sync.js`               | The exchange and the rules, pure             |
 | `src/utils/choice-kinds.js`               | Each kind: what it reads, writes and merges  |
+| `src/utils/shared-places.js`              | The list of places: in, out, put together    |
+| `src/store/sharedPlacesState.js`          | `shared-places-v1`                           |
+| `src/hooks/useReaderContinuity.js`        | When a place is saved, shared and restored   |
 | `src/store/choicesSyncState.js`           | `choices-sync-v1`, the moment, what is shown |
 | `src/apis/reader-choices.js`              | The two requests                             |
 | `src/components/Settings/ChoicesSync.jsx` | The switch and its line                      |

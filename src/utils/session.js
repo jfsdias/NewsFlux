@@ -2,6 +2,7 @@ import { callNative } from "@/platform/bridge"
 import { authState } from "@/store/authState"
 import { clearAllReadingContinuity } from "@/store/readingContinuityState"
 import { clearLocalReadingSignals } from "@/store/readingSignalsState"
+import { removeSharedPlaces } from "@/store/sharedPlacesState"
 import { logoutWithKeyRevocation } from "@/utils/auth-apikey"
 import { clearSession } from "@/utils/session-state"
 
@@ -12,6 +13,7 @@ const clearSignedOutSession = () => {
   // The native record is erased only for a Logout tap, including after the key was refused.
   void callNative("clearSession", { logout: true })
   clearAllReadingContinuity()
+  removeSharedPlaces()
   clearLocalReadingSignals()
 }
 

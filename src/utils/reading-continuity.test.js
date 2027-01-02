@@ -3,6 +3,7 @@ import test from "node:test"
 
 import {
   clearContinuityAccount,
+  forgetReaderPlaces,
   MAX_CONTINUITY_RECORDS,
   sanitizeContinuityStorage,
   upsertContinuity,
@@ -70,4 +71,22 @@ test("caps storage and replaces an existing list anchor for the same scope", () 
   storage = upsertContinuity(storage, { ...reader, kind: "list", entryId: 2 })
   assert.equal(storage.records.filter((x) => x.kind === "list").length, 1)
   assert.equal(storage.records[0].entryId, 2)
+})
+
+test("a reader position keeps when it was saved, and a dropped shared place takes the older one", () => {
+  const record = {
+    account: "a".repeat(64),
+    scope: "b".repeat(64),
+    entryId: 1,
+    offset: 5,
+    kind: "reader",
+  }
+  const dated = upsertContinuity({ version: 1, records: [] }, { ...record, at: 70 })
+  assert.equal(dated.records[0].at, 70)
+  assert.equal("at" in upsertContinuity(dated, { ...record, at: "x" }).records[0], false)
+  const gone = { entryId: 1, scope: record.scope, at: 70 }
+  assert.deepEqual(forgetReaderPlaces(dated, [gone]).records, [])
+  // Read here after that place was shared: the newer one stays.
+  assert.deepEqual(forgetReaderPlaces(dated, [{ ...gone, at: 69 }]).records, dated.records)
+  assert.deepEqual(forgetReaderPlaces(dated, [{ ...gone, entryId: 2 }]).records, dated.records)
 })

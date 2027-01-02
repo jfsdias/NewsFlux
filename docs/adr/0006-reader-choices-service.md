@@ -36,8 +36,11 @@ Choose **D**.
 | `tint`       | the feed id                                                             | the colour, or `off`                           |
 | `home`       | `source:<feed>` or `category:<id>`                                      | `1` or `-1`                                    |
 | `highlight`  | the highlight's id                                                      | the highlight with its note, without `account` |
+| `place`      | `recent`                                                                | at most 20 `{entryId, scope, line, at}`        |
 
-What does **not** pass: text size, layout, excerpt lines, bars, theme, language, hotkeys, Learn from my reading, offline copies, reading positions, sign-in. Those belong to the device in hand.
+Where the reader stopped in a story passes since 2027-01-02. It is one item holding a short list, not an item per story: the server remembers a deleted item for 400 days and an account has 20,000 rows, so stories read and finished would fill it. `scope` is the digest of the story's body and `line` two numbers, so the item holds no text, title or address.
+
+What does **not** pass: text size, layout, excerpt lines, bars, theme, language, hotkeys, Learn from my reading, offline copies, places in lists, video and audio positions, sign-in. Those belong to the device in hand.
 
 ### What the server keeps
 
@@ -106,6 +109,7 @@ The app keeps, in `choices-sync-v1`, the account, the epoch, the cursor and, per
   - a highlight edited on one device and deleted on another stays;
   - two different notes for the same highlight are joined, one under the other (only when they would not fit together, 4,000 characters, does the later one stay alone);
   - a mute that ran out never undoes one that was renewed elsewhere.
+- **The list of places** is put together instead: per story the later `at`, then the 20 newest. The device also keeps the list the server held when it last heard of it, so a story unchanged since on one side and missing from the other was finished there, and does not come back.
 - **A value this version does not know**, left by a later one, stays on the server and is not shown. When the reader changes the same thing here afterwards, theirs takes its place; an earlier change stays on this device alone. Neither stops the rest.
 - **Nothing from the server passes for a change made here.** What an answer is about to put in place is noted before it is, with its own time: a device that then has no room for the new record would otherwise send it back as the reader's latest wish.
 - **An answer belongs to who asked.** Turning it off, erasing and signing out drop the requests on their way, and one that still arrives changes nothing, not even for the sharing turned on since. What the server had already accepted stays there.
@@ -132,6 +136,7 @@ The app keeps, in `choices-sync-v1`, the account, the epoch, the cursor and, per
 ## Consequences
 
 - Choices follow the owner through every device, in both systems and on the site, at the cost of their notes and searches being readable on their server and in its backups.
+- The server can also tell which stories the owner left half read, by their Miniflux number, and roughly how far.
 - Pinned sources, colours and words muted everywhere have always been kept per browser, not per account. Two people who sign in on one browser already share them, and whoever turns this on sends them. The rest is kept apart by account.
 - Resetting the settings or importing a backup on one device now changes the pinned sources and colours on all of them, and a backup also its muted words, highlights and notes; both questions say so.
 - The roadmap constraint `NEW_PERSISTENCE=NOT_AUTHORIZED` gains a second scoped exception. ADR 0002 is unchanged: its database still holds counters only.

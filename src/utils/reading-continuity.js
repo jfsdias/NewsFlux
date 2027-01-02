@@ -4,11 +4,11 @@ export const MAX_CONTINUITY_RECORDS = 200
 const MAX_OFFSET = 10_000_000
 const MAX_GAP = 100_000
 
-const validKey = (value) => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value)
-const validId = (value) => Number.isSafeInteger(value) && value > 0
+export const validKey = (value) => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value)
+export const validId = (value) => Number.isSafeInteger(value) && value > 0
 const validOffset = (value) => Number.isFinite(value) && value >= 0 && value <= MAX_OFFSET
 // The line being read: characters of the article before it, and its distance from the top edge.
-const validLine = (line) =>
+export const validLine = (line) =>
   Number.isSafeInteger(line?.text) &&
   validOffset(line.text) &&
   Number.isFinite(line.gap) &&
@@ -49,6 +49,8 @@ export const sanitizeContinuityStorage = (value) => {
       ...(record.kind === "reader" && validLine(record.line)
         ? { line: { text: record.line.text, gap: record.line.gap } }
         : {}),
+      // When it was saved, to tell it from a place shared by another device. Older records have none.
+      ...(record.kind === "reader" && validId(record.at) ? { at: record.at } : {}),
     })
     if (records.length === MAX_CONTINUITY_RECORDS) {
       break
@@ -79,5 +81,18 @@ export const clearContinuityAccount = (storage, account) => ({
   version: CONTINUITY_VERSION,
   records: sanitizeContinuityStorage(storage).records.filter(
     (record) => record.account !== account,
+  ),
+})
+
+// A story another device finished or took back to its top: what was saved here up to then goes too.
+export const forgetReaderPlaces = (storage, places) => ({
+  version: CONTINUITY_VERSION,
+  records: sanitizeContinuityStorage(storage).records.filter(
+    (record) =>
+      record.kind !== "reader" ||
+      !places.some(
+        ({ at, entryId, scope }) =>
+          record.entryId === entryId && record.scope === scope && (record.at ?? 0) <= at,
+      ),
   ),
 })

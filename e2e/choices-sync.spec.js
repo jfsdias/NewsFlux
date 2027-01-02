@@ -154,6 +154,162 @@ const expectPinned = async (page, folder, source) => {
   await expect(page.getByRole("menuitem", { name: "Unpin" })).toBeHidden()
 }
 
+// A story long enough to be left half read, with every sentence naming its paragraph.
+const LONG_BODY = Array.from(
+  { length: 60 },
+  (_, index) =>
+    `<p>${`Keeper ${index + 1} wrote the water level down before noon. `.repeat(6)}</p>`,
+).join("")
+const PLACE = "place|recent"
+
+const serveLongStory = async (mock, { context }) => {
+  const entry = await mock.json("/v1/entries/501")
+  await context.route(`${mock.url}/v1/entries/501`, (route) =>
+    route.fulfill({ json: { ...entry, content: LONG_BODY } }),
+  )
+}
+
+const sharedPlaces = async (page) => {
+  const record = await stored(page, "shared-places-v1")
+  return record?.places
+}
+const savedPlaces = async (page) => {
+  const record = await stored(page, "reading-continuity-v1")
+  return (record?.records ?? []).filter(({ entryId }) => entryId === 501)
+}
+
+const openStory = async (page) => {
+  await page.goto("/all/entry/501")
+  await expect(page.locator(".article-body p").first()).toBeVisible()
+  // Until the asynchronous fingerprint and restoration setup is complete.
+  await page.waitForTimeout(500)
+}
+
+const story = (page) =>
+  page.locator(".adaptive-scroll-area-native", { has: page.locator(".article-body") })
+const scrollTop = (page) => story(page).evaluate((node) => node.scrollTop)
+
+const scrollBy = async (page, distance) => {
+  const before = await scrollTop(page)
+  await story(page).hover()
+  await page.mouse.wheel(0, distance)
+  await expect.poll(() => scrollTop(page)).toBeGreaterThanOrEqual(before + distance - 2)
+}
+
+/** The words that many characters into the story, and how far they are from its top edge. */
+const wordsAt = (page, { text }) =>
+  page.evaluate((position) => {
+    const body = document.querySelector(".article-body")
+    const edge = body.closest(".adaptive-scroll-area-native").getBoundingClientRect().top
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
+    let before = 0
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const offset = position - before
+      if (offset < node.length) {
+        const range = document.createRange()
+        range.setStart(node, offset)
+        range.setEnd(node, offset + 1)
+        return {
+          words: node.data.slice(offset, offset + 40),
+          gap: range.getBoundingClientRect().top - edge,
+        }
+      }
+      before += node.length
+    }
+    return null
+  }, text)
+
+const hide = (page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" })
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+
+// What the app asks of the network about the choices, and whether it may outlive the page.
+const noteKeepalive = () => {
+  const send = globalThis.fetch
+  globalThis.keptAlive = []
+  globalThis.fetch = (input, init) => {
+    if (String(input).includes("/v1/choices/")) {
+      globalThis.keptAlive.push(init.keepalive)
+    }
+    return send(input, init)
+  }
+}
+
+/** Half read on one phone, opened at the same words on the other, and finished there. */
+const readOnOneFinishOnTheOther = async (mock, server, first, second) => {
+  await serveLongStory(mock, first)
+  await serveLongStory(mock, second)
+  await first.context.addInitScript(noteKeepalive)
+  await openStory(first.page)
+  await expect(line(first.page)).toHaveCount(0)
+  await first.page.clock.pauseAt(await first.page.evaluate(() => Date.now() + 1000))
+
+  // Just under a minute of scrolling asks the server for nothing.
+  const quiet = first.link.sent.length
+  for (let turn = 0; turn < 14; turn += 1) {
+    await scrollBy(first.page, 150)
+    await first.page.clock.runFor(4000)
+  }
+  expect(first.link.sent).toHaveLength(quiet)
+  expect(server.values[PLACE]).toBeUndefined()
+  // Then once.
+  await first.page.clock.runFor(10_000)
+  await expect.poll(() => server.values[PLACE]?.length).toBe(1)
+  expect(first.link.sent).toHaveLength(quiet + 1)
+  const [{ line: early }] = server.values[PLACE]
+
+  // Further down, and to the background: it goes at once, with the clock standing still.
+  await scrollBy(first.page, 450)
+  await first.page.clock.runFor(200)
+  await hide(first.page)
+  await expect.poll(() => server.values[PLACE][0].line.text).toBeGreaterThan(early.text)
+  expect(await first.page.evaluate(() => globalThis.keptAlive.at(-1))).toBe(true)
+  const [kept] = server.values[PLACE]
+  expect(Object.keys(kept).toSorted()).toEqual(["at", "entryId", "line", "scope"])
+  const there = await wordsAt(first.page, kept.line)
+  expect(Math.abs(there.gap - kept.line.gap)).toBeLessThanOrEqual(2)
+  await first.page.clock.resume()
+
+  // A narrower screen and larger text: the same words, as far from the top.
+  await comeBack(second.page)
+  await expect.poll(() => sharedPlaces(second.page)).toMatchObject([{ line: kept.line }])
+  await second.page.setViewportSize({ width: 360, height: 700 })
+  await second.context.addInitScript(() => {
+    const settings = JSON.parse(localStorage.getItem("settings") ?? "{}")
+    localStorage.setItem("settings", JSON.stringify({ ...settings, fontSize: 1.4 }))
+  })
+  await openStory(second.page)
+  await expect
+    .poll(async () => {
+      const { gap } = await wordsAt(second.page, kept.line)
+      return Math.abs(gap - kept.line.gap)
+    })
+    .toBeLessThanOrEqual(2)
+  const here = await wordsAt(second.page, kept.line)
+  expect(here.words).toBe(there.words)
+
+  // Finished there: the first phone forgets it.
+  await story(second.page).hover()
+  await second.page.mouse.wheel(0, 100_000)
+  // Until the scroll has rested and the place there is saved: only then is the end known.
+  await expect
+    .poll(async () => {
+      const [saved] = await savedPlaces(second.page)
+      return saved?.line?.text ?? 0
+    })
+    .toBeGreaterThan(kept.line.text)
+  await second.page.keyboard.press("Escape")
+  await expect(second.page.locator(".article-body")).toHaveCount(0)
+  await expect.poll(() => server.values[PLACE]).toBeUndefined()
+  await comeBack(first.page)
+  await expect.poll(() => sharedPlaces(first.page)).toEqual([])
+  expect(await savedPlaces(first.page)).toEqual([])
+  await openStory(first.page)
+  expect(await scrollTop(first.page)).toBeLessThan(20)
+}
+
 const select = (page) =>
   page.evaluate(() => {
     const node = document.querySelector(".article-body p")
@@ -327,7 +483,7 @@ test("CHOICES-3: a change on one phone is on the other when it comes back, with 
       { id: "m", kind: "word", term: "regatta", createdAt: Date.now(), expiresAt: null },
     ],
   }
-  const first = await openPhone(openApp, server, { seeds })
+  const first = await openPhone(openApp, server, { seeds, clock: true })
   await turnOn(first.page)
   await closeSettings(first.page)
   const second = await openPhone(openApp, server, { clock: true })
@@ -367,6 +523,8 @@ test("CHOICES-3: a change on one phone is on the other when it comes back, with 
   await second.page.getByTestId("sources-highlights").tap()
   await expect(second.page.getByText("Ask at the harbour office.")).toBeVisible()
   expect(await second.page.evaluate(() => globalThis.choicesNotReloaded)).toBe(true)
+
+  await readOnOneFinishOnTheOther(mock, server, first, second)
   expect([...first.errors, ...second.errors]).toEqual([])
 })
 

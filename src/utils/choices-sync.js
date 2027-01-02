@@ -107,6 +107,12 @@ const takeKind = (record, kind, items, intend) => {
   /** @type {{ id: string, item: ServerItem, minePrint: string, keptPrint: string, theirs?: any, editedAt?: number, print?: string }[]} */
   const written = []
   const twins = []
+  const heard = []
+  const tellHeard = () => {
+    for (const theirs of heard) {
+      kind.heard?.(theirs)
+    }
+  }
   const agree = (id, item, print, value) => {
     const expiresAt = value === undefined ? null : (kind.expiresAt?.(value) ?? null)
     record.seen[id] = expiresAt === null ? [item.rev, print] : [item.rev, print, expiresAt]
@@ -136,6 +142,7 @@ const takeKind = (record, kind, items, intend) => {
       }
       continue
     }
+    heard.push(theirs)
     const theirPrint = fingerprint(theirs)
     if (minePrint === theirPrint) {
       if (theirs === undefined) {
@@ -183,6 +190,7 @@ const takeKind = (record, kind, items, intend) => {
   }
 
   if (upserts.size === 0 && removed.size === 0) {
+    tellHeard()
     return
   }
   for (const twin of twins) {
@@ -205,6 +213,7 @@ const takeKind = (record, kind, items, intend) => {
     }
     return
   }
+  tellHeard()
   const after = kind.read() ?? new Map()
   for (const { editedAt, id, item, print: toCorrect, theirs } of written) {
     const shown = after.get(item.key)

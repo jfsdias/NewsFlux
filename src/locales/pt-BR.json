@@ -1708,7 +1708,7 @@
   "choices": {
     "section_title": "Seus dispositivos",
     "label": "Manter minhas escolhas iguais em todos os dispositivos",
-    "description": "Palavras e fontes silenciadas, Minhas visualizações, fontes fixadas e suas cores, Mais e Menos no Início, destaques e notas. Tudo isso fica guardado no seu próprio servidor, inclusive as notas. Ative em cada dispositivo. O tamanho do texto, o layout e as barras continuam como cada dispositivo os tem.",
+    "description": "Palavras e fontes silenciadas, Minhas visualizações, fontes fixadas e suas cores, Mais e Menos no Início, destaques, notas e onde você parou em uma notícia. Tudo isso fica guardado no seu próprio servidor, inclusive as notas. Ative em cada dispositivo. O tamanho do texto, o layout e as barras continuam como cada dispositivo os tem.",
     "missing": "Este servidor ainda não oferece isso, então a opção fica desativada.",
     "needs_key": "Isso funciona quando você entra com uma chave de API do Miniflux, então a opção fica desativada.",
     "unreachable": "O seu servidor não respondeu, então a opção fica desativada. Confira a conexão e tente de novo.",
@@ -1725,6 +1725,7 @@
     "erase_confirm": "Apagar do servidor",
     "erase_done": "A cópia do servidor foi apagada.",
     "erase_error": "Não foi possível apagar a cópia do servidor. Tente de novo mais tarde.",
+    "positions_also": "Seus outros dispositivos também esquecem onde você parou nas últimas notícias.",
     "reset_also": "As fontes fixadas e as cores delas também serão apagadas nos seus outros dispositivos.",
     "import_also": "Seus outros dispositivos também mudam. As fontes fixadas, as cores delas e as palavras e fontes silenciadas que houver no arquivo substituem as deles. Os destaques e as notas do arquivo são somados aos deles e ao seu servidor.",
     "views_also": "Elas também serão excluídas nos seus outros dispositivos.",
