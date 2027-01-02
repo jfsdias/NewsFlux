@@ -67,3 +67,19 @@ test("short ages use minutes, hours and days", () => {
   assert.equal(formatShortAge(NOW - 50 * HOUR, NOW), "2 d ago")
   assert.equal(formatShortAge(NOW + HOUR, NOW), "just now")
 })
+
+test("the holder of saved links is never paused, stale, unchecked or failing", async () => {
+  const { SAVED_LINKS_FEED_URL } = await import("./saved-links.js")
+  const holder = {
+    feed_url: SAVED_LINKS_FEED_URL,
+    disabled: true,
+    parsing_error_count: 9,
+    checked_at: checked(30 * DAY),
+  }
+  const health = getSourceHealth(holder, NOW)
+  assert.equal(health.status, "ok")
+  assert.equal(matchesSourceHealthFilter(health, SOURCE_HEALTH_FILTERS.STALE), false)
+  assert.equal(matchesSourceHealthFilter(health, SOURCE_HEALTH_FILTERS.ERROR), false)
+  // Even with no check time at all, it stays ok.
+  assert.equal(getSourceHealth({ ...holder, checked_at: undefined }, NOW).status, "ok")
+})

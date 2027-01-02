@@ -16,6 +16,11 @@ const currentNow = () => (Number.isFinite(FIXED_NOW) ? FIXED_NOW : Date.now())
 
 const BASE_ENTRY_COUNT = 150
 const INJECTED_ID_BASE = 1000
+// The holder of saved links (src/utils/saved-links.js, keep in sync): a paused source whose address
+// is the repository's own Atom feed, titled "Saved links".
+const SAVED_LINKS_FEED_URL =
+  "https://raw.githubusercontent.com/jfsdias/NewsFlux/main/public/saved-links.xml"
+const SAVED_LINKS_FEED_TITLE = "Saved links"
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "X-Auth-Token,Content-Type,Authorization",
@@ -1282,6 +1287,14 @@ const createMockMiniflux = ({ port }) => {
   const followDiscoveries = []
   const feedPosts = []
   let nextFeedId = 1000
+  // The saved-links import stand-in: what POST /v1/feeds/{id}/entries/import answers ("ok",
+  // "refused": 400 for every import, "error": 500), what fetch-content answers ("ok", "fail" or
+  // "empty") and the addresses removed before (tombstoned: 400). Every import is recorded.
+  let importMode = "ok"
+  let fetchContentMode = "ok"
+  const tombstonedUrls = new Set()
+  const importPosts = []
+  let nextImportId = 5000
 
   const reset = () => {
     for (const key of Object.keys(faults)) {
@@ -1305,6 +1318,10 @@ const createMockMiniflux = ({ port }) => {
     followMode = "one"
     followDiscoveries.length = 0
     feedPosts.length = 0
+    importMode = "ok"
+    fetchContentMode = "ok"
+    tombstonedUrls.clear()
+    importPosts.length = 0
     defaultFeeds.length = pristineFeeds.length
     categories = defaultCategories
     feeds = defaultFeeds
@@ -1428,6 +1445,7 @@ const createMockMiniflux = ({ port }) => {
     sameStoryRequests: [...sameStoryRequests],
     followDiscoveries: [...followDiscoveries],
     feedPosts: [...feedPosts],
+    importPosts: [...importPosts],
   })
 
   const control = (url, response) => {
@@ -1490,6 +1508,18 @@ const createMockMiniflux = ({ port }) => {
       sameStoryData = rawData ? JSON.parse(rawData) : null
     } else if (pathname === "/__e2e/follow") {
       followMode = searchParams.get("mode") ?? "one"
+    } else if (pathname === "/__e2e/savelink") {
+      // What POST /v1/feeds/{id}/entries/import answers: "ok", "refused" (400) or "error" (500).
+      importMode = searchParams.get("mode") ?? "ok"
+    } else if (pathname === "/__e2e/fetchcontent") {
+      // What GET /v1/entries/{id}/fetch-content answers: "ok", "fail" (500) or "empty" (no text).
+      fetchContentMode = searchParams.get("mode") ?? "ok"
+    } else if (pathname === "/__e2e/tombstone") {
+      // Marks an address as removed before: the import answers 400 for it, as Miniflux does.
+      const url = searchParams.get("url")
+      if (url) {
+        tombstonedUrls.add(url)
+      }
     } else if (pathname === "/__e2e/dataset") {
       useDataset(searchParams.get("name"))
     } else if (pathname === "/__e2e/triage") {
@@ -1650,6 +1680,8 @@ const createMockMiniflux = ({ port }) => {
   const route = async (request, response, url) => {
     const { pathname, searchParams } = url
     const entryMatch = pathname.match(/^\/v1\/entries\/(\d+)$/)
+    const fetchContentMatch = pathname.match(/^\/v1\/entries\/(\d+)\/fetch-content$/)
+    const feedImportMatch = pathname.match(/^\/v1\/feeds\/(\d+)\/entries\/import$/)
     const categoryMatch = pathname.match(/^\/v1\/categories\/(\d+)\/entries$/)
     const feedMatch = pathname.match(/^\/v1\/feeds\/(\d+)\/entries$/)
     const feedRefreshMatch = pathname.match(/^\/v1\/feeds\/(\d+)\/refresh$/)
@@ -2146,18 +2178,104 @@ const createMockMiniflux = ({ port }) => {
       feeds.push({
         id,
         user_id: 1,
-        title: new URL(origin).hostname,
+        // The server reads the address once: the holder takes the Atom feed's own title, the
+        // others the host. A disabled feed is never polled again, so its check time stays.
+        title:
+          payload.feed_url === SAVED_LINKS_FEED_URL
+            ? SAVED_LINKS_FEED_TITLE
+            : new URL(origin).hostname,
         site_url: origin,
         feed_url: payload.feed_url,
         checked_at: new Date(currentNow()).toISOString(),
         parsing_error_count: 0,
         parsing_error_message: "",
-        disabled: false,
+        disabled: payload.disabled === true,
         hide_globally: false,
         category: categories.find((category) => category.id === payload.category_id),
         icon: null,
       })
       send(response, 201, { feed_id: id })
+    } else if (request.method === "POST" && feedImportMatch) {
+      // POST /v1/feeds/{id}/entries/import: 201 {id} when new, 200 {id} when the address is
+      // already there, 400 when it was removed before or the source does not exist.
+      const feed = feedById(feedImportMatch[1])
+      const payload = JSON.parse((await readBody(request)) || "{}")
+      importPosts.push({ feedId: feed?.id ?? Number(feedImportMatch[1]), payload })
+      if (importMode === "error") {
+        send(response, 500, { error_message: "boom" })
+        return
+      }
+      if (!feed || importMode === "refused" || tombstonedUrls.has(payload.url)) {
+        send(response, 400, { error_message: "Unable to import entry" })
+        return
+      }
+      const existing = entries.find((entry) => entry.url === payload.url)
+      if (existing) {
+        send(response, 200, { id: existing.id })
+        return
+      }
+      const id = nextImportId
+      nextImportId += 1
+      const stamp = new Date(currentNow()).toISOString()
+      const entry = {
+        id,
+        user_id: 1,
+        feed_id: feed.id,
+        status: payload.status ?? "unread",
+        hash: `i${id}`,
+        title: payload.title ?? payload.url,
+        url: payload.url,
+        comments_url: "",
+        published_at: stamp,
+        created_at: stamp,
+        changed_at: stamp,
+        content: payload.content ?? "",
+        author: payload.author ?? "",
+        share_code: "",
+        starred: payload.starred === true,
+        reading_time: 1,
+        enclosures: [],
+        tags: [],
+        feed,
+      }
+      entries.unshift(entry)
+      send(response, 201, { id })
+    } else if (request.method === "GET" && fetchContentMatch) {
+      // GET /v1/entries/{id}/fetch-content: brings the text and, with update_content=true, keeps it.
+      const entry = entries.find(({ id }) => String(id) === fetchContentMatch[1])
+      if (!entry) {
+        send(response, 404, { error_message: "Entry not found" })
+        return
+      }
+      if (fetchContentMode === "fail") {
+        send(response, 500, { error_message: "boom" })
+        return
+      }
+      if (fetchContentMode === "empty") {
+        send(response, 200, { ...entry, content: "" })
+        return
+      }
+      if (searchParams.get("update_content") === "true") {
+        entry.content = `<p>Fetched full text of ${entry.title ?? entry.url}.</p><p>${filler.repeat(4)}</p>`
+        entry.changed_at = new Date(currentNow()).toISOString()
+      }
+      send(response, 200, entry)
+    } else if (request.method === "PUT" && entryMatch) {
+      // PUT /v1/entries/{id}: takes title and content, one entry at a time.
+      const payload = JSON.parse((await readBody(request)) || "{}")
+      const entry = entries.find(({ id }) => String(id) === entryMatch[1])
+      if (!entry) {
+        send(response, 404, { error_message: "Entry not found" })
+        return
+      }
+      if (typeof payload.title === "string") {
+        entry.title = payload.title
+      }
+      if (typeof payload.content === "string") {
+        entry.content = payload.content
+      }
+      entry.changed_at = new Date(currentNow()).toISOString()
+      send(response, 200, entry)
     } else if (pathname === "/v1/version") {
       send(response, 200, { version: "2.3.2", commit: "mock", build_date: "2026-01-01" })
     } else if (pathname === "/v1/me") {

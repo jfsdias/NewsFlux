@@ -45,6 +45,7 @@ import {
 import filterFeedsByQuery from "@/utils/feed-search"
 import { FEED_TABLE_COMPONENTS } from "@/utils/feed-table-roles"
 import createSetter from "@/utils/nanostores"
+import { isSavedLinksHolder } from "@/utils/saved-links"
 import sleep from "@/utils/time"
 import "./FeedList.css"
 
@@ -469,7 +470,8 @@ const FeedList = () => {
       sorter: (a, b) => a.title.localeCompare(b.title, "en"),
       render: (title, feed) => {
         const { parsing_error_count: errorCount, key } = feed
-        const disabled = feed.disabled === true
+        // The holder of saved links is disabled on purpose; the table never marks it paused.
+        const disabled = feed.disabled === true && !isSavedLinksHolder(feed)
 
         const errorStatus = providerErrorStatus(feed)
         let displayText = title

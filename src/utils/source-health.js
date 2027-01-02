@@ -1,6 +1,8 @@
 // Node's direct unit runner requires the extension; Vite resolves the same module.
 // eslint-disable-next-line import/extensions
 import hasProviderReportedFeedError, { feedCheckTime } from "./feed-health.js"
+// eslint-disable-next-line import/extensions
+import { isSavedLinksHolder } from "./saved-links.js"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -12,6 +14,9 @@ export const SOURCE_HEALTH_FILTERS = Object.freeze({ ALL: "all", STALE: "stale",
  * checked. Miniflux does not report the date of the newest story, so "stale" means the feed has
  * not been checked for more than a day, not that it has stopped publishing.
  *
+ * The holder of saved links is the exception: it is disabled on purpose (the server never polls
+ * it again) and was read once at creation, so no place may call it paused, failing or stale.
+ *
  * @param {object} feed
  * @param {number} [now]
  * @returns {{ status: "ok" | "stale" | "error" | "paused" | "unchecked", checkedAt: number | null, days: number }}
@@ -19,6 +24,9 @@ export const SOURCE_HEALTH_FILTERS = Object.freeze({ ALL: "all", STALE: "stale",
 export const getSourceHealth = (feed, now = Date.now()) => {
   const checkedAt = feedCheckTime(feed, now)
 
+  if (isSavedLinksHolder(feed)) {
+    return { status: "ok", checkedAt: checkedAt ?? now, days: 0 }
+  }
   if (feed?.disabled === true) {
     return { status: "paused", checkedAt, days: 0 }
   }

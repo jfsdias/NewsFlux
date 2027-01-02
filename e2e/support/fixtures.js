@@ -99,6 +99,17 @@ const createMockClient = () => ({
     const body = await control("/__e2e/state")
     return { discoveries: body.state.followDiscoveries, posts: body.state.feedPosts }
   },
+  // What POST /v1/feeds/{id}/entries/import answers: "ok", "refused" (400) or "error" (500).
+  saveLink: (mode) => control(`/__e2e/savelink?mode=${mode}`),
+  // What GET /v1/entries/{id}/fetch-content answers: "ok", "fail" (500) or "empty" (no text).
+  fetchContent: (mode) => control(`/__e2e/fetchcontent?mode=${mode}`),
+  // Marks an address as removed before (tombstoned): the import answers 400 for it.
+  tombstone: (url) => control(`/__e2e/tombstone?url=${encodeURIComponent(url)}`),
+  // Every saved-link import the stand-in received ({ feedId, payload }).
+  importPosts: async () => {
+    const body = await control("/__e2e/state")
+    return body.state.importPosts
+  },
   inject: (count = 3, { title, feed, age, starred, status, url } = {}) => {
     const query = new URLSearchParams({ count: String(count) })
     for (const [key, value] of Object.entries({ title, feed, age, starred, status, url })) {
