@@ -6,8 +6,10 @@ import threading
 import time
 from contextlib import suppress
 from datetime import datetime, timezone
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError
 
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
@@ -198,6 +200,33 @@ class BackupWorker:
             self._stop.wait(min(self._interval, BACKUP_TICK_SECONDS))
 
 
+# The waits between two questions to a Miniflux that does not answer; the last one repeats.
+OWNER_WAITS = (1, 2, 5, 10, 20, 30)
+
+
+def wait_for_owner(client, sleep=time.sleep) -> int:
+    """The user id of the Miniflux key. When the server boots, Miniflux may come up after this service:
+    no answer, a 429 or a 5xx is asked again, for as long as it takes. A refusal (wrong key or address)
+    stops the start at once."""
+    attempt = 0
+    while True:
+        try:
+            uid = client.get("me")["id"]
+            break
+        except (OSError, HTTPException) as error:
+            code = error.code if isinstance(error, HTTPError) else None
+            if code is not None and code != 429 and code < 500:
+                raise
+            wait = OWNER_WAITS[min(attempt, len(OWNER_WAITS) - 1)]
+            attempt += 1
+            # Never the address: the log must not name the server.
+            LOG.warning("Miniflux does not answer yet (%s); asking again in %d s", code or type(error).__name__, wait)
+            sleep(wait)
+    if type(uid) is not int or uid <= 0:
+        raise ValueError
+    return uid
+
+
 def main():
     os.umask(0o077)  # the database and its backups are the owner's alone from the first byte
     handler = logging.StreamHandler()
@@ -211,9 +240,7 @@ def main():
     sender = Sender(key, env["WEB_PUSH_VAPID_SUBJECT"])
     url = settings.miniflux_base_url
     client = Miniflux(url, Path(env["WEB_PUSH_MINIFLUX_API_KEY_FILE"]).read_text().strip())
-    uid = client.get("me")["id"]
-    if type(uid) is not int or uid <= 0:
-        raise ValueError
+    uid = wait_for_owner(client)
     owner = account_digest(url, uid)
     store = Store(env.get("WEB_PUSH_DB_PATH", "/data/web-push.sqlite3"))
     _private_database_file(store.path)

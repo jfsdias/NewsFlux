@@ -8,10 +8,11 @@ import time
 import unittest
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
-from http.client import HTTPConnection
+from http.client import HTTPConnection, RemoteDisconnected
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 from unittest.mock import MagicMock, Mock, patch
+from urllib.error import HTTPError, URLError
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
@@ -22,7 +23,7 @@ from services.reading_signals.maintenance import list_backups
 from services.web_push import server as server_module
 from services.web_push.poller import Miniflux, Poller, notification
 from services.web_push.push import Sender, audience, compact, decode, encode, encrypt, subscription_keys
-from services.web_push.server import TEST, account_digest, make_handler
+from services.web_push.server import OWNER_WAITS, TEST, account_digest, make_handler, wait_for_owner
 from services.web_push.store import Store
 
 POINT = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
@@ -154,6 +155,39 @@ class Start(unittest.TestCase):
             with closing(sqlite3.connect(found[0])) as conn:
                 self.assertEqual(conn.execute("PRAGMA quick_check").fetchone()[0], "ok")
                 self.assertEqual(conn.execute("SELECT endpoint FROM subscriptions").fetchall(), [(ENDPOINT,)])
+
+
+class OwnerAtStart(unittest.TestCase):
+    """The server boots: Miniflux may answer only after this service has started."""
+
+    @staticmethod
+    def refused(code):
+        return HTTPError(BASE, code, "synthetic", None, None)
+
+    def test_waits_until_miniflux_answers(self):
+        failures = [URLError("refused"), TimeoutError(), RemoteDisconnected(), self.refused(502), self.refused(429)]
+        client, waits = Mock(), []
+        client.get.side_effect = [*failures, {"id": 7}]
+        with self.assertLogs(server_module.LOG, "WARNING") as logs:
+            self.assertEqual(wait_for_owner(client, sleep=waits.append), 7)
+        self.assertEqual(waits, list(OWNER_WAITS[: len(failures)]))
+        self.assertEqual(len(logs.output), len(failures))
+        self.assertNotIn("example.org", "".join(logs.output))
+
+    def test_the_longest_wait_repeats(self):
+        client, waits = Mock(), []
+        client.get.side_effect = [URLError("refused")] * (len(OWNER_WAITS) + 2) + [{"id": 7}]
+        with self.assertLogs(server_module.LOG, "WARNING"):
+            wait_for_owner(client, sleep=waits.append)
+        self.assertEqual(waits[-3:], [OWNER_WAITS[-1]] * 3)
+
+    def test_a_refusal_or_a_strange_answer_stops_the_start(self):
+        for outcome in (self.refused(401), self.refused(404), self.refused(302), {"id": 0}, {"id": "7"}, {}):
+            with self.subTest(outcome=outcome):
+                client = Mock()
+                client.get.side_effect = [outcome]
+                with self.assertRaises((HTTPError, ValueError, KeyError)):
+                    wait_for_owner(client, sleep=self.fail)
 
 
 class BackupSettings(unittest.TestCase):
