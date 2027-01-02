@@ -1,7 +1,7 @@
-// The magazine: how one source or one folder presents its stories in the editorial layout. Takes the
-// rows of editorial-layout.js, whose sizes come from the prominence score, and gives each story a
-// shape by its photo and its neighbours; wide windows then lay the blocks out in two-column pages.
-// The order of the stories never changes. See docs/design/FEED_MAGAZINE.md.
+// The magazine: how All, Today, one source or one folder present their stories in the editorial
+// layout. Takes the rows of editorial-layout.js, whose sizes come from the prominence score, and
+// gives each story a shape by its photo and its neighbours; wide windows then lay the blocks out in
+// two-column pages. The order of the stories never changes. See docs/design/FEED_MAGAZINE.md.
 
 // eslint-disable-next-line import/extensions -- Native ESM tests need the extension.
 import { EDITORIAL_MODULES, getPhotoSize, PHOTO_SIZES } from "./editorial-layout.js"

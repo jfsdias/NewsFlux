@@ -2,9 +2,10 @@ import { inBand, IPHONE_UA, LANDSCAPE } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
 import { expectPlace, position, SCROLLER, settle } from "./support/list-place.js"
 import { paintedContrast, solidPhotos } from "./support/painted-contrast.js"
+import { savedHoldsAll } from "./support/saved-list.js"
 
 /*
- * LIST-COVER — the list of one source or one folder opens on its first story's photo: it reaches the
+ * LIST-COVER — All, Today, one source or one folder open on their first story's photo: it reaches the
  * top edge, behind the clock and the header, and its headline sits on the faded end (ListCover.css,
  * FeedMagazine.css). Sizes and top insets of the owner's phones.
  */
@@ -268,7 +269,13 @@ test("LIST-COVER-elsewhere: other lists have none; on a wide window the header s
   mock,
   openApp,
 }) => {
-  const { page } = await openList({ mock, openApp }, "/all")
+  const { page } = await openList(
+    { mock, openApp },
+    "/starred",
+    AIR,
+    { showStatus: "all" },
+    savedHoldsAll,
+  )
   await expect(page.locator(".editorial-section-title").first()).toBeVisible()
   await expect(page.locator(COVER)).toHaveCount(0)
   await expect(page.locator(".entry-list .source-mark").first()).toBeVisible()
@@ -337,6 +344,33 @@ test("LIST-COVER-elsewhere: other lists have none; on a wide window the header s
   }
 })
 
+/** Keeps All cut to a week as a saved view, and opens it. */
+const openWeekView = async (page) => {
+  const openViews = async () => {
+    await page
+      .getByRole("button", { name: /^Search(?::|$)/ })
+      .first()
+      .click()
+    const toggle = page.getByRole("button", { name: "My views", exact: true })
+    if ((await toggle.count()) > 0) {
+      await toggle.click()
+    }
+  }
+  await page.getByRole("button", { name: "More list options" }).first().click()
+  await page.getByRole("menuitem", { name: /^Date/ }).click()
+  await page.getByRole("button", { name: "Last 7 days" }).click()
+  await openViews()
+  await page.getByLabel("View name").fill("This week")
+  await page.getByRole("button", { name: "Save this view" }).click()
+  await expect(page.getByText("View saved.")).toBeVisible()
+  await page.getByRole("button", { name: "Cancel", exact: true }).click()
+  await page.goto("/all")
+  await expect(page.locator(".entry-list a.article-entry").first()).toBeVisible()
+  await openViews()
+  await page.getByRole("button", { name: "Open This week" }).click()
+  await expect(page.getByRole("region", { name: "Active smart view: This week" })).toBeVisible()
+}
+
 for (const { themeMode, photo } of [
   { themeMode: "dark", photo: "#fff" },
   { themeMode: "light", photo: "#000" },
@@ -345,34 +379,36 @@ for (const { themeMode, photo } of [
     mock,
     openApp,
   }) => {
-    // With both notices the list can show: one muted story, and one the server failed to send.
-    const { page } = await openList(
-      { mock, openApp },
-      "/feed/21",
-      AIR,
-      { themeMode },
-      async (context) => {
-        await withNotices(context)
-        await solidPhotos(context, photo)
-      },
-    )
-    await expect(column(page)).toHaveAttribute("data-list-cover", "over")
-    await expect(page.locator(`${COVER} .grid-card-bleed`)).toBeVisible()
-    // WCAG AA: 3:1 for the name (26px bold), 4.5:1 for everything smaller.
-    for (const [selector, minimum] of [
-      [".list-title-text", 3],
-      [".list-header-count", 4.5],
-      [".list-header-updated", 4.5],
-      [".muted-notice__text", 4.5],
-      [".muted-notice__action", 4.5],
-      [".skipped-notice", 4.5],
-      [`${COVER} .grid-card-time`, 4.5],
-      [`${COVER} .grid-card-title`, 4.5],
-      [`${COVER} .grid-card-summary[data-natural-lines]`, 4.5],
-    ]) {
-      expect
-        .soft(await paintedContrast(page, selector), `${selector} over ${photo}`)
-        .toBeGreaterThanOrEqual(minimum)
+    for (const path of ["/feed/21", "/all"]) {
+      // With both notices the list can show: one muted story, and one the server failed to send.
+      const { page } = await openList(
+        { mock, openApp },
+        path,
+        AIR,
+        { themeMode },
+        async (context) => {
+          await withNotices(context)
+          await solidPhotos(context, photo)
+        },
+      )
+      await expect(column(page)).toHaveAttribute("data-list-cover", "over")
+      await expect(page.locator(`${COVER} .grid-card-bleed`)).toBeVisible()
+      // WCAG AA: 3:1 for the name (26px bold), 4.5:1 for everything smaller.
+      for (const [selector, minimum] of [
+        [".list-title-text", 3],
+        [".list-header-count", 4.5],
+        [".list-header-updated", 4.5],
+        [".muted-notice__text", 4.5],
+        [".muted-notice__action", 4.5],
+        [".skipped-notice", 4.5],
+        [`${COVER} .grid-card-time`, 4.5],
+        [`${COVER} .grid-card-title`, 4.5],
+        [`${COVER} .grid-card-summary[data-natural-lines]`, 4.5],
+      ]) {
+        expect
+          .soft(await paintedContrast(page, selector), `${path} ${selector} over ${photo}`)
+          .toBeGreaterThanOrEqual(minimum)
+      }
     }
   })
 }
@@ -403,6 +439,42 @@ for (const { themeMode, photo } of [
       expect
         .soft(await paintedContrast(page, selector), `${selector} over ${photo}`)
         .toBeGreaterThanOrEqual(minimum)
+    }
+
+    const all = await openList(
+      { mock, openApp },
+      "/all",
+      { width: 951, height: 669 },
+      { themeMode },
+      async (context) => {
+        await solidPhotos(context, photo)
+        await context.addInitScript(() => {
+          const mute = { id: "w1", kind: "word", term: "bridge", createdAt: Date.now() }
+          localStorage.setItem("mutes-v1", JSON.stringify([{ ...mute, expiresAt: null }]))
+        })
+      },
+    )
+    await openWeekView(all.page)
+    await expect(column(all.page)).toHaveAttribute("data-list-cover", "over")
+    await expect(all.page.locator(`${COVER} .grid-card-bleed`)).toBeVisible()
+    for (const [selector, minimum] of [
+      [".list-title-text", 3],
+      [".list-title-count", 4.5],
+      [".list-title-row .list-header-updated", 4.5],
+      [".active-smart-view__name", 4.5],
+      [".active-smart-view__chip", 4.5],
+      [".muted-notice__text", 4.5],
+      [`${COVER} .grid-card-title`, 4.5],
+    ]) {
+      expect
+        .soft(await paintedContrast(all.page, selector), `All ${selector} over ${photo}`)
+        .toBeGreaterThanOrEqual(minimum)
+    }
+    // Part of the header: on the cover alone, and no story under them.
+    const cover = await boxOf(all.page, COVER)
+    for (const selector of [".list-title-row", ".active-smart-view", ".muted-notice"]) {
+      const box = await boxOf(all.page, selector)
+      expect.soft(box.right, selector).toBeLessThanOrEqual(cover.right + 1)
     }
   })
 }
@@ -548,12 +620,14 @@ test("LIST-WIDE-951: across the open Duo a lead has stories beside it down to it
 }) => {
   await mock.dataset("lists")
   const open = async (size) => {
-    const { page } = await openApp({
-      path: "/all",
+    const { context, page } = await openApp({
+      path: null,
       ...size,
       touch: true,
       settings: { articleListLayout: "editorial", markReadBy: "manually", themeMode: "dark" },
     })
+    await savedHoldsAll(context)
+    await page.goto("/starred")
     await expect(page.locator('[data-editorial-module="lead"]').first()).toBeVisible()
     return page
   }
@@ -589,13 +663,15 @@ test("LIST-WIDE-933: on the open Fold the text of a lead fills the room beside i
   openApp,
 }) => {
   await mock.dataset("lists")
-  const { page } = await openApp({
-    path: "/all",
+  const { context, page } = await openApp({
+    path: null,
     width: 933,
     height: 704,
     touch: true,
     settings: { articleListLayout: "editorial", markReadBy: "manually", themeMode: "dark" },
   })
+  await savedHoldsAll(context)
+  await page.goto("/starred")
   await page.evaluate(() => document.fonts.ready)
   const lead = page.locator('[data-editorial-module="lead"]').first()
   const deck = lead.locator(".grid-card-summary[data-card-deck-text]")
@@ -622,13 +698,15 @@ test("LIST-WIDE-466: a list opened and closed with the Duo keeps the story that 
 }) => {
   const closed = { width: 466, height: 678 }
   await mock.dataset("lists")
-  const { page } = await openApp({
-    path: "/all",
+  const { context, page } = await openApp({
+    path: null,
     ...closed,
     touch: true,
     userAgent: IPHONE_UA,
     settings: { articleListLayout: "editorial", markReadBy: "manually", themeMode: "dark" },
   })
+  await savedHoldsAll(context)
+  await page.goto("/starred")
   const lead = page.locator('[data-editorial-module="lead"]').first()
   await expect(lead).toBeVisible()
   const leadId = await lead.locator("a.article-entry").getAttribute("data-entry-id")

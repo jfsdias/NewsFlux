@@ -31,14 +31,15 @@ const EDITORIAL_GAP = 12
 const EDITORIAL_MIN_WIDTH = 300
 const EDITORIAL_MAX_COLUMNS = 3
 
-// The magazine (one source or folder in the editorial layout): two columns from this width, and a
-// pair of tiles only where a column holds two readable headlines, whatever the size of the text.
+// The magazine (All, Today, one source or one folder in the editorial layout): two columns from this
+// width, and a pair of tiles only where a column holds two readable headlines, whatever the size of
+// the text.
 const MAGAZINE = "magazine"
 const OPENED_GAP = 8
 const ONE_BY_ONE = "1|false"
 // The box the virtualizer places for one item: a story, a row of them or a magazine page.
 const VIRTUAL_ITEM = '[role="list"] > * > *'
-const MAGAZINE_ROUTES = new Set(["category", "feed"])
+const MAGAZINE_ROUTES = new Set(["all", "category", "feed", "today"])
 const MAGAZINE_TWO_COLUMNS_MIN_WIDTH = 720
 const MAGAZINE_TILES_MIN_REM = 20.5
 

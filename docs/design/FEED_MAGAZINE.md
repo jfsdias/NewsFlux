@@ -1,11 +1,13 @@
 # The feed as a magazine
 
-The list of one source (`/feed/:id`) or one folder (`/category/:id`) in the Editorial layout. Chosen
-by the owner on 2026-12-25 from three mockups: "A, with the rounded corners of C". A feed should not
-be simply a list; it is still read from top to bottom, never one story at a time.
+The list of one source (`/feed/:id`), one folder (`/category/:id`), All or Today in the Editorial
+layout. Chosen by the owner on 2026-12-25 from three mockups: "A, with the rounded corners of C", and
+taken to All and Today on 2027-01-01. A feed should not be simply a list; it is still read from top to
+bottom, never one story at a time.
 
-Everything else (All, Today, Saved, History, a search, the other layouts) keeps its look:
-`EDITORIAL_LIST_LAYOUT.md`, `list-views.md`.
+Everything else (Saved, History, a search, the other layouts) keeps its look:
+`EDITORIAL_LIST_LAYOUT.md`, `list-views.md`. A search stays a list wherever it was made, and so does a
+saved view that holds words to search for.
 
 ## What never changes
 
@@ -49,6 +51,20 @@ than 20.5rem has no tiles, so large text gets the whole width.
   size: nothing moves.
 - A photo whose file is narrower than 300px is shown at its own size over that colour, not stretched.
 - Text cards the score did not choose stay on the theme's neutral card surface.
+
+## All and Today
+
+They look as a folder does: several sources, so each story names its own. What else they show keeps
+its place:
+
+- **Days.** A day's label stands between the stories, as in a folder. Today holds the last 24 hours,
+  so it can show two.
+- **Saved view, date filter, hidden or skipped stories.** They stand between the header and the
+  stories, each on its own surface, above the cover's photo.
+- **Header.** On wide windows theirs is a title row (name, count, age) where a folder has its hero.
+  It stands on the cover as the hero does, and what follows it keeps to the cover's width, so nothing
+  covers the other column or crosses the fold.
+- **Outside the news** ends the list, and a repeated story keeps its "Also in" button on its card.
 
 ## Wide windows
 

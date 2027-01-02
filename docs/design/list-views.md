@@ -140,7 +140,7 @@ List and Editorial appearances only take the shared chrome; their rows are descr
     `MOBILE-LIST-26`, `AUDIT-LISTS-2`).
   - Everything else stays in More, with "Mark all as read" right after Refresh too (not in History):
     it is there while the second row is folded. Nothing floats over the stories but the bottom bar.
-- **Cover (one source or one folder, Editorial).** The photo of the first story shown opens the
+- **Cover (All, Today, one source or one folder, Editorial).** The photo of the first story shown opens the
   list: it reaches the top edge of the screen, behind the clock and the header, and dissolves into
   its own colour under its headline. On phones it takes about 64% of the screen's height; on wide
   windows, the left column of the first page. At least 84px of photo stay clear between the header
@@ -149,7 +149,7 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   stories under it: `FEED_MAGAZINE.md`.
   - **When there is none.** The first story has no large photo (`strong`, see
     EDITORIAL_LIST_LAYOUT.md) or was already read when the list was laid out; a search; every other
-    list (All, Today, Saved, History). The list then opens as before: no enlarged icon and no source
+    list (Saved, History). The list then opens as before: no enlarged icon and no source
     colour in its place. A later story's photo is never promoted (`src/utils/feed-magazine.js`).
   - **Header.** Over the photo it has no glass, only a veil of the surface's own colour, dense enough
     for 4.5:1 on the counts over any photo in every theme. It turns back to glass when the headline

@@ -38,8 +38,9 @@ default). A grouped item carries its "Also in N sources" button inside whatever 
 Home/Essentials keeps "+N sources" from #370; it is not reused here because Home's grouping
 reorders items, which would break list stability.
 
-The list of one source or one folder shows these modules as a magazine: the same rules choose each
-story's size, and `FEED_MAGAZINE.md` how it looks.
+All, Today and the list of one source or one folder show these modules as a magazine: the same rules
+choose each story's size, and `FEED_MAGAZINE.md` how it looks. Saved, History and searches show them
+as drawn here.
 
 No module shows an empty image placeholder. "Usable" and "strong" are decided before render, so an
 item never changes module because an image loaded.
@@ -126,7 +127,7 @@ never ends a column.
 - **"Outside the news"**, once open, follows the same rules under its own row: its first right column
   starts level with it.
 
-The magazine of one source has pages of its own (`FEED_MAGAZINE.md`).
+The magazine has pages of its own (`FEED_MAGAZINE.md`).
 
 ## Width classes and breakpoints
 
