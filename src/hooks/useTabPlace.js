@@ -216,17 +216,22 @@ const holdPagePlace = (scroller, place) => {
   const held = { ...place }
   let frame = 0
   let frames = 0
+  let isOver = false
   const stop = () => {
+    isOver = true
     globalThis.cancelAnimationFrame(frame)
     for (const input of SCROLL_INPUTS) {
       scroller.removeEventListener(input, stop)
     }
   }
-  const step = () => {
+  const put = () => {
     if (held.entryId === undefined || !putBack(scroller, held)) {
       announcePageScroll(scroller)
       scroller.scrollTop = held.top
     }
+  }
+  const step = () => {
+    put()
     frames += 1
     if (frames < HOLD_FRAMES) {
       frame = globalThis.requestAnimationFrame(step)
@@ -238,6 +243,13 @@ const holdPagePlace = (scroller, place) => {
     scroller.addEventListener(input, stop, { passive: true })
   }
   step()
+  // The cards measure their summaries as they mount and may grow right after this commit: the place
+  // is put back after that too, and not only on the next frame.
+  globalThis.queueMicrotask(() => {
+    if (!isOver) {
+      put()
+    }
+  })
   return stop
 }
 
