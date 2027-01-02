@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import { polyglotState } from "@/hooks/useLanguage"
 import useOptionalReaderModule from "@/hooks/useOptionalReaderModule"
+import { ReaderConnectionRequired } from "@/platform/optional-reader-module"
 import getCodeLineCount, {
   isCodeBlockLarge,
   shouldShowCodeLineNumbers,
@@ -18,7 +19,6 @@ import {
   SUPPORTED_LANGUAGES,
 } from "@/utils/code-languages"
 import scheduleWhenIdle from "@/utils/idle-callback"
-import { ReaderConnectionRequired } from "@/platform/optional-reader-module"
 import "./CodeBlock.css"
 
 const loadHighlighting = () => import("./HighlightedCode")

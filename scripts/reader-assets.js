@@ -60,8 +60,8 @@ export const createReaderAssetPolicy = () => {
       generateBundle(_options, bundle) {
         const features = findOptionalReaderAssets(bundle)
         deferred = new Set(Object.values(features).flat())
+        // eslint-disable-next-line unicorn/no-this-outside-of-class
         this.emitFile({
-          // eslint-disable-line unicorn/no-this-outside-of-class
           type: "asset",
           fileName: "reader-assets.json",
           source: JSON.stringify(features),

@@ -53,7 +53,7 @@ export const openIndexedDbStore = async (indexedDBImpl = globalThis.indexedDB) =
   // Advance the revision in the same transaction as the copy change, including a clear. Separate
   // tabs cannot reuse a revision or observe it before the data is committed.
   const commit = async (names, change) => {
-    const tracked = names.some(tracksCopy)
+    const tracked = names.some((name) => tracksCopy(name))
     const scope = tracked ? [...new Set([...names, "meta"])] : names
     const transaction = database.transaction(scope, "readwrite")
     const done = transactionDone(transaction)
@@ -85,7 +85,10 @@ export const openIndexedDbStore = async (indexedDBImpl = globalThis.indexedDB) =
 
   return {
     isClosed: () => closed,
-    getRevision: async () => (await read("meta", "get", REVISION_KEY))?.value ?? 0,
+    getRevision: async () => {
+      const record = await read("meta", "get", REVISION_KEY)
+      return record?.value ?? 0
+    },
     getAll: async (storeName) => {
       const records = await read(storeName, "getAll")
       return storeName === "meta" ? records.filter(({ key }) => key !== REVISION_KEY) : records
@@ -142,7 +145,7 @@ export const createMemoryStore = () => {
       for (const name of names) {
         stores.get(name).clear()
       }
-      if (names.some(tracksCopy)) {
+      if (names.some((name) => tracksCopy(name))) {
         revision += 1
         return revision
       }

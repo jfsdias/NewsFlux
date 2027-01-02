@@ -13,6 +13,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "postbuild": "node scripts/check-build-payloads.js",
     "preanalyze": "node src/scripts/version-info.js",
     "analyze": "vite build --mode analyze",
     "preview": "pnpm run build && vite preview",

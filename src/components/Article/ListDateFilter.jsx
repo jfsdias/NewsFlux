@@ -82,12 +82,12 @@ const DateFilter = ({
           popupVisible
           position={position}
           trigger="click"
-          onVisibleChange={setCalendarVisible}
           popup={() => (
             <div className="arco-picker-container calendar-loading" role="status">
               {t("search.loading_calendar")}
             </div>
           )}
+          onVisibleChange={setCalendarVisible}
         >
           {calendarTrigger()}
         </Trigger>
@@ -98,6 +98,7 @@ const DateFilter = ({
         position={position}
         showNowBtn={false}
         triggerElement={calendarTrigger()}
+        triggerProps={popupProps}
         value={getListDatePickerValue(filterDate)}
         extra={
           <div className="calendar-actions">
@@ -120,7 +121,6 @@ const DateFilter = ({
             </Button>
           </div>
         }
-        triggerProps={popupProps}
         onChange={setFilterDate}
         onVisibleChange={setCalendarVisible}
       />

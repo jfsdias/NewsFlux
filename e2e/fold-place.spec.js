@@ -594,7 +594,8 @@ const checkFoldTextSize = async ({ mock, openApp }) => {
   await expect(atCut).not.toHaveAttribute("data-entry-id", before)
   const headline = right.locator(".article-entry-title").first()
   await expect(headline).toBeVisible()
-  expect((await headline.boundingBox()).x).toBeGreaterThanOrEqual(483)
+  const bounds = await headline.boundingBox()
+  expect(bounds.x).toBeGreaterThanOrEqual(483)
   await context.close()
 }
 

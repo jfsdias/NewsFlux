@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 
-import scheduleWhenIdle from "@/utils/idle-callback"
 import { loadOptionalReaderModule } from "@/platform/optional-reader-module"
+import scheduleWhenIdle from "@/utils/idle-callback"
 
 /**
  * @template T

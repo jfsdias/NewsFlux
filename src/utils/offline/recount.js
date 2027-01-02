@@ -4,7 +4,8 @@ import { COUNTERS_PATH } from "./server-lists"
 const recount = async (store, moves) => {
   const moved = moves.filter(({ feedId, from, to }) => feedId !== null && from !== to)
   const key = `response:${COUNTERS_PATH}`
-  const counters = moved.length > 0 && (await store.get("meta", key))?.value
+  const record = moved.length > 0 ? await store.get("meta", key) : null
+  const counters = record?.value
   if (!counters) {
     return
   }

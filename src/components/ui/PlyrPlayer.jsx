@@ -5,13 +5,13 @@ import MediaRecovery from "./MediaRecovery"
 import addPlayerIcons from "./player-icons"
 
 import { saveEnclosureProgression } from "@/apis"
-import { authState } from "@/store/authState"
-import { keepBigPlayClear } from "@/utils/big-play"
-import { importWhileMounted } from "@/utils/near-viewport-activation"
 import {
   loadOptionalReaderModule,
   ReaderConnectionRequired,
 } from "@/platform/optional-reader-module"
+import { authState } from "@/store/authState"
+import { keepBigPlayClear } from "@/utils/big-play"
+import { importWhileMounted } from "@/utils/near-viewport-activation"
 
 import "plyr/dist/plyr.css"
 import "./PlyrPlayer.css"

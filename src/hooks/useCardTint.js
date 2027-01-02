@@ -17,7 +17,9 @@ const useCardTint = (entry) => {
   const feedId = entry?.feed?.id ?? entry?.feed_id
   const imageSource = entry?.coverSource ?? null
   const key = entry ? `${entry.id}:${imageSource ?? ""}` : null
-  const [sampled, setSampled] = useState(null)
+  const [sampled, setSampled] = useState(
+    /** @type {{ key: string, tint: ReturnType<typeof deriveCardTint> } | null} */ (null),
+  )
 
   useEffect(() => {
     if (!key || !imageSource) {
@@ -33,6 +35,7 @@ const useCardTint = (entry) => {
       if (!cancelled) {
         setSampled({ key, tint })
       }
+      return tint
     })
     return () => {
       cancelled = true

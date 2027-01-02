@@ -121,7 +121,9 @@ const browser = {
 
 const createBrowserRuntime = (getWaitingChanges) => {
   const changeChannel =
-    typeof BroadcastChannel === "function" ? new BroadcastChannel("newsflux-offline-copy") : null
+    globalThis.indexedDB && typeof BroadcastChannel === "function"
+      ? new BroadcastChannel("newsflux-offline-copy")
+      : null
   const runtime = createOfflineRuntime({ ...browser, changeChannel, getWaitingChanges })
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {

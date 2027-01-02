@@ -90,7 +90,7 @@ export const runEntryQuery = (entries, query, { hiddenFeedIds = new Set() } = {}
       ? matches
       : matches
           .map((entry) => ({ entry, order: sortBy(entry) }))
-          .sort((a, b) => sign * (a.order - b.order || a.entry.id - b.entry.id))
+          .toSorted((a, b) => sign * (a.order - b.order || a.entry.id - b.entry.id))
           .map(({ entry }) => entry)
 
   const offset = toNumber(params.get("offset")) ?? 0

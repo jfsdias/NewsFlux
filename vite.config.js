@@ -232,6 +232,7 @@ export default defineConfig(({ mode }) => {
       port: 3000,
     },
     build: {
+      manifest: !native,
       outDir: native ? "native/www" : "build",
       chunkSizeWarningLimit: 600,
       rolldownOptions: {

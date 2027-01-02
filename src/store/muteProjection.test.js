@@ -146,7 +146,10 @@ test("opening and closing a story reuse the mute projection until a list input c
   start()
   addMuteRule({ kind: "word", term: "storm", duration: "week" })
   const projection = mutedProjectionState.get()
-  assert.deepEqual(projection.visible.map(({ id }) => id), [2, 3])
+  assert.deepEqual(
+    projection.visible.map(({ id }) => id),
+    [2, 3],
+  )
   setActiveContent(entries[1])
   assert.equal(mutedProjectionState.get(), projection)
   setActiveContent(null)
