@@ -1682,6 +1682,15 @@ class GatekeeperServer(ThreadingMixIn, UnixStreamServer):
     def _answer_busy(request) -> None:
         body = b'{"error":"busy"}'
         try:
+            # Read the question first: on Linux, closing with bytes unread resets the connection and
+            # the answer is lost.
+            request.settimeout(1)
+            asked = b""
+            while b"\r\n\r\n" not in asked and len(asked) < 65536:
+                piece = request.recv(4096)
+                if not piece:
+                    break
+                asked += piece
             request.sendall(
                 b"HTTP/1.0 503 Busy\r\n"
                 b"Content-Type: application/json\r\n"
