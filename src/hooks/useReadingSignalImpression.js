@@ -8,7 +8,7 @@ import { learnFromReadingState, recordReadingSignal } from "@/store/readingSigna
 const VISIBLE_RATIO = 0.5
 const VISIBLE_MS = 1000
 const tracked = new Map()
-let observer = null
+let observer = /** @type {IntersectionObserver | null} */ (null)
 
 const untrack = (element) => {
   const item = tracked.get(element)

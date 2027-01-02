@@ -16,7 +16,7 @@ import getListStartMargin from "@/utils/list-start-margin"
  */
 export default function useListStartMargin({ listElement, scrollRootRef, scrollRootRevision }) {
   const [startMargin, setStartMargin] = useState(0)
-  const measureRef = useRef(null)
+  const measureRef = useRef(/** @type {(() => void) | null} */ (null))
 
   useLayoutEffect(() => {
     const scroller = scrollRootRef.current

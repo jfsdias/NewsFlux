@@ -18,7 +18,7 @@ const isAtEnd = (element) =>
  */
 const usePullToNext = ({ articleId, canNavigate, enabled, onNavigate, scrollRef }) => {
   const [pull, setPull] = useState(IDLE)
-  const gestureRef = useRef(null)
+  const gestureRef = useRef(/** @type {{ startY: number, atEnd: boolean } | null} */ (null))
   const armedRef = useRef(false)
   const onNavigateRef = useRef(onNavigate)
   const canNavigateRef = useRef(canNavigate)

@@ -17,7 +17,11 @@ const IDLE_STATE = Object.freeze({ phase: "idle", pull: 0 })
  * @returns {{ phase: "idle" | "pulling" | "ready" | "refreshing", pull: number }}
  */
 const usePullToRefresh = ({ enabled, onRefresh, scrollRef, scrollRootRevision }) => {
-  const [state, setState] = useState(IDLE_STATE)
+  const [state, setState] = useState(
+    /** @type {{ phase: "idle" | "pulling" | "ready" | "refreshing", pull: number }} */ (
+      IDLE_STATE
+    ),
+  )
   const onRefreshRef = useRef(onRefresh)
   const refreshingRef = useRef(false)
 
@@ -31,8 +35,8 @@ const usePullToRefresh = ({ enabled, onRefresh, scrollRef, scrollRootRevision })
       return
     }
 
-    let startX = null
-    let startY = null
+    let startX = /** @type {number | null} */ (null)
+    let startY = /** @type {number | null} */ (null)
     let pull = 0
 
     const reset = () => {
@@ -59,7 +63,8 @@ const usePullToRefresh = ({ enabled, onRefresh, scrollRef, scrollRootRevision })
         return
       }
       const deltaY = event.touches[0].clientY - startY
-      const deltaX = event.touches[0].clientX - startX
+      // startX is set together with startY, so the startY guard above implies it is set.
+      const deltaX = event.touches[0].clientX - /** @type {number} */ (startX)
       if (element.scrollTop > 0 || deltaY <= 0 || Math.abs(deltaX) > deltaY) {
         if (pull > 0) {
           reset()

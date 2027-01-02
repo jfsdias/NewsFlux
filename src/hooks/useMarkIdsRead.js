@@ -59,6 +59,11 @@ const useMarkIdsRead = () => {
   const refreshCounts = useRefreshCounts()
 
   const offerUndo = useCallback(
+    /**
+     * @param {{ acknowledgedIds: Array<string | number>, content?: string,
+     *   feedback: { notificationType: string, titleKey: string, titleParams: Object },
+     *   sessionRevision: number, sourceName: string }} options
+     */
     ({ acknowledgedIds, content, feedback, sessionRevision, sourceName }) => {
       showBulkReadUndo({
         sourceName,

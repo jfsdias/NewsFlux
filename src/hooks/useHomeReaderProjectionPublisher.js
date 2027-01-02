@@ -2,8 +2,14 @@ import { useEffect, useRef } from "react"
 
 import equalHomeReaderProjection from "@/utils/home-reader-projection-equality"
 
+/**
+ * @param {Object | null} projection
+ * @param {((projection: Object | null) => void) | null | undefined} callback
+ */
 const useHomeReaderProjectionPublisher = (projection, callback) => {
-  const publishedRef = useRef(null)
+  const publishedRef = useRef(
+    /** @type {{ callback: unknown, projection: Object | null } | null} */ (null),
+  )
   useEffect(() => {
     if (!callback) {
       publishedRef.current = null
@@ -12,7 +18,11 @@ const useHomeReaderProjectionPublisher = (projection, callback) => {
     const published = publishedRef.current
     if (
       published?.callback === callback &&
-      equalHomeReaderProjection(published.projection, projection)
+      // A truthy callback equal to `published?.callback` implies published exists.
+      equalHomeReaderProjection(
+        /** @type {{ projection: Object | null }} */ (published).projection,
+        projection,
+      )
     ) {
       return
     }
