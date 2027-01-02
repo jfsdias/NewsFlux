@@ -13,6 +13,7 @@ import io.github.jfsdias.newsflux.intents.LinkActivity
 import io.github.jfsdias.newsflux.R
 import io.github.jfsdias.newsflux.core.Refresher
 import io.github.jfsdias.newsflux.core.Snapshot
+import io.github.jfsdias.newsflux.core.SpeechItems.upNext
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.core.TroubleRecord
 import io.github.jfsdias.newsflux.core.Story
@@ -57,9 +58,12 @@ class Notifier(private val context: Context) {
 
         /** Content text and expanded titles for the digest notification. */
         fun digestText(snapshot: Snapshot, hideCounts: Boolean): Pair<String, String> {
-            val content = if (hideCounts) "Open NewsFlux to see what is new." else "${snapshot.unread} unread"
-            val titles = snapshot.essentials.filter { !it.read }.take(3).joinToString("\n") { it.title }
-            return content to titles.ifEmpty { "Nothing new" }
+            val invitation = "Open NewsFlux to see what is new."
+            val content = if (hideCounts) invitation else "${snapshot.unread} unread"
+            // The stories the iPhone lists too: the unread Essentials, else the newest unread.
+            val titles = snapshot.upNext().take(3).joinToString("\n") { it.title }
+            // The phone holds only some of the unread stories: without one to name, it still says so.
+            return content to titles.ifEmpty { if (snapshot.unread > 0) invitation else "Nothing new" }
         }
     }
 

@@ -551,6 +551,25 @@ class NotificationsTest {
         )
         assertEquals("12 unread" to "First\nSecond", Notifier.digestText(snap, hideCounts = false))
         assertEquals("Open NewsFlux to see what is new." to "First\nSecond", Notifier.digestText(snap, hideCounts = true))
+        // No unread Essentials: the newest unread stories are listed, as on the iPhone.
+        val noEssentials = Snapshot(
+            updatedAt = "2026-12-21T10:00:00Z",
+            unread = 12,
+            essentials = listOf(story(2, read = true)),
+            latest = (3..6).map { story(it.toLong()) },
+        )
+        assertEquals("12 unread" to "Story 3\nStory 4\nStory 5", Notifier.digestText(noEssentials, hideCounts = false))
+        // Unread on the server, none of them on the phone: an invitation, not "Nothing new".
+        val elsewhere = noEssentials.copy(latest = emptyList())
+        assertEquals("12 unread" to "Open NewsFlux to see what is new.", Notifier.digestText(elsewhere, hideCounts = false))
+        // Nothing unread at all: only then "Nothing new".
+        val allRead = Snapshot(
+            updatedAt = "2026-12-21T10:00:00Z",
+            unread = 0,
+            essentials = listOf(story(1, read = true)),
+            latest = listOf(story(2, read = true)),
+        )
+        assertEquals("0 unread" to "Nothing new", Notifier.digestText(allRead, hideCounts = false))
     }
 }
 
