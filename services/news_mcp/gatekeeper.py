@@ -70,6 +70,8 @@ MAX_SAVED_SCAN = 300
 MAX_SEARCH_SOURCES = 8  # more matches than this: name them and ask for a more specific source
 MAX_SEARCH_CONCURRENCY = 4  # matched sources asked at the same time
 
+# The paused source that receives the saved links (src/utils/saved-links.js, keep in sync).
+SAVED_LINKS_FEED_URL = "https://raw.githubusercontent.com/jfsdias/NewsFlux/main/public/saved-links.xml"
 _SAME_STORY_PATH = "/api/story-candidates/v1/same-story"
 _CHOICES_SYNC_PATH = "/api/reading-signals/v1/choices/sync"
 _ALLOWED_MINIFLUX_ORDERS = frozenset({"published_at", "id", "created_at"})
@@ -573,7 +575,8 @@ class GatekeeperService:
                 folder_id=cid,
                 folder=folder_title,
                 error_count=max(0, err_num),
-                disabled=bool(feed.get("disabled")),
+                # The holder of saved links is paused by design: it is not a source out of order.
+                disabled=bool(feed.get("disabled")) and feed.get("feed_url") != SAVED_LINKS_FEED_URL,
                 checked_at=parse_timestamp(feed.get("checked_at")),
                 hidden=bool(feed.get("hide_globally")) or cid in hidden_cids,
             )

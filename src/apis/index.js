@@ -4,6 +4,7 @@ import getWithOfflineSnapshot from "./offline-snapshot"
 export * from "./categories"
 export * from "./entries"
 export * from "./feeds"
+export * from "./saved-links"
 
 export const exportOPML = async () => apiClient.get("/v1/export")
 

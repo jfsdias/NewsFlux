@@ -3,6 +3,7 @@ package-lock.json
 pnpm-lock.yaml
 yarn.lock
 public/styles/fonts.css
+public/saved-links.xml
 src/components/ui/*.tsx
 src/hooks/use-mobile.tsx
 src/lib/utils.ts

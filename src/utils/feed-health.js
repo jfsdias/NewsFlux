@@ -1,3 +1,8 @@
+// The holder of saved links is disabled on purpose: the server read it once at creation and never
+// polls it again, so it can never fail and is never counted as paused or old.
+// eslint-disable-next-line import/extensions
+import { isSavedLinksHolder } from "./saved-links.js"
+
 // Consecutive failed refreshes before a source is shown as failing and offered a retry. A single
 // timeout or a flaky server recovers on Miniflux's next poll (the counter resets on success), so
 // it is not worth an alert. Three matches Miniflux's default POLLING_PARSING_ERROR_LIMIT, after
@@ -6,7 +11,9 @@ export const FEED_ERROR_ALERT_THRESHOLD = 3
 
 export default function hasProviderReportedFeedError(feed) {
   return (
-    Number(feed?.parsing_error_count ?? 0) >= FEED_ERROR_ALERT_THRESHOLD && feed?.disabled !== true
+    !isSavedLinksHolder(feed) &&
+    Number(feed?.parsing_error_count ?? 0) >= FEED_ERROR_ALERT_THRESHOLD &&
+    feed?.disabled !== true
   )
 }
 
@@ -56,6 +63,9 @@ export function feedCheckTime(feed, now = Date.now()) {
 }
 
 export function feedCheckAge(feed, now = Date.now()) {
+  if (isSavedLinksHolder(feed)) {
+    return "recent"
+  }
   const time = feedCheckTime(feed, now)
   if (time === null) {
     return "unknown"
@@ -64,6 +74,9 @@ export function feedCheckAge(feed, now = Date.now()) {
 }
 
 export function providerErrorStatus(feed) {
+  if (isSavedLinksHolder(feed)) {
+    return "none"
+  }
   const count = feed?.parsing_error_count
   if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) {
     return "errorUnknown"
@@ -86,7 +99,7 @@ export function summarizeFeedHealth(feeds, now = Date.now()) {
     if (error !== "none") {
       summary[error] += 1
     }
-    if (feed?.disabled === true) {
+    if (feed?.disabled === true && !isSavedLinksHolder(feed)) {
       summary.disabled += 1
     }
     summary[feedCheckAge(feed, now)] += 1

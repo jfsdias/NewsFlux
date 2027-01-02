@@ -664,6 +664,36 @@ final class SharedTests: XCTestCase {
         }
     }
 
+    func testSubscribeCarriesTheSharesTitle() {
+        func launch(_ text: String) -> Launch? { URL(string: text).flatMap(Launch.init(url:)) }
+        let wanted = "/subscribe?url=https%3A%2F%2Fexample.org%2Fa%3Fb%3D1&title=A%20shared%20page"
+        XCTAssertEqual(Launch.subscribe("https://example.org/a?b=1", title: "A shared page")?.route, wanted)
+        // No title: no title parameter, exactly as before.
+        let plain = "/subscribe?url=https%3A%2F%2Fexample.org%2Fa"
+        XCTAssertEqual(Launch.subscribe("https://example.org/a")?.route, plain)
+        XCTAssertEqual(Launch.subscribe("https://example.org/a", title: "")?.route, plain)
+        XCTAssertEqual(Launch.subscribe("https://example.org/a", title: "   ")?.route, plain)
+        XCTAssertNil(Launch.subscribe("javascript:alert(1)", title: "x"))
+        // The title is cut to 300 characters, like the reader cuts it.
+        let long = Launch.subscribe("https://example.org/a", title: String(repeating: "x", count: 400))!.route
+        XCTAssertTrue(long.hasSuffix("&title=" + String(repeating: "x", count: 300)))
+        // Counted by scalars: 200 families of seven scalars each do not make an endless address.
+        let families = Launch.subscribe("https://example.org/a", title: String(repeating: "👨‍👩‍👧‍👦", count: 200))!.route
+        XCTAssertEqual(families.components(separatedBy: "&title=")[1].removingPercentEncoding?.unicodeScalars.count, 300)
+        // Titles are data of strangers: they travel percent-encoded, never raw.
+        let hostile = Launch.subscribe("https://example.org/a", title: "<b>&amp;</b>")!.route
+        XCTAssertFalse(hostile.contains("<b>"))
+        XCTAssertTrue(hostile.contains("title=%3Cb%3E%26amp%3B%3C%2Fb%3E"))
+        // The link form round-trips with the title.
+        let titled = Launch.subscribe("https://example.org/a?b=1", title: "A page")!
+        XCTAssertEqual(launch(titled.link.absoluteString), titled)
+        XCTAssertEqual(launch("newsflux://subscribe?url=https%3A%2F%2Fexample.org%2Fa%3Fb%3D1&title=A%20page"), titled)
+        // What another app adds to the link is left out; without an address it opens Home.
+        XCTAssertEqual(
+            launch("newsflux://subscribe?from=x&url=https%3A%2F%2Fexample.org%2Fa%3Fb%3D1&flag&title=A%20page"), titled)
+        XCTAssertEqual(launch("newsflux://subscribe?title=A"), .home)
+    }
+
     func testAddresses() {
         XCTAssertEqual(SafeAddress.server(" https://rss.example.org/miniflux/ "), "https://rss.example.org/miniflux")
         for bad in ["http://example.org", "https://a:b@example.org", "https://example.org?x=1", "ftp://x", ""] {

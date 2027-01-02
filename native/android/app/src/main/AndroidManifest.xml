@@ -65,7 +65,7 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay">
-            <!-- Shared links: first http(s) address goes to /subscribe?url=... -->
+            <!-- Shared links: first http(s) address and the share's subject go to /subscribe?url=...&title=... -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

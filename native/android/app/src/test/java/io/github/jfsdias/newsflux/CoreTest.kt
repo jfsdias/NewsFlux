@@ -321,6 +321,58 @@ class RoutesTest {
     }
 
     @Test
+    fun subscribeCarriesTheSharesSubjectAsTitle() {
+        val wanted = "/subscribe?url=https%3A%2F%2Fexample.org%2Fa%3Fb%3D1&title=A%20shared%20page"
+        assertEquals(wanted, Routes.subscribe("https://example.org/a?b=1", "A shared page")!!.route)
+        // No subject: no title parameter, exactly as before.
+        assertEquals(
+            "/subscribe?url=https%3A%2F%2Fexample.org%2Fa",
+            Routes.subscribe("https://example.org/a", "")!!.route,
+        )
+        assertEquals(
+            "/subscribe?url=https%3A%2F%2Fexample.org%2Fa",
+            Routes.subscribe("https://example.org/a", "   ")!!.route,
+        )
+        // The title is cut to 300 characters, like the reader cuts it.
+        val long = Routes.subscribe("https://example.org/a", "x".repeat(400))!!.route
+        assertTrue(long.endsWith("&title=" + Routes.encode("x".repeat(300))))
+        // Never through the middle of an emoji: the broken half would travel as "?".
+        val emoji = Routes.subscribe("https://example.org/a", "x".repeat(299) + "\uD83D\uDE00 tail")!!.route
+        assertTrue(emoji.endsWith("&title=" + "x".repeat(299)))
+        assertEquals(emoji, Routes.sanitize(emoji, "").route)
+        // Titles are data of strangers: they travel percent-encoded, never raw.
+        val hostile = Routes.subscribe("https://example.org/a", "<b>&amp;</b>")!!.route
+        assertTrue(hostile.contains("title=" + Routes.encode("<b>&amp;</b>")))
+        assertFalse(hostile.contains("<b>"))
+        // The link form round-trips with the title.
+        val launch = Routes.subscribe("https://example.org/a?b=1", "A page")!!
+        assertEquals(launch, Routes.fromLink(Routes.linkOf(launch)))
+        assertEquals(launch, Routes.fromLink("newsflux://subscribe?url=https%3A%2F%2Fexample.org%2Fa%3Fb%3D1&title=A%20page"))
+        // What another app adds to the link is left out; without an address it opens Home.
+        assertEquals(
+            launch,
+            Routes.fromLink("newsflux://subscribe?from=x&url=https%3A%2F%2Fexample.org%2Fa%3Fb%3D1&flag&title=A%20page"),
+        )
+        assertEquals(Routes.home, Routes.fromLink("newsflux://subscribe?title=A"))
+    }
+
+    @Test
+    fun sanitizeAcceptsTheSubscribeTitleOnlyWhenExactlyEncoded() {
+        val withTitle = "/subscribe?url=https%3A%2F%2Fexample.org%2Fa&title=A%20page"
+        assertEquals(withTitle, Routes.sanitize(withTitle, "").route)
+        // A raw, unencoded title is refused.
+        assertEquals(Routes.home, Routes.sanitize("/subscribe?url=https%3A%2F%2Fexample.org%2Fa&title=A page", ""))
+        // Unknown parameters, a missing url and an overlong title are refused.
+        assertEquals(Routes.home, Routes.sanitize("/subscribe?url=https%3A%2F%2Fexample.org%2Fa&extra=1", ""))
+        assertEquals(Routes.home, Routes.sanitize("/subscribe?title=A", ""))
+        assertEquals(
+            Routes.home,
+            Routes.sanitize("/subscribe?url=https%3A%2F%2Fexample.org%2Fa&title=" + Routes.encode("x".repeat(301)), ""),
+        )
+        assertEquals(Routes.home, Routes.sanitize("/subscribe?url=javascript:alert(1)&title=A", ""))
+    }
+
+    @Test
     fun sanitizeKeepsOnlyKnownRoutes() {
         assertEquals(Routes.entry(3), Routes.sanitize("/entry/3", ""))
         assertEquals(Routes.home, Routes.sanitize("/entry/abc", ""))

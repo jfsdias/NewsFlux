@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Saved links</title>
+  <id>https://raw.githubusercontent.com/jfsdias/NewsFlux/main/public/saved-links.xml</id>
+  <updated>2027-01-02T00:00:00Z</updated>
+  <link rel="self" type="application/atom+xml" href="https://raw.githubusercontent.com/jfsdias/NewsFlux/main/public/saved-links.xml"/>
+</feed>

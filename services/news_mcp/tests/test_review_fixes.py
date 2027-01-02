@@ -10,6 +10,7 @@ from services.news_mcp import text as text_module
 from services.news_mcp.gatekeeper import (
     CACHE_TTL_SECONDS,
     MAX_CACHED_WINDOWS,
+    SAVED_LINKS_FEED_URL,
     GatekeeperService,
     UpstreamError,
 )
@@ -262,6 +263,18 @@ class HonestStatesTests(unittest.TestCase):
         svc.fontes()
         probes_after = sum(1 for name, kw in transport.calls if name == "GET:/v1/entries" and kw.get("feed_id") == 50)
         self.assertGreater(probes_after, probes_before)  # the failed probe is retried, not served from cache
+
+    def test_fontes_the_paused_holder_of_saved_links_is_not_a_problem(self) -> None:
+        transport = SpyTransport()
+        category = {"id": 1, "title": "Brasil"}
+        transport.feeds += [
+            {"id": 61, "title": "Saved links", "category": category, "disabled": True, "feed_url": SAVED_LINKS_FEED_URL},
+            {"id": 62, "title": "Fonte Parada", "category": category, "disabled": True, "feed_url": "https://example.invalid/rss"},
+        ]
+        out = GatekeeperService(transport, clock=lambda: NOW, monotonic=lambda: 100.0).fontes()
+        self.assertIn("2 com erro", out.splitlines()[0])  # Feed Quebrado and Fonte Parada
+        self.assertNotIn("desativada", next(l for l in out.splitlines() if "Saved links" in l))
+        self.assertIn("desativada", next(l for l in out.splitlines() if "Fonte Parada" in l))
 
     def test_temas_counts_the_whole_folder_muted_included(self) -> None:
         transport = SpyTransport()

@@ -2,7 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-/// Receives a page or feed address and leaves it for the reader, which looks for its feeds.
+/// Receives a page or feed address and its title, and leaves them for the reader, which offers
+/// Save and Follow source.
 @objc(ShareController)
 final class ShareController: UIViewController {
     private let model = ShareModel()
@@ -17,20 +18,34 @@ final class ShareController: UIViewController {
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(host.view)
         host.didMove(toParent: self)
-        Task { model.address = await sharedAddress(); model.ready = true }
+        Task { let share = await sharedContent(); model.address = share.address; model.title = share.title; model.ready = true }
     }
 
-    private func sharedAddress() async -> String? {
-        let items = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
-        for provider in items where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-            if let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL,
-               SafeAddress.web(url.absoluteString) != nil { return url.absoluteString }
+    /// The item's attributed title, or its content text when the title is missing or blank. Both are
+    /// untrusted text; the reader treats them as data.
+    static func sharedTitle(_ item: NSExtensionItem) -> String {
+        [item.attributedTitle?.string, item.attributedContentText?.string].compactMap(\.self)
+            .first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? ""
+    }
+
+    /// The address of the shared item, and its title.
+    private func sharedContent() async -> (address: String?, title: String) {
+        let items = (extensionContext?.inputItems as? [NSExtensionItem] ?? [])
+        for item in items {
+            for provider in item.attachments ?? [] where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
+                if let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL,
+                   SafeAddress.web(url.absoluteString) != nil {
+                    return (url.absoluteString, Self.sharedTitle(item))
+                }
+            }
+            for provider in item.attachments ?? [] where provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
+                if let text = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String,
+                   let found = Self.firstLink(text) {
+                    return (found, Self.sharedTitle(item))
+                }
+            }
         }
-        for provider in items where provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
-            if let text = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String,
-               let found = Self.firstLink(text) { return found }
-        }
-        return nil
+        return (nil, "")
     }
 
     static func firstLink(_ text: String) -> String? {
@@ -41,7 +56,7 @@ final class ShareController: UIViewController {
     }
 
     private func openReader() {
-        guard let launch = model.address.flatMap(Launch.subscribe) else { return }
+        guard let launch = model.address.flatMap({ Launch.subscribe($0, title: model.title ?? "") }) else { return }
         var responder: UIResponder? = self
         while let current = responder {
             if let application = current as? UIApplication {
@@ -62,9 +77,28 @@ final class ShareController: UIViewController {
     }
 }
 
+/// The share sheet's words, in the system's language: English or Portuguese.
+enum ShareWords {
+    private static var portuguese: Bool {
+        Locale.preferredLanguages.first?.hasPrefix("pt") ?? false
+    }
+
+    static var title: String { portuguese ? "Abrir no NewsFlux" : "Open in NewsFlux" }
+    static var waiting: String {
+        portuguese ? "Pronto. Abra o NewsFlux para salvar ou seguir." : "Ready. Open NewsFlux to save or follow."
+    }
+    static var noAddress: String { portuguese ? "Não há endereço web aqui" : "There is no web address here" }
+    static var noAddressHint: String {
+        portuguese ? "Compartilhe uma página para abri-la no NewsFlux." : "Share a page to open it in NewsFlux."
+    }
+    static var cancel: String { portuguese ? "Cancelar" : "Cancel" }
+    static var done: String { portuguese ? "Concluir" : "Done" }
+}
+
 @MainActor
 final class ShareModel: ObservableObject {
     @Published var address: String?
+    @Published var title: String?
     @Published var ready = false
     @Published var waiting = false
 }
@@ -78,24 +112,29 @@ struct ShareView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 if let address = model.address {
-                    Text("Follow this site in NewsFlux").font(.title3.bold())
+                    Text(ShareWords.title).font(.title3.bold())
+                    if let title = model.title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(title).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
                     Text(address).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
                     if model.waiting {
-                        Label("Ready. Open NewsFlux to choose the source.", systemImage: "checkmark.circle")
+                        Label(ShareWords.waiting, systemImage: "checkmark.circle")
                     } else {
-                        Button(action: open) { Text("Find sources").frame(maxWidth: .infinity) }
+                        Button(action: open) { Text(ShareWords.title).frame(maxWidth: .infinity) }
                             .buttonStyle(.borderedProminent).controlSize(.large)
                     }
                 } else if model.ready {
-                    Text("There is no web address here").font(.title3.bold())
-                    Text("Share a page to follow it in NewsFlux.").foregroundStyle(.secondary)
+                    Text(ShareWords.noAddress).font(.title3.bold())
+                    Text(ShareWords.noAddressHint).foregroundStyle(.secondary)
                 }
                 Spacer()
             }
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(model.waiting ? "Done" : "Cancel", action: close) }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(model.waiting ? ShareWords.done : ShareWords.cancel, action: close)
+                }
             }
         }
         .tint(Color(red: 0xD9 / 255, green: 0x4A / 255, blue: 0x3D / 255))

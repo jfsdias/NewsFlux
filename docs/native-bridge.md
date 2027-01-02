@@ -162,13 +162,19 @@ A finished refresh or queue run replaces its start note. A note equal to the las
 ## Routes and actions
 
 `route` is a path of the reader: `/`, `/catch-up`, `/starred`, `/all`, `/sources`, `/entry/<id>`,
-`/feed/<id>`, `/feed/<id>/entry/<id>`, `/subscribe?url=<encoded>` or `/all?search=<encoded>`. Native code builds these from fixed
-templates; the reader checks them again. `action` is "" or `listen` (read the Essentials aloud) or
+`/feed/<id>`, `/feed/<id>/entry/<id>`, `/subscribe?url=<encoded>` (optionally with
+`&title=<encoded>`, the share's title, cut to 300 characters) or `/all?search=<encoded>`. Native code builds these from fixed
+templates; the reader checks them again and keeps only the parameters it knows. `action` is "" or `listen` (read the Essentials aloud) or
 `search` (focus search).
 
 Links: `newsflux://open/catch-up`, `newsflux://open/starred`, `newsflux://open/entry/<id>`,
 `newsflux://open/feed/<id>`, `newsflux://open/feed/<id>/entry/<id>`, `newsflux://open/listen`, `newsflux://subscribe?url=<encoded>`, and `feed:` / `feeds:` addresses.
 Unknown links open Home. Nothing in a link can change data without a tap in the app.
+
+A share that arrives with an address and a title (Android's `EXTRA_SUBJECT`, the iPhone share
+extension's attributed title or content text, the site's `title` parameter) opens the reader's
+`/subscribe` sheet, where the reader chooses Save (into the Saved list, through the holder source)
+or Follow source. The title is plain text: percent-encoded on the wire, never rendered as HTML.
 
 A launch wins over the story the reader would open again by itself, whether it comes by the event or
 by `takeLaunch`.

@@ -1113,6 +1113,19 @@
     "describe_all": "todos os status",
     "describe_date": "data %{date}"
   },
+  "subscribe": {
+    "sheet_title": "Página compartilhada",
+    "save": "Salvar",
+    "saving": "Salvando...",
+    "follow_source": "Seguir fonte",
+    "saved": "Salva",
+    "already_saved": "Já salva",
+    "saved_without_text": "Salva sem o texto",
+    "open": "Abrir",
+    "try_again": "Tentar de novo",
+    "failed": "Não foi possível salvar. Verifique a conexão e tente de novo.",
+    "removed_before": "Esta página foi removida antes, e o seu servidor não a aceita de novo."
+  },
   "main": {
     "add_feed_loading": "Adicionando uma fonte...",
     "add_feed_success": "Fonte adicionada com sucesso",

@@ -352,13 +352,13 @@ Any cache of authenticated or user-specific data is **blocked** until the archit
 
 Every feature is capability-detected, optional, progressive enhancement and not required for normal use. Each is its own PR.
 
-| ID  | Feature                        | Notes                                                                                                                                                                                       | State                              |
-| --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| 04A | Badging API (`APP-BADGE-01`)   | Use already-fetched Miniflux unread counts; updates only while the app runs; permission and installed-only rules differ by platform (`PLATFORM_KNOWLEDGE`).                                 | PLANNED; after PWA-VAL-01          |
-| 04B | Share Target → Add Feed        | Manifest `share_target` opening Add Feed pre-filled so the existing discovery flow (`ADD-FEED-DISCOVER-01`) handles it. Android-oriented; Apple lacks it. Touches Add Feed → functional PR. | RESEARCH; needs route/param design |
-| 04C | Manifest shortcuts             | Deep links to Today, Unread, Add Feed; Android-oriented. Depends on deep-link gate.                                                                                                         | RESEARCH                           |
-| 04D | Web Share                      | The reader already exposes a Share action; this item is an audit of capability detection only.                                                                                              | AUDIT                              |
-| 04E | Push, background/periodic sync | Requires a push server and/or offline mutation queue.                                                                                                                                       | HOLD — ARCHITECTURE                |
+| ID  | Feature                        | Notes                                                                                                                                                                                                                  | State                     |
+| --- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 04A | Badging API (`APP-BADGE-01`)   | Use already-fetched Miniflux unread counts; updates only while the app runs; permission and installed-only rules differ by platform (`PLATFORM_KNOWLEDGE`).                                                            | PLANNED; after PWA-VAL-01 |
+| 04B | Share Target → Save or Follow  | Manifest `share_target` opens `/subscribe?url=…&title=…`; its sheet offers Save (into the Saved list, through the paused holder source `public/saved-links.xml`) or Follow source (the old Add Feed path, pre-filled). | DONE — order F1           |
+| 04C | Manifest shortcuts             | Deep links to Today, Unread, Add Feed; Android-oriented. Depends on deep-link gate.                                                                                                                                    | RESEARCH                  |
+| 04D | Web Share                      | The reader already exposes a Share action; this item is an audit of capability detection only.                                                                                                                         | AUDIT                     |
+| 04E | Push, background/periodic sync | Requires a push server and/or offline mutation queue.                                                                                                                                                                  | HOLD — ARCHITECTURE       |
 
 ## 8. Recommended order and rationale
 

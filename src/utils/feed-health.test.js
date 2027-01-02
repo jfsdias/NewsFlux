@@ -104,3 +104,29 @@ test("disabled count requires an explicit boolean true", async () => {
     1,
   )
 })
+
+test("HOLDER_OF_SAVED_LINKS_NEVER_COUNTS_AS_ERROR_DISABLED_OR_OLD", async () => {
+  const { feedCheckAge, providerErrorStatus, summarizeFeedHealth } = await import(
+    new URL("feed-health.js", import.meta.url)
+  )
+  const { SAVED_LINKS_FEED_URL } = await import(new URL("saved-links.js", import.meta.url))
+  const now = Date.parse("2026-11-29T12:00:00Z")
+  const holder = {
+    feed_url: SAVED_LINKS_FEED_URL,
+    disabled: true,
+    parsing_error_count: 12,
+    checked_at: new Date(now - 40 * 24 * 60 * 60 * 1000).toISOString(),
+  }
+  assert.equal(hasProviderReportedFeedError(holder), false)
+  assert.equal(providerErrorStatus(holder), "none")
+  assert.equal(feedCheckAge(holder, now), "recent")
+  assert.deepEqual(summarizeFeedHealth([holder], now), {
+    total: 1,
+    errors: 0,
+    errorUnknown: 0,
+    disabled: 0,
+    recent: 1,
+    old: 0,
+    unknown: 0,
+  })
+})
