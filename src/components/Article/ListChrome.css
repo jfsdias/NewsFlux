@@ -229,8 +229,10 @@
   touch-action: manipulation;
 }
 
-.list-title-picker-order-toggle:hover {
-  background-color: var(--nf-state-hover);
+@media (hover: hover) {
+  .list-title-picker-order-toggle:hover {
+    background-color: var(--nf-state-hover);
+  }
 }
 
 .list-title-picker-source-row {
@@ -392,8 +394,10 @@
   touch-action: manipulation;
 }
 
-.list-title-picker-reorder-btn:hover:not(:disabled) {
-  background-color: var(--nf-state-hover);
+@media (hover: hover) {
+  .list-title-picker-reorder-btn:hover:not(:disabled) {
+    background-color: var(--nf-state-hover);
+  }
 }
 
 .list-title-picker-reorder-btn:disabled {
