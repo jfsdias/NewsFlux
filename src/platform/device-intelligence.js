@@ -102,11 +102,12 @@ export const translateOnDevice = async (entry, target) => {
   if (translatable.length === 0) {
     return null
   }
-  const { texts } = await nativeBridge()?.translate({
-    texts: translatable.map((block) => block.text),
-    source: "",
-    target,
-  })
+  const { texts } =
+    (await nativeBridge()?.translate({
+      texts: translatable.map((block) => block.text),
+      source: "",
+      target,
+    })) ?? {}
   if (!Array.isArray(texts) || texts.length !== translatable.length) {
     throw new Error("Incomplete translation")
   }
