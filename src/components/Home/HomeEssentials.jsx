@@ -1,7 +1,7 @@
 import { IconInfoCircle, IconSound } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react"
+import { Suspense, useEffect, useId, useMemo, useRef, useState } from "react"
 
 import EssentialsBriefing from "./EssentialsBriefing"
 import HomeCoverage from "./HomeCoverage"
@@ -27,6 +27,7 @@ import { getEditorialTitle } from "@/utils/home-editorial-intelligence"
 import { countEssentialSources } from "@/utils/home-essentials"
 import scheduleWhenIdle from "@/utils/idle-callback"
 import { getLoadedFileWidth } from "@/utils/images"
+import createLateComponent from "@/utils/late-component"
 import { affinityReason } from "@/utils/reading-affinity"
 import EMPTY_PICTURE_SRC from "@/utils/responsive-cover-placeholder"
 import buildSourceReview from "@/utils/source-review"
@@ -34,8 +35,7 @@ import buildSourceReview from "@/utils/source-review"
 import "./HomeEssentials.css"
 
 // Not part of the first screen: loaded when the browser is idle, or at a tap made before that.
-const loadBriefingSheet = () => import("./HomeBriefingSheet")
-const HomeBriefingSheet = lazy(loadBriefingSheet)
+const HomeBriefingSheet = createLateComponent(() => import("./HomeBriefingSheet"))
 
 const INFO_KEYS = [1, 2, 3, 4, 5, 6].map((number) => `home_page.essentials_info_${number}`)
 const EssentialMeta = ({ articleActivation, item, polyglot, resolveSource }) => {
@@ -221,7 +221,7 @@ const HomeEssentials = ({ articleActivation, entries, model, personalizationNote
   )
   const resolveSource = useSourceNames()
   const headingId = useId()
-  useEffect(() => scheduleWhenIdle(() => void loadBriefingSheet().catch(() => null)), [])
+  useEffect(() => scheduleWhenIdle(() => void HomeBriefingSheet.preload().catch(() => null)), [])
   const trigger = (
     <HomeToolsTrigger open={toolsOpen} polyglot={polyglot} onToggle={() => setToolsOpen(true)} />
   )

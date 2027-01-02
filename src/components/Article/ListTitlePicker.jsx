@@ -2,7 +2,7 @@ import { Popover } from "@arco-design/web-react"
 import { IconDown } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react"
+import { Suspense, useCallback, useEffect, useId, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 
 import HomeSheet from "@/components/Home/HomeSheet"
@@ -13,12 +13,12 @@ import bookFoldState from "@/store/bookFoldState"
 import { visibleCategoriesState, visibleFeedsState } from "@/store/dataState"
 import { getCrease } from "@/utils/book-fold"
 import scheduleWhenIdle from "@/utils/idle-callback"
+import createLateComponent from "@/utils/late-component"
 import { shouldShowPickerSearch } from "@/utils/pinned-sources"
 import { isTouchUi } from "@/utils/window-class"
 
 // Not part of the first screen: loaded when the browser is idle, or at a tap made before that.
-const loadContent = () => import("./ListTitlePickerContent")
-const ListTitlePickerContent = lazy(loadContent)
+const ListTitlePickerContent = createLateComponent(() => import("./ListTitlePickerContent"))
 
 // One width for every query, so the popover does not resize while typing. From the title beside the
 // navigation rail it also ends before the crease of a Fold held flat (x = 466 of 933), which the
@@ -99,7 +99,10 @@ const ListTitlePicker = ({ className = "list-title", current, title }) => {
     }
   }, [bookFold])
 
-  useEffect(() => scheduleWhenIdle(() => void loadContent().catch(() => null)), [])
+  useEffect(
+    () => scheduleWhenIdle(() => void ListTitlePickerContent.preload().catch(() => null)),
+    [],
+  )
 
   const open = () => {
     setOpenings((count) => count + 1)

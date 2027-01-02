@@ -1,13 +1,14 @@
 import { Button, Trigger } from "@arco-design/web-react"
 import { IconCalendar } from "@arco-design/web-react/icon"
 import classNames from "classnames"
-import { lazy, Suspense, useEffect, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import RailActionCell from "@/components/ui/RailActionCell"
 import { setFilterDate } from "@/store/contentState"
 import { isArticleListDateFilterActive } from "@/utils/article-list-filter-scope"
 import scheduleWhenIdle from "@/utils/idle-callback"
+import createLateComponent from "@/utils/late-component"
 import {
   getListDatePickerValue,
   getListDateRangeLabel,
@@ -17,8 +18,7 @@ import { spokenName } from "@/utils/rail-cell"
 
 // The date picker is large and only opens on demand. Its button renders immediately and the picker
 // takes its place once: when the idle browser has loaded it, or at a tap made before that.
-const loadDatePicker = () => import("@/arco-date-picker")
-const DatePicker = lazy(loadDatePicker)
+const DatePicker = createLateComponent(() => import("@/arco-date-picker"))
 
 const DateFilter = ({
   anchored = false,
@@ -45,7 +45,7 @@ const DateFilter = ({
   useEffect(() => {
     let cancelled = false
     const load = async () => {
-      const picker = await loadDatePicker().catch(() => null)
+      const picker = await DatePicker.preload().catch(() => null)
       if (picker && !cancelled) {
         setIsLoaded(true)
       }

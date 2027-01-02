@@ -469,6 +469,8 @@ const pickerNavTestIds = (page) =>
 const openTitlePicker = async (page) => {
   await page.locator(TITLE_PICKER_BUTTON).click()
   await expect(page.getByRole("dialog", { name: "Go to" })).toBeVisible()
+  // Its rows come from a file of their own, which a quick tap may still wait for.
+  await expect(page.locator(`${PICKER_SHEET} .list-title-picker-item`).first()).toBeVisible()
 }
 
 test("BAR-PICK-8-reach-344: at 344x882 with Today and Starred hidden, both are reachable by tapping only (bar tab, then the title picker's top rows)", async ({
@@ -541,7 +543,21 @@ test("BAR-PICK-10-all-default: with the default pick, /all is reachable by tappi
   await page.getByTestId("compact-nav-today").tap()
   await expect(page).toHaveURL(/\/today$/u)
 
+  // The picker's file is fetched when the browser is idle. From then on its first opening goes
+  // straight to the rows, with no "Loading" in between.
+  await page.waitForFunction(() =>
+    performance
+      .getEntriesByType("resource")
+      .some(({ name, responseEnd }) => name.includes("ListTitlePickerContent") && responseEnd > 0),
+  )
+  await page.evaluate((sheet) => {
+    globalThis.pickerWaited = false
+    new MutationObserver(() => {
+      globalThis.pickerWaited ||= document.querySelector(`${sheet} [role="status"]`) !== null
+    }).observe(document.body, { childList: true, subtree: true })
+  }, PICKER_SHEET)
   await openTitlePicker(page)
+  expect(await page.evaluate(() => globalThis.pickerWaited)).toBe(false)
   // "all" is hidden from the bar, so it appears only as the existing All folders row — no
   // duplicate nav row for it.
   expect(await pickerNavTestIds(page)).toEqual(["list-title-pick-highlights"])
