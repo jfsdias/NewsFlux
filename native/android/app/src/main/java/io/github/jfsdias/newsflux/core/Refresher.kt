@@ -7,14 +7,18 @@ import java.time.Instant
  * One background refresh run: send queued changes, fetch unread entries, merge
  * the snapshot, reload widgets, post notifications. Requests
  * block, so the time limit is kept here: each one gets what is left of it. A 401/403 stops refreshing until the
- * next setSession; a 400/404/422 change will never succeed and is dropped; a
- * 5xx or network failure keeps the change and stops the run.
+ * next setSession; a 400/422 change will never succeed and is dropped; any other
+ * failure keeps that change and goes on with the next ones and with the stories.
  */
-class Refresher(private val context: Context, limitMs: Long = LIMIT_MS) {
+class Refresher(
+    private val store: Store,
+    private val account: () -> Credentials.Session?,
+    private val client: MinifluxClient = MinifluxClient(),
+    limitMs: Long = LIMIT_MS,
+) {
 
-    private val store = Store.of(context)
-    private val creds = Credentials(context)
-    private val client = MinifluxClient()
+    constructor(context: Context) : this(Store.of(context), Credentials(context)::load)
+
     private val deadline = System.nanoTime() + limitMs * 1_000_000
 
     private fun leftMs(): Int = ((deadline - System.nanoTime()) / 1_000_000).toInt()
@@ -27,52 +31,47 @@ class Refresher(private val context: Context, limitMs: Long = LIMIT_MS) {
         data class Ok(val newStories: List<Story>, val entries: List<Story>, val complete: Boolean) : Outcome()
     }
 
-    /**
-     * Sends the queued changes. Returns false when stopped (auth) or no session.
-     * One at a time: an older value may not reach the server after a newer one.
-     */
-    fun flushQueue(): Boolean = synchronized(SENDING) { sendQueue() }
+    /** How far the queue got: all gone, some kept for later, no time left, or no account to send to. */
+    private enum class Sent { ALL, SOME_WAIT, OUT_OF_TIME, STOPPED }
 
-    private fun sendQueue(): Boolean {
-        val session = creds.load() ?: return false
-        if (store.isAuthInvalid()) return false
+    /** Sends the queued changes. False while any of them still has to be tried again. */
+    fun flushQueue(): Boolean = send() == Sent.ALL
+
+    /** One at a time: an older value may not reach the server after a newer one. */
+    private fun send(): Sent = synchronized(SENDING) { sendQueue() }
+
+    private fun sendQueue(): Sent {
+        val session = account() ?: return Sent.STOPPED
+        if (store.isAuthInvalid()) return Sent.STOPPED
         val tried = HashSet<Change>()
+        var result = Sent.ALL
         while (true) {
             // The reader may change a story while the others are sent: its newer value then follows the older one.
-            val change = store.nextToSend(tried) ?: return true
+            val change = store.nextToSend(tried) ?: return result
             tried.add(change)
             // What waits by now may belong to another account.
-            if (leftMs() < 1_000 || !isCurrent(session)) return false
+            if (!isCurrent(session)) return Sent.STOPPED
+            if (leftMs() < 1_000) return Sent.OUT_OF_TIME
             val (field, value) = if (change.read != null) "status" to (if (change.read) "read" else "unread") else "starred" to (change.starred == true)
             val status = try {
-                client.putEntries(session.server, session.token, listOf(change.id), field, value, leftMs())
+                client.putEntries(session.server, session.token, listOf(change.id), field, value, minOf(leftMs(), ONE_CHANGE_MS))
             } catch (_: Exception) {
                 0
             }
-            if (!classify(status, listOf(change), session)) return false
-        }
-    }
-
-    /**
-     * 2xx and 400/404/422 remove the sent value; 5xx or network failure keeps
-     * it and stops the run; 401/403 marks the account refused and stops.
-     * Returns false when the run must stop.
-     */
-    private fun classify(status: Int, sent: List<Change>, session: Credentials.Session): Boolean {
-        when {
-            status in 200..299 -> store.sent(sent)
-            status == 401 || status == 403 -> {
-                refused(session)
-                return false
+            when (status) {
+                // Taken, or never to be taken.
+                in 200..299, 400, 422 -> store.sent(listOf(change))
+                401, 403 -> {
+                    refused(session)
+                    return Sent.STOPPED
+                }
+                else -> result = Sent.SOME_WAIT
             }
-            status == 400 || status == 404 || status == 422 -> store.sent(sent) // will never succeed: drop
-            else -> return false // 5xx or network failure: keep it, stop the rest of this run
         }
-        return true
     }
 
     private fun isCurrent(session: Credentials.Session): Boolean =
-        creds.load()?.let { it.server == session.server && it.token == session.token } == true
+        account()?.let { it.server == session.server && it.token == session.token } == true
 
     /** The answer to an account that is gone says nothing about the one signed in now. */
     private fun refused(session: Credentials.Session) {
@@ -80,9 +79,13 @@ class Refresher(private val context: Context, limitMs: Long = LIMIT_MS) {
     }
 
     fun refresh(): Outcome {
-        val session = creds.load() ?: return Outcome.NoSession
+        val session = account() ?: return Outcome.NoSession
         if (store.isAuthInvalid()) return Outcome.AuthStopped
-        if (!flushQueue()) return Outcome.AuthStopped
+        when (send()) {
+            Sent.STOPPED -> return if (store.isAuthInvalid()) Outcome.AuthStopped else Outcome.NoSession
+            Sent.OUT_OF_TIME -> return Outcome.Failed
+            else -> Unit
+        }
         val waiting = store.getQueue().toList()
         val before = store.getSnapshot()
         val fetched = try {
@@ -109,6 +112,8 @@ class Refresher(private val context: Context, limitMs: Long = LIMIT_MS) {
 
     companion object {
         const val LIMIT_MS = 25_000L
+        /** A change without an answer may not use up the time of the others and of the stories. */
+        private const val ONE_CHANGE_MS = 10_000
         private val SENDING = Any()
     }
 }

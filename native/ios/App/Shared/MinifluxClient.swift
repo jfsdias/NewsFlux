@@ -13,6 +13,10 @@ enum ServerError: Error, Equatable {
 /// The few server calls the phone makes by itself.
 struct MinifluxClient: Sendable {
     let session: Session
+    /// Replaced by the tests.
+    var transport: @Sendable (URLRequest, Int) async throws -> (Data, HTTPURLResponse) = {
+        try await Network.send($0, limit: $1)
+    }
 
     private static let newestUnread = "status=unread&order=published_at&direction=desc"
 
@@ -68,11 +72,13 @@ struct MinifluxClient: Sendable {
 
     private func put(_ body: [String: Any], _ timeout: TimeInterval) async throws {
         let data = try JSONSerialization.data(withJSONObject: body)
-        _ = try await call("PUT", "/v1/entries", body: data, timeout: timeout)
+        // A 404 here comes from something in front of the server: Miniflux answers 204 for a story it lacks.
+        _ = try await call("PUT", "/v1/entries", body: data, timeout: timeout, rejects: [400, 422])
     }
 
     private func call(
-        _ method: String, _ path: String, body: Data? = nil, timeout: TimeInterval, limit: Int = Network.maxBytes
+        _ method: String, _ path: String, body: Data? = nil, timeout: TimeInterval, limit: Int = Network.maxBytes,
+        rejects: Set<Int> = [400, 404, 422]
     ) async throws -> Data {
         guard let url = URL(string: session.server + path) else { throw ServerError.failed }
         var request = URLRequest(url: url, timeoutInterval: timeout)
@@ -80,11 +86,11 @@ struct MinifluxClient: Sendable {
         request.httpBody = body
         request.setValue(session.token, forHTTPHeaderField: "X-Auth-Token")
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-        let (data, response) = try await Network.send(request, limit: limit)
+        let (data, response) = try await transport(request, limit)
         switch response.statusCode {
         case 200..<300: return data
         case 401, 403: throw ServerError.refused
-        case 400, 404, 422: throw ServerError.rejected
+        case let status where rejects.contains(status): throw ServerError.rejected
         default: throw ServerError.unavailable
         }
     }

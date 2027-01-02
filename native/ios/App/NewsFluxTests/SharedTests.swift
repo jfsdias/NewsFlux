@@ -409,6 +409,128 @@ final class SharedTests: XCTestCase {
         XCTAssertEqual(store.read(.status, as: SharedStore.Status.self)?.refused, true)
     }
 
+    // MARK: Changes the server does not take, and being signed out by it
+
+    /// A Miniflux that answers each change as `put` says and always has the same unread story.
+    private func server(_ asked: Log, _ put: @escaping @Sendable (Int) throws -> Int) -> (Session) -> MinifluxClient {
+        { session in
+            MinifluxClient(session: session) { request, _ in
+                var status = 200
+                if request.httpMethod == "PUT" {
+                    let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]
+                    let id = (body?["entry_ids"] as? [Int])?.first ?? 0
+                    asked.add(String(id))
+                    status = try put(id)
+                }
+                let answer = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+                return (Data(#"{"total":1,"entries":[{"id":9,"title":"Nine","status":"unread"}]}"#.utf8), answer)
+            }
+        }
+    }
+
+    private func wait(_ ids: [Int]) {
+        for id in ids { store.change(StoryChange(id: id, read: true)) }
+    }
+
+    private var waitingIds: [Int] { store.waitingChanges.map(\.id) }
+
+    private func refresh(_ client: (Session) -> MinifluxClient) async -> RefreshResult? {
+        await Refresher.run(store: store, account: { self.account }, client: client)
+    }
+
+    func testAChangeTheServerCannotTakeNowHoldsNeitherTheOthersNorTheStories() async {
+        wait([1, 2, 3])
+        let asked = Log()
+        let result = await refresh(server(asked) { $0 == 2 ? 503 : 204 })
+        XCTAssertEqual(asked.take(), ["1", "2", "3"])
+        XCTAssertEqual(waitingIds, [2])
+        XCTAssertEqual(result?.stories.map(\.id), [9])
+    }
+
+    func testOnlyARefusedBodyIsGivenUp() async {
+        wait([1, 2, 3, 4, 5])
+        let result = await refresh(server(Log()) {
+            switch $0 {
+            case 1: return 404
+            case 2: throw URLError(.timedOut)
+            case 3: return 400
+            case 4: return 422
+            default: return 429
+            }
+        })
+        XCTAssertEqual(waitingIds, [1, 2, 5])
+        XCTAssertNotNil(result)
+    }
+
+    func testARefusedKeyKeepsEveryChangeAndStops() async {
+        for status in [401, 403] {
+            store.remove(.status)
+            wait([1, 2, 3])
+            let asked = Log()
+            let result = await refresh(server(asked) { _ in status })
+            XCTAssertNil(result)
+            XCTAssertEqual(asked.take(), ["1"])
+            XCTAssertEqual(waitingIds, [1, 2, 3])
+            XCTAssertEqual(store.read(.status, as: SharedStore.Status.self)?.refused, true)
+        }
+    }
+
+    /// Signed in with one change waiting, then signed out by the server.
+    private func refused() {
+        store.publish(snapshot([1, 2]))
+        store.save(.notifications, "choices")
+        store.save(.sources, [Source(id: 7, title: "Seven", category: "")])
+        wait([1])
+        store.endAccount(keeping: account.server)
+    }
+
+    func testOnlyWhatWaitsAndTheNotificationChoicesStay() {
+        refused()
+        XCTAssertEqual(waitingIds, [1])
+        XCTAssertEqual(store.read(.notifications, as: String.self), "choices")
+        XCTAssertNil(store.snapshot)
+        XCTAssertEqual(store.sources, [])
+        XCTAssertEqual(store.takeOutbox(), [])
+        // The app opens again, still signed out.
+        store.endAccount(keeping: store.keptServer)
+        XCTAssertEqual(waitingIds, [1])
+    }
+
+    func testTheSameServerGoesOnWithWhatWaitsAndAnotherStartsClean() {
+        refused()
+        var again = account
+        again.token = "new-key"
+        XCTAssertFalse(store.startAccount(on: again, after: nil))
+        XCTAssertEqual(waitingIds, [1])
+        XCTAssertEqual(store.read(.notifications, as: String.self), "choices")
+        XCTAssertNil(store.keptServer)
+
+        refused()
+        var other = account
+        other.server = "https://other.example.org"
+        XCTAssertTrue(store.startAccount(on: other, after: nil))
+        XCTAssertEqual(waitingIds, [])
+        XCTAssertNil(store.read(.notifications, as: String.self))
+    }
+
+    func testSigningOutErasesWhatWaited() {
+        refused()
+        store.endAccount(keeping: nil)
+        XCTAssertEqual(waitingIds, [])
+        XCTAssertNil(store.read(.notifications, as: String.self))
+        XCTAssertNil(store.keptServer)
+    }
+
+    func testANewKeyOnTheSameServerKeepsTheQueue() {
+        store.publish(snapshot([1]))
+        wait([1])
+        var next = account
+        next.token = "new-key"
+        XCTAssertTrue(store.startAccount(on: next, after: account))
+        XCTAssertEqual(waitingIds, [1])
+        XCTAssertNil(store.snapshot)
+    }
+
     func testWhatGoesToTheShareSheet() {
         let page = "https://news.example.org/a"
         func shared(_ url: String, _ text: String) -> [String]? {

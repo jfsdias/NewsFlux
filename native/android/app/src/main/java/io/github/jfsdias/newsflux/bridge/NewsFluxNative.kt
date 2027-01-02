@@ -3,7 +3,11 @@ package io.github.jfsdias.newsflux.bridge
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -11,6 +15,7 @@ import android.provider.Settings
 import android.util.Base64
 import android.view.HapticFeedbackConstants
 import android.view.WindowManager
+import androidx.activity.result.ActivityResult
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -21,6 +26,7 @@ import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
@@ -76,6 +82,7 @@ class NewsFluxNative : Plugin() {
         var reading: String? = null
 
         private const val SHARE_KEPT_MS = 24 * 60 * 60 * 1000L
+        private const val SAVE_CHOSEN = "io.github.jfsdias.newsflux.SAVE_CHOSEN"
     }
 
     private val executor = Executors.newCachedThreadPool()
@@ -89,6 +96,7 @@ class NewsFluxNative : Plugin() {
 
     override fun load() {
         BridgeEvents.plugin = this
+        ContextCompat.registerReceiver(requireContext(), saveChosen, IntentFilter(SAVE_CHOSEN), ContextCompat.RECEIVER_NOT_EXPORTED)
         // A launch that arrived while the app was not running is delivered once,
         // retained until the web consumes it; takeLaunch never repeats it.
         val pending = store().takePendingLaunch()
@@ -105,6 +113,15 @@ class NewsFluxNative : Plugin() {
     }
 
     private fun shareFolder() = File(requireContext().cacheDir, "newsflux-share")
+
+    /** Whether a destination was chosen in the sheet of the last save: a sheet just closed chooses none. */
+    @Volatile
+    private var savedToSomething = false
+    private val saveChosen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            savedToSomething = true
+        }
+    }
 
     /** Emits the `launch` event retained until consumed by the web layer. */
     fun emitLaunch(route: String, action: String) {
@@ -136,6 +153,7 @@ class NewsFluxNative : Plugin() {
 
     override fun handleOnDestroy() {
         if (BridgeEvents.plugin === this) BridgeEvents.plugin = null
+        runCatching { requireContext().unregisterReceiver(saveChosen) }
     }
 
     private fun store() = Store.of(requireContext())
@@ -203,17 +221,8 @@ class NewsFluxNative : Plugin() {
             val store = store()
             val creds = creds()
             val normalized = Addresses.server(server)!!
-            val existing = creds.load()
-            when {
-                // Same server and token: keep the snapshot, queue and settings.
-                existing != null && existing.server == normalized && existing.token == token -> {
-                    store.setAuthInvalid(false)
-                }
-                // A new token on the same server keeps the notification settings.
-                existing != null && existing.server == normalized -> store.clearAccount(includingSettings = false)
-                // Another server clears everything of the previous account.
-                existing != null -> store.clearAll()
-            }
+            // The same server keeps what waits to be sent and the notification settings.
+            store.startAccount(creds.load(), normalized, token)
             creds.save(Credentials.Session(normalized, token, readerUrl))
             store.setAuthInvalid(false)
             RefreshWorker.enqueuePeriodic(requireContext())
@@ -221,15 +230,21 @@ class NewsFluxNative : Plugin() {
             Widgets.refreshAll(requireContext())
             // Another account loses the sources of the previous one.
             Shortcuts.refresh(requireContext())
+            // What waited through a sign-out goes now.
+            if (!store.getQueue().isEmpty()) RefreshWorker.sendChanges(requireContext())
             call.resolve()
         }
     }
 
     @PluginMethod
     fun clearSession(call: PluginCall) {
+        val keepWaiting = call.getBoolean("keepWaiting", false) == true
         accountQueue.execute {
+            val store = store()
+            // Signed out by the server, not by the reader: what waits to be sent stays for that server.
+            val kept = if (keepWaiting) creds().load()?.server ?: store.keptServer() else null
             creds().clear()
-            store().clearAll()
+            store.endAccount(keeping = kept)
             Listen.stop()
             Notifier(requireContext()).cancelAll()
             androidx.work.WorkManager.getInstance(requireContext()).cancelAllWorkByTag("newsflux")
@@ -571,14 +586,29 @@ class NewsFluxNative : Plugin() {
                     putExtra(Intent.EXTRA_STREAM, uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                val chooser = Intent.createChooser(intent, name)
-                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                ContextCompat.startActivity(requireContext(), chooser, null)
-                call.resolve(JSObject().put("completed", true))
+                savedToSomething = false
+                // The system adds the chosen destination to it, so it must be mutable.
+                val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+                val chosen = PendingIntent.getBroadcast(
+                    requireContext(), 0, Intent(SAVE_CHOSEN).setPackage(requireContext().packageName),
+                    PendingIntent.FLAG_UPDATE_CURRENT or mutable,
+                )
+                // No new task: the answer of the sheet would then come at once.
+                val chooser = Intent.createChooser(intent, name, chosen.intentSender)
+                activity.runOnUiThread {
+                    runCatching { startActivityForResult(call, chooser, "saveFileClosed") }
+                        .onFailure { call.reject("UNAVAILABLE: ${it.javaClass.simpleName}", "UNAVAILABLE") }
+                }
             } catch (e: Exception) {
                 call.reject("UNAVAILABLE: ${e.javaClass.simpleName}", "UNAVAILABLE")
             }
         }
+    }
+
+    @ActivityCallback
+    fun saveFileClosed(call: PluginCall?, @Suppress("UNUSED_PARAMETER") result: ActivityResult) {
+        // The result says nothing: many destinations answer "cancelled" after taking the file.
+        call?.resolve(JSObject().put("completed", savedToSomething))
     }
 
     // ------------------------------------------------------------- haptics etc

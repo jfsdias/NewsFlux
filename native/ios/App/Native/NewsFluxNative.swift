@@ -59,8 +59,9 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func clearSession(_ call: CAPPluginCall) {
+        let keepWaiting = call.getBool("keepWaiting") ?? false
         Task { @MainActor in
-            Hub.shared.signOut()
+            Hub.shared.signOut(keepWaiting: keepWaiting)
             call.resolve()
         }
     }
@@ -284,8 +285,9 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
                 return self.fail(call, "UNAVAILABLE")
             }
             let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
-            sheet.completionWithItemsHandler = { _, completed, _, _ in
+            sheet.completionWithItemsHandler = { _, completed, _, error in
                 then()
+                guard error == nil else { return self.fail(call, "UNAVAILABLE") }
                 call.resolve(["completed": completed])
             }
             sheet.popoverPresentationController?.sourceView = reader.view
