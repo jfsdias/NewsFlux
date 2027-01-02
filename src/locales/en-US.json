@@ -2063,6 +2063,9 @@
     "listen_selected": "Listen",
     "listen_list": "Listen to this list",
     "added": "Added to listening |||| Added %{smart_count} to listening",
+    "already_queued": "Already in the queue",
+    "queue_full": "The queue is full: %{smart_count} stories",
+    "nothing_readable": "Nothing to read aloud",
     "queue_title": "Listening queue",
     "now_playing": "Now playing",
     "remove_story": "Remove %{title} from the queue"

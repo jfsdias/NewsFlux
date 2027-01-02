@@ -7,8 +7,12 @@
 /** The queue never holds more than this many stories (SpeechQueue.maxItems on the phones). */
 export const MAX_QUEUE_STORIES = 30
 
-/** A story this short is read as it is: fetching its full text would not say more. */
-export const MIN_FULL_TEXT_WORDS = 40
+/**
+ * A stored text of fewer than this many words is guessed to be only a teaser: Miniflux fetches
+ * the full text on arrival when the source has "Always get full text" on, so "not fetched yet"
+ * can only be guessed — a source with it on and a stored text this short.
+ */
+export const GUESSED_TEASER_WORDS = 120
 
 /** Words of a plain text, whitespace-separated. */
 export const wordCount = (text) =>
@@ -30,6 +34,9 @@ export const selectQueueEntries = (
   const seen = new Set(knownEntryIds)
   const chosen = []
   for (const entry of entries ?? []) {
+    if (chosen.length >= limit) {
+      break
+    }
     if (!entry) {
       continue
     }
@@ -39,9 +46,6 @@ export const selectQueueEntries = (
     }
     seen.add(id)
     chosen.push(entry)
-    if (chosen.length >= limit) {
-      break
-    }
   }
   return chosen
 }
@@ -81,7 +85,8 @@ export const createQueueRunner = ({ addItem, prepare }) => {
         }
       }
     }
-    run.done = chain.then(step)
+    // A throwing run must not poison the chain: done always resolves, so the next run still runs.
+    run.done = chain.then(step).catch(() => {})
     chain = run.done
     return run
   }

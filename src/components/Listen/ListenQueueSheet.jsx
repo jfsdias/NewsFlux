@@ -27,8 +27,9 @@ const ListenQueueSheet = ({ onClose }) => {
     )
   }, [])
   useEffect(() => {
+    // Asked again when the queue or the story being read changes, not only on opening.
     refresh()
-  }, [refresh])
+  }, [refresh, state.itemCount, state.entryId])
   const t = (key, options) => polyglot.t(`listen.${key}`, options)
   const goTo = (index) => {
     if (index !== state.itemIndex) {

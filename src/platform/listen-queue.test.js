@@ -11,7 +11,7 @@ const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 // The stores and APIs the queue module reads are mocked, so the test drives them directly.
 const moduleMocks = {
   "@arco-design/web-react":
-    "export const Message = { success: (m) => globalThis.__messages.push(m) }",
+    "export const Message = { success: (m) => globalThis.__messages.push(m), info: (m) => globalThis.__messages.push(m) }",
   "@/apis":
     "export const getOriginalContent = (...args) => globalThis.__getOriginalContent(...args)",
   "@/hooks/useLanguage":
@@ -164,7 +164,9 @@ const makePhone = () => {
   return phone
 }
 
-// One phone for the whole file: the module registers its state listener on it when it loads.
+// One phone for the whole file: the module is connected to it when it loads. The player's state
+// event is followed by sync.js in the app; on the web the module asks speechState itself after
+// every add and remove, so the tests set the atom where the app's listener would.
 const phone = makePhone()
 
 globalThis.__messages = []
@@ -322,6 +324,7 @@ test("the run ends when the player is stopped", async () => {
   const pending = mod.queueStories([entry(1), entry(2), entry(3)])
   await until(() => phone.events.includes("add:1"))
   await phone.speechStop()
+  globalThis.__speechAtom.set({ ...phone.state }) // the app's sync.js follows the event
   const result = await pending
   assert.equal(result.added, 1)
   // Nothing was handed over after the stop; a preparation already in flight may have finished.
@@ -345,7 +348,7 @@ test("the run ends when the system closes the player (idle event, no stop call)"
   await until(() => phone.events.includes("add:1"))
   // A system control ends the player: the event says idle, no speechStop was called.
   Object.assign(phone.state, { ...IDLE })
-  phone.emit()
+  globalThis.__speechAtom.set({ ...phone.state }) // the app's sync.js follows the event
   const result = await pending
   assert.equal(result.added, 1)
   assert.ok(!globalThis.__fetches.includes(3))
@@ -393,12 +396,96 @@ test("the run ends on sign-out and when another account signs in", async () => {
   )
 })
 
-test("unreadDisplayedEntries takes the unread ones of the list on screen, in order", () => {
+test("listQueueEntries takes the unread stories on screen, or all of them where none is unread", () => {
   globalThis.__displayed = [entry(1), entry(2, { status: "read" }), entry(3)]
   assert.deepEqual(
-    mod.unreadDisplayedEntries().map(({ id }) => id),
+    mod.listQueueEntries().map(({ id }) => id),
     [1, 3],
   )
+  // Saved or History: none unread on screen, the stories on screen are taken.
+  globalThis.__displayed = [entry(4, { status: "read" }), entry(5, { status: "read" })]
+  assert.deepEqual(
+    mod.listQueueEntries().map(({ id }) => id),
+    [4, 5],
+  )
+  globalThis.__displayed = []
+  assert.deepEqual(mod.listQueueEntries(), [])
+  assert.equal(mod.hasDisplayedEntries(), false)
+  globalThis.__displayed = [entry(6)]
+  assert.equal(mod.hasDisplayedEntries(), true)
+})
+
+test("the limit counts what is in the queue already: with 25 queued, at most 5 more are prepared", async () => {
+  globalThis.__feeds = new Map([["1", { id: 1, crawler: true }]])
+  await mod.queueStories(Array.from({ length: 25 }, (_, index) => entry(index + 1)))
+  assert.equal(phone.queue.length, 25)
+  globalThis.__fetches.length = 0
+  const result = await mod.queueStories(
+    Array.from({ length: 10 }, (_, index) => entry(100 + index)),
+  )
+  assert.equal(result.added, 5)
+  assert.equal(phone.queue.length, 30)
+  // Only the 5 that still fit were prepared (their full text fetched), not 10.
+  assert.deepEqual(globalThis.__fetches, [100, 101, 102, 103, 104])
+})
+
+test("no tap without an answer: everything offered is already in the queue", async () => {
+  await mod.queueStories([entry(1), entry(2)])
+  globalThis.__messages = []
+  const result = await mod.queueStories([entry(1), entry(2)])
+  assert.deepEqual(result, { added: 0, started: false })
+  assert.deepEqual(globalThis.__messages, ["listen.already_queued:{}"])
+})
+
+test("no tap without an answer: the queue is full", async () => {
+  phone.queue = Array.from({ length: 30 }, (_, index) => ({
+    entryId: index + 1,
+    title: `Story ${index + 1}`,
+    source: "Feed",
+    chunks: [{ text: "text", block: 0 }],
+  }))
+  const result = await mod.queueStories([entry(99)])
+  assert.deepEqual(result, { added: 0, started: false })
+  assert.deepEqual(globalThis.__messages, ['listen.queue_full:{"smart_count":30}'])
+})
+
+test("no tap without an answer: nothing could be read aloud", async () => {
+  const previous = globalThis.__toSpeechItem
+  globalThis.__toSpeechItem = () => ({
+    entryId: 0,
+    title: "",
+    source: "",
+    image: "",
+    lang: "",
+    chunks: [],
+  })
+  const result = await mod.queueStories([entry(1), entry(2)])
+  globalThis.__toSpeechItem = previous
+  assert.deepEqual(result, { added: 0, started: false })
+  assert.deepEqual(globalThis.__messages, ["listen.nothing_readable:{}"])
+})
+
+test("a stored text of 120 words or more is read as it is even when the source always gets the full text", async () => {
+  globalThis.__feeds = new Map([["1", { id: 1, crawler: true }]])
+  const long = `<p>${Array.from({ length: 130 }, (_, index) => `word${index}`).join(" ")}</p>`
+  await mod.queueStories([entry(1, { content: long })])
+  assert.deepEqual(globalThis.__fetches, [])
+  assert.ok(globalThis.__items[0].content.includes("word129"))
+  // Just below the guess: the full text is fetched.
+  const short = `<p>${Array.from({ length: 119 }, (_, index) => `word${index}`).join(" ")}</p>`
+  await mod.queueStories([entry(2, { content: short })])
+  assert.deepEqual(globalThis.__fetches, [2])
+})
+
+test("removeFromListenQueue takes the story out and asks the player's state once", async () => {
+  await mod.queueStories([entry(1), entry(2)])
+  phone.events.length = 0
+  const result = await mod.removeFromListenQueue(2)
+  assert.deepEqual(result, { removed: true })
+  // The remove is answered, then speechState is asked once and its answer kept.
+  assert.deepEqual(phone.events, ["remove:2", "state"])
+  assert.equal(globalThis.__speechAtom.get().itemCount, 1)
+  assert.equal(globalThis.__speechAtom.get().entryId, 1)
 })
 
 test("an app that does not know the queue methods queues nothing and shows no menu", async () => {

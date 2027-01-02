@@ -20,7 +20,12 @@ import { UpdatedLabel } from "./ListHeaderControls.jsx"
 
 import RailActionCell from "@/components/ui/RailActionCell"
 import useModalToggle, { openSettingsTab } from "@/hooks/useModalToggle"
-import { canListenQueue, queueStories, unreadDisplayedEntries } from "@/platform/listen-queue"
+import {
+  canListenQueue,
+  hasDisplayedEntries,
+  listQueueEntries,
+  queueStories,
+} from "@/platform/listen-queue"
 import { openSourceLook } from "@/store/sourceLookState"
 import { AGE_BASED_READ_PRESETS } from "@/utils/age-based-mark-read"
 import { spokenName } from "@/utils/rail-cell"
@@ -143,8 +148,8 @@ const ListOptionsMenu = ({
         break
       }
       case "listen-list": {
-        // The unread stories on screen and loaded, in the order of the list.
-        void queueStories(unreadDisplayedEntries())
+        // The unread stories on screen, or the stories on screen where none is unread.
+        void queueStories(listQueueEntries())
 
         break
       }
@@ -261,7 +266,11 @@ const ListOptionsMenu = ({
       case "listen-list": {
         return (
           canListenQueue() && (
-            <Menu.Item key="listen-list" data-testid="listen-list" disabled={disabled}>
+            <Menu.Item
+              key="listen-list"
+              data-testid="listen-list"
+              disabled={disabled || !hasDisplayedEntries()}
+            >
               <ListMenuItem
                 icon={<IconSound aria-hidden="true" />}
                 label={polyglot.t("listen.listen_list")}

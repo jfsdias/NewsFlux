@@ -6,8 +6,8 @@
 /** @type {Record<string, any> | null} The native plugin, none on the web. */
 let plugin = null
 
-// A page that ships a web implementation of the plugin (Capacitor's `Plugins` global) gets it
-// connected too; the bundled reader connects its own in native.js, before this could see one.
+// The scenarios of e2e/support/fake-bridge.js put a phone here (Capacitor's `Plugins` global);
+// the site has none, and the app connects its own plugin in native.js.
 const shippedPlugin = globalThis.Capacitor?.Plugins?.NewsFluxNative
 if (shippedPlugin) {
   plugin = shippedPlugin

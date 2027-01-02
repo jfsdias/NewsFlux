@@ -232,12 +232,18 @@ const Content = ({
   const { isBusy: isMarkingSelectedRead, markSelectedRead } = useMarkSelectedRead(selection)
   const setSelectedKind = useSetSelectedKind(selection)
   const shareSelected = useShareSelected(selection)
-  // The selected stories go to the phone's listening queue, in the order of the list.
-  const listenSelected = useCallback(
-    () =>
-      void queueStories(getSelectedArticles(selection.selectedIds, displayedEntriesState.get())),
-    [selection.selectedIds],
-  )
+  // The selected stories go to the phone's listening queue, in the order of the list; like
+  // "Mark as read", a successful Listen ends the selection mode.
+  const listenSelected = useCallback(async () => {
+    const result = await queueStories(
+      getSelectedArticles(selection.selectedIds, displayedEntriesState.get()),
+    )
+    if (result.added > 0) {
+      selection.exitSelectionMode({
+        restoreFocus: !contentState.get().activeContent,
+      })
+    }
+  }, [selection])
 
   useEffect(
     () => () => {

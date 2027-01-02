@@ -4,8 +4,8 @@ import test from "node:test"
 
 import {
   createQueueRunner,
+  GUESSED_TEASER_WORDS,
   MAX_QUEUE_STORIES,
-  MIN_FULL_TEXT_WORDS,
   selectQueueEntries,
   wordCount,
 } from "./listen-queue.js"
@@ -38,7 +38,7 @@ test("wordCount counts whitespace-separated words of plain text", () => {
   assert.equal(wordCount("  one\t two\nthree "), 3)
   assert.equal(wordCount(""), 0)
   assert.equal(wordCount(null), 0)
-  assert.equal(MIN_FULL_TEXT_WORDS, 40)
+  assert.equal(GUESSED_TEASER_WORDS, 120)
 })
 
 test("the runner prepares and adds one story at a time, in order", async () => {
@@ -112,4 +112,27 @@ test("runs wait for the one before them", async () => {
   const second = runner.enqueue([entry(2)])
   await Promise.all([first.done, second.done])
   assert.deepEqual(events, ["prepare:1", "add:1", "prepare:2", "add:2"])
+})
+
+test("a run that throws does not end the next one", async () => {
+  const events = []
+  const runner = createQueueRunner({
+    prepare: async (current) => {
+      if (current.id === 1) {
+        throw new Error("boom")
+      }
+      events.push(`prepare:${current.id}`)
+      return { entryId: current.id }
+    },
+    addItem: async (item) => {
+      events.push(`add:${item.entryId}`)
+    },
+  })
+  const first = runner.enqueue([entry(1)])
+  await first.done // a throwing run resolves, it does not reject the chain for good
+  const second = runner.enqueue([entry(2)])
+  await second.done
+  // The second run still ran, although the first one threw.
+  assert.deepEqual(events, ["prepare:2", "add:2"])
+  assert.equal(second.added, 1)
 })

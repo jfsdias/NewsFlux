@@ -2063,8 +2063,11 @@
     "listen_selected": "Ouvir",
     "listen_list": "Ouvir esta lista",
     "added": "Adicionado à escuta |||| Adicionados %{smart_count} à escuta",
+    "already_queued": "Já está na fila",
+    "queue_full": "A fila está cheia: %{smart_count} notícias",
+    "nothing_readable": "Nada para ler em voz alta",
     "queue_title": "Fila de escuta",
-    "now_playing": "Tocando agora",
+    "now_playing": "Ouvindo agora",
     "remove_story": "Remover %{title} da fila"
   },
   "phone": {

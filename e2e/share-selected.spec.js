@@ -159,6 +159,8 @@ test("SHARE-SELECTED-1-420: the stories tapped go to the share sheet in the orde
   const calls = await fakeBridgeCalls(page)
   const addCalls = calls.filter(([method]) => method === "speechAdd")
   expect(addCalls.map(([, ids]) => ids)).toEqual([[selected[0].id], [selected[1].id]])
+  // Like "Mark as read", a successful Listen ends the selection mode.
+  await expect(bar(page)).toHaveCount(0)
   // Reading began, so the bar is the answer: no passing message.
   await expect(page.getByText("Added to listening")).toHaveCount(0)
 
