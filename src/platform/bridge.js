@@ -6,6 +6,13 @@
 /** @type {Record<string, any> | null} The native plugin, none on the web. */
 let plugin = null
 
+// A page that ships a web implementation of the plugin (Capacitor's `Plugins` global) gets it
+// connected too; the bundled reader connects its own in native.js, before this could see one.
+const shippedPlugin = globalThis.Capacitor?.Plugins?.NewsFluxNative
+if (shippedPlugin) {
+  plugin = shippedPlugin
+}
+
 export const connectBridge = (next) => {
   plugin = next
 }

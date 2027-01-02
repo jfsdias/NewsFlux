@@ -1,0 +1,398 @@
+/* eslint import/extensions: off -- Native Node ESM tests require explicit file extensions. */
+import assert from "node:assert/strict"
+import { existsSync } from "node:fs"
+import { registerHooks } from "node:module"
+import path from "node:path"
+import { beforeEach, test } from "node:test"
+import { fileURLToPath, pathToFileURL } from "node:url"
+
+const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
+
+// The stores and APIs the queue module reads are mocked, so the test drives them directly.
+const moduleMocks = {
+  "@arco-design/web-react": "export const Message = { success: (m) => globalThis.__messages.push(m) }",
+  "@/apis": "export const getOriginalContent = (...args) => globalThis.__getOriginalContent(...args)",
+  "@/hooks/useLanguage":
+    "export const polyglotState = { get: () => ({ polyglot: { t: (key, opts) => globalThis.__t(key, opts) } }) }",
+  "@/store/contentState": "export const displayedEntriesState = { get: () => globalThis.__displayed }",
+  "@/store/dataState":
+    "export const catalogFeedsByIdState = { get: () => globalThis.__feeds }; export const getDataSessionRevision = () => globalThis.__sessionRevision",
+  "@/store/nativeAppState": "export const nativeSpeechState = globalThis.__speechAtom",
+  "@/utils/speech-items":
+    "export const htmlToText = (html) => globalThis.__htmlToText(html); export const toSpeechItem = (entry) => globalThis.__toSpeechItem(entry)",
+}
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (moduleMocks[specifier]) {
+      return {
+        shortCircuit: true,
+        url: `data:text/javascript,${encodeURIComponent(moduleMocks[specifier])}`,
+      }
+    }
+    if (specifier.startsWith("@/")) {
+      const target = path.resolve(sourceRoot, `${specifier.slice(2)}.js`)
+      if (existsSync(target)) {
+        return nextResolve(pathToFileURL(target).href, context)
+      }
+    }
+    return nextResolve(specifier, context)
+  },
+})
+
+const atom = (value) => ({
+  value,
+  get() {
+    return this.value
+  },
+  set(next) {
+    this.value = next
+  },
+})
+
+const entry = (id, { content = `<p>Stored text of story ${id}.</p>`, feedId = 1, status = "unread" } = {}) => ({
+  id,
+  title: `Story ${id}`,
+  status,
+  content,
+  feed: { id: feedId, title: "Feed" },
+})
+
+const IDLE = {
+  status: "idle",
+  entryId: null,
+  title: "",
+  itemIndex: 0,
+  itemCount: 0,
+  chunk: 0,
+  block: 0,
+  blockCount: 0,
+  rate: 1,
+}
+
+/** A fake phone that keeps the queue the way the contract says. */
+const makePhone = () => {
+  const listeners = new Map()
+  const phone = {
+    events: [],
+    state: { ...IDLE },
+    queue: [],
+    emit() {
+      for (const listener of listeners.get("speechState") ?? []) {
+        listener({ ...phone.state })
+      }
+    },
+    reset() {
+      phone.events = []
+      phone.state = { ...IDLE }
+      phone.queue = []
+    },
+    addListener: async (event, listener) => {
+      const set = listeners.get(event) ?? new Set()
+      set.add(listener)
+      listeners.set(event, set)
+      return { remove: () => set.delete(listener) }
+    },
+    removeListener: async () => {},
+    speechAdd: async ({ items }) => {
+      let added = 0
+      for (const item of items) {
+        if (
+          item.chunks.length > 0 &&
+          !phone.queue.some((row) => row.entryId === item.entryId) &&
+          phone.queue.length < 30
+        ) {
+          phone.queue.push(item)
+          added += 1
+        }
+      }
+      phone.events.push(`add:${items.map((item) => item.entryId).join(",")}`)
+      if (phone.state.status === "idle" && phone.queue.length > 0) {
+        Object.assign(phone.state, {
+          status: "playing",
+          entryId: phone.queue[0].entryId,
+          title: phone.queue[0].title,
+          itemCount: phone.queue.length,
+        })
+        phone.emit()
+      }
+      globalThis.__order.push(`addEnd:${items.map((item) => item.entryId).join(",")}`)
+      return { added, queue: phone.queue.length }
+    },
+    speechRemove: async ({ entryId }) => {
+      const position = phone.queue.findIndex((row) => row.entryId === entryId)
+      if (position < 0) {
+        return { removed: false }
+      }
+      phone.queue.splice(position, 1)
+      phone.events.push(`remove:${entryId}`)
+      if (position < phone.state.itemIndex) {
+        phone.state.itemIndex -= 1
+      } else if (position === phone.state.itemIndex) {
+        phone.state.chunk = 0
+      }
+      if (phone.queue.length === 0) {
+        Object.assign(phone.state, { ...IDLE })
+      } else {
+        phone.state.entryId = phone.queue[Math.min(phone.state.itemIndex, phone.queue.length - 1)].entryId
+        phone.state.itemCount = phone.queue.length
+      }
+      phone.emit()
+      return { removed: true }
+    },
+    speechQueue: async () => ({
+      queue: phone.queue.map(({ entryId: id, title, source }) => ({ entryId: id, title, source })),
+    }),
+    speechState: async () => {
+      phone.events.push("state")
+      return { ...phone.state }
+    },
+    speechStop: async () => {
+      phone.events.push("stop")
+      phone.queue = []
+      Object.assign(phone.state, { ...IDLE })
+      phone.emit()
+    },
+  }
+  return phone
+}
+
+// One phone for the whole file: the module registers its state listener on it when it loads.
+const phone = makePhone()
+
+globalThis.__messages = []
+globalThis.__t = (key, opts) => `${key}:${JSON.stringify(opts ?? {})}`
+globalThis.__sessionRevision = 1
+globalThis.__feeds = new Map()
+globalThis.__displayed = []
+globalThis.__speechAtom = atom({ ...IDLE })
+globalThis.__htmlToText = (html) => String(html).replace(/<[^>]*>/gu, " ")
+globalThis.__fetches = []
+globalThis.__order = []
+globalThis.__getOriginalContent = async (id) => {
+  globalThis.__fetches.push(id)
+  globalThis.__order.push(`fetch:${id}`)
+  await Promise.resolve()
+  return { content: `<p>Fetched full text of story ${id}, with many more words than the teaser had.</p>` }
+}
+globalThis.__items = []
+globalThis.__toSpeechItem = (current) => {
+  globalThis.__items.push({ id: current.id, content: current.content })
+  globalThis.__order.push(`item:${current.id}`)
+  return {
+    entryId: Number(current.id),
+    title: current.title,
+    source: current.feed?.title ?? "",
+    image: "",
+    lang: "",
+    chunks: [{ text: current.content, block: 0 }],
+  }
+}
+
+const { connectBridge } = await import("./bridge.js")
+connectBridge(phone)
+const mod = await import("./listen-queue.js")
+const { getEntryMutationSessionRevision } = await import("../utils/entry-mutation-state.js")
+
+beforeEach(() => {
+  phone.reset()
+  globalThis.__messages = []
+  globalThis.__sessionRevision = 1
+  globalThis.__feeds = new Map()
+  globalThis.__displayed = []
+  globalThis.__fetches = []
+  globalThis.__items = []
+  globalThis.__order = []
+  globalThis.__getOriginalContent = async (id) => {
+    globalThis.__fetches.push(id)
+    globalThis.__order.push(`fetch:${id}`)
+    await Promise.resolve()
+    return { content: `<p>Fetched full text of story ${id}, with many more words than the teaser had.</p>` }
+  }
+  globalThis.__speechAtom.set({ ...IDLE })
+  getEntryMutationSessionRevision()
+})
+
+const tick = async (times = 10) => {
+  for (let index = 0; index < times; index += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+}
+
+const until = async (predicate, tries = 200) => {
+  for (let index = 0; index < tries; index += 1) {
+    if (predicate()) {
+      return true
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1))
+  }
+  return predicate()
+}
+
+test("queues the stories in order, one preparation at a time, and starts reading when idle", async () => {
+  const result = await mod.queueStories([entry(1), entry(2), entry(3)])
+  assert.deepEqual(result, { added: 3, started: true })
+  assert.deepEqual(
+    phone.events.filter((event) => event.startsWith("add:")),
+    ["add:1", "add:2", "add:3"],
+  )
+  assert.deepEqual(globalThis.__items.map(({ id }) => id), [1, 2, 3])
+  // It began to read: the bar is the answer, no message.
+  assert.deepEqual(globalThis.__messages, [])
+  assert.equal(phone.state.status, "playing")
+})
+
+test("one preparation at a time: the next story is prepared only after the previous was added", async () => {
+  globalThis.__feeds = new Map([["1", { id: 1, crawler: true }]])
+  await mod.queueStories([entry(1), entry(2), entry(3)])
+  // Every fetch and every item build comes after the previous story was handed over: 30 queued
+  // stories never cause 30 requests at once.
+  assert.deepEqual(globalThis.__order, [
+    "fetch:1",
+    "item:1",
+    "addEnd:1",
+    "fetch:2",
+    "item:2",
+    "addEnd:2",
+    "fetch:3",
+    "item:3",
+    "addEnd:3",
+  ])
+  assert.ok(globalThis.__items[0].content.includes("Fetched full text"))
+})
+
+test("when the player already reads, the answer is a passing message with the count", async () => {
+  Object.assign(phone.state, { status: "playing", entryId: 9, itemCount: 1 })
+  globalThis.__speechAtom.set({ ...phone.state })
+  const result = await mod.queueStories([entry(1), entry(2)])
+  assert.deepEqual(result, { added: 2, started: false })
+  assert.deepEqual(globalThis.__messages, ['listen.added:{"smart_count":2}'])
+})
+
+test("the stored text is read when the fetch of the full text fails", async () => {
+  globalThis.__feeds = new Map([["1", { id: 1, crawler: true }]])
+  globalThis.__getOriginalContent = async () => {
+    throw new Error("no answer")
+  }
+  await mod.queueStories([entry(7)])
+  assert.equal(globalThis.__items[0].id, 7)
+  assert.ok(globalThis.__items[0].content.includes("Stored text"))
+})
+
+test("the stored text is used as it is when the source does not always get the full text", async () => {
+  globalThis.__feeds = new Map([["1", { id: 1, crawler: false }]])
+  await mod.queueStories([entry(1)])
+  assert.deepEqual(globalThis.__fetches, [])
+  assert.ok(globalThis.__items[0].content.includes("Stored text"))
+})
+
+test("at most 30 stories are queued, and the ones already in the queue are skipped", async () => {
+  await mod.queueStories([entry(1), entry(2)])
+  phone.events.length = 0
+  const many = Array.from({ length: 35 }, (_, index) => entry(index + 10))
+  const result = await mod.queueStories(many)
+  // 1 and 2 were already in the queue; of the 35 offered, 28 more fit under the limit of 30.
+  assert.equal(result.added, 28)
+  assert.equal(phone.queue.length, 30)
+})
+
+test("the run ends when the player is stopped", async () => {
+  globalThis.__feeds = new Map([["1", { id: 1, crawler: true }]])
+  globalThis.__getOriginalContent = async (id) => {
+    globalThis.__fetches.push(id)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    return { content: `<p>Fetched ${id}</p>` }
+  }
+  Object.assign(phone.state, { status: "playing", entryId: 9, itemCount: 1 })
+  globalThis.__speechAtom.set({ ...phone.state })
+  const pending = mod.queueStories([entry(1), entry(2), entry(3)])
+  await until(() => phone.events.some((event) => event === "add:1"))
+  await phone.speechStop()
+  const result = await pending
+  assert.equal(result.added, 1)
+  // Nothing was handed over after the stop; a preparation already in flight may have finished.
+  assert.ok(!globalThis.__fetches.includes(3))
+  assert.deepEqual(
+    phone.events.filter((event) => event.startsWith("add:")),
+    ["add:1"],
+  )
+})
+
+test("the run ends when the system closes the player (idle event, no stop call)", async () => {
+  globalThis.__feeds = new Map([["1", { id: 1, crawler: true }]])
+  globalThis.__getOriginalContent = async (id) => {
+    globalThis.__fetches.push(id)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    return { content: `<p>Fetched ${id}</p>` }
+  }
+  Object.assign(phone.state, { status: "playing", entryId: 9, itemCount: 1 })
+  globalThis.__speechAtom.set({ ...phone.state })
+  const pending = mod.queueStories([entry(1), entry(2), entry(3)])
+  await until(() => phone.events.some((event) => event === "add:1"))
+  // A system control ends the player: the event says idle, no speechStop was called.
+  Object.assign(phone.state, { ...IDLE })
+  phone.emit()
+  const result = await pending
+  assert.equal(result.added, 1)
+  assert.ok(!globalThis.__fetches.includes(3))
+  assert.deepEqual(
+    phone.events.filter((event) => event.startsWith("add:")),
+    ["add:1"],
+  )
+})
+
+test("the run ends on sign-out and when another account signs in", async () => {
+  globalThis.__feeds = new Map([["1", { id: 1, crawler: true }]])
+  globalThis.__getOriginalContent = async (id) => {
+    globalThis.__fetches.push(id)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    return { content: `<p>Fetched ${id}</p>` }
+  }
+  Object.assign(phone.state, { status: "playing", entryId: 9, itemCount: 1 })
+  globalThis.__speechAtom.set({ ...phone.state })
+
+  let pending = mod.queueStories([entry(1), entry(2), entry(3)])
+  await until(() => phone.events.some((event) => event === "add:1"))
+  globalThis.__sessionRevision += 1 // sign-out
+  getEntryMutationSessionRevision()
+  let result = await pending
+  assert.equal(result.added, 1)
+  assert.ok(!globalThis.__fetches.includes(3))
+  assert.deepEqual(
+    phone.events.filter((event) => event.startsWith("add:")),
+    ["add:1"],
+  )
+
+  globalThis.__fetches.length = 0
+  phone.events.length = 0
+  Object.assign(phone.state, { status: "playing", entryId: 9, itemCount: 1 })
+  globalThis.__speechAtom.set({ ...phone.state })
+  pending = mod.queueStories([entry(4), entry(5)])
+  await until(() => phone.events.some((event) => event === "add:4"))
+  globalThis.__sessionRevision += 1 // another account
+  getEntryMutationSessionRevision()
+  result = await pending
+  assert.equal(result.added, 1)
+  assert.deepEqual(
+    phone.events.filter((event) => event.startsWith("add:")),
+    ["add:4"],
+  )
+})
+
+test("unreadDisplayedEntries takes the unread ones of the list on screen, in order", () => {
+  globalThis.__displayed = [entry(1), entry(2, { status: "read" }), entry(3)]
+  assert.deepEqual(
+    mod.unreadDisplayedEntries().map(({ id }) => id),
+    [1, 3],
+  )
+})
+
+test("an app that does not know the queue methods queues nothing and shows no menu", async () => {
+  connectBridge({ speechStart: async () => {} }) // an app that predates the queue methods
+  assert.equal(mod.canListenQueue(), false)
+  const result = await mod.queueStories([entry(1)])
+  assert.deepEqual(result, { added: 0, started: false })
+  assert.deepEqual(phone.events, [])
+  connectBridge(phone)
+  assert.equal(mod.canListenQueue(), true)
+})
