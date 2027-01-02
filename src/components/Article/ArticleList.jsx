@@ -95,6 +95,7 @@ const ArticleList = forwardRef(
       selectedEntryIds = new Set(),
       selectionBusy = false,
       suppressEmptyState = false,
+      markAllAction,
       onToggleSelection,
       onSelectionCheckboxFocus,
     },
@@ -541,7 +542,9 @@ const ArticleList = forwardRef(
           />
         )}
         {/* Also when every story here is set aside or hidden. */}
-        {canRenderResults && !emptyState && !selectionMode && <NextSource />}
+        {canRenderResults && !selectionMode && (
+          <NextSource isListEmpty={Boolean(emptyState)} markAllAction={markAllAction} />
+        )}
         <LoadMoreSentinel
           getEntries={getEntries}
           screensAhead={NEXT_PAGE_SCREENS_AHEAD}

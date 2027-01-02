@@ -83,6 +83,7 @@ const CompactListHeader = ({
       <IconSortAscending aria-hidden="true" />
     )
 
+  const isCounted = isArticleListReady && !articleListError
   const shownCount = count > 9999 ? `${Math.floor(count / 1000)}k` : countNumber
 
   return (
@@ -192,14 +193,12 @@ const CompactListHeader = ({
                 style={{ "--count-length": shownCount.length }}
               >
                 <ArticleStatusFilter source={infoFrom} variant="pills" />
-                {isArticleListReady && !articleListError && (
-                  <CompactListStatus
-                    countLabel={count >= 0 ? getCountLabel(shownCount) : null}
-                    number={shownCount}
-                    polyglot={polyglot}
-                    updatedAt={articleListUpdatedAt}
-                  />
-                )}
+                <CompactListStatus
+                  countLabel={isCounted && count >= 0 ? getCountLabel(shownCount) : null}
+                  number={shownCount}
+                  polyglot={polyglot}
+                  updatedAt={isCounted ? articleListUpdatedAt : null}
+                />
                 {/* Under Search and More, one below the other. Neither ever moves: a second tap
                     on Mark all must not land on Undo. */}
                 <div className="list-header-actions">

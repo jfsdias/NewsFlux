@@ -76,6 +76,12 @@
   margin-inline-start: auto;
 }
 
+/* What a bulk mark or its Undo says, in the count's place (useListLine). */
+.list-title-line .list-said {
+  color: var(--nf-text-secondary);
+  font: 600 15px/20px var(--nf-font-ui);
+}
+
 .list-title-count {
   flex: none;
   color: var(--nf-text-tertiary);

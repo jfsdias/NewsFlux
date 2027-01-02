@@ -6,6 +6,8 @@ import { atom } from "nanostores"
 
 const said = []
 const warned = []
+const lineSaid = []
+let hasLine
 let counted
 let notice
 globalThis.__bulkReadUndo = {
@@ -30,6 +32,10 @@ globalThis.__bulkReadUndo = {
   invalidateArticleList: () => {},
   listenKeys: () => {},
   resetUndoNotices: () => {},
+  sayOnListLine: (text) => {
+    lineSaid.push(text)
+    return hasLine
+  },
   setActiveContent: () => {},
   showUndoNotice: (shown) => {
     notice = shown
@@ -38,7 +44,7 @@ globalThis.__bulkReadUndo = {
 }
 const mocks = {
   "./same-story/read-copies": ["countCopiesRead"],
-  "./undo-notice": ["resetUndoNotices", "showUndoNotice"],
+  "./undo-notice": ["resetUndoNotices", "sayOnListLine", "showUndoNotice"],
   "@/apis": ["updateEntriesStatusInBatches"],
   "@/store/contentState": ["contentState", "invalidateArticleList", "setActiveContent"],
   "@/store/dataState": ["dataState", "getDataSessionRevision"],
@@ -60,12 +66,16 @@ registerHooks({
 const { showBulkReadUndo } = await import(new URL("bulk-read-undo-notice.js", import.meta.url))
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 5))
-const show = (type) =>
+const show = (type, entryIds = [10]) =>
   showBulkReadUndo({
-    entryIds: [10],
+    entryIds,
+    sourceName: "Pantry",
     errorKey: "error",
     message: "marked",
-    polyglot: { t: (key, { smart_count: count } = {}) => `${key} ${count}` },
+    polyglot: {
+      t: (key, { name, smart_count: count } = {}) =>
+        name ? `${key} ${count} ${name}` : `${key} ${count}`,
+    },
     refreshCounts: async () => {},
     sessionRevision: 1,
     type,
@@ -74,6 +84,8 @@ const show = (type) =>
 beforeEach(() => {
   said.length = 0
   warned.length = 0
+  lineSaid.length = 0
+  hasLine = true
   counted = {}
   counted.promise = new Promise((resolve) => {
     counted.tell = resolve
@@ -123,3 +135,38 @@ test("no copy, nothing to say", async () => {
   await settled()
   assert.deepEqual(said, [])
 })
+
+test("a bulk offer brings the short words of its list's counter line", () => {
+  show("success", [10, 11, 10])
+  assert.equal(notice.line, "article_list.line_read 2 Pantry")
+})
+
+for (const type of ["success", "warning"]) {
+  test(`${type}: after its Undo the counter line says what came back, and nothing else does`, async () => {
+    show(type, [10, 11])
+    counted.tell(0)
+    if (type === "success") {
+      await notice.onUndo(() => {})
+      notice.onRestored()
+    } else {
+      await notice.onUndo()
+    }
+    await settled()
+    assert.deepEqual(lineSaid, ["article_list.line_unread_again 2 Pantry"])
+    assert.deepEqual(said, [])
+  })
+
+  test(`${type}: with no counter line on the screen, the Undo is said by a message`, async () => {
+    hasLine = false
+    show(type)
+    counted.tell(0)
+    if (type === "success") {
+      await notice.onUndo(() => {})
+      notice.onRestored()
+    } else {
+      await notice.onUndo()
+    }
+    await settled()
+    assert.deepEqual(said, ["actions.bulk_undone undefined"])
+  })
+}

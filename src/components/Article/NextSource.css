@@ -1,9 +1,17 @@
 /* The button wears the one look of a page's way on (ui/StateNotice.css). */
 .next-source {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   box-sizing: border-box;
   padding: 24px 16px 16px;
+}
+
+/* Two ways on, one under the other and as wide as each other. */
+.next-source-pair .state-notice-action.arco-btn {
+  width: 100%;
+  max-width: 480px;
 }
 
 /* The open book: it stays on the left page, clear of the crease. */

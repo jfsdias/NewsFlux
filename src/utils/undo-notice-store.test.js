@@ -37,13 +37,14 @@ const createFakeClock = () => {
 const createHarness = () => {
   const clock = createFakeClock()
   const state = atom(null)
+  const line = atom(null)
   const calls = { remove: [], show: [] }
   const snackbar = {
     remove: (id) => calls.remove.push(id),
     show: (config) => calls.show.push(config),
   }
-  const store = createUndoNoticeStore({ ...clock, snackbar, state })
-  return { calls, clock, state, store }
+  const store = createUndoNoticeStore({ ...clock, line, snackbar, state })
+  return { calls, clock, line, state, store }
 }
 
 const notice = (overrides = {}) => ({
@@ -274,4 +275,87 @@ test("busy leaves the offer intact, failed restores at rest and only a late succ
   await state.get().onUndo()
   assert.equal(state.get(), null)
   assert.deepEqual(confirmed, [notice().message])
+})
+
+test("the counter line says a fresh bulk offer, and goes back to the count when it rests", () => {
+  const { clock, line, store } = createHarness()
+  store.registerUndoSlot()
+  store.show(notice({ lasting: true, line: "2 read in Pantry" }))
+  assert.deepEqual(line.get(), { text: "2 read in Pantry", isRestored: false })
+  // A passing offer covers it, and has no words of its own for the line.
+  store.show(notice({ id: "swipe" }))
+  assert.equal(line.get(), null)
+  store.dismiss("swipe")
+  assert.equal(line.get(), null)
+
+  store.show(notice({ lasting: true, id: "next", line: "3 read in Cities" }))
+  clock.advance(7999)
+  assert.equal(line.get()?.text, "3 read in Cities")
+  clock.advance(1)
+  assert.equal(line.get(), null)
+})
+
+test("the line says nothing while the offer is in the snackbar", () => {
+  const { clock, line, store } = createHarness()
+  store.show(notice({ lasting: true, line: "2 read in Pantry" }))
+  clock.advance(UNDO_NOTICE_FALLBACK_DELAY_MS)
+  assert.equal(line.get(), null)
+})
+
+test("what an Undo brought back is said on a line that is on the screen, for its time", () => {
+  const { clock, line, store } = createHarness()
+  let isShown = true
+  store.registerUndoSlot()
+  assert.equal(store.say("2 unread again", 8000), false)
+  const unregister = store.registerListLine(() => isShown)
+  assert.equal(store.say("2 unread again", 8000), true)
+  assert.deepEqual(line.get(), { text: "2 unread again", isRestored: true })
+  clock.advance(7999)
+  assert.equal(line.get()?.text, "2 unread again")
+  clock.advance(1)
+  assert.equal(line.get(), null)
+
+  // Covered, folded or scrolled away: the caller says it another way.
+  isShown = false
+  assert.equal(store.say("again", 8000), false)
+  assert.equal(line.get(), null)
+  unregister()
+})
+
+test("without a slot to announce it, the line does not take an Undo's words", () => {
+  const { line, store } = createHarness()
+  store.registerListLine(() => true)
+  assert.equal(store.say("2 unread again", 8000), false)
+  assert.equal(line.get(), null)
+})
+
+test("a newer offer and a new session take the line from an Undo's words", () => {
+  const { line, store } = createHarness()
+  store.registerUndoSlot()
+  store.registerListLine(() => true)
+  store.say("2 unread again", 8000)
+  store.show(notice({ lasting: true, line: "3 read in Cities" }))
+  assert.equal(line.get().text, "3 read in Cities")
+  store.say("3 unread again", 8000)
+  store.reset()
+  assert.equal(line.get(), null)
+})
+
+test("a successful Undo is told of while the offer is fresh too", async () => {
+  const { state, store } = createHarness()
+  store.registerUndoSlot()
+  let told = 0
+  store.show(
+    notice({
+      lasting: true,
+      onUndo: async (start) => {
+        start()
+        return { status: "success" }
+      },
+      onRestored: () => (told += 1),
+    }),
+  )
+  assert.equal(state.get().atRest, false)
+  await state.get().onUndo()
+  assert.equal(told, 1)
 })

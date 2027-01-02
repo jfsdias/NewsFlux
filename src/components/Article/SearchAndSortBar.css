@@ -765,8 +765,28 @@ body:has(.app[data-book-fold]) .search-modal {
   justify-content: center;
 }
 
+/* What a bulk mark or its Undo says wraps in the same 44px; only a name too long even so makes the
+   row taller, never cut (CompactListStatus). */
+.list-header-status:has(.list-header-said) {
+  block-size: auto;
+  min-block-size: 44px;
+}
+
+.list-header-status .list-header-said {
+  color: var(--nf-text-secondary);
+  line-height: 1.16;
+  text-align: end;
+  text-wrap: balance;
+  white-space: normal;
+}
+
+.list-header-status[data-said-size="small"] .list-header-said {
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
 /* Two lines stay inside the row (52px about its middle), so very large text stands closer. */
-.list-header-status .list-header-meta {
+.list-header-status .list-header-meta:not(.list-header-said) {
   min-width: 0;
   line-height: clamp(1em, 26px, 1.385em);
   white-space: nowrap;

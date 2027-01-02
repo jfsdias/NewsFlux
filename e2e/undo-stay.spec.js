@@ -12,19 +12,26 @@ import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 const COPY = {
   "en-US": {
     undo: "Undo",
-    undone: /^Undone: \d+ (?:story|stories) marked as read in Alfa Tech \(Source\)$/,
+    read: /^\d+ read in Alfa Tech$/,
+    unreadAgain: /^\d+ unread again in Alfa Tech$/,
+    undone: /^Undone: /,
     more: "More list options",
     markAll: "Mark all as read",
     markAllRail: "Mark all as read",
   },
   "pt-BR": {
     undo: "Desfazer",
-    undone: /^Desfeito: \d+ notícias? marcadas? como lidas? em Alfa Tech/,
+    read: /^\d+ lidas? em Alfa Tech$/,
+    unreadAgain: /^\d+ (?:voltou a não lida|voltaram a não lidas) em Alfa Tech$/,
+    undone: /^Desfeito: /,
     more: "Mais opções da lista",
     markAll: "Marcar todas como lidas",
     markAllRail: "Marcar todas como lidas",
   },
 }
+
+// A list's counter line, while a bulk mark or its Undo speaks in the count's place.
+const SAID = ".list-said, .list-header-said"
 
 const undoControl = (page, language = "en-US") =>
   page.getByRole("button", { name: COPY[language].undo, exact: true })
@@ -106,7 +113,9 @@ const markAllFromRail = async (page, buttons = RAIL_BUTTONS) => {
 const expectRestored = async (page, mock, language = "en-US") => {
   await undoControl(page, language).click()
   await expect.poll(() => mock.readIds()).toEqual([])
-  await expect(page.getByText(COPY[language].undone)).toBeVisible()
+  // Said on the line, and by that one message alone.
+  await expect(page.locator(SAID)).toHaveText(COPY[language].unreadAgain)
+  await expect(page.getByText(COPY[language].undone)).toHaveCount(0)
   await expectDim(page, language)
 }
 
@@ -126,12 +135,15 @@ test("UNDO-STAY-1: the rail's Undo is always there and keeps the last Mark all f
     await markAllFromRail(page)
     await expectUsable(page)
     await expect.poll(() => mock.readIds()).not.toEqual([])
+    await expect(page.locator(SAID)).toHaveText(COPY["en-US"].read)
     const readAfter = await mock.readIds()
     const marked = new Set(readAfter.filter((id) => !readBefore.includes(id)))
     expect(await boxesOf(page, RAIL_BUTTONS)).toEqual(before)
 
     await page.clock.fastForward(8500)
     await expectUsable(page)
+    // At rest the line counts again; the offer is still announced where it was.
+    await expect(page.locator(SAID)).toHaveCount(0)
     await expect(page.locator(".nf-undo-status:not(:empty)")).toContainText("marked as read")
     expect(await boxesOf(page, RAIL_BUTTONS)).toEqual(before)
 
@@ -160,7 +172,8 @@ test("UNDO-STAY-1: the rail's Undo is always there and keeps the last Mark all f
         return read.filter((id) => marked.has(id))
       })
       .toEqual([])
-    await expect(page.getByText(COPY["en-US"].undone)).toBeVisible()
+    await expect(page.locator(SAID)).toHaveText(COPY["en-US"].unreadAgain)
+    await expect(page.getByText(COPY["en-US"].undone)).toHaveCount(0)
     await expectDim(page)
   }
 
@@ -259,9 +272,24 @@ test("UNDO-STAY-2: on phones the Undo closes the pill row and nothing in it move
     await page.getByRole("menuitem", { name: COPY[language].markAll }).click()
     await expectUsable(page, language)
     await expect.poll(() => mock.readIds()).not.toEqual([])
-    await expectOneLine()
+    // The line speaks in the count's own 44px: whole words, and neither button nor row moves.
+    const said = page.locator(`${row} .list-header-said`)
+    await expect(said).toHaveText(COPY[language].read)
+    expect(await boxesOf(page, row), where).toEqual(rowBefore)
+    expect(await boxesOf(page, `${row} .nf-undo-slot`), where).toEqual([undoBefore])
+    const words = await said.evaluate((element) => {
+      const column = element.parentElement.getBoundingClientRect()
+      const box = element.getBoundingClientRect()
+      return {
+        height: box.height,
+        spill: Math.max(column.left - box.left, box.right - column.right),
+      }
+    })
+    expect(words.height, where).toBeLessThanOrEqual(44)
+    expect(words.spill, where).toBeLessThan(1)
 
     await page.clock.fastForward(8500)
+    await expect(said).toHaveCount(0)
     await expectUsable(page, language)
     await expectOneLine()
     if (showStatus === "unread") {

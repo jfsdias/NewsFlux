@@ -35,14 +35,18 @@ import {
 } from "@/utils/age-based-mark-read"
 import { hasArticleListFilters } from "@/utils/article-list-filters"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
-import { createBulkReadFeedback, getBulkReadScopeLabel } from "@/utils/bulk-read-feedback"
+import {
+  createBulkReadFeedback,
+  getBulkReadScopeLabel,
+  getBulkReadSourceName,
+} from "@/utils/bulk-read-feedback"
 import { showBulkReadUndo } from "@/utils/bulk-read-undo-notice"
 import { confirmDialogProps } from "@/utils/confirm-dialog"
 import { get24HoursAgoTimestamp } from "@/utils/date"
 import { runEntryMutation } from "@/utils/entry-mutation-state"
 import { markAllReadOperationCoordinator } from "@/utils/mark-all-read-undo"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
-import { getNextUnreadSource } from "@/utils/source-navigation"
+import { getPathAfterMarkAll } from "@/utils/source-navigation"
 import "./FooterPanel.css"
 
 const updateEntriesAsRead = (entryIds) => {
@@ -135,16 +139,8 @@ const FooterPanel = ({
     })
   }
 
-  const jumpToNext = () => {
-    const next = getNextUnreadSource({ type: source, id: sourceId }, categories, feeds)
-    if (next) {
-      navigate(`/${next.type}/${next.id}`)
-      return true
-    }
-    return false
-  }
-
-  const handleMarkAllAsRead = async () => {
+  // `goTo` leads on once the server took everything; `onRunning` says from here to the end of that.
+  const handleMarkAllAsRead = async ({ goTo, onRunning } = {}) => {
     if (
       markingAllReadRef.current ||
       !contentState.get().isArticleListReady ||
@@ -158,6 +154,13 @@ const FooterPanel = ({
       from: source,
       id: sourceId,
       isFiltered: hasArticleListFilters(content),
+      categories,
+      feeds,
+      polyglot,
+    })
+    const sourceName = getBulkReadSourceName({
+      from: source,
+      id: sourceId,
       categories,
       feeds,
       polyglot,
@@ -188,8 +191,9 @@ const FooterPanel = ({
 
     markingAllReadRef.current = true
     setMarkingAllRead(true)
+    onRunning?.(true)
     if (
-      markAllReadJumpToNext &&
+      (goTo || markAllReadJumpToNext) &&
       ["feed", "category"].includes(source) &&
       settings.showStatus === "unread" &&
       content.entries.length > 0
@@ -240,6 +244,7 @@ const FooterPanel = ({
         showBulkReadUndo({
           entryIds: undoEntryIds,
           sessionRevision,
+          sourceName,
           polyglot,
           refreshCounts,
           message: polyglot.t(feedback.titleKey, feedback.titleParams),
@@ -250,8 +255,16 @@ const FooterPanel = ({
           title: polyglot.t(feedback.titleKey, feedback.titleParams),
         })
       }
-      if (markAllReadJumpToNext && isCurrentList()) {
-        jumpedToNext = jumpToNext()
+      const destination = getPathAfterMarkAll({
+        goTo,
+        jumpToNext: markAllReadJumpToNext,
+        source: { type: source, id: sourceId },
+        categories,
+        feeds,
+      })
+      if (destination && isCurrentList()) {
+        navigate(destination)
+        jumpedToNext = true
       }
     } catch (error) {
       onMarkAllReadJumpPendingChange?.(null)
@@ -276,6 +289,7 @@ const FooterPanel = ({
           showBulkReadUndo({
             entryIds: feedback.undoEntryIds,
             sessionRevision,
+            sourceName,
             polyglot,
             refreshCounts,
             message: polyglot.t(feedback.titleKey, feedback.titleParams),
@@ -298,6 +312,7 @@ const FooterPanel = ({
       const finish = () => {
         markingAllReadRef.current = false
         setMarkingAllRead(false)
+        onRunning?.(false)
       }
       if (jumpedToNext) {
         setTimeout(finish, JUMP_SETTLE_MS)
@@ -406,6 +421,13 @@ const FooterPanel = ({
         showBulkReadUndo({
           entryIds: result.acknowledgedIds,
           sessionRevision,
+          sourceName: getBulkReadSourceName({
+            from: confirmedSource,
+            id: confirmedSourceId,
+            categories,
+            feeds,
+            polyglot,
+          }),
           polyglot,
           refreshCounts,
           message: polyglot.t(feedback.titleKey, feedback.titleParams),
@@ -485,9 +507,9 @@ const FooterPanel = ({
   const confirmDialogRef = useRef(null)
   const markAllActionRef = useRef(null)
   useLayoutEffect(() => {
-    markAllActionRef.current = () => {
+    markAllActionRef.current = (options) => {
       if (skipMarkAllReadConfirmation) {
-        void handleMarkAllAsRead()
+        void handleMarkAllAsRead(options)
         return
       }
       confirmDialogRef.current = Modal.confirm({
@@ -496,13 +518,15 @@ const FooterPanel = ({
         okText: polyglot.t("sidebar.context_menu.mark_all_as_read"),
         title: polyglot.t("article_list.mark_all_as_read_confirm"),
         onOk: () => {
-          void handleMarkAllAsRead()
+          void handleMarkAllAsRead(options)
         },
       })
     }
   })
   useLayoutEffect(() => {
-    onMarkAllActionChange?.(markAllUnavailable ? null : { run: () => markAllActionRef.current?.() })
+    onMarkAllActionChange?.(
+      markAllUnavailable ? null : { run: (options) => markAllActionRef.current?.(options) },
+    )
     return () => onMarkAllActionChange?.(null)
   }, [markAllUnavailable, onMarkAllActionChange])
   const markAllRunRef = useRef(null)

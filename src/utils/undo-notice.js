@@ -11,6 +11,11 @@ import { createUndoNoticeStore } from "./undo-notice-store"
  */
 export const undoNoticeState = atom(null)
 
+/** What a list's counter line says in the count's place, or null: `{ text, isRestored }`. */
+export const listLineState = atom(
+  /** @type {{ text: string, isRestored: boolean } | null} */ (null),
+)
+
 const snackbar = {
   remove: (id) => Notification.remove(id),
   show: ({ detail, duration, id, message, onUndo, undoLabel }) =>
@@ -24,14 +29,19 @@ const snackbar = {
     }),
 }
 
-const defaultStore = createUndoNoticeStore({ snackbar, state: undoNoticeState })
+const defaultStore = createUndoNoticeStore({
+  line: listLineState,
+  snackbar,
+  state: undoNoticeState,
+})
 
 export const resetUndoNotices = () => defaultStore.reset()
 
 /**
  * Offers an Undo: `{ id, message, detail, duration, undoLabel, onUndo, onClose }`, passing unless
- * `lasting`. A lasting `onUndo(start)` calls `start` once the write begins and resolves to
- * `{ status }`; `onRestored(message)` follows an Undo made at rest.
+ * `lasting`, with the short `line` a list's counter line shows meanwhile. A lasting `onUndo(start)`
+ * calls `start` once the write begins and resolves to `{ status }`; `onRestored(message)` follows a
+ * successful one.
  */
 export const showUndoNotice = (notice) => defaultStore.show(notice)
 
@@ -46,3 +56,9 @@ export const dismissUndoNotice = (id) => defaultStore.dismiss(id)
  * does not count as a place. Returns the unregister function.
  */
 export const registerUndoSlot = (getElement) => defaultStore.registerUndoSlot(getElement)
+
+/** Registers a mounted counter line; `isShown` says whether it is on the screen. */
+export const registerListLine = (isShown) => defaultStore.registerListLine(isShown)
+
+/** Says `text` in the counter line for `duration`; false where no line can. */
+export const sayOnListLine = (text, duration) => defaultStore.say(text, duration)

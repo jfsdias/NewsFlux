@@ -33,43 +33,49 @@ const uniqueIds = (ids) => {
   return [...unique.values()]
 }
 
+const SCOPE_KEYS = {
+  all: "article_list.bulk_read_scope_all",
+  unread: "article_list.bulk_read_scope_unread",
+  starred: "article_list.bulk_read_scope_starred",
+  today: "article_list.bulk_read_scope_today",
+  home: "article_list.bulk_read_scope_home",
+}
+
+const findTitle = ({ categories = [], feeds = [], from, id }) => {
+  const items = from === "feed" ? feeds : from === "category" ? categories : []
+  return items.find((item) => String(item.id) === String(id))?.title
+}
+
+const getUntitledScopeKey = (from) => {
+  if (from === "feed") {
+    return "article_list.bulk_read_scope_feed"
+  }
+  if (from === "category") {
+    return "article_list.bulk_read_scope_category"
+  }
+  return SCOPE_KEYS[from] ?? "article_list.bulk_read_scope_current"
+}
+
+/** The bare name of what was marked, for the short words of a list's counter line. */
+export const getBulkReadSourceName = ({ categories, feeds, from, id, polyglot }) =>
+  findTitle({ categories, feeds, from, id }) ?? polyglot.t(getUntitledScopeKey(from))
+
 export const getBulkReadScopeLabel = ({
-  categories = [],
-  feeds = [],
+  categories,
+  feeds,
   from,
   id,
   isFiltered = false,
   polyglot,
 }) => {
   const t = (key, params) => polyglot.t(key, params)
-  let scope
-
-  if (from === "feed") {
-    const feed = feeds.find((item) => String(item.id) === String(id))
-    scope = feed?.title
-      ? t("article_list.bulk_read_scope_named", {
-          name: feed.title,
-          type: t("home_page.type_feed"),
-        })
-      : t("article_list.bulk_read_scope_feed")
-  } else if (from === "category") {
-    const category = categories.find((item) => String(item.id) === String(id))
-    scope = category?.title
-      ? t("article_list.bulk_read_scope_named", {
-          name: category.title,
-          type: t("home_page.type_category"),
-        })
-      : t("article_list.bulk_read_scope_category")
-  } else {
-    const scopeKeys = {
-      all: "article_list.bulk_read_scope_all",
-      unread: "article_list.bulk_read_scope_unread",
-      starred: "article_list.bulk_read_scope_starred",
-      today: "article_list.bulk_read_scope_today",
-      home: "article_list.bulk_read_scope_home",
-    }
-    scope = t(scopeKeys[from] ?? "article_list.bulk_read_scope_current")
-  }
+  const title = findTitle({ categories, feeds, from, id })
+  const scope = title
+    ? t("article_list.bulk_read_scope_named", {
+        name: title,
+        type: t(from === "feed" ? "home_page.type_feed" : "home_page.type_category"),
+      })
+    : t(getUntitledScopeKey(from))
 
   return isFiltered ? t("article_list.bulk_read_scope_filtered", { scope }) : scope
 }

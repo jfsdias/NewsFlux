@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef } from "react"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import RailActionCell from "@/components/ui/RailActionCell"
 import { useTimeLabels } from "@/hooks/useDateLabels"
+import useListLine from "@/hooks/useListLine"
 import { listRailWordsState } from "@/hooks/useListRailFit"
 import { spokenName } from "@/utils/rail-cell"
 
@@ -98,9 +99,12 @@ export const UpdatedLabel = ({ compact = false, menu = false, polyglot, updatedA
  * are measured before the paint, in the font in use. What gives way, in this order: "Updated",
  * "ago", the age; then the number goes over its word; then, where not even that fits, the selected
  * pill gives up its word (SearchAndSortBar.css), and only then the count's.
+ *
+ * What a bulk mark or its Undo says takes the count's place in the same height: it wraps, the selected
+ * pill gives up its word, and then the type steps down.
  */
 export const CompactListStatus = ({ countLabel, number, polyglot, updatedAt }) => {
-  const statusRef = useRef(null)
+  const [statusRef, said] = useListLine()
 
   useLayoutEffect(() => {
     const status = statusRef.current
@@ -111,11 +115,23 @@ export const CompactListStatus = ({ countLabel, number, polyglot, updatedAt }) =
     const word = status.querySelector(".list-header-count-word")
     const times = [...status.querySelectorAll(".list-header-updated > span")]
     const row = status.closest(".list-header-row-secondary")
+    const words = status.querySelector(".list-header-said")
     const widthOf = (node) => node?.getBoundingClientRect().width ?? 0
     const fit = () => {
       row?.removeAttribute("data-count-needs-room")
       // The number alone is drawn smaller: it is measured at its own size.
       delete status.dataset.countLayout
+      delete status.dataset.saidSize
+      if (words) {
+        const isTooBig = () => words.offsetHeight > 44 || words.scrollWidth > status.clientWidth
+        if (row && isTooBig()) {
+          row.dataset.countNeedsRoom = ""
+        }
+        if (isTooBig()) {
+          status.dataset.saidSize = "small"
+        }
+        return
+      }
       const widest = Math.max(widthOf(digits), widthOf(word))
       if (row && widest > widthOf(status)) {
         row.dataset.countNeedsRoom = ""
@@ -129,7 +145,7 @@ export const CompactListStatus = ({ countLabel, number, polyglot, updatedAt }) =
     }
     fit()
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit)
-    for (const node of [status, digits, word, ...times]) {
+    for (const node of [status, digits, word, words, ...times]) {
       if (node) {
         observer?.observe(node)
       }
@@ -138,7 +154,17 @@ export const CompactListStatus = ({ countLabel, number, polyglot, updatedAt }) =
       observer?.disconnect()
       row?.removeAttribute("data-count-needs-room")
     }
-  }, [countLabel, updatedAt])
+  }, [countLabel, said, statusRef, updatedAt])
+
+  if (said) {
+    return (
+      <div ref={statusRef} className="list-header-status">
+        <span aria-hidden="true" className="list-header-meta list-header-said">
+          {said}
+        </span>
+      </div>
+    )
+  }
 
   return (
     <div ref={statusRef} className="list-header-status">
