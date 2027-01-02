@@ -40,6 +40,7 @@ import {
 } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
 import { accountHighlightsState } from "@/store/highlightsState"
+import { offlineMarkShownState } from "@/store/offlineState"
 import { markReaderCoachSeen, readerCoachSeenState } from "@/store/readerCoachState"
 import { settingsState } from "@/store/settingsState"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
@@ -289,6 +290,8 @@ const ActionButtons = ({
     immersive && !fold && isReaderBarLayout({ readerWidth: barWidth, windowHeight: height })
   // The labelled Save pill of the bar, measured: its width depends on the language and the font.
   const [pillShapeRef, pillWidth] = useElementWidth()
+  const isOfflineMark = useStore(offlineMarkShownState)
+  const markReserve = isOfflineMark ? 32 : 0
   const pillLabels = {
     saved: polyglot.t("reader_chrome.later_saved"),
     unsaved: polyglot.t("reader_chrome.later"),
@@ -301,15 +304,20 @@ const ActionButtons = ({
   // The side rail's words: between the safe areas, above its own margin and under Full screen, or
   // in the segment below a horizontal hinge. Keep the margins in step with ReaderRail.css.
   const [railRef, railRoom, railFoot] = useRailRoom()
-  const railMargins = height <= 480 ? 6 : 16 + (fullScreen.isOffered ? 68 : 12)
+  const railMargins = (height <= 480 ? 6 : 16 + (fullScreen.isOffered ? 68 : 12)) + markReserve
   const words = isBarLayout
     ? null
-    : fitWordedRail(railOrder, fold ? fold.bottomHeight - 6 - railFoot : railRoom - railMargins)
+    : fitWordedRail(
+        railOrder,
+        fold ? fold.bottomHeight - 6 - railFoot - markReserve : railRoom - railMargins,
+      )
   const { visible, overflow, pill } = words
     ? { ...words, pill: false }
     : fitReaderRail(
         railOrder,
-        isBarLayout ? getReaderBarRoom(barWidth) : (fold?.bottomHeight ?? height),
+        isBarLayout
+          ? getReaderBarRoom(barWidth) - markReserve
+          : (fold?.bottomHeight ?? height) - markReserve,
         { bar: isBarLayout, pillWidth },
       )
   applyReaderRailOverflow({ actionLabels, immersive, overflow, railItemsByKey, sheetGroups })

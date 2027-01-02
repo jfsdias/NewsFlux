@@ -44,9 +44,20 @@ test("OFFLINE-WEAK-1-420: with a network that does not answer, the app opens and
   await page.goto("/all")
   await expect(cards(page).first()).toBeVisible({ timeout: 15_000 })
   await expect(notice(page)).toHaveText("Offline · downloaded stories")
+  // After 5s on the list, the offline notice shrinks onto the phone tab bar without covering text.
+  await expect(page.locator(".offline-status--mark")).toBeVisible({ timeout: 7000 })
+  const barBox = await page.getByTestId("compact-nav-items").boundingBox()
+  const markBox = await notice(page).boundingBox()
+  expect(markBox.x).toBeGreaterThanOrEqual(barBox.x - 1)
+  expect(markBox.x + markBox.width).toBeLessThanOrEqual(barBox.x + barBox.width + 1)
+  expect(markBox.y).toBeGreaterThanOrEqual(barBox.y - 1)
+  expect(markBox.y + markBox.height).toBeLessThanOrEqual(barBox.y + barBox.height + 1)
+
+  // When the first change starts to wait, the notice expands back to full for 5 seconds.
   const entryId = Number(await cards(page).nth(2).getAttribute("data-entry-id"))
   await cards(page).nth(2).tap()
   await page.getByTestId("reader-rail").getByRole("button", { name: /^Save/u }).tap()
+  await expect(page.locator(".offline-status--mark")).toHaveCount(0)
   await expect(notice(page)).toContainText("1 change to sync")
   await expect.poll(() => heldIn(page, "actions")).toBe(1)
   await page.close()

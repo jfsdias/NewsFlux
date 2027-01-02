@@ -414,3 +414,7 @@
 .list-rail-more-wrap .list-header-date-anchor {
   inset-inline-end: 0;
 }
+
+.app:has(.offline-status--mark) .list-rail-stack {
+  padding-top: 34px;
+}

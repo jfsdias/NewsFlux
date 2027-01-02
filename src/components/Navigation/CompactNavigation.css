@@ -251,3 +251,8 @@
   background: var(--nf-accent);
   box-shadow: 0 0 0 2px var(--nf-glass-fill-solid);
 }
+
+/* Room at the trailing end of the bar or pill for the shrunk offline cloud mark. */
+.app:has(.offline-status--mark) .compact-nav-items {
+  padding-inline-end: 38px;
+}

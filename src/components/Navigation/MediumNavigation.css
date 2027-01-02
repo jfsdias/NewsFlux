@@ -183,3 +183,7 @@
     margin-bottom: 8px;
   }
 }
+
+.app:not([data-book-fold]):has(.offline-status--mark) .medium-navigation-items {
+  padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px));
+}

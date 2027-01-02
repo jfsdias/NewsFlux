@@ -130,3 +130,7 @@ body:has(.reader-action-bar) .article-end {
 .reader-action-bar__item[data-action="summarize"] {
   flex-shrink: 0;
 }
+
+body:has(.offline-status--mark) .reader-action-bar .reader-action-bar__items {
+  padding-inline-end: 38px;
+}

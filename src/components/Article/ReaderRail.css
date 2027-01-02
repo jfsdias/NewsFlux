@@ -464,3 +464,12 @@ body:not([arco-theme="dark"]) .imm-chrome {
     background-color: var(--imm-bar-solid);
   }
 }
+
+/* Reserve a slot on the reader bar or side rail while the offline notice is a cloud mark. */
+.app:has(.offline-status--mark) .imm-chrome.imm-chrome--bar .reader-rail {
+  padding-inline-end: 38px;
+}
+
+.app:has(.offline-status--mark) .imm-chrome:not(.imm-chrome--bar) .reader-rail {
+  padding-top: 34px;
+}
