@@ -19,7 +19,7 @@ const browserLanguage = getBrowserLanguage()
 const defaultSettings = createDefaultSettings(browserLanguage)
 
 // The user's own status while Starred shows All in memory (see syncStarredStatus).
-const starredStatusBaselineState = atom(null)
+const starredStatusBaselineState = atom(/** @type {{ showStatus: string } | null} */ (null))
 
 // An active Smart View, and Starred opening with All, apply their status/sort in memory only.
 // Anything that persists or exports settings must see the user's own preferences, never theirs.
