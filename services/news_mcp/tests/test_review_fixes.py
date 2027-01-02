@@ -152,6 +152,29 @@ class EpochChangeTransport(SpyTransport):
         }
 
 
+class BuscarPartialScanTransport(SpyTransport):
+    """Search page 0 is full (100 entries) but every one is invalid, so page 1 (offset 100) is requested and fails."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        invalid = {
+            "feed_id": 10,
+            "title": "reforma sem id",
+            "status": "unread",
+            "starred": False,
+            "url": "https://example.invalid/x",
+            "published_at": "2027-01-15T11:00:00Z",
+            "content": "reforma",
+            "feed": {"id": 10, "title": "Jornal A", "category": {"id": 1, "title": "Brasil"}},
+        }
+        self.entries = [invalid] * 100 + [_entry(5000 + i, feed_id=20, title=f"Reforma certa {i}") for i in range(60)]
+
+    def get_entries(self, deadline: float, **kwargs) -> dict:
+        if kwargs.get("search") and kwargs.get("offset", 0) >= 100:
+            raise UpstreamError("search page failed")
+        return super().get_entries(deadline, **kwargs)
+
+
 class PartialAnswersTests(unittest.TestCase):
     def test_panorama_partial_when_a_later_page_fails_and_window_not_cached(self) -> None:
         transport = PagedTransport(total=9800, n_entries=250, fail_from_offset=100)
@@ -182,15 +205,14 @@ class PartialAnswersTests(unittest.TestCase):
         with self.assertRaises(UpstreamError):
             svc.panorama()
 
-    def test_buscar_partial_when_a_later_page_fails_and_multisource_total_not_claimed(self) -> None:
-        transport = BuscarTransport(fail_search_from_offset=100)
+    def test_buscar_partial_when_a_later_page_fails_and_counts_say_what_was_examined(self) -> None:
+        transport = BuscarPartialScanTransport()
         svc = GatekeeperService(transport, clock=lambda: NOW, monotonic=lambda: 100.0)
-        out = svc.buscar(texto="reforma", fonte="dupla")
+        out = svc.buscar(texto="reforma")
         header = out.splitlines()[0]
-        # Miniflux's total (163, all sources) is not claimed; only the 25 in the matched sources are known.
-        self.assertIn("de 25 encontradas nas 2 fontes pedidas", header)
         self.assertIn("leitura parcial: 100 examinadas", header)
-        self.assertNotIn("163 encontradas", header)
+        self.assertIn("0 não lidas entre as 100 examinadas", header)  # unread and muted counts say what was examined
+        self.assertIn("0 silenciadas entre as 100 examinadas", header)
 
     def test_buscar_multisource_without_failure_says_only_what_is_known(self) -> None:
         transport = BuscarTransport()

@@ -30,7 +30,8 @@ SAME_STORY_WINDOW_SECONDS = 24 * 3600
 _SCRIPT_STYLE_RE = re.compile(r"<(?:script|style|noscript)\b[^>]*>.*?</(?:script|style|noscript)>", re.IGNORECASE | re.DOTALL)
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _BLOCK_TAG_RE = re.compile(r"</?(?:p|div|br|li|ul|ol|h[1-6]|blockquote|pre|tr|td|th|section|article|header|footer|hr)\b[^>]*>", re.IGNORECASE)
-_ANY_TAG_RE = re.compile(r"<[^>]*>")
+# A tag starts with "<" followed by a letter, "/" or "!"; anything else is text ("Ações < R$ 10 e > R$ 5").
+_ANY_TAG_RE = re.compile(r"<[A-Za-z/!][^>]*>")
 _HTML_TAG_STRIP_MUTE_RE = re.compile(r"<[^>]*>")
 _INLINE_WS_RE = re.compile(r"\s+")
 _HORIZ_WS_RE = re.compile(r"[ \t\f\v]+")
@@ -50,6 +51,40 @@ _STRIP_DISALLOWED_RE = re.compile(
 _ASCII_DISALLOWED_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _LINE_SEP_RE = re.compile(r"[\u2028\u2029\r\n]+")
 _ASCII_LINE_SEP_RE = re.compile(r"[\r\n]+")
+# Invisible by range even though their category is not Cf/Cc/Cs/Co/Cn (fillers, variation selectors).
+_INVISIBLE_RANGES = (
+    (0x115F, 0x1160),
+    (0x180B, 0x180F),
+    (0x3164, 0x3164),
+    (0xFE00, 0xFE0F),
+    (0xFFA0, 0xFFA0),
+    (0xE0100, 0xE01EF),
+)
+_INVISIBLE_CATEGORIES = frozenset({"Cf", "Cc", "Cs", "Co", "Cn"})
+_NON_ASCII_RUN_RE = re.compile(r"[^\x00-\x7f]+")
+_NAME_DASH_CHARS = str.maketrans({"\u00b7": "-", "\u00ab": "-", "\u00bb": "-"})  # · « » -> -
+_HEX_PAIR_RE = re.compile(r"[0-9A-Fa-f]{2}")
+
+
+def _is_invisible_nonascii(ch: str) -> bool:
+    """Invisible by Unicode category (Cf, Cc, Cs, Co, Cn) or by the filler/selector ranges above."""
+    code = ord(ch)
+    if code < 0x80:
+        return False  # ASCII is handled by _ASCII_DISALLOWED_RE
+    if any(lo <= code <= hi for lo, hi in _INVISIBLE_RANGES):
+        return True
+    return unicodedata.category(ch) in _INVISIBLE_CATEGORIES
+
+
+def _strip_invisible_nonascii(text: str) -> str:
+    """Drop invisible non-ASCII characters, looked up by category per character of non-ASCII runs only."""
+    if text.isascii():
+        return text
+
+    def _drop(match: re.Match[str]) -> str:
+        return "".join(ch for ch in match.group() if not _is_invisible_nonascii(ch))
+
+    return _NON_ASCII_RUN_RE.sub(_drop, text)
 
 
 def _strip_combining_marks(text: str) -> str:
@@ -66,12 +101,13 @@ def _plural(n: int, singular: str, plural: str) -> str:
 
 
 def _strip_invisible_and_control(text: str, *, keep_newlines: bool = False) -> str:
-    """Remove control, zero-width, bidirectional, private-use, surrogate, and tag characters."""
+    """Remove control, zero-width, bidirectional, private-use, surrogate, tag and unassigned characters."""
     if text.isascii():
         cleaned = _ASCII_DISALLOWED_RE.sub("", text).replace("\t", " ")
         return (_ASCII_LINE_SEP_RE.sub("\n", cleaned) if keep_newlines else _ASCII_LINE_SEP_RE.sub(" ", cleaned))
     normalized = unicodedata.normalize("NFC", text)
     cleaned = _STRIP_DISALLOWED_RE.sub("", normalized).replace("\t", " ")
+    cleaned = _strip_invisible_nonascii(cleaned)
     if keep_newlines:
         return _LINE_SEP_RE.sub("\n", cleaned)
     return _LINE_SEP_RE.sub(" ", cleaned)
@@ -106,6 +142,17 @@ def clean_inline_text(raw_text: str) -> str:
     return html_to_plain_text(raw_text, keep_paragraphs=False)
 
 
+def clean_name_text(raw_text: str) -> str:
+    """Clean a source or folder name like a title, and turn · « » into '-' so a name cannot
+    imitate one of our own separators ("· id 7")."""
+    return clean_inline_text(raw_text).translate(_NAME_DASH_CHARS)
+
+
+def quote_body_lines(body: str) -> str:
+    """Prefix every line of third-party body text with '> ' so no line of it can look like one of ours."""
+    return "\n".join("> " + line for line in body.split("\n"))
+
+
 def quote_third_party(text: str) -> str:
     """Wrap sanitized third-party inline text in guillemets, escaping any inner closing guillemet."""
     safe = text.replace("\u00bb", '"')
@@ -121,8 +168,30 @@ def truncate_chars(text: str, limit: int) -> tuple[str, bool]:
     return text[: limit - 1].rstrip() + "\u2026", True
 
 
+def _percent_encode_link(url: str) -> str:
+    """Percent-encode every character outside printable ASCII, and the space, quotes and angle
+    brackets (so no invisible character can come out); valid %XX escapes are kept as they are."""
+    out: list[str] = []
+    i = 0
+    n = len(url)
+    while i < n:
+        ch = url[i]
+        if ch == "%" and i + 2 < n and _HEX_PAIR_RE.fullmatch(url[i + 1 : i + 3]):
+            out.append(url[i : i + 3])
+            i += 3
+            continue
+        code = ord(ch)
+        if 0x21 <= code <= 0x7E and ch not in ('"', "<", ">", "%"):
+            out.append(ch)
+        else:
+            out.extend(f"%{byte:02X}" for byte in ch.encode("utf-8", errors="ignore"))
+        i += 1
+    return "".join(out)
+
+
 def sanitize_http_url(raw_url: object) -> str:
-    """Allow only http/https URLs without control chars or embedded credentials."""
+    """Allow only http/https URLs without control chars or embedded credentials, percent-encoded
+    so that no invisible or markup character can come out of a third-party link."""
     if not isinstance(raw_url, str):
         return ""
     candidate = raw_url.strip()
@@ -136,7 +205,7 @@ def sanitize_http_url(raw_url: object) -> str:
         return ""
     if parts.username is not None or parts.password is not None:
         return ""
-    return candidate
+    return _percent_encode_link(candidate)
 
 
 def parse_timestamp(raw_ts: object) -> float:
@@ -348,8 +417,8 @@ def reduce_entry(entry: dict, feeds_by_id: dict[int, tuple[str, str]] | None = N
         cached_source, cached_folder = feeds_by_id[feed_id]
         source_raw = source_raw or cached_source
         folder_raw = folder_raw or cached_folder
-    source = clean_inline_text(source_raw) or "Fonte desconhecida"
-    folder = clean_inline_text(folder_raw) or "Sem pasta"
+    source = clean_name_text(source_raw) or "Fonte desconhecida"
+    folder = clean_name_text(folder_raw) or "Sem pasta"
 
     published_at = entry.get("published_at") if isinstance(entry.get("published_at"), str) else ""
     published_ts = parse_timestamp(published_at)

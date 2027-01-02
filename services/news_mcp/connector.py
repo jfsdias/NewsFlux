@@ -29,6 +29,7 @@ GATEKEEPER_TIMEOUT_SECONDS = 35
 UNAVAILABLE_MSG = (
     "O leitor de notícias não respondeu agora. Não suponha que não há notícias; tente novamente em instantes."
 )
+BUSY_MSG = "O leitor de notícias está ocupado agora; peça de novo em instantes."
 INVALID_MSG = "Pergunta inválida: verifique os parâmetros informados."
 
 INSTRUCTIONS = (
@@ -45,6 +46,30 @@ INSTRUCTIONS = (
 
 def _gatekeeper_socket() -> str:
     return os.environ.get("NEWS_MCP_GATEKEEPER_SOCKET", DEFAULT_GATEKEEPER_SOCKET)
+
+
+class _ForeignRecordFilter(logging.Filter):
+    """Records of other libraries keep only level and logger name: no message, no traceback.
+
+    A malformed tools/call makes the MCP library log the arguments through the root logger;
+    those records are redacted here, ours (news_mcp.*) stay as they are.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not record.name.startswith("news_mcp"):
+            record.msg = ""
+            record.args = ()
+            record.exc_info = None
+            record.exc_text = None
+        return True
+
+
+def install_log_redaction() -> None:
+    """Attach the redaction filter to the root logger and to every handler already on it."""
+    root = logging.getLogger()
+    root.addFilter(_ForeignRecordFilter())
+    for handler in root.handlers:
+        handler.addFilter(_ForeignRecordFilter())
 
 
 class _UnixHTTPConnection(http.client.HTTPConnection):
@@ -89,6 +114,8 @@ async def _query(tool_name: str, **params: str) -> str:
         return text
     if status == 400:
         return INVALID_MSG
+    if status == 503:
+        return BUSY_MSG
     return UNAVAILABLE_MSG
 
 
@@ -207,7 +234,8 @@ def main(argv: list[str] | None = None) -> int:
 
     import uvicorn
 
-    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s", stream=sys.stdout)
+    install_log_redaction()  # after basicConfig, so its handler is covered too
     for name in ("mcp", "httpx", "uvicorn.access"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
