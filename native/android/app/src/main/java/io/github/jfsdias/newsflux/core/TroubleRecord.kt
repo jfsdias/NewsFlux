@@ -51,14 +51,15 @@ internal class TroubleRecord(private val file: File) {
                 } ?: return
                 notes.remove(index)
             }
+            // The last of its kind: a run and each change it sends are both of `queue`, and take turns.
             val last = if (code == "STARTED") null else (notes.length() - 1 downTo 0).firstOrNull {
                 val note = notes.getJSONObject(it)
-                note.optString("area") == area && note.optString("code") != "STARTED"
+                note.optString("area") == area && note.optString("how") == how.orEmpty() &&
+                    note.optString("code") != "STARTED"
             }
             val matching = last?.takeIf { index ->
                 val note = notes.getJSONObject(index)
-                note.optString("code") == code && note.optString("how") == how.orEmpty() &&
-                    note.optInt("kept", -1) == (kept ?: -1)
+                note.optString("code") == code && note.optInt("kept", -1) == (kept ?: -1)
             }
             val note = if (matching == null) {
                 JSONObject().put("area", area).put("code", code)
@@ -98,7 +99,7 @@ internal class TroubleRecord(private val file: File) {
         private val httpStatus = Regex("[45][0-9]{2}")
         private val bridgeCodes = setOf(
             "BACKGROUND", "BUSY", "CANCELLED", "INVALID_ARGUMENT", "LANGUAGE", "LIMIT",
-            "SAME_LANGUAGE", "UNAVAILABLE", "UNIMPLEMENTED", "UNSUPPORTED_LANGUAGE",
+            "SAME_LANGUAGE", "UNAVAILABLE", "UNSUPPORTED_LANGUAGE",
         )
 
         fun cause(error: Throwable): String = when (error) {

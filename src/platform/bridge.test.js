@@ -79,6 +79,5 @@ test("swallowed native calls keep only safe codes and never wait on the record",
   assert.deepEqual(captured, [
     { method: "getSnapshot", code: "UNAVAILABLE" },
     { method: "getWaitingChanges", code: "FAILED" },
-    { method: "getTroubleRecord", code: "UNIMPLEMENTED" },
   ])
 })

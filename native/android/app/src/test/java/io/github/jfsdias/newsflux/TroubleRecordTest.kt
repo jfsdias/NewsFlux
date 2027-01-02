@@ -64,6 +64,20 @@ class TroubleRecordTest {
         assertEquals(5, notes.getJSONObject(0).getInt("count"))
         assertEquals(5, notes.getJSONObject(1).getInt("kept"))
     }
+
+    @Test fun aChangeTheServerRefusesInEveryRunTakesTwoLinesNotTwoPerRun() {
+        val record = TroubleRecord(file())
+        repeat(3) {
+            val run = TroubleRecord.Run(TroubleRecord.Area.queue, "CHANGE_WORK")
+            record.start(run)
+            record.note(TroubleRecord.Area.queue, "503")
+            record.finish(run, "503", sent = 0, kept = 1)
+        }
+        val notes = record.read()
+        assertEquals(2, notes.length())
+        assertEquals(listOf(3, 3), (0..1).map { notes.getJSONObject(it).getInt("count") })
+    }
+
     @Test fun aHundredGoodRunsBecomeOneNoteWithTheirTotals() {
         val record = TroubleRecord(file())
         repeat(100) {

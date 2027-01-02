@@ -21,13 +21,16 @@ const safeCodes = new Set([
   "LIMIT",
   "SAME_LANGUAGE",
   "UNAVAILABLE",
-  "UNIMPLEMENTED",
   "UNSUPPORTED_LANGUAGE",
 ])
 
 const keepFailure = async (phone, method, error) => {
+  const code = error?.code
+  // A few calls exist on one of the phones only (native-contract.test.js): the other did not fail.
+  if (code === "UNIMPLEMENTED") {
+    return
+  }
   try {
-    const code = error?.code
     const status = typeof code === "string" || typeof code === "number" ? String(code) : ""
     const safe = safeCodes.has(code) || /^[45][0-9]{2}$/.test(status) ? String(code) : "FAILED"
     await phone.recordBridgeFailure({ method, code: safe })
@@ -48,7 +51,7 @@ export const callNative = (method, options) => {
   }
   try {
     if (typeof phone[method] !== "function") {
-      return Promise.resolve(failed({ code: "UNIMPLEMENTED" }))
+      return Promise.resolve(null)
     }
     return Promise.resolve(phone[method](options)).catch(failed)
   } catch (error) {

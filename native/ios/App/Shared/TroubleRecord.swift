@@ -31,7 +31,7 @@ struct TroubleRecord: Sendable {
     private static let io = DispatchQueue(label: "trouble-record", qos: .utility)
     private static let bridgeCodes: Set<String> = [
         "BACKGROUND", "BUSY", "CANCELLED", "INVALID_ARGUMENT", "LANGUAGE", "LIMIT",
-        "SAME_LANGUAGE", "UNAVAILABLE", "UNIMPLEMENTED", "UNSUPPORTED_LANGUAGE",
+        "SAME_LANGUAGE", "UNAVAILABLE", "UNSUPPORTED_LANGUAGE",
     ]
 
     private let folder: URL
@@ -120,8 +120,9 @@ struct TroubleRecord: Sendable {
                 notes.remove(at: index)
             }
             var next = Note(time: time, area: area, code: code, how: how, sent: sent, kept: kept, marker: marker)
-            if code != "STARTED", let index = notes.lastIndex(where: { $0.area == area && $0.code != "STARTED" }),
-               notes[index].code == code, notes[index].how == how, notes[index].kept == kept {
+            // The last of its kind: a run and each change it sends are both of `queue`, and take turns.
+            let last = notes.lastIndex { $0.area == area && $0.how == how && $0.code != "STARTED" }
+            if code != "STARTED", let index = last, notes[index].code == code, notes[index].kept == kept {
                 let previous = notes.remove(at: index)
                 next.count = (previous.count ?? 1) + 1
                 next.sent = sent.map { $0 + (previous.sent ?? 0) } ?? previous.sent

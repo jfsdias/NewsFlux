@@ -126,6 +126,7 @@ test("the phone record opens newest first and shares only on a tap, then erases"
     appVersion: "1.5.23",
     systemVersion: "iOS 26.0",
     notes: [
+      { time: 1_767_320_510_000, area: "queue", code: "503", count: 3 },
       { time: 1_767_320_520_000, area: "widget", code: "URL-1009" },
       { time: 1_767_320_580_000, area: "queue", how: "CHANGE_WORK", code: "OK", sent: 2, kept: 1 },
       {
@@ -165,6 +166,7 @@ test("the phone record opens newest first and shares only on a tap, then erases"
     "Refresh · Scheduled · Finished · 12 times",
     "Waiting changes · Finished · 2 sent, 1 kept",
     "Widget · No connection (URL-1009)",
+    "One waiting change · The server could not do it (503) · 3 times",
   ])
   const button = (label) =>
     [...container.querySelectorAll("button")].find((node) => node.textContent === label)
@@ -175,4 +177,14 @@ test("the phone record opens newest first and shares only on a tap, then erases"
   assert.match(container.querySelector('[role="status"]').textContent, /Nothing here yet/u)
   assert.equal(container.querySelector("ol"), null)
   assert.equal(calls.length, 1)
+})
+
+test("a record that cannot be read says so, not that nothing happened", async () => {
+  const { polyglot } = polyglotState.get()
+  connectBridge({ getTroubleRecord: () => Promise.reject(new Error("no file")) })
+  const { container } = await render(createElement(TroubleRecord, { polyglot }))
+  assert.deepEqual(
+    [...container.querySelectorAll('[role="status"]')].map((line) => line.textContent),
+    ["Unavailable"],
+  )
 })

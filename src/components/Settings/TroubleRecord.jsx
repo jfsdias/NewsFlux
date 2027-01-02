@@ -17,9 +17,10 @@ const networkCauses = {
 }
 
 const describe = (note, t) => {
+  const oneChange = note.area === "queue" && !note.how
   const area = note.area.startsWith("bridge.")
     ? t("bridge", { method: note.area.slice("bridge.".length) })
-    : t(note.area)
+    : t(oneChange ? "one_change" : note.area)
   const cause = Object.hasOwn(networkCauses, note.code) ? networkCauses[note.code] : null
   const code = /^[1-5][0-9]{2}$/.test(note.code)
     ? t("http_error", { code: note.code })
@@ -58,6 +59,7 @@ const TroubleRecord = ({ polyglot }) => {
       const data = await callNative("getTroubleRecord")
       if (active) {
         setRecord(data)
+        setFailed(data === null)
       }
     }
     void load()
@@ -141,7 +143,7 @@ const TroubleRecord = ({ polyglot }) => {
               ))}
             </ol>
           ) : (
-            <p role="status">{t("empty")}</p>
+            record && <p role="status">{t("empty")}</p>
           )}
           <div className="settings-transfer-actions">
             <Button

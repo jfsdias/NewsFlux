@@ -64,6 +64,19 @@ final class TroubleRecordTests: XCTestCase {
         }
     }
 
+    func testAChangeTheServerRefusesInEveryRunTakesTwoLinesNotTwoPerRun() throws {
+        try withFolder { folder in
+            let record = TroubleRecord(in: folder)
+            for _ in 0..<3 {
+                let run = TroubleRecord.Run(area: .queue, how: "CHANGE_WORK")
+                record.start(run)
+                record.note(.queue, "503")
+                record.finish(run, "503", sent: 0, kept: 1)
+            }
+            XCTAssertEqual(record.read().map(\.count), [3, 3])
+        }
+    }
+
     func testShowsServerCasesAndURLNumbers() {
         let causes: [Error] = [
             ServerError.refused, ServerError.rejected, ServerError.failed,
