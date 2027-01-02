@@ -35,13 +35,15 @@ const AccessibleModal = ({
   visible,
   ...props
 }) => {
-  const restoreFocusRef = useRef(null)
+  const restoreFocusRef = useRef(/** @type {HTMLElement | null} */ (null))
   const wasVisibleRef = useRef(false)
 
   useLayoutEffect(() => {
     if (visible && !wasVisibleRef.current) {
       const { activeElement } = document
-      restoreFocusRef.current = isFocusableElement(activeElement) ? activeElement : null
+      restoreFocusRef.current = isFocusableElement(activeElement)
+        ? /** @type {HTMLElement} */ (activeElement)
+        : null
     }
     wasVisibleRef.current = visible
   }, [visible])

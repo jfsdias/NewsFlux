@@ -28,6 +28,15 @@ const RssGlyph = () => (
   </svg>
 )
 
+/**
+ * @param {Object} props
+ * @param {Object} props.feed
+ * @param {string | null} [props.providerIconUrl]
+ * @param {number | null} [props.providerIconWidth]
+ * @param {number | null} [props.providerIconHeight]
+ * @param {number} [props.size]
+ * @param {string} [props.className]
+ */
 const SourceMark = ({
   feed,
   providerIconUrl = null,
@@ -36,7 +45,13 @@ const SourceMark = ({
   size = 20,
   className = "",
 }) => {
-  const [imageState, setImageState] = useState({ url: null, unavailable: false, plate: "neutral" })
+  const [imageState, setImageState] = useState(
+    /** @type {{ url: string | null, unavailable: boolean, plate: string }} */ ({
+      url: null,
+      unavailable: false,
+      plate: "neutral",
+    }),
+  )
   const normalizedSize = SIZES.has(size) ? size : 20
   const state = imageState.url === providerIconUrl ? imageState : null
   const dimensionsKnown = Number.isFinite(providerIconWidth) && Number.isFinite(providerIconHeight)
@@ -77,7 +92,7 @@ const SourceMark = ({
         <img
           alt=""
           className="source-mark__image"
-          src={providerIconUrl}
+          src={providerIconUrl ?? undefined}
           onError={handleImageError}
           onLoad={handleImageLoad}
         />

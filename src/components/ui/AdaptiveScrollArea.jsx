@@ -15,8 +15,31 @@ const setRefValue = (ref, value) => {
   }
 }
 
+/**
+ * @typedef {Object} AdaptiveScrollAreaProps
+ * @property {import("react").ReactNode} [children]
+ * @property {string} [className]
+ * @property {import("react").CSSProperties} [style]
+ * @property {Object} [scrollableNodeProps]
+ * @property {string} [scrollableNodeProps.className]
+ * @property {import("react").Ref<HTMLElement>} [scrollableNodeProps.ref]
+ * @property {import("react").CSSProperties} [scrollableNodeProps.style]
+ */
+
+/**
+ * @type {import("react").ForwardRefExoticComponent<AdaptiveScrollAreaProps & import("react").RefAttributes<HTMLElement>>}
+ */
 const NativeScrollArea = forwardRef(
-  ({ children, className, scrollableNodeProps, style, ...props }, forwardedRef) => {
+  (
+    /** @type {AdaptiveScrollAreaProps & Object} */ {
+      children,
+      className,
+      scrollableNodeProps,
+      style,
+      ...props
+    },
+    forwardedRef,
+  ) => {
     const elementRef = useRef(null)
     const {
       className: scrollableClassName,
@@ -59,16 +82,21 @@ const NativeScrollArea = forwardRef(
 )
 NativeScrollArea.displayName = "NativeScrollArea"
 
-const AdaptiveScrollArea = forwardRef((props, ref) => {
-  const { isBelowMedium } = useScreenWidth()
-  const hasCoarsePointer = useStore(hasCoarsePointerState)
+/**
+ * @type {import("react").ForwardRefExoticComponent<AdaptiveScrollAreaProps & import("react").RefAttributes<HTMLElement>>}
+ */
+const AdaptiveScrollArea = forwardRef(
+  (/** @type {AdaptiveScrollAreaProps & Object} */ props, ref) => {
+    const { isBelowMedium } = useScreenWidth()
+    const hasCoarsePointer = useStore(hasCoarsePointerState)
 
-  return isBelowMedium || hasCoarsePointer ? (
-    <NativeScrollArea ref={ref} {...props} />
-  ) : (
-    <SimpleBar ref={ref} {...props} />
-  )
-})
+    return isBelowMedium || hasCoarsePointer ? (
+      <NativeScrollArea ref={ref} {...props} />
+    ) : (
+      <SimpleBar ref={ref} {...props} />
+    )
+  },
+)
 AdaptiveScrollArea.displayName = "AdaptiveScrollArea"
 
 export default AdaptiveScrollArea
