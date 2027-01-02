@@ -96,7 +96,7 @@
 }
 
 .settings-compact--dialog {
-  grid-template-columns: clamp(244px, 36%, 272px) minmax(0, 1fr);
+  grid-template-columns: clamp(238px, calc(100% - 674px), 280px) minmax(0, 1fr);
 }
 
 .settings-compact--two-pane .settings-compact-pane--page {
@@ -417,7 +417,12 @@
 .settings-compact .setting-row > .setting-control:has(> .arco-switch) {
   flex: none;
   width: auto;
-  margin: -11px -2px -11px 0;
+}
+
+@media screen and (max-width: 768px), (pointer: coarse) {
+  .settings-compact .setting-row > .setting-control:has(> .arco-switch) {
+    margin: -11px -2px -11px 0;
+  }
 }
 
 /* The whole control is the select: the longest value, a font's name, needs it. */
