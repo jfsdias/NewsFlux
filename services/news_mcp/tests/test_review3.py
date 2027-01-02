@@ -15,7 +15,7 @@ import time
 import unittest
 from pathlib import Path
 
-from services.news_mcp.gatekeeper import GatekeeperServer, GatekeeperService, make_handler
+from services.news_mcp.gatekeeper import MAX_BUSY_ANSWERS, GatekeeperServer, GatekeeperService, make_handler
 from services.news_mcp.text import clean_inline_text, html_to_plain_text, reduce_entry
 from services.news_mcp.tests.test_gatekeeper import SpyTransport
 from services.news_mcp.tests.test_review_fixes import NOW
@@ -208,6 +208,27 @@ class ServerDeadlineTests(unittest.TestCase):
         for thread in first_two:
             thread.join(timeout=10)
         self.assertEqual([status for status, _ in held], [200, 200])
+
+    def test_a_burst_of_silent_connections_cannot_pile_up_threads(self) -> None:
+        path = self._serve(SpyTransport(), deadline=20.0, min_run=0.5, max_waiting=1)
+        before = threading.active_count()
+        peak = 0
+        silent = []
+        for _ in range(100):  # each asks nothing: two are let in, the others wait for the busy answer
+            sock = socket.socket(socket.AF_UNIX)
+            self.addCleanup(sock.close)
+            sock.connect(path)
+            silent.append(sock)
+            time.sleep(0.002)
+            peak = max(peak, threading.active_count() - before)
+        self.assertGreater(peak, 10)
+        self.assertLessEqual(peak, 2 + MAX_BUSY_ANSWERS)
+        for sock in silent:
+            sock.close()
+        time.sleep(0.2)
+        later: list = []
+        self._ask(path, later)
+        self.assertEqual(later[0][0], 200)
 
     def test_a_question_with_5_s_left_still_reads_its_first_page(self) -> None:
         class Strict(SpyTransport):

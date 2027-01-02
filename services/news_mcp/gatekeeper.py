@@ -53,6 +53,7 @@ QUESTION_DEADLINE_SECONDS = 25.0
 MIN_RUN_SECONDS = 5.0  # a question waits for a worker only while this much of its deadline remains
 MAX_WAITING_QUESTIONS = 12  # more than the workers plus these at once: busy right away
 BUSY_ANSWER_SECONDS = 1.0
+MAX_BUSY_ANSWERS = 32  # each takes a thread for a moment; a burst beyond them is closed unanswered
 PER_REQUEST_TIMEOUT_SECONDS = 10.0
 CACHE_TTL_SECONDS = 300.0
 MAX_CACHED_STORIES = 3000
@@ -1720,26 +1721,40 @@ class GatekeeperServer(ThreadingMixIn, UnixStreamServer):
         self._workers = max_workers
         self._slots = threading.BoundedSemaphore(max_workers)
         self._inside = 0  # questions running or waiting for a worker
+        self._busy_answers = 0
         self._inside_lock = threading.Lock()
         super().__init__(server_address, RequestHandlerClass)
 
     def process_request(self, request, client_address):
-        # The accept loop never waits: every connection goes to a thread at once.
+        # The accept loop never waits: a connection goes to a thread at once, or is closed.
         ends = time.monotonic() + self.question_seconds
         with self._inside_lock:
             room = self._inside < self._workers + self.max_waiting
             self._inside += room
-        target, args = (self._serve, (request, client_address, ends)) if room else (self._answer_busy, (request,))
+            answered = room or self._busy_answers < MAX_BUSY_ANSWERS
+            self._busy_answers += answered and not room
+        if not answered:
+            self.shutdown_request(request)
+            return
+        target, args = (self._serve, (request, client_address, ends)) if room else (self._say_busy, (request,))
         try:
             threading.Thread(target=target, args=args, daemon=True).start()
         except RuntimeError:  # no thread to be had: socketserver closes the connection
-            if room:
-                self._leave()
+            self._leave(busy=not room)
             raise
 
-    def _leave(self) -> None:
+    def _leave(self, *, busy: bool = False) -> None:
         with self._inside_lock:
-            self._inside -= 1
+            if busy:
+                self._busy_answers -= 1
+            else:
+                self._inside -= 1
+
+    def _say_busy(self, request) -> None:
+        try:
+            self._answer_busy(request)
+        finally:
+            self._leave(busy=True)
 
     def _serve(self, request, client_address, ends: float) -> None:
         try:
