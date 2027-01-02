@@ -1655,6 +1655,67 @@ test("an answer in one tab leaves a later change of another tab waiting", async 
   assert.equal(first.server.entries.get(3).status, "unread")
 })
 
+// The same with the tabs telling each other of each write: knowing of the later change before the
+// answer comes does not make it this tab's own.
+test("an answer leaves a later change waiting that the other tab told of", async () => {
+  const [firstChannel, secondChannel] = copyChannels()
+  const first = setup({ changeChannel: firstChannel })
+  await first.runtime.sync()
+  const { server, store } = first
+  const second = setup({ server, store, changeChannel: secondChannel })
+  await first.runtime.enqueueEntryUpdates([1], { status: "read" }, { mayBeTaken: true })
+  await second.runtime.enqueueEntryUpdates([1], { status: "unread" })
+  const shown = await first.runtime.readEntry(1)
+  assert.equal(shown.status, "unread")
+
+  await server.put("/v1/entries", { entry_ids: [1], status: "read" })
+  await first.runtime.keepTakenChange([1], { status: "read" })
+  assert.deepEqual([...first.published.pending], [[1, { status: "unread" }]])
+  await second.runtime.replay()
+  assert.equal(server.entries.get(1).status, "unread")
+})
+
+test("a change another tab makes while the same one is sent waits for its turn", async () => {
+  const first = setup()
+  await first.runtime.sync()
+  const { server, store } = first
+  const second = setup({ server, store })
+  await first.runtime.enqueueEntryUpdates([1], { status: "read" })
+  const { put } = server
+  server.put = async (...request) => {
+    server.put = put
+    await put(...request)
+    await second.runtime.enqueueEntryUpdates([1], { status: "unread" })
+  }
+  await first.runtime.replay()
+  assert.deepEqual([...first.published.pending], [[1, { status: "unread" }]])
+  assert.equal(server.entries.get(1).status, "read")
+
+  await first.runtime.replay()
+  assert.equal(server.entries.get(1).status, "unread")
+  const counters = await first.runtime.readSnapshot("/v1/feeds/counters")
+  assert.deepEqual(counters.unreads, { 1: 3 })
+})
+
+test("lists asked for before another tab's change do not replace it in the copy", async () => {
+  const first = setup()
+  await first.runtime.sync()
+  const { server, store } = first
+  const second = setup({ server, store })
+  const { get } = server
+  server.get = async (...request) => {
+    const answer = await get(...request)
+    server.get = get
+    await second.runtime.enqueueEntryUpdates([1], { status: "read" })
+    return answer
+  }
+  assert.deepEqual(await first.runtime.sync(), { status: "skipped" })
+  const entry = await second.runtime.readEntry(1)
+  assert.equal(entry.status, "read")
+  await first.runtime.sync()
+  assert.equal(server.entries.get(1).status, "read")
+})
+
 test("after a sync, what another device changes since wins again", async () => {
   const app = setup()
   await app.runtime.sync()
