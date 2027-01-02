@@ -151,19 +151,32 @@
   }
 }
 
-/* Keep labelled touch targets usable in short windows. */
+/*
+ * Short windows (the Duo's outer screen in landscape, 466px tall): the items give up height together
+ * so that Settings stays on screen. The icon, the 2px and one line of label keep each one at 44px.
+ */
 @media (max-height: 520px) {
   .medium-navigation-items {
+    gap: 2px;
     padding-top: max(8px, env(safe-area-inset-top, 0px));
   }
 
   .medium-navigation-item {
-    height: 52px;
-    padding: 4px;
+    flex: 0 1 52px;
+    height: auto;
+    min-height: auto;
+    padding: 0 4px;
   }
 
   .medium-navigation-label {
+    flex: none;
+    min-height: 16px;
     margin-top: 2px;
+  }
+
+  /* Lower than usual: clear of the word above. */
+  .medium-navigation-badge {
+    top: -4px;
   }
 
   .medium-navigation-settings {

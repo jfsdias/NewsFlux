@@ -847,8 +847,8 @@ test("MAGAZINE-12: on the outer screen every rail destination and Settings fit, 
       }
     }),
   )
-  // Seven destinations in the default build; the Discover entry makes eight in the build with Discover.
-  expect(items.length).toBe(8)
+  // Home, All, Today, Catch up, Discover, Saved, Highlights, Sources and Settings.
+  expect(items.length).toBe(9)
   expect(items.at(-1).name).toBe("Settings")
   for (const item of items) {
     expect(item.top, item.name).toBeGreaterThanOrEqual(0)
