@@ -1040,6 +1040,7 @@
     "clear_query": "Clear search: %{query}",
     "clear_search": "Clear search",
     "clear_date": "Clear",
+    "loading_calendar": "Loading calendar…",
     "select_date": "Select date",
     "select_range": "Period",
     "range_days": "Last %{count} days",

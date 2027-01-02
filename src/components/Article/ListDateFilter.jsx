@@ -1,4 +1,4 @@
-import { Button } from "@arco-design/web-react"
+import { Button, Trigger } from "@arco-design/web-react"
 import { IconCalendar } from "@arco-design/web-react/icon"
 import classNames from "classnames"
 import { lazy, Suspense, useEffect, useState } from "react"
@@ -40,7 +40,7 @@ const DateFilter = ({
   useEffect(() => {
     const request = globalThis.requestIdleCallback ?? ((callback) => setTimeout(callback, 200))
     const cancel = globalThis.cancelIdleCallback ?? clearTimeout
-    const handle = request(() => void loadDatePicker())
+    const handle = request(() => void loadDatePicker().catch(() => null))
     return () => cancel(handle)
   }, [])
 
@@ -69,47 +69,64 @@ const DateFilter = ({
       </CustomTooltip>
     )
 
-  const picker = (
-    <>
-      {/* The fallback is the same trigger, so nothing shifts while the picker loads; a click made
-          before then opens the picker as soon as it arrives. */}
-      <Suspense fallback={calendarTrigger(() => setCalendarVisible(true))}>
-        <DatePicker
-          popupVisible={calendarVisible}
-          position={anchored ? "br" : className ? "left" : "bottom"}
-          showNowBtn={false}
-          triggerElement={calendarTrigger()}
-          value={getListDatePickerValue(filterDate)}
-          extra={
-            <div className="calendar-actions">
-              <div aria-label={selectRangeLabel} className="calendar-ranges" role="group">
-                {LIST_DATE_RANGES.map((range) => (
-                  <Button
-                    key={range}
-                    aria-label={getListDateRangeLabel(range, t)}
-                    aria-pressed={filterDate === range}
-                    size="mini"
-                    type={filterDate === range ? "primary" : "secondary"}
-                    onClick={() => setDateAndClose(range)}
-                  >
-                    {getListDateRangeLabel(range, t, { short: true })}
-                  </Button>
-                ))}
-              </div>
-              <Button long disabled={!filterDate} size="mini" onClick={() => setDateAndClose(null)}>
-                {polyglot.t("search.clear_date")}
-              </Button>
-            </div>
-          }
-          triggerProps={{
-            boundaryDistance: { bottom: 8, left: 8, right: 8, top: 8 },
-            className: "mobile-date-picker-popup",
-          }}
-          onChange={setFilterDate}
+  const position = anchored ? "br" : className ? "left" : "bottom"
+  const popupProps = {
+    boundaryDistance: { bottom: 8, left: 8, right: 8, top: 8 },
+    className: "mobile-date-picker-popup",
+  }
+  const picker = calendarVisible ? (
+    <Suspense
+      fallback={
+        <Trigger
+          {...popupProps}
+          popupVisible
+          position={position}
+          trigger="click"
           onVisibleChange={setCalendarVisible}
-        />
-      </Suspense>
-    </>
+          popup={() => (
+            <div className="arco-picker-container calendar-loading" role="status">
+              {t("search.loading_calendar")}
+            </div>
+          )}
+        >
+          {calendarTrigger()}
+        </Trigger>
+      }
+    >
+      <DatePicker
+        popupVisible={calendarVisible}
+        position={position}
+        showNowBtn={false}
+        triggerElement={calendarTrigger()}
+        value={getListDatePickerValue(filterDate)}
+        extra={
+          <div className="calendar-actions">
+            <div aria-label={selectRangeLabel} className="calendar-ranges" role="group">
+              {LIST_DATE_RANGES.map((range) => (
+                <Button
+                  key={range}
+                  aria-label={getListDateRangeLabel(range, t)}
+                  aria-pressed={filterDate === range}
+                  size="mini"
+                  type={filterDate === range ? "primary" : "secondary"}
+                  onClick={() => setDateAndClose(range)}
+                >
+                  {getListDateRangeLabel(range, t, { short: true })}
+                </Button>
+              ))}
+            </div>
+            <Button long disabled={!filterDate} size="mini" onClick={() => setDateAndClose(null)}>
+              {polyglot.t("search.clear_date")}
+            </Button>
+          </div>
+        }
+        triggerProps={popupProps}
+        onChange={setFilterDate}
+        onVisibleChange={setCalendarVisible}
+      />
+    </Suspense>
+  ) : (
+    calendarTrigger(() => setCalendarVisible(true))
   )
 
   // The anchor of More's calendar is no button, and takes no cell of the rail.
