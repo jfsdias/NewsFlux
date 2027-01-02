@@ -69,7 +69,7 @@ export function createTitleWindow() {
 }
 const excluded = (kind) => kind === "search" || kind === "history"
 const source = (e) => String(e.feed_id ?? e.feed?.id)
-export function prominenceForPage(
+function prominenceForPage(
   entries,
   {
     routeKind,

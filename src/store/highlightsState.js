@@ -55,7 +55,7 @@ const load = () => {
 
 /** Every account's highlights on this device. */
 export const highlightsState = atom(load())
-export const reloadHighlights = () => highlightsState.set(load())
+const reloadHighlights = () => highlightsState.set(load())
 globalThis.addEventListener?.("storage", (event) => {
   if (event.key === HIGHLIGHTS_KEY || event.key === null) {
     reloadHighlights()
