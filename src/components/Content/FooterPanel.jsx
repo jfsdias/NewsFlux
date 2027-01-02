@@ -48,6 +48,7 @@ import { runEntryMutation } from "@/utils/entry-mutation-state"
 import { markAllReadOperationCoordinator } from "@/utils/mark-all-read-undo"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 import { getPathAfterMarkAll } from "@/utils/source-navigation"
+import { tabPlaces } from "@/utils/tab-place"
 import "./FooterPanel.css"
 
 const updateEntriesAsRead = (entryIds) => {
@@ -194,6 +195,9 @@ const FooterPanel = ({
       return
     }
 
+    // A list marked read as a whole starts at its top next time, as do the others that hold its
+    // stories.
+    tabPlaces.forget()
     markingAllReadRef.current = true
     setMarkingAllRead(true)
     onRunning?.(true)

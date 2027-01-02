@@ -11,16 +11,19 @@ import { announcePageScroll } from "./page-scroll.js"
 // The headlines by their height below the pinned bar, and how far down from it the reader sees.
 const readHeadlines = (scroller) => {
   const root = scroller.getBoundingClientRect()
-  const bar = scroller.closest(".entry-col")?.querySelector(".list-header-overlay, .list-pill-bar")
+  const bar = scroller
+    .closest(".entry-col")
+    ?.querySelector(".list-header-overlay, .list-pill-bar, .home-header")
   const nav = scroller.closest(".app")?.querySelector(".compact-nav-items")?.getBoundingClientRect()
   const barEnd = Math.max(root.top, bar?.getBoundingClientRect().bottom ?? root.top)
   const headlines = Array.from(
-    scroller.querySelectorAll("a.article-entry[data-entry-id]"),
+    scroller.querySelectorAll("a.article-entry[data-entry-id], [data-tab-anchor]"),
     (story) => {
       const shell = story.closest(".article-entry-card-shell") ?? story
-      const rect = shell.querySelector(".article-entry-title")?.getBoundingClientRect()
+      const title = story.dataset.tabAnchor ? story : shell.querySelector(".article-entry-title")
+      const rect = title?.getBoundingClientRect()
       return {
-        entryId: Number(story.dataset.entryId),
+        entryId: story.dataset.tabAnchor ?? Number(story.dataset.entryId),
         y: rect?.top - barEnd,
         height: rect?.height,
       }

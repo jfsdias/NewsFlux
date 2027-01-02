@@ -11,7 +11,7 @@ import {
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { memo, useCallback, useMemo } from "react"
+import { memo, useMemo } from "react"
 import { Link, useLocation } from "react-router"
 
 import OfflineMark from "@/components/ui/OfflineMark"
@@ -30,6 +30,7 @@ import {
   navigationIndicator,
   RAIL_NAVIGATION_BADGE_MAX,
 } from "@/utils/source-navigation"
+import { keepOwnTab } from "@/utils/tab-navigation"
 
 // Catch up is a rail destination only. /morning is matched so the rail keeps its place during
 // the redirect.
@@ -61,10 +62,6 @@ const MediumNavigation = () => {
     () => resolveCompactNavActiveKey(location.pathname),
     [location.pathname],
   )
-
-  const handleNavigate = useCallback(() => {
-    setActiveContent(null)
-  }, [])
 
   if (!isMedium || isReaderActive || !polyglot) {
     return null
@@ -189,7 +186,10 @@ const MediumNavigation = () => {
               data-nav-key={key}
               data-testid={`medium-nav-${key}`}
               to={item.to}
-              onClick={handleNavigate}
+              onClick={(event) => {
+                keepOwnTab(event, location.pathname, item.to)
+                setActiveContent(null)
+              }}
             >
               {contents}
             </Link>

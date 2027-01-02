@@ -49,6 +49,10 @@ const useHomeEdition = ({ cardsRef, refreshArticleList }) => {
     await listLoadEnd()
   }, [refreshArticleList])
 
+  const restoreEdition = useCallback((builtAt) => {
+    builtAtRef.current = builtAt
+  }, [])
+
   const mayBeDue = useCallback(
     () => askedRef.current || isHomeEditionOld(builtAtRef.current, Date.now()),
     [],
@@ -83,7 +87,7 @@ const useHomeEdition = ({ cardsRef, refreshArticleList }) => {
     [cardsRef],
   )
 
-  return { mayBeDue, refresh, settle }
+  return { mayBeDue, refresh, restoreEdition, settle }
 }
 
 export default useHomeEdition

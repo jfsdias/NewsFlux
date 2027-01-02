@@ -43,6 +43,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import usePullToNext from "@/hooks/usePullToNext"
 import useReaderCommands from "@/hooks/useReaderCommands"
 import useReaderContinuity from "@/hooks/useReaderContinuity"
+import useReaderFragments from "@/hooks/useReaderFragments"
 import useReaderPhotoSlider from "@/hooks/useReaderPhotoSlider"
 import useReaderResizeAnchor from "@/hooks/useReaderResizeAnchor"
 import useReaderSummarySheet from "@/hooks/useReaderSummarySheet"
@@ -160,6 +161,11 @@ const ArticleDetail = forwardRef((_, ref) => {
   const immersive = immersiveReader
   const readerTint = useReaderTint(activeContent, { enabled: immersive })
   const articleRef = useRef(null)
+  const followFragment = useReaderFragments({
+    articleRef,
+    pending: isArticleBodyPending,
+    scrollRef: scrollContainerRef,
+  })
   const setArticleRef = useCallback(
     (node) => {
       articleRef.current = node
@@ -184,12 +190,13 @@ const ArticleDetail = forwardRef((_, ref) => {
   const readPresentationRef = useRef({ handled: false, key: null })
   const [enclosuresOpenState, setEnclosuresOpenState] = useState({ articleId: null, open: false })
   const [optimizedReadingKey, setOptimizedReadingKey] = useState(null)
-  const optimizedReadingScope = `${sessionRevision}:${location.key}:${activeContent.id}`
+  const visitKey = location.state?.readerVisitKey ?? location.key
+  const optimizedReadingScope = `${sessionRevision}:${visitKey}:${activeContent.id}`
   const canOptimizeReading = !isArticleBodyPending && Boolean(renderableContentHtml)
   const optimizedReading = canOptimizeReading && optimizedReadingKey === optimizedReadingScope
   const { isKeptUnread, noteFailedMark } = useKeptUnread({
     entry: activeContent,
-    visitKey: `${location.key}:${routeEntryId}`,
+    visitKey: `${visitKey}:${routeEntryId}`,
   })
 
   useEffect(() => {
@@ -472,6 +479,7 @@ const ArticleDetail = forwardRef((_, ref) => {
               maxWidth: responsiveMaxWidth,
               fontFamily: fontFamily,
             }}
+            onClick={followFragment}
           >
             {isArticleBodyPending ? (
               <div className="article-body-loading" />

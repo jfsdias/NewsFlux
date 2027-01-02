@@ -21,6 +21,7 @@ import useModalToggle from "@/hooks/useModalToggle"
 import useReadingAffinity from "@/hooks/useReadingAffinity"
 import useSourceActions from "@/hooks/useSourceActions"
 import useSourceOverlap from "@/hooks/useSourceOverlap"
+import { getKeptView, useDirectoryTabPlace } from "@/hooks/useTabPlace"
 import bookFoldState from "@/store/bookFoldState"
 import {
   dataState,
@@ -45,6 +46,7 @@ import "./SourcesPage.css"
 
 // NF-0907: the learned "Rarely opened" filter, a sibling of the health filters.
 const RARELY_OPENED_FILTER = "rarely_opened"
+const PAGE = "/sources"
 
 const FilterChip = ({ count, label, pressed, statusIcon, testId, tone, onClick }) => (
   <button
@@ -83,9 +85,18 @@ const SourcesPage = () => {
   const smartViews = useStore(smartViewsState)
   const actions = useSourceActions({ containerSelector: ".sources-page" })
 
-  const [query, setQuery] = useState("")
-  const [healthFilter, setHealthFilter] = useState(SOURCE_HEALTH_FILTERS.ALL)
-  const [attentionExpanded, setAttentionExpanded] = useState(false)
+  // Coming back to the tab, the page shows what it showed, where it was.
+  const [kept] = useState(() => getKeptView(PAGE))
+  const [query, setQuery] = useState(kept?.query ?? "")
+  const [healthFilter, setHealthFilter] = useState(kept?.healthFilter ?? SOURCE_HEALTH_FILTERS.ALL)
+  const [attentionExpanded, setAttentionExpanded] = useState(kept?.attentionExpanded ?? false)
+  const pageRef = useRef(null)
+  useDirectoryTabPlace({
+    key: PAGE,
+    scrollerRef: pageRef,
+    ready: catalog.hasSnapshot,
+    view: { query, healthFilter, attentionExpanded },
+  })
   const titleRef = useRef(null)
   const attentionHeadingRef = useRef(null)
 
@@ -239,7 +250,7 @@ const SourcesPage = () => {
   )
 
   return (
-    <div className="sources-page" data-testid="sources-page">
+    <div ref={pageRef} className="sources-page" data-testid="sources-page">
       <header className="sources-header">
         <div className="sources-title-row">
           <div className="sources-title-block">

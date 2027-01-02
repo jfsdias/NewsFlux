@@ -29,6 +29,7 @@ import { contentState } from "./store/contentState"
 import { desktopSidebarCollapsedState, toggleDesktopSidebar } from "./store/sidebarState"
 import { narrowBookState, readerDockedState } from "./store/splitViewState"
 import hideSpinner from "./utils/loading"
+import { keepOwnTabLink } from "./utils/tab-navigation"
 import {
   DESKTOP_SIDEBAR_WIDTH,
   isTouchUi,
@@ -222,6 +223,7 @@ const App = () => {
                     className="desktop-sidebar-content"
                     hidden={isDesktopSidebarCollapsed}
                     id="desktop-sidebar-navigation"
+                    onClickCapture={keepOwnTabLink}
                   >
                     {!isDesktopSidebarCollapsed && <Sidebar />}
                   </div>

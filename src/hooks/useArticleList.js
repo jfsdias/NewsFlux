@@ -62,6 +62,7 @@ import {
 import { getHomeIdentityKey } from "@/utils/home-page"
 import { getRequestErrorCategory, getSafeRequestErrorDetails } from "@/utils/safe-request-error"
 import { getSmartViewRestoredStatus, smartViewRestorationState } from "@/utils/smart-views"
+import { tabPlaces } from "@/utils/tab-place"
 import {
   createTemporalPaginationState,
   getArticleListTemporalSortProperty,
@@ -130,7 +131,7 @@ const handleResponses = (
   }
 }
 
-const useArticleList = (source, sourceId, getEntries) => {
+const useArticleList = (source, sourceId, getEntries, tabVisit) => {
   useActiveSmartViewSync()
   const contentSnapshot = useStore(contentState, {
     keys: [
@@ -208,9 +209,11 @@ const useArticleList = (source, sourceId, getEntries) => {
       pendingSmartViewState.set(null)
       return
     }
+    // A list taken back for its tab comes with its filters.
     if (
-      transition.filterDate !== content.filterDate ||
-      transition.filterString !== content.filterString
+      !tabVisit.get("resumedKey") &&
+      (transition.filterDate !== content.filterDate ||
+        transition.filterString !== content.filterString)
     ) {
       reconcileArticleListFilters(transition)
     }
@@ -222,19 +225,39 @@ const useArticleList = (source, sourceId, getEntries) => {
     sourceId,
     sessionRevision,
     location.pathname,
+    tabVisit,
   ])
 
   useLayoutEffect(() => {
-    if (currentRequestKey.current === automaticRequestKey) {
+    // A list just taken back is in the store and not yet in this render.
+    const resumedKey = tabVisit.get("resumedKey")
+    const requestKey = resumedKey
+      ? createArticleListRequestKey({
+          content: contentState.get(),
+          settings: settingsState.get(),
+          info: { from: source, id: sourceId },
+          sessionRevision,
+        })
+      : automaticRequestKey
+    if (currentRequestKey.current === requestKey) {
       return
     }
 
-    currentRequestKey.current = automaticRequestKey
+    currentRequestKey.current = requestKey
+    if (requestKey === resumedKey) {
+      // Home goes on adding to the edition it had.
+      if (source === "home") {
+        const { pageSize, showHiddenFeeds } = settingsState.get()
+        committedHomeSnapshot.current = { requestKey, sessionRevision, pageSize, showHiddenFeeds }
+      }
+      return
+    }
+    tabVisit.set({ resumedKey: null, place: null })
     setArticleListError(false)
     setArticleListErrorCategory(null)
     setLoadMoreError(false)
     setIsArticleListReady(false)
-  }, [automaticRequestKey])
+  }, [automaticRequestKey, sessionRevision, source, sourceId, tabVisit])
 
   const fetchArticleList = useCallback(async () => {
     const content = contentState.get()
@@ -260,6 +283,7 @@ const useArticleList = (source, sourceId, getEntries) => {
       return
     }
 
+    tabVisit.set({ loaded: null })
     loadingRequestKey.current = loadingKey
     const requestId = ++latestRequestId.current
     const isRequestSessionCurrent = () => requestSessionRevision === getDataSessionRevision()
@@ -358,6 +382,7 @@ const useArticleList = (source, sourceId, getEntries) => {
         },
         articleListSnapshotIdentity,
       )
+      tabVisit.set({ loaded: { requestKey, stamp: tabPlaces.stamp() } })
       if (source === "home") {
         committedHomeSnapshot.current = {
           requestKey,
@@ -459,7 +484,7 @@ const useArticleList = (source, sourceId, getEntries) => {
         setIsArticleListReady(true)
       }
     }
-  }, [getEntries, source, sourceId])
+  }, [getEntries, source, sourceId, tabVisit])
 
   useEffect(() => {
     // The existing list owner also owns Home's guarded canonical count reconciliation.
@@ -468,13 +493,20 @@ const useArticleList = (source, sourceId, getEntries) => {
   }, [automaticRequestKey, getEntries, source, sourceId])
 
   useEffect(() => {
-    void fetchArticleList()
+    const resumedKey = tabVisit.get("resumedKey")
+    // Nothing to ask for a list taken back, nor for a render from before it.
+    if (
+      !resumedKey ||
+      (currentRequestKey.current === automaticRequestKey && resumedKey !== automaticRequestKey)
+    ) {
+      void fetchArticleList()
+    }
 
     return () => {
       latestRequestId.current += 1
       loadingRequestKey.current = null
     }
-  }, [automaticRequestKey, fetchArticleList])
+  }, [automaticRequestKey, fetchArticleList, tabVisit])
 
   return { fetchArticleList }
 }

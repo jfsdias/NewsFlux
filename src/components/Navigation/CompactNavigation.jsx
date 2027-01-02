@@ -28,6 +28,7 @@ import {
 } from "@/utils/compact-navigation"
 import { OFFLINE_MARK_BARS } from "@/utils/offline-status"
 import { formatNavigationCountLabel, navigationIndicator } from "@/utils/source-navigation"
+import { tapOwnTab } from "@/utils/tab-navigation"
 
 import "./CompactNavigation.css"
 
@@ -75,11 +76,13 @@ const CompactNavigation = () => {
 
   const handleNavigate = useCallback(
     (path) => {
-      navigate(path)
-      setActiveContent(null)
+      if (!tapOwnTab(location.pathname, path)) {
+        navigate(path)
+        setActiveContent(null)
+      }
       restore()
     },
-    [navigate, restore],
+    [location.pathname, navigate, restore],
   )
 
   // A tap on the pill brings the full bar back (DESIGN.md §6.1) and does not navigate: in the

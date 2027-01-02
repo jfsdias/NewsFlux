@@ -64,6 +64,7 @@ import {
   getSearchExpandedCategoryKeys,
   getVisibleFeedSearchMatches,
 } from "@/utils/source-navigation"
+import { tapOwnTab } from "@/utils/tab-navigation"
 
 import "./Sidebar.css"
 
@@ -748,8 +749,10 @@ const Sidebar = () => {
   })
 
   const handleHomeNavigation = () => {
-    navigate("/")
-    setActiveContent(null)
+    if (!tapOwnTab(globalThis.location.pathname, "/")) {
+      navigate("/")
+      setActiveContent(null)
+    }
   }
 
   return (

@@ -1,7 +1,7 @@
 import { Button, Input, Message } from "@arco-design/web-react"
 import { IconDownload, IconEdit, IconHighlight, IconSearch } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router"
 
 import HighlightSheet from "./HighlightSheet"
@@ -10,6 +10,7 @@ import StateNotice from "@/components/ui/StateNotice"
 import TimeLabel from "@/components/ui/TimeLabel"
 import useChoicesPlace from "@/hooks/useChoicesPlace"
 import { polyglotState } from "@/hooks/useLanguage"
+import { getKeptView, useDirectoryTabPlace } from "@/hooks/useTabPlace"
 import { accountHighlightsState } from "@/store/highlightsState"
 import { PRODUCT_NAME } from "@/utils/constants"
 import { downloadFile } from "@/utils/file"
@@ -26,15 +27,12 @@ const PAGE = "/highlights"
 // A list this short is read faster than a search is typed (DESIGN.md, selectors).
 const SEARCH_FROM = 12
 
-// Coming back from a story, the list is where it was left.
-let lastScrollTop = 0
-
 const StoryGroup = ({ group: { highlights, story }, onOpen, polyglot }) => {
   const title = story.title || polyglot.t("article_card.untitled_article")
   const originalUrl = getSafeExternalUrl(story.url)
   return (
     <section className="highlights-story">
-      <h2 className="highlights-story__title">
+      <h2 className="highlights-story__title" data-tab-anchor={story.entryId ?? story.url}>
         {story.entryId ? (
           <Link state={{ returnTo: PAGE }} to={`/entry/${story.entryId}`}>
             {title}
@@ -83,7 +81,7 @@ const HighlightsPage = () => {
   const place = useChoicesPlace()
   const navigate = useNavigate()
   const pageRef = useRef(/** @type {HTMLDivElement | null} */ (null))
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState(() => getKeptView(PAGE) ?? "")
   const [opened, setOpened] = useState(
     /** @type {import("@/utils/highlights").Highlight | null} */ (null),
   )
@@ -97,16 +95,8 @@ const HighlightsPage = () => {
     }
   }, [title])
 
-  useLayoutEffect(() => {
-    const page = pageRef.current
-    if (!page) {
-      return
-    }
-    page.scrollTop = lastScrollTop
-    return () => {
-      lastScrollTop = page.scrollTop
-    }
-  }, [])
+  // Coming back, from a story or from another tab, the page is where it was left.
+  useDirectoryTabPlace({ key: PAGE, scrollerRef: pageRef, ready: true, view: query })
 
   const groups = groupHighlightsByStory(filterHighlights(highlights, query))
   const exportAll = async () => {

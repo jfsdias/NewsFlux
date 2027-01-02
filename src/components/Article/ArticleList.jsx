@@ -95,6 +95,9 @@ const ArticleList = forwardRef(
       selectedEntryIds = new Set(),
       selectionBusy = false,
       suppressEmptyState = false,
+      isBackOnTab,
+      tabSessions,
+      tabVisit,
       markAllAction,
       onToggleSelection,
       onSelectionCheckboxFocus,
@@ -186,6 +189,9 @@ const ArticleList = forwardRef(
       layout: articleListLayout,
       scopeKey: listScopeKey,
       scrollRootRef: cardsRef,
+      tabReady: hasCurrentSnapshot && isArticleListReady,
+      tabSessions,
+      tabVisit,
     })
 
     // The rows share the scroller with the header above them: virtua must know where they start,
@@ -374,7 +380,8 @@ const ArticleList = forwardRef(
             onRefresh={() => (isArticleListReady ? refreshArticleList() : undefined)}
           />
         )}
-        {continuity.canResume && (
+        {/* A list that came back to its place has nothing to resume. */}
+        {continuity.canResume && !isBackOnTab && (
           <Button data-continuity-resume className="list-resume-button" onClick={continuity.resume}>
             {polyglot.t("article_list.resume_list_position")}
           </Button>

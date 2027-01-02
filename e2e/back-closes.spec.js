@@ -1,5 +1,6 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { settle } from "./support/list-place.js"
 import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 /*
@@ -13,14 +14,43 @@ const more = (page) => page.getByRole("dialog", { name: "More", exact: true })
 const historyIndex = (page) => page.evaluate(() => history.state?.idx)
 
 // Home, then the list: Back from the list has a page of the app to go to.
-const openList = async (openApp, { width, height, settings }) => {
-  const { page, errors } = await openApp({
-    path: "/",
+// A story with a link to a note far below it.
+const withFootnotes = async (context) => {
+  const paragraphs =
+    "<p>The report describes the shoreline and the wildlife of the bay.</p>".repeat(60)
+  const content = `<p><a href="#shore-note">See the note</a> <a href="#lost">A lost note</a></p>${paragraphs}
+    <p id="shore-note">The shoreline note</p>${paragraphs}`
+  await context.route(
+    /\/v1\/(?:(?:feeds|categories)\/\d+\/)?entries(?:\/\d+)?(?:\?|$)/,
+    async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.fallback()
+        return
+      }
+      const response = await route.fetch()
+      const json = await response.json()
+      if (Array.isArray(json.entries)) {
+        json.entries = json.entries.map((entry) => ({ ...entry, content }))
+      } else if (json.id) {
+        json.content = content
+      }
+      await route.fulfill({ response, json })
+    },
+  )
+}
+
+const openList = async (openApp, { width, height, settings, footnotes }) => {
+  const { context, page, errors } = await openApp({
+    path: footnotes ? null : "/",
     width,
     height,
     touch: true,
     settings: { ...SETTINGS, ...settings },
   })
+  if (footnotes) {
+    await withFootnotes(context)
+    await page.goto("/")
+  }
   await page.locator('main a[href="/category/1"]').first().click()
   await expect(page).toHaveURL(/\/category\/1$/)
   await expect(cards(page).first()).toBeVisible()
@@ -57,6 +87,76 @@ const holdStory = async (page) => {
   await expect(menu(page)).toBeVisible()
 }
 
+// A link to a note is a step of its own: Back, a jump of two steps and Back with a sheet open go on
+// as in any story, and the app is never loaded again. Ends two steps back, on the list.
+const checkFootnote = async (page, { story, index }) => {
+  // Gone if the page is ever loaded again.
+  await page.evaluate(() => {
+    globalThis.loadedOnce = true
+  })
+  const expectNoReload = async () => {
+    expect(await page.evaluate(() => globalThis.loadedOnce)).toBe(true)
+  }
+  const link = page.getByRole("link", { name: "See the note" })
+  const note = page.locator(".article-body [id]").filter({ hasText: "The shoreline note" })
+  const scroller = page.locator(
+    ".article-content .scroll-container.adaptive-scroll-area-native, .article-content .scroll-container .simplebar-content-wrapper",
+  )
+  const scrollTop = () => scroller.evaluate((element) => element.scrollTop)
+  await link.scrollIntoViewIfNeeded()
+  const top = await scrollTop()
+  const followNote = async () => {
+    await link.tap()
+    await expect(page).toHaveURL(/#.*shore-note$/)
+    await expect(note).toBeInViewport()
+    await expect.poll(scrollTop).toBeGreaterThan(top + 900)
+    expect(await historyIndex(page)).toBe(index + 1)
+  }
+  // The reader's controls leave on the way down and come back with a move up.
+  const showControls = () =>
+    scroller.evaluate((element) => {
+      element.scrollTop -= 200
+    })
+  const expectStory = async () => {
+    await expect.poll(() => page.url()).toBe(story)
+    await expect.poll(scrollTop).toBe(top)
+    await expectNoReload()
+  }
+
+  // A note that is not in the story is no step.
+  await page.getByRole("link", { name: "A lost note" }).tap()
+  await settle(page)
+  expect(await historyIndex(page)).toBe(index)
+  await expectStory()
+
+  // Back returns to where the link was.
+  await followNote()
+  await page.goBack()
+  await expectStory()
+
+  // A long press on Back with a menu open: the menu closes and the step is undone.
+  await followNote()
+  const atNote = page.url()
+  await showControls()
+  await openMore(page)
+  await page.evaluate(() => history.go(-2))
+  await expect(more(page)).toHaveCount(0)
+  await expect.poll(() => page.url()).toBe(atNote)
+  await expectNoReload()
+
+  // Back with a menu open, after the note.
+  await page.goBack()
+  await expectStory()
+  await openMore(page)
+  await page.goBack()
+  await expect(more(page)).toHaveCount(0)
+  await expectStory()
+
+  // A long press on Back from the note: past the story, to the list.
+  await followNote()
+  await page.evaluate(() => history.go(-2))
+}
+
 for (const { width, height } of [
   { width: 420, height: 912 },
   { width: 951, height: 669 },
@@ -64,7 +164,7 @@ for (const { width, height } of [
   test(`BACK-CLOSES-1-${width}: Back closes "More actions" and stays in the story`, async ({
     openApp,
   }) => {
-    const { page, errors } = await openStory(openApp, { width, height })
+    const { page, errors } = await openStory(openApp, { width, height, footnotes: true })
     const story = page.url()
     const index = await historyIndex(page)
     await openMore(page)
@@ -79,9 +179,10 @@ for (const { width, height } of [
     expect(page.url()).toBe(story)
     await expect(page.locator(".article-title")).toBeVisible()
 
-    await page.goBack()
+    await checkFootnote(page, { story, index })
     await expect(page).toHaveURL(/\/category\/1$/)
     await expect(page.locator(".article-title")).toHaveCount(0)
+    expect(await page.evaluate(() => globalThis.loadedOnce)).toBe(true)
     expect(errors).toEqual([])
   })
 
