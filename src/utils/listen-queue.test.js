@@ -3,8 +3,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
-  createQueueRunner,
-  createRunEnd,
+  createQueueFeed,
   GUESSED_TEASER_WORDS,
   MAX_QUEUE_STORIES,
   selectQueueEntries,
@@ -42,136 +41,120 @@ test("wordCount counts whitespace-separated words of plain text", () => {
   assert.equal(GUESSED_TEASER_WORDS, 120)
 })
 
-test("the runner prepares and adds one story at a time, in order", async () => {
+/** A phone's queue that only counts, with the steps of the feed in order. */
+const makeFeed = ({ prepare, ...options } = {}) => {
   const events = []
-  const runner = createQueueRunner({
+  const phone = { queue: 0, run: 7 }
+  const feed = createQueueFeed({
+    run: phone.run,
     prepare: async (current) => {
       events.push(`prepare:${current.id}`)
       await Promise.resolve()
-      return { entryId: current.id }
+      return prepare ? prepare(current) : { entryId: current.id }
     },
-    addItem: async (item) => {
+    add: async (item, run) => {
       events.push(`add:${item.entryId}`)
       await Promise.resolve()
+      if (run !== phone.run) {
+        return { added: 0, queue: phone.queue, run: phone.run }
+      }
+      phone.queue += 1
+      return { added: 1, queue: phone.queue, run: phone.run }
     },
+    ...options,
   })
-  const run = runner.enqueue([entry(1), entry(2), entry(3)])
-  await run.done
-  // Preparation of the second story starts only after the first was added: never 30 at once.
+  return { events, feed, phone }
+}
+
+test("stories are prepared and added one at a time, in order, also those of two taps", async () => {
+  const { events, feed } = makeFeed()
+  const first = feed.enqueue([entry(1), entry(2)])
+  const second = feed.enqueue([entry(3)])
+  // Known at the tap, so that the same story is not taken twice.
+  assert.deepEqual([...feed.waiting], [1, 2, 3])
+  assert.deepEqual(await second.done, { added: 1, cut: false })
+  assert.deepEqual(await first.done, { added: 2, cut: false })
   assert.deepEqual(events, ["prepare:1", "add:1", "prepare:2", "add:2", "prepare:3", "add:3"])
-  assert.equal(run.added, 3)
+  assert.equal(feed.waiting.size, 0)
+  assert.equal(feed.isOver(), false)
 })
 
-test("a story that prepares to nothing is not added", async () => {
-  const added = []
-  const runner = createQueueRunner({
-    prepare: async (current) => (current.id === 2 ? null : { entryId: current.id }),
-    addItem: async (item) => {
-      added.push(item.entryId)
-    },
+test("a story that prepares to nothing, or is refused on its own, does not end the others", async () => {
+  const { events, feed } = makeFeed({
+    prepare: ({ id }) => (id === 2 ? null : { entryId: id }),
   })
-  const run = runner.enqueue([entry(1), entry(2), entry(3)])
-  await run.done
-  assert.deepEqual(added, [1, 3])
-  assert.equal(run.added, 2)
+  assert.deepEqual(await feed.enqueue([entry(1), entry(2), entry(3)]).done, {
+    added: 2,
+    cut: false,
+  })
+  assert.deepEqual(
+    events.filter((event) => event.startsWith("add:")),
+    ["add:1", "add:3"],
+  )
+  const full = makeFeed({ add: async (_item, run) => ({ added: 0, queue: 30, run }) })
+  assert.deepEqual(await full.feed.enqueue([entry(1), entry(2)]).done, { added: 0, cut: false })
+  assert.equal(full.feed.isOver(), false)
 })
 
-test("a run that ended prepares and adds nothing more", async () => {
-  const events = []
-  let ended = false
-  const runner = createQueueRunner({
-    prepare: async (current) => {
-      events.push(`prepare:${current.id}`)
-      await Promise.resolve()
-      return { entryId: current.id }
-    },
-    addItem: async (item) => {
-      events.push(`add:${item.entryId}`)
-      ended = true // the player stopped while the first story was being handed over
-      await Promise.resolve()
-    },
-  })
-  const run = runner.enqueue([entry(1), entry(2), entry(3)], () => ended)
-  await run.done
-  assert.deepEqual(events, ["prepare:1", "add:1"])
-  assert.equal(run.added, 1)
-})
-
-test("runs wait for the one before them", async () => {
-  const events = []
-  const runner = createQueueRunner({
-    prepare: async (current) => {
-      events.push(`prepare:${current.id}`)
-      await new Promise((resolve) => setTimeout(resolve, current.id === 1 ? 10 : 0))
-      return { entryId: current.id }
-    },
-    addItem: async (item) => {
-      events.push(`add:${item.entryId}`)
-    },
-  })
-  const first = runner.enqueue([entry(1)])
-  const second = runner.enqueue([entry(2)])
-  await Promise.all([first.done, second.done])
+test("a queue that was stopped or replaced gets one refused story and no more", async () => {
+  const { events, feed, phone } = makeFeed()
+  const first = feed.enqueue([entry(1), entry(2), entry(3), entry(4)])
+  const second = feed.enqueue([entry(5)])
+  await first.first
+  phone.run += 1
+  assert.deepEqual(await first.done, { added: 1, cut: true })
+  // Nor the stories of a later tap: they were meant for the same queue.
+  assert.deepEqual(await second.done, { added: 0, cut: true })
   assert.deepEqual(events, ["prepare:1", "add:1", "prepare:2", "add:2"])
+  assert.equal(feed.isOver(), true)
+  assert.equal(feed.waiting.size, 0)
 })
 
-test("a run that throws does not end the next one", async () => {
-  const events = []
-  const runner = createQueueRunner({
-    prepare: async (current) => {
-      if (current.id === 1) {
+test("a phone that does not let the reading start is asked once, and that is not a stop", async () => {
+  let asked = 0
+  const { feed } = makeFeed({
+    add: async (_item, run) => {
+      asked += 1
+      return { added: 0, queue: 0, run }
+    },
+  })
+  assert.deepEqual(await feed.enqueue([entry(1), entry(2)]).done, { added: 0, cut: false })
+  assert.equal(asked, 1)
+  assert.equal(feed.isOver(), true)
+  // No answer at all is the same.
+  const silent = makeFeed({ add: async () => null })
+  assert.deepEqual(await silent.feed.enqueue([entry(1), entry(2)]).done, { added: 0, cut: false })
+  assert.equal(silent.feed.isOver(), true)
+})
+
+test("the end of the session ends the way to the queue before the next add", async () => {
+  let ended = false
+  const { events, feed } = makeFeed({
+    isSessionEnded: () => ended,
+    prepare: ({ id }) => {
+      ended = id === 2
+      return { entryId: id }
+    },
+  })
+  assert.deepEqual(await feed.enqueue([entry(1), entry(2), entry(3)]).done, {
+    added: 1,
+    cut: true,
+  })
+  assert.deepEqual(events, ["prepare:1", "add:1", "prepare:2"])
+})
+
+test("a preparation that throws leaves out its story only", async () => {
+  const { feed } = makeFeed({
+    prepare: ({ id }) => {
+      if (id === 1) {
         throw new Error("boom")
       }
-      events.push(`prepare:${current.id}`)
-      return { entryId: current.id }
-    },
-    addItem: async (item) => {
-      events.push(`add:${item.entryId}`)
+      return { entryId: id }
     },
   })
-  const first = runner.enqueue([entry(1)])
-  await first.done // a throwing run resolves, it does not reject the chain for good
-  const second = runner.enqueue([entry(2)])
-  await second.done
-  // The second run still ran, although the first one threw.
-  assert.deepEqual(events, ["prepare:2", "add:2"])
-  assert.equal(second.added, 1)
-})
-
-test("the run-end rule: idle alone does not end a run that began idle (the service is still starting)", () => {
-  let status = "idle"
-  const end = createRunEnd({ wasIdle: true, getStatus: () => status, isSessionEnded: () => false })
-  // speechAdd answers {added: 1, queue: n} while speechState keeps idle: all five go in.
-  for (let index = 1; index <= 5; index += 1) {
-    assert.equal(end({ added: 1, queue: index }), false, `add ${index} while idle`)
-  }
-  // Once a state other than idle was seen, idle ends the run (the player stopped).
-  status = "playing"
-  assert.equal(end({ added: 1, queue: 5 }), false)
-  status = "idle"
-  assert.equal(end({ added: 1, queue: 5 }), true)
-})
-
-test("the run-end rule: an add whose answer says the queue is empty ends the run at once", () => {
-  const end = createRunEnd({ wasIdle: true, getStatus: () => "idle", isSessionEnded: () => false })
-  assert.equal(end(null), false)
-  // The system refused to start, or the player stopped: asked once, not per story.
-  assert.equal(end({ added: 0, queue: 0 }), true)
-})
-
-test("the run-end rule: a player that was not idle when the run began ends on idle; the session ends it too", () => {
-  let status = "playing"
-  let sessionEnded = false
-  const end = createRunEnd({
-    wasIdle: false,
-    getStatus: () => status,
-    isSessionEnded: () => sessionEnded,
-  })
-  assert.equal(end({ added: 1, queue: 3 }), false) // playing: the run goes on
-  status = "idle" // the player stopped after it was heard
-  assert.equal(end({ added: 1, queue: 3 }), true)
-
-  status = "playing"
-  sessionEnded = true // sign-out or another account
-  assert.equal(end({ added: 1, queue: 3 }), true)
+  const first = feed.enqueue([entry(1), entry(3)])
+  const second = feed.enqueue([entry(2)])
+  assert.deepEqual(await first.done, { added: 1, cut: false })
+  assert.deepEqual(await second.done, { added: 1, cut: false })
+  assert.equal(feed.waiting.size, 0)
 })

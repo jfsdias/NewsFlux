@@ -8,8 +8,7 @@ import { catalogFeedsByIdState } from "@/store/dataState"
 import { nativeSpeechState } from "@/store/nativeAppState"
 import { getEntryMutationSessionRevision } from "@/utils/entry-mutation-state"
 import {
-  createQueueRunner,
-  createRunEnd,
+  createQueueFeed,
   GUESSED_TEASER_WORDS,
   MAX_QUEUE_STORIES,
   selectQueueEntries,
@@ -21,8 +20,8 @@ import { htmlToText, toSpeechItem } from "@/utils/speech-items"
  * Queuing stories for the phone's player (docs/native-bridge.md). The queue itself lives in the
  * app; here the stories are prepared — the full text fetched when the source always gets it and
  * the story was not fetched yet — and handed over one at a time, so 30 queued stories never cause
- * 30 requests at once. A run ends when the player stops or is closed by the system, or when the
- * session changes (sign-out, another account).
+ * 30 requests at once. The phone numbers its queues and refuses a story meant for one that was
+ * stopped or replaced; a change of session (sign-out, another account) ends it here too.
  */
 
 /** The menus that queue stories appear only when the app knows the queue methods. */
@@ -81,74 +80,92 @@ const prepareEntry = async (entry) => {
   return item.chunks.length > 0 ? item : null
 }
 
-/** The answer of the last speechAdd of the run in progress (runs never overlap: they chain). */
-let lastAddAnswer = null
-
-const addItem = async (item) => {
-  const result = await callNative("speechAdd", { items: [item] })
-  lastAddAnswer = result
-  // The state event is followed by sync.js in the app; here it is asked once, so a stop right
-  // after the add is seen at once.
+const addItem = async (item, run) => {
+  const answer = await callNative("speechAdd", { items: [item], run })
+  // The app's events move the bar too (sync.js); asked here, it follows at once.
   await syncSpeechState()
-  return (result?.added ?? 1) > 0
+  return answer
 }
 
-const runner = createQueueRunner({ addItem, prepare: prepareEntry })
+/** How long a tap may go without an answer: a full text being fetched can take longer. */
+const ANSWER_MS = 1000
+
+/** The phone did not let the reading start, or no story had text. After a stop, nothing is said. */
+const sayNothingRead = async (done) => {
+  const { added, cut } = await done
+  if (added === 0 && !cut) {
+    Message.info(polyglotState.get().polyglot.t("listen.nothing_readable"))
+  }
+}
+
+/** The stories on their way to the phone's present queue; another queue gets another one. */
+let feed = /** @type {ReturnType<typeof createQueueFeed> | null} */ (null)
+
+const feedOf = (run) => {
+  let present = feed
+  if (!present || present.run !== run || present.isOver()) {
+    const sessionRevision = getEntryMutationSessionRevision()
+    present = createQueueFeed({
+      add: addItem,
+      isSessionEnded: () => getEntryMutationSessionRevision() !== sessionRevision,
+      prepare: prepareEntry,
+      run,
+    })
+    feed = present
+  }
+  return present
+}
 
 /**
  * Queues stories in the order given, at most 30 in all — the limit counts what is in the queue
- * already — skipping the ones already in the queue. When the player was idle and reading begins,
- * its bar is the answer and no message is shown; every other tap gets a passing message.
+ * and on its way to it — skipping the ones already there. It answers as soon as the stories are
+ * accepted; `done` is for who needs the end. When nothing was being read, the player's bar is the
+ * answer, and a passing message comes only if it takes longer; every other tap gets one at once.
  *
  * @param {Array<{ id?: unknown }>} entries
- * @returns {Promise<{ added: number, started: boolean }>}
+ * @returns {Promise<{ accepted: number, done: Promise<unknown> }>}
  */
 export const queueStories = async (entries) => {
-  const { polyglot } = polyglotState.get()
+  const nothing = { accepted: 0, done: Promise.resolve() }
   if (!canListenQueue() || !Array.isArray(entries) || entries.length === 0) {
-    return { added: 0, started: false }
+    return nothing
   }
-  const queueAnswer = await callNative("speechQueue")
-  const known = new Set((queueAnswer?.queue ?? []).map((row) => Number(row?.entryId)))
-  const limit = Math.max(MAX_QUEUE_STORIES - known.size, 0)
-  const selected = selectQueueEntries(entries, { knownEntryIds: known, limit })
+  const { polyglot } = polyglotState.get()
+  const present = await callNative("speechQueue")
+  if (!present) {
+    Message.info(polyglot.t("listen.nothing_readable"))
+    return nothing
+  }
+  const way = feedOf(present.run)
+  const isQuiet = present.queue.length === 0 && way.waiting.size === 0
+  const known = new Set([...present.queue.map((row) => Number(row.entryId)), ...way.waiting])
+  const offered = selectQueueEntries(entries, {
+    knownEntryIds: known,
+    limit: Number.MAX_SAFE_INTEGER,
+  })
+  const selected = offered.slice(0, Math.max(MAX_QUEUE_STORIES - known.size, 0))
   if (selected.length === 0) {
     // No tap without an answer: everything offered is in the queue already, or it is full.
     Message.info(
-      known.size >= MAX_QUEUE_STORIES
+      offered.length > 0
         ? polyglot.t("listen.queue_full", { smart_count: MAX_QUEUE_STORIES })
         : polyglot.t("listen.already_queued"),
     )
-    return { added: 0, started: false }
+    return nothing
   }
-  // Were stories left out because the limit cut the choice?
-  const cutByLimit =
-    selectQueueEntries(entries, { knownEntryIds: known, limit: Number.MAX_SAFE_INTEGER }).length >
-    selected.length
-  const wasIdle = nativeSpeechState.get().status === "idle"
-  const sessionRevision = getEntryMutationSessionRevision()
-  const endRule = createRunEnd({
-    wasIdle,
-    getStatus: () => nativeSpeechState.get().status,
-    isSessionEnded: () => getEntryMutationSessionRevision() !== sessionRevision,
-  })
-  lastAddAnswer = null
-  const run = runner.enqueue(selected, () => endRule(lastAddAnswer))
-  await run.done
-  // Reading began when the player was idle and at least one story was added; the state is not
-  // looked at for it (while the phone's service starts, it still says idle).
-  const started = wasIdle && run.added > 0
-  if (run.added > 0) {
-    if (!started) {
-      Message.success(
-        polyglot.t(cutByLimit ? "listen.added_queue_full" : "listen.added", {
-          smart_count: run.added,
-        }),
-      )
-    }
+  const { done, first } = way.enqueue(selected)
+  const sayAdded = () =>
+    Message.success(
+      polyglot.t(selected.length < offered.length ? "listen.added_queue_full" : "listen.added", {
+        smart_count: selected.length,
+      }),
+    )
+  if (isQuiet) {
+    const timer = setTimeout(sayAdded, ANSWER_MS)
+    void first.then(() => clearTimeout(timer))
   } else {
-    // Nothing could be read aloud (the system refused to start, or no story had text).
-    Message.info(polyglot.t("listen.nothing_readable"))
+    sayAdded()
   }
-  return { added: run.added, started }
+  void sayNothingRead(done)
+  return { accepted: selected.length, done }
 }

@@ -238,7 +238,7 @@ const Content = ({
     const result = await queueStories(
       getSelectedArticles(selection.selectedIds, displayedEntriesState.get()),
     )
-    if (result.added > 0) {
+    if (result.accepted > 0) {
       selection.exitSelectionMode({
         restoreFocus: !contentState.get().activeContent,
       })

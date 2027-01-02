@@ -874,6 +874,23 @@ final class SpeechQueueTests: XCTestCase {
         XCTAssertEqual(SpeechQueue.maxItems, 30)
     }
 
+    /// The reader queues stories without their language: the voice follows what the text says.
+    func testAQueuedStoryGetsTheLanguageOfItsText() {
+        func story(_ texts: [String], lang: String = "") -> SpeechItem {
+            SpeechItem(
+                entryId: 1, title: texts[0], source: "", image: "", lang: lang,
+                chunks: texts.enumerated().map { .init(text: $1, block: $0) })
+        }
+        let portuguese = story(["O governo anunciou novas medidas", "A decisão foi publicada nesta terça-feira em Brasília."])
+        XCTAssertEqual(SpeechBuilder.spoken(portuguese).lang, "pt")
+        XCTAssertEqual(SpeechBuilder.spoken(portuguese).chunks, portuguese.chunks)
+        let english = story(["The government announced new measures", "The decision was published on Tuesday in London."])
+        XCTAssertEqual(SpeechBuilder.spoken(english).lang, "en")
+        // A language already given is kept; a text that says nothing leaves it to the phone.
+        XCTAssertEqual(SpeechBuilder.spoken(story(["The decision was published on Tuesday."], lang: "pt-BR")).lang, "pt-BR")
+        XCTAssertEqual(SpeechBuilder.spoken(story(["123"])).lang, "")
+    }
+
     func testRemoveTheCurrentGivesWayToTheNext() {
         var queue = SpeechQueue(items: [item(1), item(2, blocks: [0, 1, 2]), item(3)], index: 1)
         queue.chunk = 2

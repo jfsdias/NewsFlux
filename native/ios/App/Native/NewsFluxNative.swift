@@ -263,18 +263,22 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func speechAdd(_ call: CAPPluginCall) {
-        struct Request: Decodable { var items: [SpeechItem] }
+        struct Request: Decodable {
+            var items: [SpeechItem]
+            var run: Int?
+        }
         guard let request: Request = decode(call), !request.items.isEmpty, request.items.count <= 100 else {
             return invalid(call)
         }
         Task { @MainActor in
-            let added = await Speaker.shared.add(request.items)
-            call.resolve(["added": added, "queue": Speaker.shared.queueData().count])
+            let speaker = Speaker.shared
+            let added = await speaker.add(request.items, of: request.run)
+            call.resolve(["added": added, "queue": speaker.queueData().count, "run": speaker.run])
         }
     }
 
     @objc func speechRemove(_ call: CAPPluginCall) {
-        guard let entryId = call.getInt("entryId") else { return invalid(call) }
+        guard let entryId = call.getInt("entryId"), entryId > 0 else { return invalid(call) }
         Task { @MainActor in
             call.resolve(["removed": Speaker.shared.remove(entryId: entryId)])
         }
@@ -282,7 +286,7 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
 
     @objc func speechQueue(_ call: CAPPluginCall) {
         Task { @MainActor in
-            call.resolve(["queue": Speaker.shared.queueData()])
+            call.resolve(["queue": Speaker.shared.queueData(), "run": Speaker.shared.run])
         }
     }
 

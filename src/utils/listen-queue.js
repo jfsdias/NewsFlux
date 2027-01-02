@@ -51,73 +51,88 @@ export const selectQueueEntries = (
 }
 
 /**
- * Hands the queued stories over one at a time: `prepare` may fetch a full text, so it is awaited
- * before the next story is even looked at, and `addItem` is awaited before the next preparation.
- * A run ends when `isEnded(addedSoFar)` says so — the player stopped, the account changed — and
- * the stories still waiting are then neither prepared nor added.
+ * The way of stories into one queue of the phone, which `run` names: the phone gives its queue
+ * another number when it is replaced or stopped, and refuses a story sent with an old one. So the
+ * phone alone says when a queue is over; nothing is guessed from the state of its player.
  *
- * @param {{ prepare: (entry: object) => Promise<object | null>, addItem: (item: object) => Promise<unknown> }} handlers
+ * Stories are handed over one at a time, also those of several taps: `prepare` may fetch a full
+ * text, so it is awaited before the next story is even looked at, and `add` is awaited before the
+ * next preparation.
+ *
+ * @param {{
+ *   run: number,
+ *   prepare: (entry: object) => Promise<object | null>,
+ *   add: (item: object, run: number) => Promise<{ added: number, queue: number, run: number } | null>,
+ *   isSessionEnded?: () => boolean,
+ * }} options
  */
-export const createQueueRunner = ({ addItem, prepare }) => {
-  let chain = Promise.resolve()
-  /**
-   * @param {object[]} entries already selected (order and limit applied)
-   * @param {(added: number) => boolean} [isEnded]
-   * @returns {{ added: number, cancelled: boolean, done: Promise<void> }}
-   */
-  const enqueue = (entries, isEnded = () => false) => {
-    const run = { added: 0, cancelled: false, done: Promise.resolve() }
-    const step = async () => {
-      for (const entry of entries) {
-        if (run.cancelled || isEnded(run.added)) {
-          return
-        }
-        const item = await prepare(entry)
-        if (run.cancelled || isEnded(run.added)) {
-          return
-        }
-        if (!item) {
-          continue
-        }
-        // addItem may refuse the story (the queue is full): only a handed-over story counts.
-        if ((await addItem(item)) !== false) {
-          run.added += 1
+export const createQueueFeed = ({ add, isSessionEnded = () => false, prepare, run }) => {
+  /** The stories accepted and not handed over yet. */
+  const waiting = new Set()
+  let over = false
+  let chain = /** @type {Promise<unknown>} */ (Promise.resolve())
+
+  const isOver = () => over || isSessionEnded()
+
+  // A story that cannot be prepared is left out; the others go on.
+  const readable = async (entry) => {
+    try {
+      return await prepare(entry)
+    } catch {
+      return null
+    }
+  }
+
+  const deliver = async (entries, heard) => {
+    let added = 0
+    for (const entry of entries) {
+      const item = isOver() ? null : await readable(entry)
+      if (isOver()) {
+        return { added, cut: true }
+      }
+      if (item) {
+        const answer = await add(item, run)
+        if (answer && answer.added > 0) {
+          added += 1
+          heard()
+        } else if (!answer || answer.run !== run || answer.queue === 0) {
+          // Another queue, or the phone did not let the reading start: nothing more goes in.
+          over = true
+          return { added, cut: answer ? answer.run !== run : false }
         }
       }
+      waiting.delete(Number(entry.id))
     }
-    // A throwing run must not poison the chain: done always resolves, so the next run still runs.
-    run.done = chain.then(step).catch(() => {})
-    chain = run.done
-    return run
+    return { added, cut: false }
   }
-  return { enqueue }
-}
 
-/**
- * When a queue run ends, as a pure rule. It ends when the answer of the last add says the queue
- * is empty (`queue: 0`: the system refused to start the player, or the player stopped), or when
- * the player's state is `idle` after a state other than `idle` was seen since the run began (or
- * the player was not idle when it began), or when the session ended (sign-out, another account).
- * The state alone is not enough: while the phone's service is still starting, `speechState` says
- * `idle` although the queue is filling up.
- *
- * @param {{ wasIdle: boolean, getStatus: () => string, isSessionEnded: () => boolean }} options
- * @returns {(addAnswer: { queue?: number } | null) => boolean} called with the answer of the
- *   last add (null before the first one)
- */
-export const createRunEnd = ({ wasIdle, getStatus, isSessionEnded }) => {
-  let heard = !wasIdle
-  return (addAnswer) => {
-    if (addAnswer != null && Number(addAnswer.queue) === 0) {
-      return true
+  /**
+   * @param {Array<{ id?: unknown }>} entries already selected (order and limit applied)
+   * @returns {{ first: Promise<unknown>, done: Promise<{ added: number, cut: boolean }> }} `first`
+   *   settles when the first story is in the queue, or with `done`; `cut` says that the queue
+   *   ended before all of them were in, by the reader's own hand or with the session
+   */
+  const enqueue = (entries) => {
+    const ids = entries.map(({ id }) => Number(id))
+    for (const id of ids) {
+      waiting.add(id)
     }
-    if (isSessionEnded()) {
-      return true
-    }
-    const idle = getStatus() === "idle"
-    if (!idle) {
-      heard = true
-    }
-    return idle && heard
+    /** @type {(value?: unknown) => void} */
+    let heard
+    const first = new Promise((resolve) => {
+      heard = resolve
+    })
+    const done = chain
+      .then(() => deliver(entries, heard))
+      .finally(() => {
+        for (const id of ids) {
+          waiting.delete(id)
+        }
+        heard()
+      })
+    chain = done
+    return { done, first }
   }
+
+  return { enqueue, isOver, run, waiting }
 }

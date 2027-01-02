@@ -36,6 +36,7 @@ import io.github.jfsdias.newsflux.core.Credentials
 import io.github.jfsdias.newsflux.core.SourceStories
 import io.github.jfsdias.newsflux.core.SpeechItems
 import io.github.jfsdias.newsflux.core.SpeechNav
+import io.github.jfsdias.newsflux.core.SpeechRequest
 import io.github.jfsdias.newsflux.core.SpeechState
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.core.Story
@@ -74,14 +75,13 @@ class ListenService : MediaLibraryService() {
                 .build()
                 .apply { setSmallIcon(R.drawable.ic_stat_newsflux) },
         )
-        player = TtsPlayer(this, ::find, ::changed)
+        player = TtsPlayer(this, ::find, ::changed, Listen::cut)
         session = MediaLibrarySession.Builder(this, player, Library())
             .setSessionActivity(openReader())
             .setMediaButtonPreferences(buttons(1f))
             .build()
         // Started without a controller (widget, tile, notification): Media3 must know the session.
         addSession(session)
-        Listen.player = player
         ContextCompat.registerReceiver(
             this, unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED,
         )
@@ -96,7 +96,10 @@ class ListenService : MediaLibraryService() {
         ServiceCompat.startForeground(this, NOTIFICATION, starting(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         when {
             action == ACTION_PLAY -> play(Listen.take())
-            !player.hasQueue -> play(upNext()?.let { Listen.Request(it, null) })
+            !player.hasQueue -> {
+                Listen.cut()
+                play(upNext()?.let { SpeechRequest(it, null) })
+            }
             player.playWhenReady -> player.pause()
             else -> player.play()
         }
@@ -104,7 +107,7 @@ class ListenService : MediaLibraryService() {
         return START_NOT_STICKY
     }
 
-    private fun play(request: Listen.Request?) {
+    private fun play(request: SpeechRequest?) {
         if (request == null) return
         player.load(request)
         player.play()
@@ -122,7 +125,8 @@ class ListenService : MediaLibraryService() {
     override fun onDestroy() {
         unregisterReceiver(unplugged)
         searchScope.cancel()
-        Listen.player = null
+        if (player.hasQueue) Listen.cut()
+        if (Listen.player === player) Listen.player = null
         Listen.changed(this, SpeechState.IDLE)
         player.release()
         session.release()
@@ -131,6 +135,8 @@ class ListenService : MediaLibraryService() {
 
     private fun changed(state: SpeechState) {
         if (state.rate != Listen.state.rate) session.setMediaButtonPreferences(buttons(state.rate))
+        // Without a queue this service is on its way out: a story that comes now starts it again.
+        Listen.player = player.takeIf { it.hasQueue }
         Listen.changed(this, state)
         if (state.status == "idle") end()
     }

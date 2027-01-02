@@ -104,7 +104,8 @@ const ListenBarBody = ({ activeContent, state }) => {
         </button>
         {button(t("stop"), IconClose, () => void callNative("speechStop"))}
       </div>
-      {queueOpen && <ListenQueueSheet onClose={() => setQueueOpen(false)} />}
+      {/* Always here, so that the focus comes back to the title when it closes. */}
+      <ListenQueueSheet visible={queueOpen} onClose={() => setQueueOpen(false)} />
     </section>
   )
 }

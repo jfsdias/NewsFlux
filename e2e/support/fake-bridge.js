@@ -11,6 +11,8 @@ export const installFakeBridge = (context) =>
     const fake = {
       calls: [],
       queue: [],
+      // The queue's number: another one when it is replaced or stopped.
+      run: 1,
       state: {
         status: "idle",
         entryId: null,
@@ -47,6 +49,7 @@ export const installFakeBridge = (context) =>
       removeListener: async () => {},
       speechStart: async ({ items, itemIndex = 0, chunk = 0, rate = 1 }) => {
         fake.calls.push(["speechStart", items.map((item) => item.entryId)])
+        fake.run += 1
         fake.queue = items.filter((item) => item.chunks.length > 0)
         fake.state.itemIndex = Math.min(Math.max(itemIndex, 0), Math.max(fake.queue.length - 1, 0))
         fake.state.chunk = chunk
@@ -57,8 +60,12 @@ export const installFakeBridge = (context) =>
         applyCurrent()
         emit()
       },
-      speechAdd: async ({ items }) => {
+      speechAdd: async ({ items, run }) => {
         let added = 0
+        if (run !== undefined && run !== fake.run) {
+          fake.calls.push(["speechAdd", items.map((item) => item.entryId), added])
+          return { added, queue: fake.queue.length, run: fake.run }
+        }
         for (const item of items) {
           if (
             item.chunks.length > 0 &&
@@ -77,7 +84,7 @@ export const installFakeBridge = (context) =>
         }
         applyCurrent()
         emit()
-        return { added, queue: fake.queue.length }
+        return { added, queue: fake.queue.length, run: fake.run }
       },
       speechRemove: async ({ entryId }) => {
         const position = fake.queue.findIndex((row) => row.entryId === entryId)
@@ -89,7 +96,9 @@ export const installFakeBridge = (context) =>
         fake.queue.splice(position, 1)
         fake.calls.push(["speechRemove", entryId])
         if ((wasCurrent && wasLast) || fake.queue.length === 0) {
-          // The one being read, and the last: with none after it the player stops, as on the phones.
+          // The one being read, and the last: with none after it the player stops and its queue is
+          // gone, as on the phones.
+          fake.queue = []
           Object.assign(fake.state, {
             status: "idle",
             entryId: null,
@@ -113,6 +122,7 @@ export const installFakeBridge = (context) =>
         fake.calls.push(["speechQueue"])
         return {
           queue: fake.queue.map(({ entryId, title, source }) => ({ entryId, title, source })),
+          run: fake.run,
         }
       },
       speechState: async () => {
@@ -135,6 +145,7 @@ export const installFakeBridge = (context) =>
       },
       speechStop: async () => {
         fake.calls.push(["speechStop"])
+        fake.run += 1
         fake.queue = []
         Object.assign(fake.state, {
           status: "idle",

@@ -40,6 +40,11 @@ final class Speaker: NSObject {
     /// Changes with every start, pause and stop, so that an audio session that opens late plays nothing.
     private var turn = 0
     private var opening = false
+    /// Names the queue. Another number when it is replaced, stopped or fails; the end of the last story keeps
+    /// it: a story of the same tap that is ready only after it goes on from there.
+    private(set) var run = 1
+    /// When the voice began the current sentences: a story added meanwhile must not set the progress back.
+    private var spokenSince = Date()
 
     /// Opening the audio session and the list of voices can take seconds: never on the main queue.
     private static let audio = DispatchQueue(label: "newsflux.audio", qos: .userInitiated)
@@ -68,8 +73,9 @@ final class Speaker: NSObject {
 
     @discardableResult
     func start(_ items: [SpeechItem], itemIndex: Int = 0, chunk: Int = 0, rate: Double? = nil) async -> Bool {
-        let next = SpeechQueue(items: items, index: itemIndex, chunk: chunk)
+        let next = SpeechQueue(items: items.map(SpeechBuilder.spoken), index: itemIndex, chunk: chunk)
         guard next.item != nil else { return false }
+        run += 1
         if let rate { self.rate = Self.clamp(rate) }
         halt()
         queue = next
@@ -77,15 +83,14 @@ final class Speaker: NSObject {
     }
 
     /// Puts stories at the end of the queue without touching the one being read; idle, the first
-    /// one starts reading. Returns how many were appended.
-    func add(_ items: [SpeechItem]) async -> Int {
+    /// one starts reading. With `of`, only if the queue is still that one. Returns how many were appended.
+    func add(_ items: [SpeechItem], of: Int? = nil) async -> Int {
+        guard of == nil || of == run else { return 0 }
+        let added = queue.append(items.map(SpeechBuilder.spoken))
         if status == .idle {
-            var pending = SpeechQueue(items: [])
-            let added = pending.append(items)
             guard added > 0 else { return 0 }
-            return await start(pending.items) ? added : 0
+            return await play() ? added : 0
         }
-        let added = queue.append(items)
         if added > 0 {
             // A story in another language must not be read with the default voice: load the
             // voices of the languages that are missing, off the main queue as open does.
@@ -131,7 +136,8 @@ final class Speaker: NSObject {
             finish()
             return false
         }
-        voices = opened.voices
+        // Merged: the voice of a story added while the session opened may be here already.
+        voices.merge(opened.voices) { _, new in new }
         prepareControls()
         speak()
         return true
@@ -150,10 +156,11 @@ final class Speaker: NSObject {
     /// Goes on from the start of the sentence being read, which is easier to follow.
     func resume() {
         guard status == .paused else { return }
-        Task { _ = await play() }
+        Task { if !(await play()) { run += 1 } }
     }
 
     func stop() {
+        run += 1
         guard status != .idle else { return }
         halt()
         finish()
@@ -199,6 +206,7 @@ final class Speaker: NSObject {
         utterance.rate = Self.engineRate(rate)
         utterance.postUtteranceDelay = queue.endsBlock ? 0.35 : 0.05
         current = utterance
+        spokenSince = Date()
         synthesizer.speak(utterance)
         publish()
     }
@@ -265,12 +273,13 @@ final class Speaker: NSObject {
     private func publish() {
         onChange?(state)
         guard let item = queue.item, status != .idle else { return }
+        let heard = current == nil ? 0 : min(Date().timeIntervalSince(spokenSince), queue.chunkSeconds(rate: rate))
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: item.title,
             MPMediaItemPropertyArtist: item.source,
             MPMediaItemPropertyAlbumTitle: "NewsFlux",
             MPMediaItemPropertyPlaybackDuration: queue.seconds(rate: rate),
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: queue.elapsed(rate: rate),
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: queue.elapsed(rate: rate) + heard,
             MPNowPlayingInfoPropertyPlaybackRate: status == .playing ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
             MPNowPlayingInfoPropertyPlaybackQueueIndex: queue.index,

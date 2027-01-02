@@ -173,8 +173,15 @@ test("SHARE-SELECTED-1-420: the stories tapped go to the share sheet in the orde
   // Reading began, so the bar is the answer: no passing message.
   await expect(page.getByText("Added to listening")).toHaveCount(0)
 
-  await page.getByTestId("listen-bar-title").tap()
   const queueSheet = page.getByTestId("listen-queue")
+  // Closed by the keyboard, the sheet gives the focus back to the title that opened it.
+  await page.getByTestId("listen-bar-title").press("Enter")
+  await expect(queueSheet).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(queueSheet).toHaveCount(0)
+  await expect(page.getByTestId("listen-bar-title")).toBeFocused()
+
+  await page.getByTestId("listen-bar-title").tap()
   await expect(queueSheet).toBeVisible()
   await expect(queueSheet.locator(".listen-queue-row")).toHaveCount(2)
   await expect(queueSheet.locator(".listen-queue-row--current")).toHaveCount(1)
@@ -206,6 +213,8 @@ test("SHARE-SELECTED-1-420: the stories tapped go to the share sheet in the orde
   // sheet is not.
   await page.keyboard.press("Escape")
   await expect(queueSheet).toHaveCount(0)
+  // One story is left, so the title is its link now: the focus goes there.
+  await expect(page.locator(".listen-bar__title")).toBeFocused()
   const added = await cardAt(page, 2)
   await cardActions(page, 2).tap()
   await page.getByRole("menuitem", { name: "Add to listening" }).tap()

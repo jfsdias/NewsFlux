@@ -92,6 +92,7 @@ struct SpeechQueue {
 
     func seconds(rate: Double) -> Double { length(item?.chunks[...] ?? [], rate) }
     func elapsed(rate: Double) -> Double { length(item?.chunks[..<chunk] ?? [], rate) }
+    func chunkSeconds(rate: Double) -> Double { length(item?.chunks[chunk...chunk] ?? [], rate) }
 
     private func length(_ chunks: ArraySlice<SpeechItem.Chunk>, _ rate: Double) -> Double {
         Double(chunks.reduce(0) { $0 + $1.text.count }) / (Self.charactersPerSecond * rate)
