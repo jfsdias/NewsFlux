@@ -25,6 +25,8 @@ updates:
       timezone: Asia/Shanghai
 
   # The Python libraries and the base images of the services that ship. Same rhythm as the npm part.
+  # Dependabot does not write .lock files: a bump of their .txt needs the lock made again, by the
+  # command at its top.
   - package-ecosystem: pip
     directories:
       - /services/article_intel_summary

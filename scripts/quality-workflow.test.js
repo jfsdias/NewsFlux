@@ -571,16 +571,15 @@ test("the weekly library audit is read-only, pinned and fails on a serious notic
     "python -m pip install --disable-pip-version-check --require-hashes --requirement .github/workflows/library-audit-python-requirements.txt",
     [
       "ignore_args=()",
-      "while IFS= read -r line; do",
+      'while IFS= read -r line || [[ -n "$line" ]]; do',
       "  case \"$line\" in ''|'#'*) continue ;; esac",
-      '  if [[ "${line##* }" < "$(date -u +%F)" ]]; then echo "Expired: $line"; continue; fi',
+      '  last_day="${line##* }"',
+      '  if [[ "$(date -u -d "$last_day" +%F)" != "$last_day" ]]; then echo "No valid last day: $line"; exit 1; fi',
+      '  if [[ "$last_day" < "$(date -u +%F)" ]]; then echo "Expired: $line"; continue; fi',
       '  ignore_args+=(--ignore-vuln "${line%% *}")',
       "done < .github/workflows/library-audit-python-exceptions.txt",
-      "index_args=()",
-      'if [ -n "${{ matrix.extra-index-url }}" ]; then',
-      '  index_args+=(--extra-index-url "${{ matrix.extra-index-url }}")',
-      "fi",
-      'python -m pip_audit --progress-spinner off --requirement "${{ matrix.file }}" "${index_args[@]}" "${ignore_args[@]}"',
+      'sed \'s/+cpu//\' "${{ matrix.file }}" > "$RUNNER_TEMP/requirements.txt"',
+      'python -m pip_audit --progress-spinner off --strict --disable-pip --no-deps --requirement "$RUNNER_TEMP/requirements.txt" "${ignore_args[@]}"',
     ].join("\n"),
   ])
 })
@@ -591,7 +590,7 @@ test("the Python half of the weekly audit lists every requirements file of a shi
 
   assert.ok(job, "library-audit.yaml must have an audit-python job")
   assert.equal(job.strategy["fail-fast"], false, "one flawed file must not cancel the others")
-  const audited = job.strategy.matrix.include.map((entry) => entry.file).toSorted()
+  const audited = job.strategy.matrix.file.toSorted()
   assert.deepEqual(audited, shippedRequirementsFiles())
 })
 

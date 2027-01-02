@@ -60,15 +60,13 @@ jobs:
       # One matrix entry per requirements file, so a flaw in one file is reported on its own.
       fail-fast: false
       matrix:
-        include:
-          - file: services/article_intel_summary/requirements.txt
-          - file: services/article_intel_summary/requirements.lock
-          - file: services/news_mcp/requirements.txt
-          - file: services/story_ranker/requirements.txt
-            extra-index-url: https://download.pytorch.org/whl/cpu
-          - file: services/story_ranker/requirements.lock
-            extra-index-url: https://download.pytorch.org/whl/cpu
-          - file: services/web_push/requirements.txt
+        file:
+          - services/article_intel_summary/requirements.txt
+          - services/article_intel_summary/requirements.lock
+          - services/news_mcp/requirements.txt
+          - services/story_ranker/requirements.txt
+          - services/story_ranker/requirements.lock
+          - services/web_push/requirements.txt
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,18 +81,20 @@ jobs:
       - name: Install the pinned audit tool
         run: python -m pip install --disable-pip-version-check --require-hashes --requirement .github/workflows/library-audit-python-requirements.txt
 
-      # Audits the file as it is, without building the service. An exception is one line in
-      # library-audit-python-exceptions.txt: advisory id, reason, last day it counts.
+      # Looks up the versions the file names, without installing or resolving anything: what those pull in
+      # is in the complete hashed file of the same service. The notices of torch are kept under its plain
+      # version, so "+cpu" goes from the copy that is read; --strict fails on a library that is not found.
+      # An exception is one line in library-audit-python-exceptions.txt: advisory id, reason, last day it
+      # counts.
       - name: Fail on a known flaw in this requirements file
         run: |
           ignore_args=()
-          while IFS= read -r line; do
+          while IFS= read -r line || [[ -n "$line" ]]; do
             case "$line" in ''|'#'*) continue ;; esac
-            if [[ "${line##* }" < "$(date -u +%F)" ]]; then echo "Expired: $line"; continue; fi
+            last_day="${line##* }"
+            if [[ "$(date -u -d "$last_day" +%F)" != "$last_day" ]]; then echo "No valid last day: $line"; exit 1; fi
+            if [[ "$last_day" < "$(date -u +%F)" ]]; then echo "Expired: $line"; continue; fi
             ignore_args+=(--ignore-vuln "${line%% *}")
           done < .github/workflows/library-audit-python-exceptions.txt
-          index_args=()
-          if [ -n "${{ matrix.extra-index-url }}" ]; then
-            index_args+=(--extra-index-url "${{ matrix.extra-index-url }}")
-          fi
-          python -m pip_audit --progress-spinner off --requirement "${{ matrix.file }}" "${index_args[@]}" "${ignore_args[@]}"
+          sed 's/+cpu//' "${{ matrix.file }}" > "$RUNNER_TEMP/requirements.txt"
+          python -m pip_audit --progress-spinner off --strict --disable-pip --no-deps --requirement "$RUNNER_TEMP/requirements.txt" "${ignore_args[@]}"
