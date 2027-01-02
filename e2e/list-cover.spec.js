@@ -79,6 +79,19 @@ const boxOf = (page, selector) =>
       return { bottom, left, right, top }
     })
 
+/** The header and its notices are on the cover alone: its name starts there, and no story is under them. */
+const expectOnCover = (page, [header, ...notices]) =>
+  expect(async () => {
+    const cover = await boxOf(page, COVER)
+    const head = await boxOf(page, header)
+    expect(Math.abs(head.right - cover.right), header).toBeLessThanOrEqual(1)
+    for (const selector of [".list-title-text", ...notices]) {
+      const box = await boxOf(page, selector)
+      expect(box.left, selector).toBeGreaterThanOrEqual(cover.left)
+      expect(box.right, selector).toBeLessThanOrEqual(cover.right + 1)
+    }
+  }).toPass({ timeout: 5000 })
+
 const boxes = async (page) => ({
   copy: await boxOf(page, `${COVER} .grid-card-copy`),
   header: await boxOf(page, HEADER),
@@ -426,7 +439,10 @@ for (const { themeMode, photo } of [
       "/feed/21",
       { width: 951, height: 669 },
       { themeMode },
-      (context) => solidPhotos(context, photo),
+      async (context) => {
+        await withNotices(context)
+        await solidPhotos(context, photo)
+      },
     )
     await expect(column(page)).toHaveAttribute("data-list-cover", "over")
     await expect(page.locator(`${COVER} .grid-card-bleed`)).toBeVisible()
@@ -434,12 +450,15 @@ for (const { themeMode, photo } of [
       [".list-title-text", 3],
       [".list-hero-count > span:first-child", 4.5],
       [".list-hero-count .list-header-updated", 4.5],
+      [".muted-notice__text", 4.5],
+      [".skipped-notice", 4.5],
       [`${COVER} .grid-card-title`, 4.5],
     ]) {
       expect
         .soft(await paintedContrast(page, selector), `${selector} over ${photo}`)
         .toBeGreaterThanOrEqual(minimum)
     }
+    await expectOnCover(page, [".list-hero", ".muted-notice", ".skipped-notice"])
 
     const all = await openList(
       { mock, openApp },
@@ -470,12 +489,16 @@ for (const { themeMode, photo } of [
         .soft(await paintedContrast(all.page, selector), `All ${selector} over ${photo}`)
         .toBeGreaterThanOrEqual(minimum)
     }
-    // Part of the header: on the cover alone, and no story under them.
-    const cover = await boxOf(all.page, COVER)
-    for (const selector of [".list-title-row", ".active-smart-view", ".muted-notice"]) {
-      const box = await boxOf(all.page, selector)
-      expect.soft(box.right, selector).toBeLessThanOrEqual(cover.right + 1)
-    }
+    const header = [".list-title-row", ".active-smart-view", ".muted-notice"]
+    await expectOnCover(all.page, header)
+    // A list wider than the magazine, which then stands in its middle.
+    await all.page.setViewportSize({ width: 1920, height: 900 })
+    await expect(async () => {
+      const cover = await boxOf(all.page, COVER)
+      const list = await boxOf(all.page, ".entry-list")
+      expect(cover.left).toBeGreaterThan(list.left + 100)
+    }).toPass({ timeout: 5000 })
+    await expectOnCover(all.page, header)
   })
 }
 
