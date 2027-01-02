@@ -67,6 +67,46 @@ test.describe("F07 Search", () => {
     expect(await mock.mutations()).toEqual([])
     await search("zzzzqqq")
     await expect(page.getByText("No matching stories")).toBeVisible()
+
+    // A search looks at read stories too: with the default Unread filter, an already read story
+    // is found, because a new search starts at All with a status of its own.
+    await mock.inject(1, { title: "Lantern Quarterly Almanac", status: "read" })
+    await search("Lantern Quarterly")
+    await expect(cards(page)).toHaveCount(1)
+    await expect(page.getByText("Lantern Quarterly Almanac")).toBeVisible()
+
+    // Switching the status to Unread is not a change of place: the query stays.
+    const statusGroup = page.getByRole("radiogroup", { name: "Filter stories by status" })
+    await statusGroup
+      .getByRole("radio", { name: "Unread" })
+      .locator("xpath=ancestor::label[1]")
+      .click()
+    await expect(statusGroup.getByRole("radio", { name: "Unread" })).toBeChecked()
+    await expect(
+      page.locator(".active-search-filter").getByRole("button", {
+        name: "Search: Lantern Quarterly",
+        exact: true,
+      }),
+    ).toBeVisible()
+    await expect(cards(page)).toHaveCount(0)
+    // The empty result of a search under Unread offers one button: "Search all stories".
+    await expect(page.getByText("No matching stories")).toBeVisible()
+    await expect(page.getByRole("button", { name: "Search all stories" })).toBeVisible()
+
+    // That button widens the search to all stories, keeping the query.
+    await page.getByRole("button", { name: "Search all stories" }).click()
+    await expect(cards(page)).toHaveCount(1)
+    await expect(page.getByText("Lantern Quarterly Almanac")).toBeVisible()
+
+    // Clearing the search brings the list back to the saved Unread filter.
+    await page
+      .locator(".active-search-filter")
+      .getByRole("button", { name: "Clear search: Lantern Quarterly", exact: true })
+      .click()
+    await expect(page.locator(".active-search-filter")).toHaveCount(0)
+    await expect(page.getByText("Lantern Quarterly Almanac")).toHaveCount(0)
+    await expect(statusGroup.getByRole("radio", { name: "Unread" })).toBeChecked()
+    await expect(cards(page).first()).toBeVisible()
   })
 })
 

@@ -150,12 +150,14 @@ test.describe("NF-0301 Smart View polish", () => {
     expect(await storedSettings(page)).toMatchObject({ showStatus: "all", orderDirection: "desc" })
     await expect(statusFilter(page).getByRole("radio", { name: "All" })).toBeChecked()
 
-    // An explicit change made inside the view is the user's own and is kept.
+    // A status change inside the view's search lands on the search's own status: the view ends,
+    // the query stays, and the user's saved preference is not rewritten.
     await savedViewsNav(page).getByRole("button", { name: "Oldest unread" }).click()
     await expect(banner).toBeVisible()
     await chooseStatus(page, "Saved")
     await expect(banner).toHaveCount(0)
-    await expect.poll(() => storedSettings(page)).toMatchObject({ showStatus: "starred" })
+    await expect(statusFilter(page).getByRole("radio", { name: "Saved" })).toBeChecked()
+    expect(await storedSettings(page)).toMatchObject({ showStatus: "all", orderDirection: "desc" })
     expect(await mock.mutations()).toEqual([])
   })
 

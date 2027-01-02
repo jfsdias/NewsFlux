@@ -105,7 +105,7 @@ test("LIST-DATE-2-420: Mark all as read inside a period leaves the older stories
   await expect(rowOf(page, "Lighthouse repainted")).toHaveCount(0)
 })
 
-test("LIST-DATE-3-951: on the open Duo the periods fit two by two and the chip joins the pills", async ({
+test("LIST-DATE-3-951: on the open Duo the periods fit two by two, Yesterday beside Today, and the chip joins the pills", async ({
   openApp,
 }) => {
   const { page } = await openApp({
@@ -130,8 +130,9 @@ test("LIST-DATE-3-951: on the open Duo the periods fit two by two and the chip j
       }
     }),
   )
-  expect(buttons).toHaveLength(4)
-  expect(new Set(buttons.map(({ top }) => top)).size).toBe(2)
+  expect(buttons).toHaveLength(5)
+  // Two per row: Today and Yesterday share the first row, the rest follow.
+  expect(new Set(buttons.map(({ top }) => top)).size).toBe(3)
   for (const { height, spare } of buttons) {
     expect(height).toBeGreaterThanOrEqual(44)
     expect(spare).toBeGreaterThan(0)
