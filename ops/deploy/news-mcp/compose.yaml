@@ -1,0 +1,78 @@
+# Read-only News MCP Connector ("Notícias").
+# The exposed connector has no network and no Miniflux key; the gatekeeper holds the key
+# and answers only six validated read-only queries over a Unix domain socket.
+
+x-common: &common
+  image: "${NEWS_MCP_IMAGE:-news-mcp:1}"
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - "/tmp:rw,noexec,nosuid,size=16m"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 256m
+  cpus: 0.5
+  pids_limit: 64
+  logging:
+    driver: json-file
+    options:
+      max-size: "2m"
+      max-file: "3"
+
+services:
+  news-mcp:
+    <<: *common
+    build:
+      context: ../..
+      dockerfile: services/news_mcp/Dockerfile
+    container_name: newsflux-news-mcp
+    network_mode: none
+    user: "10004:10004"
+    environment:
+      TZ: "${TZ:-UTC}"
+      ALLOWED_HOSTS: "${NEWS_MCP_ALLOWED_HOSTS:-127.0.0.1:*,127.0.0.1,localhost:*,localhost}"
+      ALLOWED_ORIGINS: "${NEWS_MCP_ALLOWED_ORIGINS:-}"
+      NEWS_MCP_RATE_LIMIT: "${NEWS_MCP_RATE_LIMIT:-60}"
+      NEWS_MCP_SOCKET: /socket/news-mcp.sock
+      NEWS_MCP_GATEKEEPER_SOCKET: /gatekeeper/gatekeeper.sock
+      NEWS_MCP_KEY_FILE: /run/secrets/news_mcp_key
+    volumes:
+      - "${NEWS_MCP_SOCKET_DIR:?socket directory required}:/socket"
+      - "gatekeeper:/gatekeeper:ro"
+      - "${NEWS_MCP_ACCESS_KEY_FILE:?access key file required}:/run/secrets/news_mcp_key:ro"
+
+  news-mcp-gatekeeper:
+    <<: *common
+    container_name: newsflux-news-mcp-gatekeeper
+    command: ["python", "-m", "services.news_mcp.gatekeeper"]
+    user: "10005:10004"
+    networks: [egress]
+    environment:
+      TZ: "${TZ:-UTC}"
+      NEWS_MCP_GATEKEEPER_SOCKET: /gatekeeper/gatekeeper.sock
+      NEWS_MCP_MINIFLUX_KEY_FILE: /run/secrets/miniflux_api_key
+      NEWS_MCP_MINIFLUX_URL: "${NEWS_MCP_MINIFLUX_URL:?HTTPS Miniflux URL required}"
+      NEWS_MCP_READER_URL: "${NEWS_MCP_READER_URL:-}"
+      NEWS_MCP_READER_ORIGIN: "${NEWS_MCP_READER_ORIGIN:-}"
+    volumes:
+      - "gatekeeper:/gatekeeper"
+      - "${NEWS_MCP_MINIFLUX_KEY_FILE:?Miniflux key file required}:/run/secrets/miniflux_api_key:ro"
+    healthcheck:
+      test: ["CMD", "python", "-m", "services.news_mcp.gatekeeper", "--health"]
+      interval: 60s
+      timeout: 15s
+      start_period: 15s
+      retries: 5
+
+volumes:
+  gatekeeper:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=1m,nr_inodes=64,mode=0750,uid=10005,gid=10004,nosuid,nodev,noexec"
+
+networks:
+  egress:
+    external: true
+    name: "${NEWS_MCP_EGRESS_NETWORK:?egress network required}"

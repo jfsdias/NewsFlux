@@ -13,6 +13,7 @@ Product backends that ship with the NewsFlux reader. They are owned by the produ
 | `story_ranker`          | Story candidate ranking.                                                                   |
 | `reading_signals`       | Learned source affinity: opt-in daily aggregates per feed (ADR 0002), SQLite, stdlib only. |
 | `web_push`              | Owner-only Web Push for priority sources (ADR 0003), SQLite, VAPID.                        |
+| `news_mcp`              | Read-only MCP connector and gatekeeper for querying one reader's Miniflux news.            |
 
 Rules:
 
