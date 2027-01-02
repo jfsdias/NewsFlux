@@ -1,0 +1,56 @@
+.shared-link-title {
+  margin: 0 0 4px;
+  font: var(--nf-type-title-m);
+  color: var(--nf-text-primary, var(--color-text-1));
+  overflow-wrap: anywhere;
+}
+
+.shared-link-host {
+  margin: 0;
+  font: var(--nf-type-body);
+  font-weight: 600;
+  color: var(--nf-text-primary, var(--color-text-1));
+}
+
+.shared-link-url {
+  margin: 4px 0 0;
+  font: var(--nf-type-body-small);
+  color: var(--nf-text-secondary, var(--color-text-2));
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.shared-link-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.shared-link-actions .arco-btn {
+  flex: 1;
+  min-height: 44px;
+}
+
+.shared-link-error {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--nf-separator-subtle, var(--color-border-2));
+  border-radius: 12px;
+  background-color: var(--nf-surface-content, var(--color-bg-1));
+}
+
+.shared-link-error p {
+  margin: 0 0 8px;
+  color: var(--nf-text-primary, var(--color-text-1));
+}
+
+.shared-link-error .arco-btn {
+  min-height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shared-link-actions .arco-btn,
+  .shared-link-error .arco-btn {
+    transition: none;
+  }
+}

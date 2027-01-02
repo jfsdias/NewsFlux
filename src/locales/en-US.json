@@ -1113,6 +1113,19 @@
     "describe_all": "all statuses",
     "describe_date": "date %{date}"
   },
+  "subscribe": {
+    "sheet_title": "Shared page",
+    "save": "Save",
+    "saving": "Saving...",
+    "follow_source": "Follow source",
+    "saved": "Saved",
+    "already_saved": "Already saved",
+    "saved_without_text": "Saved without its text",
+    "open": "Open",
+    "try_again": "Try again",
+    "failed": "Could not save it. Check the connection and try again.",
+    "removed_before": "This page was removed before, and your server does not take it again."
+  },
   "main": {
     "add_feed_loading": "Adding a source...",
     "add_feed_success": "Added a source successfully",

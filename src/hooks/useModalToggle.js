@@ -7,6 +7,8 @@ import { DEFAULT_SETTINGS_TAB } from "@/utils/settings-navigation"
 const state = map({
   addFeedModalVisible: false,
   sharedFeedUrl: null, // Empty string requests a blank dialog.
+  // The shared link of /subscribe with an address: { url, title }, waiting in the choice sheet.
+  sharedLink: null,
   settingsModalVisible: false,
   // Set by the /settings route: Settings opens once the app is back on a page (see SettingsModal).
   settingsOpenRequested: false,
@@ -16,6 +18,7 @@ const state = map({
 })
 
 export const setSharedFeedUrl = createSetter(state, "sharedFeedUrl")
+export const setSharedLink = createSetter(state, "sharedLink")
 const setAddFeedModalVisible = createSetter(state, "addFeedModalVisible")
 const setSettingsModalVisible = createSetter(state, "settingsModalVisible")
 // The tabs and the list open the same page, so a turn across the desktop width keeps it.
@@ -44,12 +47,14 @@ export const closeSettings = () => {
 /** A link, widget or notification leads elsewhere: nothing may stay open over its page. */
 export const closeModals = () => {
   setAddFeedModalVisible(false)
+  setSharedLink(null)
   closeSettings()
 }
 
 const useModalToggle = () => {
   const {
     sharedFeedUrl,
+    sharedLink,
     addFeedModalVisible,
     settingsModalVisible,
     settingsCompactPage,
@@ -59,6 +64,7 @@ const useModalToggle = () => {
 
   return {
     sharedFeedUrl,
+    sharedLink,
     addFeedModalVisible,
     setAddFeedModalVisible,
     settingsModalVisible,

@@ -1,6 +1,16 @@
 import { bodyText, cards, entryIds } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
+// The id the mock gave the imported story of one address (the import posts record feed and payload).
+const savedEntryId = async (mock, url) => {
+  const { entries } = await mock.json("/v1/entries?starred=true&limit=500")
+  const entry = entries.find((candidate) => candidate.url === url)
+  if (!entry) {
+    throw new Error(`no saved entry for ${url}`)
+  }
+  return entry.id
+}
+
 test.describe("F13 PWA", () => {
   test("F13-1: the service worker controls the page and the shell opens offline", async ({
     openApp,
@@ -94,6 +104,7 @@ test.describe("F15 Deep links and reopening", () => {
   })
 
   test("F15-2: missing entries and unknown routes show localized recovery without raw errors", async ({
+    mock,
     openApp,
   }) => {
     const { page } = await openApp({ path: "/all/entry/999999" })
@@ -118,19 +129,128 @@ test.describe("F15 Deep links and reopening", () => {
       }
     })
     await page.goto("/subscribe?text=Read%20https://shared.example/rss.")
+    // With an address, /subscribe opens the choice sheet, not "Add source" directly.
+    const sheet = page.getByRole("dialog", { name: "Shared page" })
+    await expect(sheet).toBeVisible()
+    await expect(sheet.locator(".shared-link-host")).toHaveText("shared.example")
+    await expect(page).toHaveURL(/\/$/)
+    // "Follow source" is today's path: the Add source dialog opens with the address filled.
+    await sheet.getByRole("button", { name: "Follow source" }).click()
     const dialog = page.getByRole("dialog", { name: "Add source" })
     await expect(dialog.getByPlaceholder("Enter a site or feed address")).toHaveValue(
       "https://shared.example/rss",
     )
-    await expect(page).toHaveURL(/\/$/)
     await page.keyboard.press("Escape")
     await expect(dialog).toBeHidden()
+    await expect(sheet).toBeHidden()
     await page.getByTestId("medium-nav-sources").click()
     await page.getByRole("button", { name: "Add source", exact: true }).click()
     await expect(dialog.getByPlaceholder("Enter a site or feed address")).toHaveValue("")
     expect(submissions).toBe(0)
     await page.goto("/subscribe?url=ftp://invalid.example")
     await expect(dialog.getByPlaceholder("Enter a site or feed address")).toHaveValue("")
+    await page.keyboard.press("Escape")
+    await expect(dialog).toBeHidden()
+
+    // Save: the holder is created paused in the first folder, then the import, then the text.
+    await page.goto("/subscribe?url=https%3A%2F%2Fshared.example%2Farticle&title=Shared%20article")
+    await expect(sheet).toBeVisible()
+    await expect(sheet.locator(".shared-link-title")).toHaveText("Shared article")
+    await expect(sheet.locator(".shared-link-host")).toHaveText("shared.example")
+    await sheet.getByRole("button", { name: "Save", exact: true }).click()
+    const savedMessage = page.locator(".arco-notification").filter({ hasText: "Saved" })
+    await expect(savedMessage).toBeVisible()
+    const importPayloads = async () => {
+      const posts = await mock.importPosts()
+      return posts.map(({ payload }) => payload)
+    }
+    await expect.poll(importPayloads).toEqual([
+      {
+        url: "https://shared.example/article",
+        title: "Shared article",
+        status: "unread",
+        starred: true,
+      },
+    ])
+    const followState = await mock.followState()
+    const feedPosts = followState.posts
+    // The holder goes in the reader's first folder, the first one in the sorted folder list.
+    const allCategories = await mock.json("/v1/categories")
+    const firstFolder = [...allCategories].toSorted((left, right) =>
+      left.title.localeCompare(right.title),
+    )[0]
+    expect(feedPosts).toEqual([
+      {
+        feed_url: "https://raw.githubusercontent.com/jfsdias/NewsFlux/main/public/saved-links.xml",
+        category_id: firstFolder.id,
+        disabled: true,
+      },
+    ])
+    const allFeeds = await mock.json("/v1/feeds")
+    const holder = allFeeds.find((feed) => feed.disabled === true)
+    expect(holder.title).toBe("Saved links")
+    expect(holder.feed_url).toBe(feedPosts[0].feed_url)
+    const entryId = await savedEntryId(mock, "https://shared.example/article")
+    expect(await mock.requests()).toContain(
+      `GET /v1/entries/${entryId}/fetch-content?update_content=true`,
+    )
+    // "Open" opens the story in the Saved list.
+    await savedMessage.getByRole("button", { name: "Open", exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/starred/entry/${entryId}$`))
+    await expect(page.getByText("Shared article").first()).toBeVisible()
+
+    // Already saved: the message says so, the holder is not created again, nothing is re-starred.
+    await page.goto(`/subscribe?url=${encodeURIComponent("https://shared.example/article")}`)
+    await expect(sheet).toBeVisible()
+    await sheet.getByRole("button", { name: "Save", exact: true }).click()
+    await expect(
+      page.locator(".arco-notification").filter({ hasText: "Already saved" }),
+    ).toBeVisible()
+    const secondSaves = await mock.importPosts()
+    expect(secondSaves.length).toBe(2)
+    const secondFollowState = await mock.followState()
+    expect(secondFollowState.posts.length).toBe(1)
+    // Opening the story may mark it read; no star mutation happens, it is starred already.
+    const allMutations = await mock.mutations()
+    const starMutations = allMutations.filter((mutation) => mutation.status === undefined)
+    expect(starMutations).toEqual([])
+
+    // The text did not come: it stays saved, and the message says so.
+    await mock.fetchContent("empty")
+    await page.goto(`/subscribe?url=${encodeURIComponent("https://shared.example/other")}`)
+    await expect(sheet).toBeVisible()
+    await sheet.getByRole("button", { name: "Save", exact: true }).click()
+    await expect(
+      page.locator(".arco-notification").filter({ hasText: "Saved without its text" }),
+    ).toBeVisible()
+    const thirdSaves = await mock.importPosts()
+    expect(thirdSaves.length).toBe(3)
+    await mock.fetchContent("ok")
+
+    // Removed before (400): the sheet stays and says so in place, with no Try again.
+    await mock.saveLink("refused")
+    await page.goto(`/subscribe?url=${encodeURIComponent("https://shared.example/third")}`)
+    await expect(sheet).toBeVisible()
+    await sheet.getByRole("button", { name: "Save", exact: true }).click()
+    await expect(sheet.getByRole("alert")).toContainText("removed before")
+    await expect(sheet.getByRole("button", { name: "Try again" })).toHaveCount(0)
+    await expect(sheet).toBeVisible()
+
+    // Refused outright (500): the sheet stays, keeps the address, says what happened, and
+    // Try again saves once the server answers again.
+    await mock.saveLink("error")
+    await page.goto(`/subscribe?url=${encodeURIComponent("https://shared.example/fourth")}`)
+    await expect(sheet).toBeVisible()
+    await sheet.getByRole("button", { name: "Save", exact: true }).click()
+    await expect(sheet.getByRole("alert")).toContainText("Could not save it")
+    await expect(sheet.locator(".shared-link-url")).toHaveText("https://shared.example/fourth")
+    await mock.saveLink("ok")
+    await sheet.getByRole("button", { name: "Try again" }).click()
+    await expect(page.locator(".arco-notification").filter({ hasText: "Saved" })).toBeVisible()
+    // Every import attempt is recorded, the refused and the errored ones included.
+    const allSaves = await mock.importPosts()
+    expect(allSaves.length).toBe(6)
+    expect(allSaves.at(-1).payload.url).toBe("https://shared.example/fourth")
 
     // /settings is a link to the Settings dialog, over Home.
     await page.goto("/settings")
@@ -220,7 +340,10 @@ test.describe("F15 Deep links and reopening", () => {
     await expect(page).toHaveURL(/\/all\/entry\/5$/)
     expect(await bodyText(page)).not.toMatch(/Cannot read properties|TypeError|emptyobject/)
 
-    expect(await mock.mutations()).toEqual([])
+    // Opening the story may mark it read; no star mutation happens, it is starred already.
+    const allMutations = await mock.mutations()
+    const starMutations = allMutations.filter((mutation) => mutation.status === undefined)
+    expect(starMutations).toEqual([])
     await mock.fault("entry", "ok")
     await page.getByRole("button", { name: "Retry" }).click()
     await expect(page.getByText("Notícia 5").first()).toBeVisible()

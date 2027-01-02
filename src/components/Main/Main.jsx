@@ -8,6 +8,7 @@ import { addFeed, discoverFeeds } from "@/apis"
 import { ContextProvider } from "@/components/Content/ContentContext"
 import FeedDiscoveryPrompt, { UrlText } from "@/components/FeedDiscovery/FeedDiscoveryPrompt"
 import SettingsModalContent from "@/components/Settings/SettingsModalContent"
+import SharedLinkSheet from "@/components/SharedLink/SharedLinkSheet"
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import useAppBadge from "@/hooks/useAppBadge"
 import useAppData from "@/hooks/useAppData"
@@ -646,6 +647,7 @@ const Main = () => (
     <SystemTies />
     <SettingsModal />
     <AddFeedModal />
+    <SharedLinkSheet />
   </main>
 )
 
