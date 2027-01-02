@@ -27,7 +27,7 @@ and keeps nothing. When in doubt a story is news: precision comes before reach
 
 ## Where they go
 
-Each kind has one of three places (Settings › Reading › Outside the news, `notNewsModes`):
+Each kind has one of three places (Settings › Lists › Outside the news, `notNewsModes`):
 
 - **Gather at the end** (default): one row after the last story, "Outside the news · 6", with how many
   of each kind. It is closed until the reader opens it. Another list or filter starts with it closed,
@@ -81,7 +81,7 @@ The same three places hold on Home and in Catch up, for both read the same proje
 
 The rules know no source in particular. The reader does: that everything in one paper's "/finds/" is
 shopping, or that a column the rules take for a tutorial is worth reading. With "Learn from my
-corrections" (Settings › Reading › Outside the news, on by default) the app picks that up:
+corrections" (Settings › Lists › Outside the news, on by default) the app picks that up:
 
 - `src/utils/not-news/learn.js` trains a small logistic regression on the device, in some milliseconds,
   over the folder, tags, author and title words of the kept corrections, mostly as each source uses

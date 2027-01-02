@@ -20,7 +20,7 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 
 ## Shared chrome
 
-- **Hide unread numbers.** Appearance can hide totals in headers, the picker, folder chips,
+- **Hide unread numbers.** Lists can hide totals in headers, the picker, folder chips,
   Sources and the sidebar. The bar and rail announce unread stories with a dot and a numberless
   accessible name. Search results and explicit actions keep their counts. In the phone apps it also
   hides unread numbers in widgets and the digest notification, while the app icon badge, Android's
@@ -102,14 +102,14 @@ List and Editorial appearances only take the shared chrome; their rows are descr
     (`useListRailFit`): 8px between cells, else 4px, else no word at all and the plain rail of 48px
     buttons. It never shows some words and not others, and never scrolls.
   - **Owner-chosen buttons.** The owner picks which buttons stay in the rail (Settings ›
-    Appearance › List buttons, default Search and Mark all as read, an empty pick valid); the rail
+    Look and bars › List buttons, default Search and Mark all as read, an empty pick valid); the rail
     renders them in the canonical order above. The choice is the setting `listTools`; the older
     `listRailButtons` is only read once, and counts as a choice when it is not the old default of all
     seven. When at least one applicable button is hidden, a More button (same size
     and look) closes the FIRST group, so Mark all stays last; an empty second group shows no
     hairline. More opens the list options menu with only the hidden actions (same labels, icons,
     values and enabled state as on phones), plus Search when it is hidden, and last "Choose
-    buttons", which opens Settings on Appearance. An active search or date filter whose button is
+    buttons", which opens Settings on Look and bars. An active search or date filter whose button is
     hidden keeps More's active look. A button that does not apply to the list today (date, older,
     mark all on History) appears neither in the rail nor in More.
   - **Beside an open story.** In a desktop split the rail stays whole. On an open book it is not

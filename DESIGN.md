@@ -394,7 +394,7 @@ No red cross and no red tone for reading a story: it is not a destructive action
 ### 6.1 Bars
 
 - **Bottom navigation:** at most 4 labelled destinations, icon plus a one-word label, never
-  icon-only; the owner picks which ones in Settings › Appearance › Bottom bar (default Home,
+  icon-only; the owner picks which ones in Settings › Look and bars › Bottom bar (default Home,
   Today, Saved, Sources), and the bar always renders them in the canonical order Home, All,
   Today, Saved, Highlights, Sources. "Highlights" is the short name of Highlights & Notes on the bar
   and the medium rail; the page, the picker and the sidebar give it whole, and it carries no unread
@@ -424,7 +424,7 @@ No red cross and no red tone for reading a story: it is not a destructive action
   the list stays the same: content moves only with the finger.
 - **List control rail (wide windows):** the round buttons beside the list are search, date filter,
   sort, select; mark older as read, refresh, mark all as read. The owner picks which ones stay in
-  Settings › Appearance › List buttons (default Search and Mark all as read, empty pick valid); the
+  Settings › Look and bars › List buttons (default Search and Mark all as read, empty pick valid); the
   others move to the rail's More button, which closes the first group so Mark all stays last, and
   whose menu ends with "Choose buttons". Mark all as read is the one filled button and goes dim with
   nothing to mark. Undo is always the rail's last button and is not one of the choosable ones; nothing
@@ -464,22 +464,26 @@ Selected state is always shown by two cues (fill and check, or fill and weight),
 
 ### 6.3 Settings
 
-Today, Settings uses up to nine tabs in `src/utils/settings-navigation.js` (General, Reading, AI &
-Summaries when available, Offline & Data, Appearance, Feeds, Categories, Hotkeys, and Discover when
-enabled; Feeds and Hotkeys are hidden below medium width). Grouping them into three groups in this
-order remains the approved direction [lead]:
+Settings organises its pages into three groups in `src/utils/settings-navigation.js`, drawn the same
+way at every width in `SettingsTabs.jsx`:
 
-1. **Appearance:** theme (Dark, Black, Light, system), colour family, layout and density, language.
-2. **Reading:** the reading-sheet defaults, immersive reader, progress line, image dimming,
-   mark-read behaviour.
-3. **Sources and sync:** server, folders and sources, refresh, full-text rules, AI and models.
+1. **Appearance:** **Look and bars** (theme, colour family, interface density, bottom bar, list
+   buttons, language) and **Lists** (Home and list layouts, unread counts, feed triage, outside the
+   news).
+2. **Reading:** **Story page** (immersive reader, progress line, image dimming, page-level reading
+   layout and text defaults), **Reading & gestures** (mark-read behaviour, gestures, word/source
+   mutes), **AI & summaries** (when enabled and provisioned), and **Hotkeys** (medium width and up).
+3. **Sources and sync:** **Sources** (medium width and up), **Folders**, **Discover** (when enabled),
+   **Offline & data**, and **Notifications and account**.
 
 Every reading-comfort control is reachable within two taps from an open story.
 
-Under the desktop width Settings fills the window [lead, 2026-12-25]. Up to 819 px (phones, the Fold
-upright) the list of categories opens one page at a time. From 820 px up (the Fold on its side) the
-list stays beside the open page, and on an open book each has a page of its own, clear of the crease.
-The selected category shows by its fill and its weight. The desktop keeps the dialog with tabs.
+At every width, the navigation pane uses plain `<h2>` group headings separated by whitespace, never
+empty groups or accordions. Up to 819 px (phones, the Fold upright) the list of categories opens one
+page at a time inside the full-window sheet. From 820 px up (medium touch windows, the Fold on its
+side, and the desktop dialog) the grouped list stays beside the open page as a two-pane navigation
+(with `aria-current="page"` on the active page), and on an open book each pane sits in its own page
+clear of the crease. The selected category shows by its fill and its weight.
 
 A row follows the width of its page, not of the window: up to 640 px the title and its text take the
 whole line and the control goes under them; a switch stays at the end of the row, and so does one

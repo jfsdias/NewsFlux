@@ -15,7 +15,7 @@ representative is the entry with the most body words, then the oldest, then the 
 
 Default product behavior: **group, never hide without an explicit action**. Grouping marks nothing as
 read; reading the shown story reads its copies too ("Read a story once, in every source", on by
-default, one Undo). Everything is reversible. Kill switch: `feedTriage` (default **on**) in Settings › Reading.
+default, one Undo). Everything is reversible. Kill switch: `feedTriage` (default **on**) in Settings › Lists.
 
 The clickbait label this feature used to add is retired (2026-12-27): what is not news is told apart by
 rules, in five kinds ([not-news.md](not-news.md)).
@@ -77,7 +77,7 @@ nothing else. Titles only, own server; no content, no URLs, no persistence serve
 - Client: `src/utils/feed-triage/` (`normalize`, `canonical-url`, `simhash`, `triage`,
   `api`), `src/workers/feed-triage.worker.js`,
   `src/store/feedTriageState.js`.
-- UI: the copies in `StoryCopies.jsx` (`storyCopiesState.js`), toggle in `Settings/Reading.jsx`,
+- UI: the copies in `StoryCopies.jsx` (`storyCopiesState.js`), toggle in `Settings/ListsPage.jsx`,
   setting `feedTriage`.
 - E2E: `e2e/feed-triage.spec.js` (FEED-TRIAGE; 11–13 run in both the flagged and the
   unflagged build, 14 is the low-vocabulary SimHash mass-collapse regression).

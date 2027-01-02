@@ -38,7 +38,7 @@ FUTURE_SLICES_AUTHORIZED=NO
 
 ## Highlights & Notes
 
-Settings › Appearance › Bottom bar includes Highlights & Notes. The compact bar displays it after
+Settings › Look and bars › Bottom bar includes Highlights & Notes. The compact bar displays it after
 Saved when selected, and the list title picker offers it when hidden. The medium rail and desktop
 sidebar always show it after Saved, without an unread count. The bar and the rail call it
 "Highlights", in one line like their other names. See DESIGN.md §6.1 for the order and
