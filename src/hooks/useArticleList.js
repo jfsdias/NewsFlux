@@ -297,7 +297,7 @@ const useArticleList = (source, sourceId, getEntries) => {
           response = await getEntries({ pageSize: settings.pageSize })
         } else {
           // The list asks with the status of the list now: a search has one of its own.
-          switch (resolveArticleListStatus(contentState.get(), settings.showStatus)) {
+          switch (resolveArticleListStatus(content, settings.showStatus)) {
             case "starred": {
               response = await getEntries(null, true, filterParams)
               break
@@ -366,11 +366,9 @@ const useArticleList = (source, sourceId, getEntries) => {
 
       // An offline answer counts only the saved articles, so it must not replace server counts.
       if (!response.offline && !hasArticleListFilters({ ...content, infoFrom: source })) {
-        // The list's counts follow the status of the list now, not always the saved one.
-        const listStatus = resolveArticleListStatus(contentState.get(), settings.showStatus)
         switch (source) {
           case "feed": {
-            if (listStatus === "unread") {
+            if (settings.showStatus === "unread") {
               setUnreadInfo((previous) => ({
                 ...previous,
                 [Number(sourceId)]: response.total,
@@ -383,7 +381,7 @@ const useArticleList = (source, sourceId, getEntries) => {
             break
           }
           case "starred": {
-            if (listStatus === "unread") {
+            if (settings.showStatus === "unread") {
               setUnreadStarredCount(response.total)
             } else {
               setStarredCount(response.total)
@@ -391,7 +389,7 @@ const useArticleList = (source, sourceId, getEntries) => {
             break
           }
           case "today": {
-            if (listStatus === "unread") {
+            if (settings.showStatus === "unread") {
               setUnreadTodayCount(response.total)
             }
             break
@@ -402,7 +400,7 @@ const useArticleList = (source, sourceId, getEntries) => {
             if (
               shouldReconcileEmptyUnreadAll({
                 source,
-                showStatus: listStatus,
+                showStatus: settings.showStatus,
                 total: response.total,
                 offline: response.offline,
                 filterString: content.filterString,

@@ -17,7 +17,7 @@ const useActiveSmartViewSync = () => {
   const pending = useStore(pendingSmartViewState)
   const storage = useStore(smartViewsState)
   const content = useStore(contentState, {
-    keys: ["filterDate", "filterString", "infoFrom", "infoId"],
+    keys: ["filterDate", "filterString", "infoFrom", "infoId", "searchStatus"],
   })
   const settings = useStore(settingsState, { keys: ["orderBy", "orderDirection", "showStatus"] })
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
