@@ -191,6 +191,14 @@ export const partitionMutedEntries = (entries, mutes, { now, scope }) => {
   return hidden.length === 0 ? { visible: entries, hidden: NO_HIDDEN } : { visible, hidden }
 }
 
+// The dialog's sentence follows the choice: it never says "from this source" for every source.
+export const getMuteDescriptionKey = (byWord, everySource) => {
+  if (!byWord) {
+    return "mutes.source_dialog_description"
+  }
+  return everySource ? "mutes.word_all_description" : "mutes.word_dialog_description"
+}
+
 // "storm", "Alpha Tech" or "storm in Alpha Tech".
 export const getMuteName = (mute, polyglot) => {
   if (mute.kind === MUTE_KINDS.WORD) {
