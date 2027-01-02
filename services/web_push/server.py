@@ -4,6 +4,8 @@ import logging
 import os
 import threading
 import time
+from contextlib import suppress
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -13,6 +15,7 @@ from services.article_intel_auth.auth import MinifluxAuthService
 from services.article_intel_auth.config import AuthSettings
 from services.article_intel_auth.errors import AuthError
 from services.reading_signals.logfmt import JsonFormatter
+from services.reading_signals.maintenance import backup_database, list_backups
 from services.reading_signals.server import account_digest
 
 from .poller import LOG, Miniflux, Poller, deliver
@@ -113,11 +116,95 @@ def make_handler(store, auth, owner, proxies, send, clock=time.monotonic):
     return Handler
 
 
+BACKUP_PREFIX = "web-push"
+BACKUP_INTERVAL_SECONDS = 24 * 60 * 60
+# How often the worker looks: a restart or a failure must not put off the next copy by a whole day.
+BACKUP_TICK_SECONDS = 60 * 60
+DEFAULT_BACKUP_KEEP = 7
+
+
+def backup_keep(environ) -> int:
+    """WEB_PUSH_BACKUP_KEEP: how many backups are kept; 0 turns the scheduled backup off."""
+    raw = environ.get("WEB_PUSH_BACKUP_KEEP")
+    if raw is None or not raw.strip():
+        return DEFAULT_BACKUP_KEEP
+    try:
+        keep = float(raw)
+    except ValueError:
+        raise ValueError("WEB_PUSH_BACKUP_KEEP must be a number") from None
+    if not 0 <= keep < float("inf"):
+        raise ValueError("WEB_PUSH_BACKUP_KEEP must be at least 0")
+    return int(keep)
+
+
+def _private_database_file(path) -> None:
+    """A database file an older release left with a wider mode becomes 0600; new files get it from the umask."""
+    try:
+        mode = os.stat(path).st_mode & 0o777
+    except FileNotFoundError:
+        return
+    if mode & 0o077:
+        with suppress(OSError):  # such as a file of another user: no reason to keep the service down
+            os.chmod(path, 0o600)
+
+
+class BackupWorker:
+    """The daily verified backup of the web push database, on its own daemon thread.
+
+    Reuses services.reading_signals.maintenance, the same online backup the reading-signals sidecar
+    uses: a consistent snapshot, verified with quick_check, self-contained, mode 0600. The start does
+    not wait for it; it looks every hour and skips while the newest backup is younger than the
+    interval; a failing backup is logged in one line (no path, no endpoint) and tried again at the next look.
+    """
+
+    def __init__(self, database_path, *, keep, directory=None, interval=BACKUP_INTERVAL_SECONDS, now=None):
+        self._database_path = str(database_path)
+        self._directory = Path(directory) if directory is not None else Path(self._database_path).parent / "backups"
+        self._keep = keep
+        self._interval = interval
+        self._now = now or (lambda: datetime.now(timezone.utc))
+        self._stop = threading.Event()
+        self._thread = None
+
+    def run_once(self) -> None:
+        """One tick: back up only when there is no backup or the newest is older than the interval."""
+        if self._keep <= 0:
+            return
+        try:
+            existing = list_backups(self._directory, BACKUP_PREFIX)
+            if existing and self._now().timestamp() - existing[-1].stat().st_mtime < self._interval:
+                return
+            backup_database(
+                self._database_path, self._directory, prefix=BACKUP_PREFIX, keep=self._keep, now=self._now()
+            )
+        except Exception as error:
+            # One line, and never a path or an endpoint: the log must not name where the database lives.
+            LOG.warning("Web push backup failed (%s); the next attempt stays scheduled", type(error).__name__)
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(target=self._loop, name="web-push-backup", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=5)
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            self.run_once()
+            self._stop.wait(min(self._interval, BACKUP_TICK_SECONDS))
+
+
 def main():
+    os.umask(0o077)  # the database and its backups are the owner's alone from the first byte
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
     logging.basicConfig(level=logging.INFO, handlers=[handler])
     env = os.environ
+    keep = backup_keep(env)
     settings = AuthSettings.from_env({**env, "NEWSFLUX_AI_MINIFLUX_BASE_URL": env["WEB_PUSH_MINIFLUX_URL"]})
     proxies = {str(ipaddress.ip_address(ip.strip())) for ip in env["WEB_PUSH_TRUSTED_PROXY_IPS"].split(",")}
     key = load_pem_private_key(Path(env["WEB_PUSH_VAPID_PRIVATE_KEY_FILE"]).read_bytes(), password=None)
@@ -129,11 +216,13 @@ def main():
         raise ValueError
     owner = account_digest(url, uid)
     store = Store(env.get("WEB_PUSH_DB_PATH", "/data/web-push.sqlite3"))
+    _private_database_file(store.path)
     moved = store.adopt([account_digest(former, uid) for former in settings.former_miniflux_base_urls], owner)
     LOG.info("subscriptions adopted", extra={"count": moved})
     api = make_handler(store, MinifluxAuthService(settings), owner, proxies, sender)
     with ThreadingHTTPServer(("0.0.0.0", 8790), api) as server:
         threading.Thread(target=Poller(store, owner, client, sender).run, daemon=True).start()
+        BackupWorker(store.path, keep=keep).start()
         server.serve_forever()
 
 
