@@ -172,7 +172,7 @@ const focusElement = (target) => {
     return
   }
   // A disabled button takes no focus: its words do.
-  const holder = target.disabled ? target.firstElementChild : target
+  const holder = (target.disabled && target.firstElementChild) || target
   holder.setAttribute("tabindex", "-1")
   holder.focus({ preventScroll: true })
 }
