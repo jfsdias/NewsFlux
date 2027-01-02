@@ -40,6 +40,12 @@ test("the same input gives the same parts, whatever the order it is listed in", 
   const turnedRound = Object.fromEntries(Object.entries(TESTS).toReversed())
 
   assert.deepEqual(shareSpecs(turnedRound, SECONDS, 3), shareSpecs(TESTS, SECONDS, 3))
+  // 0.1 + 0.2 + 0.3 is not 0.3 + 0.2 + 0.1, which moved a spec without a number to another part.
+  const tenths = { "a.spec.js": 0.1, "b.spec.js": 0.2, "c.spec.js": 0.3 }
+  assert.deepEqual(
+    shareSpecs({ "c.spec.js": 1, "b.spec.js": 1, "a.spec.js": 1, "new.spec.js": 1 }, tenths, 3),
+    shareSpecs({ "a.spec.js": 1, "b.spec.js": 1, "c.spec.js": 1, "new.spec.js": 1 }, tenths, 3),
+  )
   // Equal times: by name.
   assert.deepEqual(filesOf(shareSpecs({ "z.spec.js": 1, "a.spec.js": 1 }, {}, 2)), [
     ["a.spec.js"],

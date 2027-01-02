@@ -52,7 +52,8 @@ export const countListedTests = (report) => {
  * machine.
  */
 export const shareSpecs = (testsByFile, seconds, total) => {
-  const files = Object.keys(testsByFile)
+  // In one order: sums of fractions differ with it, and Playwright lists by the machine's locale.
+  const files = Object.keys(testsByFile).toSorted()
   const timed = files.filter((file) => seconds[file] > 0)
   const timedTests = timed.reduce((sum, file) => sum + testsByFile[file], 0)
   const average = timedTests ? timed.reduce((sum, file) => sum + seconds[file], 0) / timedTests : 1

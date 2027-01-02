@@ -11,9 +11,9 @@ const runtime = (version, more) => ({
   isAvailable: true,
   platform: "iOS",
   supportedDeviceTypes: [
-    { identifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-16" },
-    { identifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-17" },
     { identifier: "com.apple.CoreSimulator.SimDeviceType.iPad-Pro" },
+    { identifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-17" },
+    { identifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-16" },
   ],
   version,
   ...more,
@@ -44,13 +44,13 @@ test("an iPhone of the newest iOS is used, whatever it is called", () => {
     },
   }
 
-  assert.deepEqual(chooseDevice(list, "26.4"), { udid: "plain" })
+  assert.deepEqual(chooseDevice(list, "26.10"), { udid: "plain" })
 })
 
 test("one is created only when the newest iOS has no iPhone", () => {
   const list = { runtimes: [OLD, NEW], devices: { [OLD.identifier]: [device("old", "iPhone")] } }
 
-  assert.deepEqual(chooseDevice(list, "26.4"), {
+  assert.deepEqual(chooseDevice(list, "26.10"), {
     runtime: NEW.identifier,
     deviceType: "com.apple.CoreSimulator.SimDeviceType.iPhone-17",
   })
@@ -66,9 +66,16 @@ test("an iOS newer than Xcode's SDK is passed over", () => {
     },
   }
 
-  assert.deepEqual(chooseDevice(list, "26.4"), { udid: "usable" })
-  assert.deepEqual(chooseDevice({ ...list, runtimes: [next] }, "26.4"), { udid: "too-new" })
-  assert.throws(() => chooseDevice({ runtimes: [], devices: {} }, "26.4"), /no iOS simulator/)
+  assert.deepEqual(chooseDevice(list, "26.10"), { udid: "usable" })
+  assert.deepEqual(chooseDevice({ ...list, runtimes: [next] }, "26.10"), { udid: "too-new" })
+  // The same year counts too: 26.10 for the SDK of 26.2, which goes with 26.2.1.
+  const patch = runtime("26.2.1")
+  const sameYear = {
+    runtimes: [NEW, patch],
+    devices: { ...list.devices, [patch.identifier]: [device("patch", "iPhone")] },
+  }
+  assert.deepEqual(chooseDevice(sameYear, "26.2"), { udid: "patch" })
+  assert.throws(() => chooseDevice({ runtimes: [], devices: {} }, "26.10"), /no iOS simulator/)
 })
 
 test("the iPhone job asks for its simulator and runs again when the choosing changes", () => {

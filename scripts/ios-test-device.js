@@ -19,8 +19,9 @@ const chooseDevice = ({ runtimes = [], devices = {} }, sdkVersion) => {
   const ios = runtimes
     .filter((runtime) => runtime.isAvailable && runtime.platform === "iOS")
     .toSorted((a, b) => compareVersions(b.version, a.version))
+  // A patch release (26.2.1) still goes with the SDK of its version (26.2).
   const usable = ios.filter(
-    ({ version }) => Number.parseInt(version, 10) <= Number.parseInt(sdkVersion, 10),
+    ({ version }) => compareVersions(version.split(".").slice(0, 2).join("."), sdkVersion) <= 0,
   )
   const [newest] = usable.length > 0 ? usable : ios
   if (!newest) {
@@ -32,8 +33,8 @@ const chooseDevice = ({ runtimes = [], devices = {} }, sdkVersion) => {
   if (device) {
     return { udid: device.udid }
   }
-  // The runtime lists its device types oldest first.
-  const type = newest.supportedDeviceTypes?.findLast(({ identifier }) =>
+  // The runtime lists its device types newest first.
+  const type = newest.supportedDeviceTypes?.find(({ identifier }) =>
     identifier.includes(IPHONE_TYPE),
   )
   if (!type) {

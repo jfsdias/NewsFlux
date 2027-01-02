@@ -39,17 +39,20 @@ const describeFreeze = async (cdp) => {
   const paused = new Promise((resolve) => cdp.once("Debugger.paused", resolve))
   await within(5000, cdp.send("Debugger.pause"))
   const event = await within(5000, paused)
+  if (!event) {
+    return "neither its script nor the debugger answers"
+  }
   // Ends the script, so that the page can be closed.
   await within(5000, cdp.send("Runtime.terminateExecution"))
   await within(5000, cdp.send("Debugger.resume"))
-  const stack = event?.callFrames
+  const stack = event.callFrames
     .slice(0, 12)
     .map(({ functionName, location, url }) => {
       const file = url.split("/").at(-1)
       return `${functionName} ${file}:${location.lineNumber + 1}:${location.columnNumber + 1}`
     })
     .join(" < ")
-  return `its script does not end: ${stack ?? "no stack"}`
+  return `its script does not end: ${stack}`
 }
 
 // The app puts a place back over the frames after a fold.
