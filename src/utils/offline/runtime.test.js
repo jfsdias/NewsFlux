@@ -129,6 +129,7 @@ const setup = ({
   recentSnapshot,
   server = createServer(entries),
   store = createMemoryStore(),
+  changeChannel,
   takeArrivals,
 } = {}) => {
   const published = { available: false, pending: new Map(), syncing: false }
@@ -136,6 +137,7 @@ const setup = ({
   const settings = { offlineArticleLimit: limit, showHiddenFeeds: false }
   const runtime = createOfflineRuntime({
     openStore: async () => store,
+    changeChannel,
     imageCache,
     api: {
       get: (requestPath, options) => server.get(requestPath, options),
@@ -170,6 +172,45 @@ const setup = ({
   })
   return { runtime, server, imageCache, published, session, settings, store }
 }
+
+const copyChannels = () => {
+  const first = new EventTarget()
+  const second = new EventTarget()
+  return [
+    Object.assign(first, { postMessage: () => second.dispatchEvent(new Event("message")) }),
+    Object.assign(second, { postMessage: () => first.dispatchEvent(new Event("message")) }),
+  ]
+}
+
+test("two open copies share offline reads and pending counts after a committed write", async () => {
+  const [firstChannel, secondChannel] = copyChannels()
+  const first = setup({ changeChannel: firstChannel })
+  const { runtime, published, store, server } = first
+  await runtime.sync()
+  assert.equal((await runtime.readEntry(1)).status, "unread")
+  const second = setup({ store, server, changeChannel: secondChannel })
+  await second.runtime.enqueueEntryUpdates([1], { status: "read" })
+
+  assert.equal((await runtime.readEntry(1)).status, "read")
+  assert.equal((await runtime.readSnapshot("/v1/feeds/counters")).unreads[1], 2)
+  assert.equal(published.pending.get(1).status, "read")
+  assert.equal(server.entries.get(1).status, "unread")
+})
+
+test("a returning copy refreshes after missed messages, including a cleared copy", async () => {
+  const first = setup()
+  await first.runtime.sync()
+  assert.equal((await first.runtime.readEntry(1)).status, "unread")
+  const second = setup({ store: first.store, server: first.server })
+  await second.runtime.enqueueEntryUpdates([1], { status: "read" })
+
+  await first.runtime.checkCopyRevision()
+  assert.equal((await first.runtime.readEntry(1)).status, "read")
+  await second.runtime.clear()
+  await first.runtime.checkCopyRevision()
+  assert.equal(await first.runtime.readEntry(1), undefined)
+  assert.equal(first.published.pending.size, 0)
+})
 
 test("a sync keeps the app's recent snapshot answers instead of requesting them again", async () => {
   const recent = new Map([

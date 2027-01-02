@@ -19,9 +19,16 @@ export const offlineCopy = (page) =>
         const request = database.transaction(name).objectStore(name).count()
         request.addEventListener("success", () => resolve(request.result))
       })
-    const [meta, entries, actions] = await Promise.all(
-      ["meta", "entries", "actions"].map((name) => count(name)),
-    )
+    const metaKeys = new Promise((resolve) => {
+      const request = database.transaction("meta").objectStore("meta").getAllKeys()
+      request.addEventListener("success", () => resolve(request.result))
+    })
+    const [keys, entries, actions] = await Promise.all([
+      metaKeys,
+      count("entries"),
+      count("actions"),
+    ])
+    const meta = keys.filter((key) => key !== "copyRevision").length
     database.close()
     return { meta, entries, actions }
   })

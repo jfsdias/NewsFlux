@@ -5,10 +5,12 @@ import {
   mergeEntryChange,
   planSettlement,
 } from "./action-queue"
+import createCopyRevision from "./copy-revision"
 import { getGloballyHiddenFeedIds, parseEntryQuery, runEntryQuery } from "./entry-query"
 import createImageSync from "./image-sync"
 import { keepOnlyWaiting, takeKept } from "./kept"
 import { toKeptEntry, toKeptSnapshot } from "./private-fields"
+import recount from "./recount"
 import createReplay from "./replay"
 import { COUNTERS_PATH, isKeepable, OFFLINE_SNAPSHOT_PATHS, requestLists } from "./server-lists"
 import { createTakenChanges, withOwnChange } from "./taken-changes"
@@ -20,6 +22,7 @@ import { createOfflineUnavailableError } from "@/utils/safe-request-error"
 // belongs to the current one, and wipes it when it does not (another account or server).
 const createOfflineRuntime = ({
   openStore,
+  changeChannel,
   imageCache,
   api,
   getSessionKey,
@@ -45,18 +48,19 @@ const createOfflineRuntime = ({
   // Set while a sync waits for the server's lists; aborting it ends that sync.
   let listRequests = null
   let chain = Promise.resolve()
+  const copy = createCopyRevision(changeChannel)
   const takenChanges = createTakenChanges()
   const syncImages = createImageSync({ imageCache, storage, now })
 
   // Operations run one at a time so a clear, a replay and a queued change never interleave.
   const exclusive = (operation) => {
-    const result = chain.then(operation)
+    const result = chain.then(operation).finally(copy.announce)
     chain = result.catch(() => null)
     return result
   }
 
   const getStore = async () => {
-    const store = await (storePromise ??= openStore())
+    const store = await (storePromise ??= openStore().then(copy.track))
     if (store.isClosed()) {
       storePromise = null
       return getStore()
@@ -94,17 +98,24 @@ const createOfflineRuntime = ({
   }
 
   // Returns the meta record of the current account's copy, or null when there is none.
-  const activate = async () => {
+  const activate = async ({ external = false } = {}) => {
     const sessionKey = getSessionKey()
-    if (account?.sessionKey === sessionKey) {
+    if (account?.sessionKey === sessionKey && !copy.hasMissedChanges()) {
       return account.meta
     }
 
     const server = getServer()
     const store = await getStore()
+    if (await copy.check(store)) {
+      entries = null
+    }
     const key = sessionKey ? await digest(sessionKey) : null
     const accountRecord = await store.get("meta", "account")
     let meta = accountRecord?.value ?? null
+    if (external && meta?.key !== key) {
+      reset()
+      return null
+    }
     // Signed out, nothing is read and nothing is erased: signing out does that by itself.
     if (meta && key && meta.key !== key) {
       await wipe(store)
@@ -126,10 +137,21 @@ const createOfflineRuntime = ({
   // Every tab shares the storage, and `account` and `records` are only what this one last saw of it.
   // What decides on a waiting change reads them again: another tab may have added one, made the copy
   // or removed it.
-  const reactivate = () => {
+  const reactivate = (options) => {
     account = null
-    return activate()
+    return activate(options)
   }
+
+  const checkCopyRevision = () =>
+    exclusive(async () => {
+      if (account && (await copy.check(await getStore()))) {
+        entries = null
+        if (await reactivate({ external: true })) {
+          await publish.refreshVisibleOfflineEntries?.(loadEntries)
+        }
+      }
+    })
+  changeChannel?.addEventListener("message", () => void checkCopyRevision().catch(() => null))
 
   const loadEntries = async () => {
     if (!entries) {
@@ -156,21 +178,6 @@ const createOfflineRuntime = ({
   const isAvailable = async () => {
     const meta = await activate()
     return Boolean(meta?.syncedAt)
-  }
-
-  // Brings the unread counters of the copy up to date with these: { feedId, from, to }, by status.
-  const recount = async (store, moves) => {
-    const moved = moves.filter(({ feedId, from, to }) => feedId !== null && from !== to)
-    const key = `response:${COUNTERS_PATH}`
-    const counters = moved.length > 0 && (await readMeta(key))
-    if (!counters) {
-      return
-    }
-    const unreads = { ...counters.unreads }
-    for (const { feedId, to } of moved) {
-      unreads[feedId] = Math.max(0, (unreads[feedId] ?? 0) + (to === "unread" ? 1 : -1))
-    }
-    await store.write("meta", { put: [{ key, value: { ...counters, unreads } }] })
   }
 
   // Stories that reached the phone after the last sync join the copy, counted as unread, so they
@@ -659,6 +666,7 @@ const createOfflineRuntime = ({
     })
 
   return {
+    checkCopyRevision,
     clear,
     discardChanges,
     enqueueEntryUpdates,

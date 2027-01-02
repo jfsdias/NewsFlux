@@ -43,7 +43,12 @@ const expectReadAndSaved = async (page, entryId, options) => {
 }
 
 // Reads and saves a story while the server does not answer, and closes the app.
-const closeWithChangesWaiting = async ({ mock, openApp, secondSave = false }) => {
+const closeWithChangesWaiting = async ({
+  mock,
+  openApp,
+  secondSave = false,
+  checkOtherTab = false,
+}) => {
   const { context, page } = await openWithCopy(openApp)
   await showUnread(page)
   await expect(unreadCount(page)).toBeVisible()
@@ -55,10 +60,20 @@ const closeWithChangesWaiting = async ({ mock, openApp, secondSave = false }) =>
     ? Number(await cards(page).nth(3).getAttribute("data-entry-id"))
     : null
   await context.route(`${mock.url}/**`, (route) => route.abort("connectionrefused"))
+  const other = checkOtherTab ? await context.newPage() : null
+  if (other) {
+    await other.goto("/all")
+    await expect(card(other, entryId)).toHaveClass(/\bunread\b/u)
+    await page.bringToFront()
+  }
   await cards(page).nth(2).tap()
   await page.getByTestId("reader-rail").getByRole("button", { name: /^Save/u }).tap()
   await expect(page.locator(".offline-status")).toContainText("1 change to sync")
   await expect.poll(() => heldIn(page, "actions")).toBe(1)
+  if (other) {
+    await expectReadAndSaved(other, entryId)
+    await other.close()
+  }
   if (secondSave) {
     await page.getByRole("button", { name: "Back to list", exact: true }).tap()
     await card(page, secondId).tap()
@@ -87,7 +102,11 @@ test("OFFLINE-REOPEN-1-420: what waited is sent before the first list, which ope
   mock,
   openApp,
 }) => {
-  const { context, entryId, unread } = await closeWithChangesWaiting({ mock, openApp })
+  const { context, entryId, unread } = await closeWithChangesWaiting({
+    mock,
+    openApp,
+    checkOtherTab: true,
+  })
   const page = await context.newPage()
   const asked = recordRequests(page, mock)
   await page.goto("/all")

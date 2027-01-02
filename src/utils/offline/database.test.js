@@ -88,6 +88,18 @@ const contract = (name, createStore) => {
     assert.deepEqual(await store.getAll("meta"), [])
     assert.deepEqual(await store.getAll("actions"), [])
   })
+
+  test(`${name}: advances the copy revision with stored changes and clears`, async () => {
+    const store = await createStore()
+    assert.equal(await store.getRevision(), 0)
+    assert.equal(await store.write("entries", { put: [{ id: 4 }] }), 1)
+    assert.equal(await store.write("actions", { put: [{ entryId: 4 }] }), 2)
+    await store.write("images", { put: [{ url: "image.jpg" }] })
+    await store.write("entries", {})
+    assert.equal(await store.getRevision(), 2)
+    assert.equal(await store.clear(), 3)
+    assert.equal(await store.getRevision(), 3)
+  })
 }
 
 contract("memory store", () => createMemoryStore())
