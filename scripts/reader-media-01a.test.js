@@ -8,9 +8,13 @@ test("near-viewport gating defers the existing Plyr lazy module until activation
   const lazyPlayer = readSource("src/components/ui/LazyPlyrPlayer.jsx")
 
   assert.match(lazyPlayer, /observeNearViewport\(\s*containerRef\.current/)
-  assert.match(lazyPlayer, /isActivated \? \(/)
-  assert.match(lazyPlayer, /<PlyrPlayer \{\.\.\.props\} \/>/)
-  assert.match(lazyPlayer, /<Suspense fallback=\{placeholder\}>/)
+  assert.match(lazyPlayer, /const loadPlayer = \(\) => import\("\.\/PlyrPlayer"\)/)
+  assert.match(lazyPlayer, /useState\(false\)/)
+  // Nothing is asked for while the third argument is false.
+  assert.match(lazyPlayer, /useOptionalReaderModule\("player", loadPlayer, isActivated\)/)
+  assert.match(lazyPlayer, /\{Player \? \(/)
+  assert.match(lazyPlayer, /<Player \{\.\.\.props\} \/>/)
+  assert.match(lazyPlayer, /\) : \(\s*placeholder\s*\)\}/)
 })
 
 test("browser report exposes unambiguous deferred-init and lifecycle counts", () => {
@@ -77,7 +81,10 @@ test("inline video and enclosure media retain their existing Plyr routes", () =>
 test("HLS.js and Safari native-HLS fallback remain present and unchanged in behavior", () => {
   const player = readSource("src/components/ui/PlyrPlayer.jsx")
 
-  assert.match(player, /importWhileMounted\(\(\) => import\("hls\.js"\), isCancelled\)/)
+  assert.match(
+    player,
+    /importWhileMounted\(\s*\(\) => loadOptionalReaderModule\("hls", \(\) => import\("hls\.js"\)\),\s*isCancelled,?\s*\)/,
+  )
   assert.match(player, /if \(!Hls\.isSupported\(\)\)/)
   assert.match(player, /mediaElement\.canPlayType\("application\/vnd\.apple\.mpegurl"\)/)
   assert.match(player, /const hls = new Hls\(\)/)
