@@ -59,7 +59,7 @@ const MutedNotice = () => {
       hiddenCounts[id] = (hiddenCounts[id] ?? 0) + 1
     }
   }
-  const responsible = mutes.filter((mute) => hiddenCounts[mute.id] > 0)
+  const responsible = mutes.filter((mute) => mute && hiddenCounts[mute.id] > 0)
 
   if (hidden.length === 0 && !open) {
     return null
