@@ -118,7 +118,7 @@ test("the holder was deleted elsewhere: a new one is created and takes the page"
   const calls = []
   const gone = { ...holder, id: 4 }
   const deps = makeDeps({ feeds: [gone], serverFeeds: [], calls })
-  const {importEntry} = deps
+  const { importEntry } = deps
   deps.importEntry = async (feedId, payload) => {
     const answer = await importEntry(feedId, payload)
     if (feedId === gone.id) {

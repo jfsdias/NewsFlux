@@ -26,11 +26,10 @@ const moduleMocks = {
   "@/store/dataState":
     "export const getDataSessionRevision = () => globalThis.__testDataSessionRevision; export const catalogFeedsState = { get: () => globalThis.__testFeeds }; export const catalogCategoriesState = { get: () => globalThis.__testCategories }",
   "@/utils/auth":
-    'export default () => true; export const getAuthHeaders = () => ({}); export const getSafeAuthErrorDetails = (error) => ({ message: error?.message ?? String(error ?? "Unknown error"), status: error?.status ?? error?.response?.status })',
+    'export default () => true; export const getAuthHeaders = () => ({}); export const getAuthSessionKey = (auth) => JSON.stringify(auth); export const getSafeAuthErrorDetails = (error) => ({ message: error?.message ?? String(error ?? "Unknown error"), status: error?.status ?? error?.response?.status })',
   "@/utils/session": "export const endRefusedSession = () => {}",
   "./entries":
     "export const getEntry = async (id) => globalThis.__testGetEntry(id); export const getOriginalContent = async (id, options) => globalThis.__testFetchContent(id, options); export const setEntriesStarred = async (ids, starred) => globalThis.__testStarEntry(ids, starred)",
-  "./feeds": "export const getFeeds = async () => globalThis.__testFeeds",
 }
 
 registerHooks({
@@ -151,7 +150,7 @@ test("the holder is created paused in the first folder, at this repository's fee
   }
 })
 
-// Each scenario runs under its own server, so the module's one-runner-per-server memo gives it a
+// Each scenario runs under its own server, so the module's one-runner-per-sign-in memo gives it a
 // fresh holder-creation slot.
 const useServer = (name) => {
   globalThis.__testAuthState = {
@@ -170,8 +169,10 @@ test("saveSharedLink with no holder: create, import, fetch the text, in that ord
   fetchImplementation = async (request, options) => {
     requests.push(`${options.method ?? "GET"} ${String(request)}`)
     const url = String(request)
-    if (url.endsWith("/v1/feeds") && options.method === "POST") {
-      return Response.json({ feed_id: 9 }, { status: 201 })
+    if (url.endsWith("/v1/feeds")) {
+      return options.method === "POST"
+        ? Response.json({ feed_id: 9 }, { status: 201 })
+        : Response.json([])
     }
     if (url.endsWith("/entries/import")) {
       return Response.json({ id: 55 }, { status: 201 })
@@ -186,6 +187,8 @@ test("saveSharedLink with no holder: create, import, fetch the text, in that ord
     const result = await saveSharedLink({ url: "https://example.org/a?x=1", title: "A page" })
     assert.deepEqual(result, { outcome: "saved", entryId: 55 })
     assert.deepEqual(requests, [
+      // The server says that there is no holder; the offline copy is not asked.
+      "GET https://absent.example.invalid/v1/feeds",
       "POST https://absent.example.invalid/v1/feeds",
       "POST https://absent.example.invalid/v1/feeds/9/entries/import",
       'STUB fetch-content 55 {"save":true}',
@@ -232,6 +235,9 @@ test("saveSharedLink twice at the same moment with no holder: one creation, two 
       posts.push(bodyOf(options))
       return Response.json({ feed_id: 9 }, { status: 201 })
     }
+    if (url.endsWith("/v1/feeds")) {
+      return Response.json([])
+    }
     if (url.endsWith("/entries/import")) {
       posts.push(bodyOf(options))
       return Response.json({ id: posts.length + 54 }, { status: 201 })
@@ -264,6 +270,9 @@ test("saveSharedLink answers: already saved stars when needed, without text, rem
   fetchImplementation = async (request, options) => {
     if (String(request).endsWith("/entries/import")) {
       return Response.json({ id: 55 }, { status: importStatus })
+    }
+    if (String(request).endsWith("/v1/feeds")) {
+      return Response.json(globalThis.__testFeeds)
     }
     return Response.json({ error_message: "unhandled" }, { status: 404 })
   }

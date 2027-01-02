@@ -677,6 +677,9 @@ final class SharedTests: XCTestCase {
         // The title is cut to 300 characters, like the reader cuts it.
         let long = Launch.subscribe("https://example.org/a", title: String(repeating: "x", count: 400))!.route
         XCTAssertTrue(long.hasSuffix("&title=" + String(repeating: "x", count: 300)))
+        // Counted by scalars: 200 families of seven scalars each do not make an endless address.
+        let families = Launch.subscribe("https://example.org/a", title: String(repeating: "👨‍👩‍👧‍👦", count: 200))!.route
+        XCTAssertEqual(families.components(separatedBy: "&title=")[1].removingPercentEncoding?.unicodeScalars.count, 300)
         // Titles are data of strangers: they travel percent-encoded, never raw.
         let hostile = Launch.subscribe("https://example.org/a", title: "<b>&amp;</b>")!.route
         XCTAssertFalse(hostile.contains("<b>"))
@@ -685,8 +688,9 @@ final class SharedTests: XCTestCase {
         let titled = Launch.subscribe("https://example.org/a?b=1", title: "A page")!
         XCTAssertEqual(launch(titled.link.absoluteString), titled)
         XCTAssertEqual(launch("newsflux://subscribe?url=https%3A%2F%2Fexample.org%2Fa%3Fb%3D1&title=A%20page"), titled)
-        // Unknown parameters or a missing address open Home.
-        XCTAssertEqual(launch("newsflux://subscribe?url=https%3A%2F%2Fexample.org%2Fa&extra=1"), .home)
+        // What another app adds to the link is left out; without an address it opens Home.
+        XCTAssertEqual(
+            launch("newsflux://subscribe?from=x&url=https%3A%2F%2Fexample.org%2Fa%3Fb%3D1&flag&title=A%20page"), titled)
         XCTAssertEqual(launch("newsflux://subscribe?title=A"), .home)
     }
 

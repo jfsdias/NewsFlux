@@ -239,14 +239,21 @@ test.describe("F15 Deep links and reopening", () => {
     // Refused outright (500): the sheet stays, keeps the address, says what happened, and
     // Try again saves once the server answers again.
     await mock.saveLink("error")
-    await page.goto(`/subscribe?url=${encodeURIComponent("https://shared.example/fourth")}`)
-    await expect(sheet).toBeVisible()
+    // Another share arrives over the sheet, without a reload, as it does in the phone apps: it
+    // starts clean, with nothing of the page before.
+    await page.evaluate(() => {
+      history.pushState(null, "", "/subscribe?url=https%3A%2F%2Fshared.example%2Ffourth")
+      dispatchEvent(new PopStateEvent("popstate"))
+    })
+    await expect(sheet.locator(".shared-link-url")).toHaveText("https://shared.example/fourth")
+    await expect(sheet.getByRole("alert")).toHaveCount(0)
     await sheet.getByRole("button", { name: "Save", exact: true }).click()
     await expect(sheet.getByRole("alert")).toContainText("Could not save it")
     await expect(sheet.locator(".shared-link-url")).toHaveText("https://shared.example/fourth")
     await mock.saveLink("ok")
     await sheet.getByRole("button", { name: "Try again" }).click()
     await expect(page.locator(".arco-notification").filter({ hasText: "Saved" })).toBeVisible()
+    await expect(sheet).toBeHidden()
     // Every import attempt is recorded, the refused and the errored ones included.
     const allSaves = await mock.importPosts()
     expect(allSaves.length).toBe(6)

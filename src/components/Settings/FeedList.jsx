@@ -55,16 +55,16 @@ const setFilterString = createSetter(filterStringState)
 const filterTypeState = atom("title")
 const setFilterType = createSetter(filterTypeState)
 
+// The holder of saved links is paused by design: it does not count as off.
+const isOff = (feed) => feed.disabled === true && !isSavedLinksHolder(feed)
+
 const filteredFeedsState = computed(
   [dataState, filterStringState, filterTypeState],
   (data, filterString, filterType) => {
     const { feedsData } = data
     const sortedFeeds = [...feedsData]
       .toSorted((a, b) => {
-        if (a.disabled !== b.disabled) {
-          return a.disabled ? 1 : -1
-        }
-        return 0
+        return Number(isOff(a)) - Number(isOff(b))
       })
       .toSorted((a, b) => b.parsing_error_count - a.parsing_error_count)
 
@@ -471,7 +471,7 @@ const FeedList = () => {
       render: (title, feed) => {
         const { parsing_error_count: errorCount, key } = feed
         // The holder of saved links is disabled on purpose; the table never marks it paused.
-        const disabled = feed.disabled === true && !isSavedLinksHolder(feed)
+        const disabled = isOff(feed)
 
         const errorStatus = providerErrorStatus(feed)
         let displayText = title

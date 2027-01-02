@@ -1,9 +1,9 @@
 import { getEntry, getOriginalContent, setEntriesStarred } from "./entries"
-import { getFeeds } from "./feeds"
 import apiClient from "./ofetch"
 
 import { authState } from "@/store/authState"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
+import { getAuthSessionKey } from "@/utils/auth"
 import createSaveSharedLink from "@/utils/save-shared-link"
 import { SAVED_LINKS_FEED_URL } from "@/utils/saved-links"
 
@@ -31,19 +31,20 @@ export const importSavedLink = async (feedId, payload) => {
   return { alreadyThere: response.status === 200, entryId: Number(response._data?.id) }
 }
 
-// One runner per server: the in-flight holder creation is shared by the saves of one account only.
-let runnerServer = null
+// One runner per sign-in: the saves of one account share the question about the holder.
+let runnerSession = ""
 /** @type {ReturnType<typeof createSaveSharedLink> | null} */
 let runner = null
 
 const getRunner = () => {
-  const server = authState.get()?.server ?? ""
-  if (server !== runnerServer || runner === null) {
-    runnerServer = server
+  const session = getAuthSessionKey(authState.get())
+  if (session !== runnerSession || runner === null) {
+    runnerSession = session
     runner = createSaveSharedLink({
       feeds: () => catalogFeedsState.get(),
       categories: () => catalogCategoriesState.get(),
-      serverFeeds: getFeeds,
+      // The server itself: getFeeds() may answer with the offline copy.
+      serverFeeds: () => apiClient.get("/v1/feeds"),
       createHolder: createSavedLinksHolder,
       importEntry: importSavedLink,
       fetchContent: (entryId) => getOriginalContent(entryId, { save: true }),

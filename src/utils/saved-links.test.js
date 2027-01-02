@@ -27,6 +27,22 @@ test("the share's title is plain text cut to 300 characters", () => {
   assert.equal(sharedTitleText(), "")
   assert.equal(sharedTitleText("x".repeat(400)).length, 300)
   assert.equal(sharedTitleText(`  ${"y".repeat(400)}`), "y".repeat(300))
+  // Whole characters only: the 300th is an emoji of two halves.
+  assert.equal(sharedTitleText(`${"y".repeat(299)}😀 tail`), `${"y".repeat(299)}😀`)
+})
+
+test("an address is no title: it is taken out, and with nothing left the host and path serve", () => {
+  const url = "https://example.org/a?x=1"
+  assert.equal(sharedTitleText(url, url), "")
+  assert.equal(sharedTitleText("HTTPS://Example.org/a?x=1", url), "")
+  assert.equal(sharedTitleText(`Read this: ${url}`, url), "Read this:")
+  assert.equal(
+    sharedTitleText("See https://example.org/b", url),
+    "See https://example.org/b",
+    "another address is part of the title",
+  )
+  assert.equal(savedLinkTitle(url, url), "example.org/a")
+  assert.equal(savedLinkTitle("https://example.org", "https://example.org/"), "example.org")
 })
 
 test("without a share title the story is called by host and path, no scheme, no query", () => {

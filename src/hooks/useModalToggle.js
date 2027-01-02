@@ -19,6 +19,13 @@ const state = map({
 
 export const setSharedFeedUrl = createSetter(state, "sharedFeedUrl")
 export const setSharedLink = createSetter(state, "sharedLink")
+export const getSharedLink = () => state.get().sharedLink
+/** Closes the sheet of one shared page, unless another share has taken its place. */
+export const closeSharedLink = (link) => {
+  if (getSharedLink() === link) {
+    setSharedLink(null)
+  }
+}
 const setAddFeedModalVisible = createSetter(state, "addFeedModalVisible")
 const setSettingsModalVisible = createSetter(state, "settingsModalVisible")
 // The tabs and the list open the same page, so a turn across the desktop width keeps it.

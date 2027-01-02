@@ -33,9 +33,15 @@ object Routes {
     fun subscribe(address: String, title: String = ""): Launch? {
         val url = Addresses.web(address.trim()) ?: return null
         val route = StringBuilder("/subscribe?").append(query("url", url))
-        val clean = title.trim().take(MAX_SHARED_TITLE)
+        val clean = cutTitle(title.trim())
         if (clean.isNotEmpty()) route.append('&').append(query("title", clean))
         return Launch(route.toString(), "")
+    }
+
+    /** At most [MAX_SHARED_TITLE], never through the middle of a character of two halves (an emoji). */
+    private fun cutTitle(title: String): String {
+        val cut = title.take(MAX_SHARED_TITLE)
+        return if (cut.length < title.length && cut.last().isHighSurrogate()) cut.dropLast(1) else cut
     }
 
     fun searching(text: String): Launch {
@@ -80,24 +86,10 @@ object Routes {
 
     private fun link(url: URI): Launch {
         if (url.host?.lowercase() == "subscribe") {
+            // Another app wrote this link: what it adds beyond the two parameters is left out.
             val query = url.rawQuery ?: return home
-            var address: String? = null
-            var title = ""
-            for (part in query.split('&')) {
-                val eq = part.indexOf('=')
-                if (eq <= 0) return home
-                val decoded = try {
-                    URLDecoder.decode(part.substring(eq + 1), "UTF-8")
-                } catch (_: Exception) {
-                    return home
-                }
-                when (part.substring(0, eq)) {
-                    "url" -> address = decoded
-                    "title" -> title = decoded
-                    else -> return home
-                }
-            }
-            return address?.let { subscribe(it, title) } ?: home
+            val address = parameter(query, "url") ?: return home
+            return subscribe(address, parameter(query, "title") ?: "") ?: home
         }
         val parts = (url.path ?: "").split('/').filter { it.isNotEmpty() }
         if (url.host?.lowercase() == "open" && parts.isNotEmpty()) {
@@ -132,6 +124,15 @@ object Routes {
             }
         }
         return home
+    }
+
+    private fun parameter(query: String, name: String): String? {
+        val part = query.split('&').firstOrNull { it.startsWith("$name=") } ?: return null
+        return try {
+            URLDecoder.decode(part.substring(name.length + 1), "UTF-8")
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /// feed://host/path, feed:https://host/path and feeds://host/path.

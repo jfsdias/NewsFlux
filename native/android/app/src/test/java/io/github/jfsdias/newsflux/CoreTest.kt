@@ -336,6 +336,10 @@ class RoutesTest {
         // The title is cut to 300 characters, like the reader cuts it.
         val long = Routes.subscribe("https://example.org/a", "x".repeat(400))!!.route
         assertTrue(long.endsWith("&title=" + Routes.encode("x".repeat(300))))
+        // Never through the middle of an emoji: the broken half would travel as "?".
+        val emoji = Routes.subscribe("https://example.org/a", "x".repeat(299) + "\uD83D\uDE00 tail")!!.route
+        assertTrue(emoji.endsWith("&title=" + "x".repeat(299)))
+        assertEquals(emoji, Routes.sanitize(emoji, "").route)
         // Titles are data of strangers: they travel percent-encoded, never raw.
         val hostile = Routes.subscribe("https://example.org/a", "<b>&amp;</b>")!!.route
         assertTrue(hostile.contains("title=" + Routes.encode("<b>&amp;</b>")))
@@ -344,6 +348,12 @@ class RoutesTest {
         val launch = Routes.subscribe("https://example.org/a?b=1", "A page")!!
         assertEquals(launch, Routes.fromLink(Routes.linkOf(launch)))
         assertEquals(launch, Routes.fromLink("newsflux://subscribe?url=https%3A%2F%2Fexample.org%2Fa%3Fb%3D1&title=A%20page"))
+        // What another app adds to the link is left out; without an address it opens Home.
+        assertEquals(
+            launch,
+            Routes.fromLink("newsflux://subscribe?from=x&url=https%3A%2F%2Fexample.org%2Fa%3Fb%3D1&flag&title=A%20page"),
+        )
+        assertEquals(Routes.home, Routes.fromLink("newsflux://subscribe?title=A"))
     }
 
     @Test

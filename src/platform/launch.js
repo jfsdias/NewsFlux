@@ -8,6 +8,8 @@ const SOURCE = /^\/feed\/[1-9]\d{0,15}(?:\/entry\/[1-9]\d{0,15})?$/u
 const MAX_QUERY = 2100
 // The query parameters each query route may carry, in the order the reader rebuilds them.
 const QUERY_ROUTES = { "/subscribe": ["url", "title"], "/all": ["search"] }
+// An address, and a shared title of 300 characters of up to 12 once encoded.
+const MAX_ENCODED_QUERY = MAX_QUERY * 3 + 300 * 12
 
 export const safeLaunchRoute = (value) => {
   if (typeof value !== "string" || value === "") {
@@ -18,7 +20,7 @@ export const safeLaunchRoute = (value) => {
   }
   const [path, query, ...rest] = value.split("?")
   const names = QUERY_ROUTES[path]
-  if (!names || !query || rest.length > 0 || query.length > MAX_QUERY * 3) {
+  if (!names || !query || rest.length > 0 || query.length > MAX_ENCODED_QUERY) {
     return "/"
   }
   const params = new URLSearchParams(query)

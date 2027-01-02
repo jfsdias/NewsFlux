@@ -7,19 +7,31 @@ import { saveSharedLink } from "@/apis"
 import HomeSheet from "@/components/Home/HomeSheet"
 import useAppData from "@/hooks/useAppData"
 import { polyglotState } from "@/hooks/useLanguage"
-import useModalToggle, { setSharedFeedUrl, setSharedLink } from "@/hooks/useModalToggle"
+import useModalToggle, {
+  closeSharedLink,
+  getSharedLink,
+  setSharedFeedUrl,
+} from "@/hooks/useModalToggle"
+import { authState } from "@/store/authState"
+import { getAuthSessionKey } from "@/utils/auth"
 import { sharedLinkHost, sharedTitleText } from "@/utils/saved-links"
 
 import "./SharedLinkSheet.css"
 
-// What a share left on /subscribe: the page's title when it gave one, its host, and two actions of
-// the same weight — Save (into the Saved list, with its text) and Follow source (today's path).
 const OUTCOME_MESSAGE_KEYS = {
   saved: "subscribe.saved",
   "saved-without-text": "subscribe.saved_without_text",
   "already-saved": "subscribe.already_saved",
 }
+const FAILURE_MESSAGE_KEYS = {
+  failed: "subscribe.failed",
+  removed: "subscribe.removed_before",
+}
 
+/**
+ * What a share left on /subscribe: the page's title when it gave one, its host, and two actions of
+ * the same weight — Save (into the Saved list, with its text) and Follow source (today's path).
+ */
 const SharedLinkSheet = () => {
   const { polyglot } = useStore(polyglotState)
   const { sharedLink } = useModalToggle()
@@ -29,88 +41,98 @@ const SharedLinkSheet = () => {
     /** @type {{ refreshFeedData: (options?: { force?: boolean }) => Promise<unknown> }} */ (
       useAppData()
     )
-  const [saving, setSaving] = useState(false)
-  const [failure, setFailure] = useState(/** @type {null | "failed" | "removed"} */ (null))
+  // The page of the sheet, which stays on it while the sheet closes.
+  const [link, setLink] = useState(sharedLink)
+  if (sharedLink && sharedLink !== link) {
+    setLink(sharedLink)
+  }
+  // A save counts for its own page only: another share may arrive while it runs.
+  const [attempt, setAttempt] = useState({ link: null, status: "" })
   // The sheet belongs to Home: leaving Home closes it, as the other layers do. The redirect that
   // brings the share here lands on Home in the same turn, so it never counts as leaving.
   const previousPathnameRef = useRef(pathname)
   useEffect(() => {
-    if (previousPathnameRef.current === "/" && pathname !== "/" && sharedLink) {
-      setSharedLink(null)
+    if (previousPathnameRef.current === "/" && pathname !== "/") {
+      closeSharedLink(sharedLink)
     }
     previousPathnameRef.current = pathname
   }, [pathname, sharedLink])
 
-  if (!sharedLink || pathname !== "/") {
+  if (!link) {
     return null
   }
-  const { url, title } = sharedLink
-  const pageTitle = sharedTitleText(title)
-  const host = sharedLinkHost(url)
-
-  const close = () => {
-    setSharedLink(null)
-    setFailure(null)
-  }
+  const { url, title } = link
+  const pageTitle = sharedTitleText(title, url)
+  const status = attempt.link === link ? attempt.status : ""
+  const saving = status === "saving"
+  const failureKey = FAILURE_MESSAGE_KEYS[status]
 
   // Today's path, unchanged: the Add source dialog opens with the address filled.
   const followSource = () => {
-    setSharedLink(null)
+    closeSharedLink(link)
     setSharedFeedUrl(url)
   }
 
   const save = async () => {
-    setSaving(true)
-    setFailure(null)
-    try {
-      const result = await saveSharedLink({ url, title })
-      if (result.outcome === "removed") {
-        // The server does not take this page again: the sheet stays and says so in place.
-        setFailure("removed")
-        return
-      }
-      // The offline copy, the counts and the lists learn of the new story by their own refresh,
-      // which nobody waits for: the page is saved already.
-      refreshFeedData({ force: true }).catch(() => null)
-      setSharedLink(null)
-      Notification.success({
-        id: "shared-link-saved",
-        title: polyglot.t(OUTCOME_MESSAGE_KEYS[result.outcome]),
+    const session = getAuthSessionKey(authState.get())
+    setAttempt({ link, status: "saving" })
+    /** @type {{ outcome: string, entryId?: number }} */
+    const result = await saveSharedLink(link).catch(() => ({ outcome: "failed" }))
+    if (getAuthSessionKey(authState.get()) !== session) {
+      return
+    }
+    const failedKey = FAILURE_MESSAGE_KEYS[result.outcome]
+    if (failedKey && getSharedLink() === link) {
+      // The sheet stays, keeps the address and says in place what happened.
+      setAttempt({ link, status: result.outcome })
+      return
+    }
+    if (failedKey) {
+      // Closed while it was saving: a message says it, for the page was not saved.
+      Notification.error({
+        id: "shared-link-failed",
+        title: polyglot.t(failedKey),
         content: url,
         duration: 8000,
-        btn: (
-          <Button
-            size="small"
-            type="primary"
-            onClick={() => {
-              // The message is passing: it does not follow the reader into the story.
-              Notification.remove("shared-link-saved")
-              navigate(`/starred/entry/${result.entryId}`)
-            }}
-          >
-            {polyglot.t("subscribe.open")}
-          </Button>
-        ),
       })
-    } catch {
-      // No connection or refused: the sheet stays, keeps the address and says what happened.
-      setFailure("failed")
-    } finally {
-      setSaving(false)
+      return
     }
+    // The offline copy, the counts and the lists learn of the new story by their own refresh,
+    // which nobody waits for: the page is saved already.
+    refreshFeedData({ force: true }).catch(() => null)
+    closeSharedLink(link)
+    Notification.success({
+      id: "shared-link-saved",
+      title: polyglot.t(OUTCOME_MESSAGE_KEYS[result.outcome]),
+      content: url,
+      duration: 8000,
+      btn: (
+        <Button
+          size="small"
+          type="primary"
+          onClick={() => {
+            // The message is passing: it does not follow the reader into the story.
+            Notification.remove("shared-link-saved")
+            navigate(`/starred/entry/${result.entryId}`)
+          }}
+        >
+          {polyglot.t("subscribe.open")}
+        </Button>
+      ),
+    })
   }
 
   return (
     <HomeSheet
-      visible
       fallbackFocusSelector=".sidebar-section-action, .home-tools-trigger"
       title={polyglot.t("subscribe.sheet_title")}
-      onClose={close}
+      visible={Boolean(sharedLink) && pathname === "/"}
+      onClose={() => closeSharedLink(link)}
     >
       {/* The focus starts on the page, not on a button: the two actions weigh the same. */}
       <div data-autofocus className="shared-link-page" tabIndex={-1}>
         {pageTitle && <h3 className="shared-link-title">{pageTitle}</h3>}
-        <p className="shared-link-host">{host}</p>
+        <p className="shared-link-host">{sharedLinkHost(url)}</p>
         <p className="shared-link-url">{url}</p>
       </div>
       <div className="shared-link-actions">
@@ -127,12 +149,10 @@ const SharedLinkSheet = () => {
           {polyglot.t("subscribe.follow_source")}
         </Button>
       </div>
-      {failure && (
+      {failureKey && (
         <div className="shared-link-error" role="alert">
-          <p>
-            {polyglot.t(failure === "removed" ? "subscribe.removed_before" : "subscribe.failed")}
-          </p>
-          {failure === "failed" && (
+          <p>{polyglot.t(failureKey)}</p>
+          {status === "failed" && (
             <Button size="small" type="secondary" onClick={save}>
               {polyglot.t("subscribe.try_again")}
             </Button>

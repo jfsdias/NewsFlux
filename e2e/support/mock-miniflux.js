@@ -2172,6 +2172,10 @@ const createMockMiniflux = ({ port }) => {
     } else if (request.method === "POST" && pathname === "/v1/feeds") {
       const payload = JSON.parse((await readBody(request)) || "{}")
       feedPosts.push(payload)
+      if (feeds.some((feed) => feed.feed_url === payload.feed_url)) {
+        send(response, 400, { error_message: "This feed already exists." })
+        return
+      }
       const id = nextFeedId
       nextFeedId += 1
       const { origin } = new URL(payload.feed_url)
@@ -2191,7 +2195,10 @@ const createMockMiniflux = ({ port }) => {
         parsing_error_message: "",
         disabled: payload.disabled === true,
         hide_globally: false,
-        category: categories.find((category) => category.id === payload.category_id),
+        // Without a folder, the server takes the reader's first one.
+        category:
+          categories.find((category) => category.id === payload.category_id) ??
+          (payload.category_id ? undefined : categories[0]),
         icon: null,
       })
       send(response, 201, { feed_id: id })
@@ -2209,7 +2216,9 @@ const createMockMiniflux = ({ port }) => {
         send(response, 400, { error_message: "Unable to import entry" })
         return
       }
-      const existing = entries.find((entry) => entry.url === payload.url)
+      const existing = entries.find(
+        (entry) => entry.feed_id === feed.id && entry.url === payload.url,
+      )
       if (existing) {
         send(response, 200, { id: existing.id })
         return
@@ -2221,7 +2230,7 @@ const createMockMiniflux = ({ port }) => {
         id,
         user_id: 1,
         feed_id: feed.id,
-        status: payload.status ?? "unread",
+        status: payload.status ?? "read",
         hash: `i${id}`,
         title: payload.title ?? payload.url,
         url: payload.url,
@@ -2241,7 +2250,7 @@ const createMockMiniflux = ({ port }) => {
       entries.unshift(entry)
       send(response, 201, { id })
     } else if (request.method === "GET" && fetchContentMatch) {
-      // GET /v1/entries/{id}/fetch-content: brings the text and, with update_content=true, keeps it.
+      // GET /v1/entries/{id}/fetch-content: answers the text and, with update_content=true, keeps it.
       const entry = entries.find(({ id }) => String(id) === fetchContentMatch[1])
       if (!entry) {
         send(response, 404, { error_message: "Entry not found" })
@@ -2252,30 +2261,15 @@ const createMockMiniflux = ({ port }) => {
         return
       }
       if (fetchContentMode === "empty") {
-        send(response, 200, { ...entry, content: "" })
+        send(response, 200, { content: "", reading_time: 0 })
         return
       }
+      const content = `<p>Fetched full text of ${entry.title}.</p><p>${filler.repeat(4)}</p>`
       if (searchParams.get("update_content") === "true") {
-        entry.content = `<p>Fetched full text of ${entry.title ?? entry.url}.</p><p>${filler.repeat(4)}</p>`
+        entry.content = content
         entry.changed_at = new Date(currentNow()).toISOString()
       }
-      send(response, 200, entry)
-    } else if (request.method === "PUT" && entryMatch) {
-      // PUT /v1/entries/{id}: takes title and content, one entry at a time.
-      const payload = JSON.parse((await readBody(request)) || "{}")
-      const entry = entries.find(({ id }) => String(id) === entryMatch[1])
-      if (!entry) {
-        send(response, 404, { error_message: "Entry not found" })
-        return
-      }
-      if (typeof payload.title === "string") {
-        entry.title = payload.title
-      }
-      if (typeof payload.content === "string") {
-        entry.content = payload.content
-      }
-      entry.changed_at = new Date(currentNow()).toISOString()
-      send(response, 200, entry)
+      send(response, 200, { content, reading_time: 1 })
     } else if (pathname === "/v1/version") {
       send(response, 200, { version: "2.3.2", commit: "mock", build_date: "2026-01-01" })
     } else if (pathname === "/v1/me") {

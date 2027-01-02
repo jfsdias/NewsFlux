@@ -44,6 +44,12 @@ test("a launch opens only the reader's own places", () => {
     "/subscribe?url=https%3A%2F%2Fa.invalid%2Ffeed",
   )
   assert.equal(safeLaunchRoute("/subscribe?title=only"), "/")
+  // A long address and a title of 300 emoji, 12 characters each once encoded, still open.
+  const longShare = new URLSearchParams({
+    url: `https://a.invalid/${"b".repeat(2000)}`,
+    title: "😀".repeat(300),
+  })
+  assert.equal(safeLaunchRoute(`/subscribe?${longShare}`), `/subscribe?${longShare}`)
   assert.equal(safeLaunchRoute("/all?search=caf%C3%A9"), "/all?search=caf%C3%A9")
   for (const route of [
     "//evil.invalid",

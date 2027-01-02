@@ -10,14 +10,23 @@ export const MAX_SHARED_TITLE_LENGTH = 300
 
 export const isSavedLinksHolder = (feed) => feed?.feed_url === SAVED_LINKS_FEED_URL
 
-// Control characters and runs of whitespace become one space, so a share cannot smuggle layout.
-export const sharedTitleText = (title) => {
+const sameAddress = (word, address) => URL.canParse(word) && new URL(word).href === address
+
+/**
+ * The share's title as one line of plain text. Some apps send the address as the title, or inside
+ * it: it is taken out, for it says nothing that the address does not. Control characters and runs of
+ * whitespace become one space, so a share cannot smuggle layout.
+ */
+export const sharedTitleText = (title, url = "") => {
   let text = ""
   for (const character of String(title ?? "")) {
     const code = character.codePointAt(0) ?? 0
     text += code < 0x20 || code === 0x7f ? " " : character
   }
-  return text.replaceAll(/\s+/g, " ").trim().slice(0, MAX_SHARED_TITLE_LENGTH)
+  const address = URL.canParse(url) ? new URL(url).href : ""
+  const words = text.split(/\s+/).filter((word) => word !== "" && !sameAddress(word, address))
+  // By whole characters: a cut in the middle of an emoji leaves a broken one.
+  return [...words.join(" ")].slice(0, MAX_SHARED_TITLE_LENGTH).join("").trim()
 }
 
 /**
@@ -25,7 +34,7 @@ export const sharedTitleText = (title) => {
  * and path, without the scheme and without the query.
  */
 export const savedLinkTitle = (sharedTitle, url) => {
-  const title = sharedTitleText(sharedTitle)
+  const title = sharedTitleText(sharedTitle, url)
   if (title) {
     return title
   }

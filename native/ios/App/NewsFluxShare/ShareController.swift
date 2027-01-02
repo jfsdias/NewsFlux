@@ -21,21 +21,27 @@ final class ShareController: UIViewController {
         Task { let share = await sharedContent(); model.address = share.address; model.title = share.title; model.ready = true }
     }
 
-    /// The address of the shared item, and its title: the extension item's attributed title, or its
-    /// content text when it has no title. Both are untrusted text; the reader treats them as data.
+    /// The item's attributed title, or its content text when the title is missing or blank. Both are
+    /// untrusted text; the reader treats them as data.
+    static func sharedTitle(_ item: NSExtensionItem) -> String {
+        [item.attributedTitle?.string, item.attributedContentText?.string].compactMap(\.self)
+            .first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? ""
+    }
+
+    /// The address of the shared item, and its title.
     private func sharedContent() async -> (address: String?, title: String) {
         let items = (extensionContext?.inputItems as? [NSExtensionItem] ?? [])
         for item in items {
             for provider in item.attachments ?? [] where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
                 if let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL,
                    SafeAddress.web(url.absoluteString) != nil {
-                    return (url.absoluteString, item.attributedTitle?.string ?? item.attributedContentText?.string ?? "")
+                    return (url.absoluteString, Self.sharedTitle(item))
                 }
             }
             for provider in item.attachments ?? [] where provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
                 if let text = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String,
                    let found = Self.firstLink(text) {
-                    return (found, item.attributedTitle?.string ?? item.attributedContentText?.string ?? "")
+                    return (found, Self.sharedTitle(item))
                 }
             }
         }

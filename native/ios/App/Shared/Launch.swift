@@ -24,8 +24,9 @@ struct Launch: Codable, Hashable, Sendable {
     static func subscribe(_ address: String, title: String = "") -> Launch? {
         guard let url = SafeAddress.web(address.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
         var route = "/subscribe?" + query("url", url.absoluteString)
-        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxSharedTitle)
-        if !clean.isEmpty { route += "&" + query("title", String(clean)) }
+        // By scalars: one visible character may be a family of many, and the reader counts them one by one.
+        let clean = String(title.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.prefix(maxSharedTitle))
+        if !clean.isEmpty { route += "&" + query("title", clean) }
         return Launch(route: route, action: "")
     }
 
@@ -75,8 +76,8 @@ struct Launch: Codable, Hashable, Sendable {
 
     private static func link(_ url: URL) -> Launch {
         if url.host() == "subscribe" {
+            // Another app wrote this link: what it adds beyond the two parameters is left out.
             let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            guard !items.isEmpty, items.allSatisfy({ $0.name == "url" || $0.name == "title" }) else { return .home }
             guard let address = items.first { $0.name == "url" }?.value else { return .home }
             let title = items.first { $0.name == "title" }?.value ?? ""
             return subscribe(address, title: title) ?? .home
