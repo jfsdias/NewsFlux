@@ -86,7 +86,13 @@ final class Speaker: NSObject {
             return await start(pending.items) ? added : 0
         }
         let added = queue.append(items)
-        if added > 0 { publish() }
+        if added > 0 {
+            // A story in another language must not be read with the default voice: load the
+            // voices of the languages that are missing, off the main queue as open does.
+            let missing = Set(queue.items.map(\.lang)).subtracting(voices.keys)
+            voices.merge(await Self.loadVoices(missing)) { _, new in new }
+            publish()
+        }
         return added
     }
 
@@ -218,6 +224,17 @@ final class Speaker: NSObject {
     }
 
     private struct Opened: @unchecked Sendable { var voices: [String: AVSpeechSynthesisVoice] }
+
+    /// The best installed voice for each language, off the main queue as `open` does.
+    private nonisolated static func loadVoices(_ languages: Set<String>) async -> [String: AVSpeechSynthesisVoice] {
+        guard !languages.isEmpty else { return [:] }
+        return await withCheckedContinuation { done in
+            audio.async {
+                let pairs = languages.compactMap { language in Voices.best(for: language).map { (language, $0) } }
+                done.resume(returning: Dictionary(pairs) { first, _ in first })
+            }
+        }
+    }
 
     private nonisolated static func open(_ languages: Set<String>) async -> Opened? {
         await withCheckedContinuation { done in
