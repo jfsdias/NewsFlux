@@ -1,11 +1,12 @@
 import { IconClose, IconLeft, IconRight, IconSearch } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import TAB_CONTENT from "./SettingsTabContent"
 
 import { polyglotState } from "@/hooks/useLanguage"
+import useSettingsSearchContext from "@/hooks/useSettingsSearchContext"
 import { authState } from "@/store/authState"
 import { categoriesState } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
@@ -94,16 +95,19 @@ const SettingsCompact = ({
   const pageTitle = activeCategory ? polyglot.t(activeCategory.labelKey) : null
   const trimmedSearchQuery = searchQuery.trim()
   const hasSearchQuery = trimmedSearchQuery.length > 0
-  const searchResults = useMemo(
-    () =>
-      searchSettingsCatalog({
-        query: trimmedSearchQuery,
-        polyglot,
-        isBelowMedium,
-        aiSummariesAvailable: isAiSummariesTabAvailable(auth),
-      }),
-    [auth, isBelowMedium, polyglot, trimmedSearchQuery],
+  const context = useSettingsSearchContext(
+    trimmedSearchQuery,
+    polyglot,
+    isBelowMedium,
+    aiSummariesAvailable,
   )
+  const searchResults = searchSettingsCatalog({
+    query: trimmedSearchQuery,
+    polyglot,
+    isBelowMedium,
+    aiSummariesAvailable,
+    context,
+  })
 
   // A page that stopped being available (AI & Summaries after the API key was removed) must
   // not stay selected: clear it, so the category list shows, restoring the key does not reopen

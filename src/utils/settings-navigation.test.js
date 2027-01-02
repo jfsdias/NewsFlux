@@ -60,25 +60,32 @@ test("the Discover tab has content for the compact list", () => {
 })
 
 test("Settings groups and pages follow the same order at every width", () => {
-  const wide = getVisibleSettingsTabs(false, true, true, true)
+  const wide = getVisibleSettingsTabs(false, true, true)
   assert.deepEqual(
     groupSettingsTabs(wide).map(({ labelKey, tabs }) => [labelKey, tabs.map(({ key }) => key)]),
     [
       ["settings.group_appearance", ["appearance", "lists"]],
       ["settings.group_reading", ["story", "reading", "ai-summaries", "hotkeys"]],
-      ["settings.group_sources_sync", ["feeds", "categories", "discover", "offline-data", "general"]],
+      [
+        "settings.group_sources_sync",
+        ["feeds", "categories", "discover", "offline-data", "general"],
+      ],
     ],
   )
 
-  const compact = getVisibleSettingsTabs(true, false, false, true)
+  const compact = getVisibleSettingsTabs(true, false, false)
   assert.deepEqual(
     groupSettingsTabs(compact).map(({ tabs }) => tabs.map(({ key }) => key)),
-    [["appearance", "lists"], ["story", "reading"], ["categories", "offline-data", "general"]],
+    [
+      ["appearance", "lists"],
+      ["story", "reading"],
+      ["categories", "offline-data", "general"],
+    ],
   )
 })
 
 test("Settings skips a group when all of its pages are hidden", () => {
-  const visible = getVisibleSettingsTabs(true, false, false, true).filter(
+  const visible = getVisibleSettingsTabs(true, false, false).filter(
     ({ key }) => key === "categories",
   )
   assert.deepEqual(groupSettingsTabs(visible), [

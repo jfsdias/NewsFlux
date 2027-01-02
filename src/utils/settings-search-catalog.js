@@ -1,4 +1,5 @@
 // Node's direct tests require explicit sibling extensions.
+import extraEntries from "./settings-search-extra.js" // eslint-disable-line import/extensions
 import { SETTINGS_TAB_KEYS } from "./settings-navigation.js" // eslint-disable-line import/extensions
 
 const {
@@ -7,28 +8,18 @@ const {
   AI_SUMMARIES,
   OFFLINE_DATA,
   APPEARANCE,
+  LISTS,
+  STORY,
   FEEDS,
   CATEGORIES,
-  HOTKEYS,
-  DISCOVER,
 } = SETTINGS_TAB_KEYS
 
-/** What the search of Settings can find: one entry per setting, in the order of the pages. */
+/** What the search of Settings can find: one entry per setting. */
 const SETTINGS_SEARCH_CATALOG = Object.freeze([
   // General
   {
-    id: "home-page",
-    tabKey: GENERAL,
-    tabLabelKey: "settings.general",
-    sectionKey: "settings.section_startup",
-    titleKey: "settings.post_login_page_label",
-    descriptionKey: "settings.post_login_page_description",
-    keywords: ["startup", "login", "home", "landing"],
-  },
-  {
     id: "check-updates",
     tabKey: GENERAL,
-    tabLabelKey: "settings.general",
     sectionKey: "settings.section_data_maintenance",
     titleKey: "settings.check_for_updates_label",
     descriptionKey: "settings.check_for_updates_description",
@@ -37,7 +28,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "settings-transfer",
     tabKey: GENERAL,
-    tabLabelKey: "settings.general",
     sectionKey: "settings.section_data_maintenance",
     titleKey: "settings.settings_transfer_label",
     descriptionKey: "settings.settings_transfer_description",
@@ -46,7 +36,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "push-notifications",
     tabKey: GENERAL,
-    tabLabelKey: "settings.general",
+    when: ({ native, webPush }) => !native && webPush,
     sectionKey: "settings.section_notifications",
     titleKey: "settings.notifications_priority_label",
     descriptionKey: "settings.notifications_priority_description",
@@ -55,7 +45,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "app-icon-badge",
     tabKey: GENERAL,
-    tabLabelKey: "settings.general",
+    when: ({ native, appBadge }) => !native && appBadge,
     sectionKey: "settings.section_notifications",
     titleKey: "settings.app_icon_badge_label",
     descriptionKey: "settings.app_icon_badge_description",
@@ -64,7 +54,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "push-test-notification",
     tabKey: GENERAL,
-    tabLabelKey: "settings.general",
+    when: ({ native, webPush }) => native || webPush,
     sectionKey: "settings.section_notifications",
     titleKey: "settings.notifications_test_label",
     descriptionKey: "settings.notifications_test_description",
@@ -73,74 +63,16 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "logout",
     tabKey: GENERAL,
-    tabLabelKey: "settings.general",
     sectionKey: "settings.section_data_maintenance",
     titleKey: "sidebar.logout",
     descriptionKey: "settings.logout_description",
     keywords: ["log out", "sign out", "logout", "sair"],
   },
 
-  // Reading & Gestures: Article list
-  {
-    id: "entries-order",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
-    sectionKey: "settings.section_article_list",
-    titleKey: "settings.entries_order_label",
-    descriptionKey: "settings.entries_order_description",
-    keywords: ["sort", "published", "updated", "date"],
-  },
-  {
-    id: "entries-per-page",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
-    sectionKey: "settings.section_article_list",
-    titleKey: "settings.entries_per_page_label",
-    descriptionKey: "settings.entries_per_page_description",
-    keywords: ["page size", "limit", "pagination"],
-  },
-  {
-    id: "remove-duplicates",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
-    sectionKey: "settings.section_article_list",
-    titleKey: "settings.remove_duplicates_label",
-    descriptionKey: "settings.remove_duplicates_description",
-    keywords: ["duplicates", "dedupe", "hash", "url", "title"],
-  },
-  {
-    id: "group-home-stories",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
-    sectionKey: "settings.section_article_list",
-    titleKey: "settings.group_home_stories_label",
-    descriptionKey: "settings.group_home_stories_description",
-    keywords: ["essentials", "home", "stories"],
-  },
-  {
-    id: "home-panorama",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
-    sectionKey: "settings.section_article_list",
-    titleKey: "settings.home_panorama_label",
-    descriptionKey: "settings.home_panorama_description",
-    keywords: ["panorama", "home", "outlets", "sources", "local", "national", "world", "folders"],
-  },
-
-  {
-    id: "story-triage",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
-    sectionKey: "settings.section_article_list",
-    titleKey: "settings.feed_triage_label",
-    descriptionKey: "settings.feed_triage_description",
-    keywords: ["triage", "repeated"],
-  },
   // Reading & Gestures: Outside the news
   {
     id: "not-news",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "settings.section_not_news",
     titleKey: "settings.section_not_news",
     descriptionKey: "settings.not_news_description",
@@ -150,7 +82,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "mark-read-by",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "settings.section_read_status",
     titleKey: "settings.mark_read_by_label",
     descriptionKey: "settings.mark_read_by_description",
@@ -159,7 +90,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "mark-read-on-scroll",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "settings.section_read_status",
     titleKey: "settings.mark_read_on_scroll_label",
     descriptionKey: "settings.mark_read_on_scroll_description",
@@ -168,7 +98,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "skip-mark-all-read",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "settings.section_read_status",
     titleKey: "settings.skip_mark_all_read_confirmation_label",
     descriptionKey: "settings.skip_mark_all_read_confirmation_description",
@@ -177,7 +106,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "mark-all-jump-next",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "settings.section_read_status",
     titleKey: "settings.mark_all_read_jump_to_next_label",
     descriptionKey: "settings.mark_all_read_jump_to_next_description",
@@ -188,7 +116,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "content-browsing-direction",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "settings.section_content_interaction",
     titleKey: "settings.content_browsing_direction_label",
     descriptionKey: "settings.content_browsing_direction_description",
@@ -197,7 +124,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "open-source-on-click",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "settings.section_content_interaction",
     titleKey: "settings.open_source_on_card_click_label",
     descriptionKey: "settings.open_source_on_card_click_description",
@@ -206,7 +132,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "update-content-on-fetch",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "settings.section_content_interaction",
     titleKey: "settings.update_content_on_fetch_label",
     descriptionKey: "settings.update_content_on_fetch_description",
@@ -215,7 +140,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "enable-context-menu",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "settings.section_content_interaction",
     titleKey: "settings.enable_context_menu_label",
     descriptionKey: "settings.enable_context_menu_description",
@@ -224,7 +148,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "enable-swipe-gesture",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "settings.section_content_interaction",
     titleKey: "settings.enable_swipe_gesture_label",
     descriptionKey: "settings.enable_swipe_gesture_description",
@@ -234,7 +157,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "swipe-sensitivity",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
+    when: ({ settings }) => settings.enableSwipeGesture,
     sectionKey: "settings.section_content_interaction",
     titleKey: "settings.swipe_sensitivity_label",
     descriptionKey: "settings.swipe_sensitivity_description",
@@ -246,7 +169,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "swipe-left-action",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "settings.section_gestures",
     titleKey: "settings.swipe_left_action_label",
     descriptionKey: "settings.swipe_left_action_description",
@@ -255,7 +177,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "desk-controls",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "settings.section_gestures",
     titleKey: "settings.desk_controls_label",
     descriptionKey: "settings.desk_controls_description",
@@ -264,7 +185,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "app-tour",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "settings.section_gestures",
     titleKey: "settings.app_tour_label",
     descriptionKey: "settings.app_tour_description",
@@ -275,7 +195,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "learn-from-reading",
     tabKey: OFFLINE_DATA,
-    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_learning",
     titleKey: "settings.learn_from_reading_label",
     descriptionKey: "settings.learn_from_reading_description",
@@ -284,7 +203,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "your-reading",
     tabKey: OFFLINE_DATA,
-    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_learning",
     titleKey: "settings.your_reading_label",
     descriptionKey: "settings.your_reading_description",
@@ -294,7 +212,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "choices-sync",
     tabKey: OFFLINE_DATA,
-    tabLabelKey: "settings.offline_data",
     sectionKey: "choices.section_title",
     titleKey: "choices.label",
     descriptionKey: "choices.description",
@@ -304,7 +221,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "mutes-word",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "mutes.section_title",
     titleKey: "mutes.word_label",
     descriptionKey: "mutes.section_description",
@@ -313,7 +229,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "mutes-active",
     tabKey: READING,
-    tabLabelKey: "settings.reading",
     sectionKey: "mutes.section_title",
     titleKey: "mutes.active_title",
     descriptionKey: "mutes.permanent_note",
@@ -323,7 +238,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "offline-articles",
     tabKey: OFFLINE_DATA,
-    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_offline",
     titleKey: "settings.offline_articles_label",
     descriptionKey: "settings.offline_articles_description",
@@ -333,7 +247,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "ai-summary-engine",
     tabKey: AI_SUMMARIES,
-    tabLabelKey: "settings.ai_summaries",
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.engine_label",
     descriptionKey: "article_intelligence.engine_description",
@@ -342,7 +255,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "ai-model",
     tabKey: AI_SUMMARIES,
-    tabLabelKey: "settings.ai_summaries",
+    when: ({ serverAiReady }) => serverAiReady,
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.model_label",
     descriptionKey: "article_intelligence.model_description",
@@ -351,7 +264,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "ai-summary-length",
     tabKey: AI_SUMMARIES,
-    tabLabelKey: "settings.ai_summaries",
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.length_label",
     descriptionKey: "article_intelligence.length_description",
@@ -360,7 +272,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "ai-summary-focus",
     tabKey: AI_SUMMARIES,
-    tabLabelKey: "settings.ai_summaries",
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.focus_label",
     descriptionKey: "article_intelligence.focus_description",
@@ -369,7 +280,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "ai-summary-sections",
     tabKey: AI_SUMMARIES,
-    tabLabelKey: "settings.ai_summaries",
+    when: ({ serverAiReady }) => serverAiReady,
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.sections_label",
     descriptionKey: "article_intelligence.sections_description",
@@ -378,7 +289,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "ai-summary-language",
     tabKey: AI_SUMMARIES,
-    tabLabelKey: "settings.ai_summaries",
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.language_label",
     descriptionKey: "article_intelligence.language_description",
@@ -388,7 +298,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "clear-positions",
     tabKey: OFFLINE_DATA,
-    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_data",
     titleKey: "settings.clear_positions_label",
     keywords: ["reading positions", "reset", "continuity"],
@@ -396,7 +305,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "remove-offline",
     tabKey: OFFLINE_DATA,
-    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_data",
     titleKey: "settings.offline_remove_label",
     keywords: ["offline", "delete", "cache"],
@@ -404,7 +312,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "reset-learning",
     tabKey: OFFLINE_DATA,
-    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_data",
     titleKey: "settings.learn_from_reading_reset_label",
     keywords: ["learning", "signals", "reset"],
@@ -412,7 +319,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "erase-choices",
     tabKey: OFFLINE_DATA,
-    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_data",
     titleKey: "choices.erase_label",
     keywords: ["delete", "devices"],
@@ -420,7 +326,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "reset-all-settings",
     tabKey: OFFLINE_DATA,
-    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_data",
     titleKey: "sidebar.reset_settings",
     keywords: ["defaults", "reset"],
@@ -430,7 +335,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "interface-language",
     tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
     sectionKey: "appearance.section_theme_interface",
     titleKey: "appearance.language_label",
     descriptionKey: "appearance.language_description",
@@ -439,7 +343,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "theme-mode",
     tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
     sectionKey: "appearance.section_theme_interface",
     titleKey: "appearance.theme_mode_label",
     descriptionKey: "appearance.theme_mode_description",
@@ -448,7 +351,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "pure-black",
     tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
     sectionKey: "appearance.section_theme_interface",
     titleKey: "appearance.pure_black_label",
     descriptionKey: "appearance.pure_black_description",
@@ -457,7 +359,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "theme-color",
     tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
     sectionKey: "appearance.section_theme_interface",
     titleKey: "appearance.theme_color_label",
     descriptionKey: "appearance.theme_color_description",
@@ -466,7 +367,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "compact-sidebar-groups",
     tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
     sectionKey: "appearance.section_theme_interface",
     titleKey: "settings.compact_sidebar_groups_label",
     descriptionKey: "settings.compact_sidebar_groups_description",
@@ -477,7 +377,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "bottom-bar-destinations",
     tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
     sectionKey: "appearance.section_bottom_bar",
     titleKey: "appearance.bottom_bar_title",
     descriptionKey: "appearance.bottom_bar_description",
@@ -500,7 +399,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "list-rail-buttons",
     tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
     sectionKey: "appearance.section_bottom_bar",
     titleKey: "appearance.list_buttons_title",
     descriptionKey: "appearance.list_buttons_description",
@@ -518,11 +416,19 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
     ],
   },
 
-  // Appearance: Article cards
+  {
+    id: "home-page",
+    tabKey: APPEARANCE,
+    sectionKey: "appearance.section_bottom_bar",
+    titleKey: "settings.post_login_page_label",
+    descriptionKey: "settings.post_login_page_description",
+    keywords: ["startup", "login", "home", "landing"],
+  },
+
+  // Lists: Story list
   {
     id: "article-list-layout",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: LISTS,
     sectionKey: "settings.section_article_list",
     titleKey: "appearance.article_list_layout_label",
     descriptionKey: "appearance.article_list_layout_description",
@@ -530,8 +436,8 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "cover-display-mode",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: LISTS,
+    when: ({ settings }) => settings.articleListLayout === "column",
     sectionKey: "settings.section_article_list",
     titleKey: "appearance.cover_display_mode_label",
     descriptionKey: "appearance.cover_display_mode_description",
@@ -539,8 +445,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "hide-counts",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: LISTS,
     sectionKey: "settings.section_article_list",
     titleKey: "appearance.hide_counts_label",
     descriptionKey: "appearance.hide_counts_description",
@@ -548,8 +453,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "show-feed-icon",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: LISTS,
     sectionKey: "settings.section_article_list",
     titleKey: "appearance.show_feed_icon_label",
     descriptionKey: "appearance.show_feed_icon_description",
@@ -557,8 +461,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "show-detailed-relative-time",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: LISTS,
     sectionKey: "settings.section_article_list",
     titleKey: "appearance.show_detailed_relative_time_label",
     descriptionKey: "appearance.show_detailed_relative_time_description",
@@ -566,8 +469,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "show-estimated-reading-time",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: LISTS,
     sectionKey: "settings.section_article_list",
     titleKey: "appearance.show_estimated_reading_time_label",
     descriptionKey: "appearance.show_estimated_reading_time_description",
@@ -575,8 +477,8 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "summary-lines",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: LISTS,
+    when: ({ settings }) => settings.articleListLayout === "column",
     sectionKey: "settings.section_article_list",
     titleKey: "appearance.summary_lines_label",
     descriptionKey: "appearance.summary_lines_description",
@@ -584,8 +486,8 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "show-list-summary",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: LISTS,
+    when: ({ settings }) => settings.articleListLayout === "list",
     sectionKey: "settings.section_article_list",
     titleKey: "appearance.show_list_summary_label",
     descriptionKey: "appearance.show_list_summary_description",
@@ -593,19 +495,68 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "show-card-summary",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: LISTS,
+    when: ({ settings }) => settings.articleListLayout === "card",
     sectionKey: "settings.section_article_list",
     titleKey: "appearance.show_card_summary_label",
     descriptionKey: "appearance.show_card_summary_description",
     keywords: ["excerpt", "card"],
   },
 
-  // Appearance: Article view
+  // Lists: What the lists show
+  {
+    id: "entries-order",
+    tabKey: LISTS,
+    sectionKey: "settings.section_list_contents",
+    titleKey: "settings.entries_order_label",
+    descriptionKey: "settings.entries_order_description",
+    keywords: ["sort", "published", "updated", "date"],
+  },
+  {
+    id: "entries-per-page",
+    tabKey: LISTS,
+    sectionKey: "settings.section_list_contents",
+    titleKey: "settings.entries_per_page_label",
+    descriptionKey: "settings.entries_per_page_description",
+    keywords: ["page size", "limit", "pagination"],
+  },
+  {
+    id: "remove-duplicates",
+    tabKey: LISTS,
+    sectionKey: "settings.section_list_contents",
+    titleKey: "settings.remove_duplicates_label",
+    descriptionKey: "settings.remove_duplicates_description",
+    keywords: ["duplicates", "dedupe", "hash", "url", "title"],
+  },
+  {
+    id: "group-home-stories",
+    tabKey: LISTS,
+    sectionKey: "settings.section_list_contents",
+    titleKey: "settings.group_home_stories_label",
+    descriptionKey: "settings.group_home_stories_description",
+    keywords: ["essentials", "home", "stories"],
+  },
+  {
+    id: "home-panorama",
+    tabKey: LISTS,
+    sectionKey: "settings.section_list_contents",
+    titleKey: "settings.home_panorama_label",
+    descriptionKey: "settings.home_panorama_description",
+    keywords: ["panorama", "home", "outlets", "sources", "local", "national", "world", "folders"],
+  },
+
+  {
+    id: "story-triage",
+    tabKey: LISTS,
+    sectionKey: "settings.section_list_contents",
+    titleKey: "settings.feed_triage_label",
+    descriptionKey: "settings.feed_triage_description",
+    keywords: ["triage", "repeated"],
+  },
+  // Story page
   {
     id: "immersive-reader",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: STORY,
     sectionKey: "appearance.section_article_view",
     titleKey: "appearance.immersive_reader_label",
     descriptionKey: "appearance.immersive_reader_description",
@@ -613,8 +564,8 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "wide-mode",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: STORY,
+    when: ({ settings }) => settings.immersiveReader,
     sectionKey: "appearance.section_article_view",
     titleKey: "appearance.wide_mode_label",
     descriptionKey: "appearance.wide_mode_description",
@@ -622,8 +573,8 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "reader-tour",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: STORY,
+    when: ({ settings }) => settings.immersiveReader,
     sectionKey: "appearance.section_article_view",
     titleKey: "appearance.reader_tour_label",
     descriptionKey: "appearance.reader_tour_description",
@@ -631,8 +582,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "reader-theme",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: STORY,
     sectionKey: "appearance.section_article_view",
     titleKey: "appearance.reader_theme_label",
     descriptionKey: "appearance.reader_theme_description",
@@ -640,8 +590,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "font-family",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: STORY,
     sectionKey: "appearance.section_article_view",
     titleKey: "appearance.font_family_label",
     descriptionKey: "appearance.font_family_description",
@@ -649,8 +598,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "font-size",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: STORY,
     sectionKey: "appearance.section_article_view",
     titleKey: "appearance.font_size_label",
     descriptionKey: "appearance.font_size_description",
@@ -658,8 +606,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "reader-line-height",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: STORY,
     sectionKey: "appearance.section_article_view",
     titleKey: "appearance.reader_line_height_label",
     descriptionKey: "appearance.reader_line_height_description",
@@ -667,8 +614,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "article-width",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: STORY,
     sectionKey: "appearance.section_article_view",
     titleKey: "appearance.article_width_label",
     descriptionKey: "appearance.article_width_description",
@@ -677,8 +623,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "title-alignment",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: STORY,
     sectionKey: "appearance.section_article_view",
     titleKey: "appearance.title_alignment_label",
     descriptionKey: "appearance.title_alignment_description",
@@ -686,8 +631,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "edge-to-edge-images",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: STORY,
     sectionKey: "appearance.section_article_view",
     titleKey: "appearance.edge_to_edge_images_label",
     descriptionKey: "appearance.edge_to_edge_images_description",
@@ -696,8 +640,7 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "lightbox-animation",
-    tabKey: APPEARANCE,
-    tabLabelKey: "settings.appearance",
+    tabKey: STORY,
     sectionKey: "appearance.section_article_view",
     titleKey: "appearance.lightbox_animation_label",
     descriptionKey: "appearance.lightbox_animation_description",
@@ -708,7 +651,6 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "feed-health",
     tabKey: FEEDS,
-    tabLabelKey: "settings.feeds",
     sectionKey: "settings.feeds",
     titleKey: "feed_table.health_title",
     descriptionKey: "feed_table.health_description",
@@ -720,60 +662,12 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   {
     id: "categories-manage",
     tabKey: CATEGORIES,
-    tabLabelKey: "settings.categories",
     sectionKey: "settings.categories",
     titleKey: "category_list.add_category",
     keywords: ["folder", "rename", "delete", "category"],
   },
 
-  // Hotkeys (desktop/medium)
-  ...[
-    "navigateToPreviousArticle",
-    "navigateToPreviousUnreadArticle",
-    "navigateToPreviousCategory",
-    "navigateToNextArticle",
-    "navigateToNextUnreadArticle",
-    "navigateToNextCategory",
-    "scrollArticleUp",
-    "scrollArticleDown",
-    "openLinkExternally",
-    "toggleReadStatus",
-    "fetchOriginalArticle",
-    "toggleStarStatus",
-    "saveToThirdPartyServices",
-    "openPhotoSlider",
-    "openSearchModal",
-    "refreshArticleList",
-    "exitDetailView",
-    "showHotkeysSettings",
-  ].map((action) => ({
-    id: `hotkey-${action}`,
-    tabKey: HOTKEYS,
-    tabLabelKey: "settings.hotkeys",
-    sectionKey: "settings.hotkeys",
-    titleKey: `hotkeys.${action}`,
-    desktopOnly: true,
-    keywords: ["keyboard", "shortcut", "hotkey", action],
-  })),
-
-  // Discover
-  ...[
-    ["discover-enabled", "enabled", ["headlines", "news", "explore"]],
-    ["discover-regions", "regions", ["brazil", "world", "region"]],
-    ["discover-editions", "editions", ["country", "edition", "world"]],
-    ["discover-topics", "topics", ["chips", "sections", "topics"]],
-    ["discover-auto-refresh", "auto_refresh", ["interval", "reload", "timer"]],
-    ["discover-blocked", "blocked", ["unblock", "blocked sources"]],
-  ].map(([id, key, keywords]) => ({
-    id,
-    tabKey: DISCOVER,
-    tabLabelKey: "settings.discover",
-    sectionKey: "discover.settings_section",
-    titleKey: `discover.${key}_label`,
-    descriptionKey: `discover.${key}_description`,
-    requiresDiscoverBuild: true,
-    keywords,
-  })),
+  ...extraEntries,
 ])
 
 export default SETTINGS_SEARCH_CATALOG

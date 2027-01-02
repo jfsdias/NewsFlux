@@ -20,6 +20,7 @@ const tokenize = (query) => normalizeSearchText(query).split(/\s+/u).filter(Bool
  * @param {boolean} params.isBelowMedium
  * @param {boolean} [params.discoverBuild]
  * @param {boolean} [params.aiSummariesAvailable]
+ * @param {object} [params.context]
  * @returns {Array<{ id: string, tabKey: string, tabLabel: string, sectionTitle: string, title: string, description: string }>}
  */
 export const searchSettingsCatalog = ({
@@ -28,6 +29,7 @@ export const searchSettingsCatalog = ({
   isBelowMedium,
   discoverBuild,
   aiSummariesAvailable,
+  context = {},
 }) => {
   const tokens = tokenize(query)
   if (tokens.length === 0 || !polyglot) {
@@ -35,15 +37,16 @@ export const searchSettingsCatalog = ({
   }
 
   // Entries of a hidden tab (e.g. the ai-* entries when AI & Summaries is unavailable) never match.
-  const visibleTabKeys = new Set(
+  const visibleTabLabels = new Map(
     getVisibleSettingsTabs(isBelowMedium, discoverBuild, aiSummariesAvailable).map(
-      ({ key }) => key,
+      ({ key, labelKey }) => [key, labelKey],
     ),
   )
 
   const scored = []
   for (const item of SETTINGS_SEARCH_CATALOG) {
-    if (!visibleTabKeys.has(item.tabKey)) {
+    const labelKey = visibleTabLabels.get(item.tabKey)
+    if (!labelKey) {
       continue
     }
     if (item.desktopOnly && isBelowMedium) {
@@ -53,10 +56,14 @@ export const searchSettingsCatalog = ({
       continue
     }
 
+    if (item.when && !item.when({ settings: {}, ...context })) {
+      continue
+    }
+
     const title = polyglot.t(item.titleKey)
     const description = item.descriptionKey ? polyglot.t(item.descriptionKey) : ""
     const sectionTitle = polyglot.t(item.sectionKey)
-    const tabLabel = polyglot.t(item.tabLabelKey)
+    const tabLabel = polyglot.t(labelKey)
 
     const normTitle = normalizeSearchText(title)
     const normDescription = normalizeSearchText(description)

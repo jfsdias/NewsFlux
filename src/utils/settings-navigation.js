@@ -32,13 +32,13 @@ const SETTINGS_GROUP_DEFINITIONS = Object.freeze([
     labelKey: "settings.group_appearance",
     tabs: [
       { key: SETTINGS_TAB_KEYS.APPEARANCE, labelKey: "settings.appearance" },
-      { key: SETTINGS_TAB_KEYS.LISTS, labelKey: "settings.lists", needsContent: true },
+      { key: SETTINGS_TAB_KEYS.LISTS, labelKey: "settings.lists" },
     ],
   },
   {
     labelKey: "settings.group_reading",
     tabs: [
-      { key: SETTINGS_TAB_KEYS.STORY, labelKey: "settings.story", needsContent: true },
+      { key: SETTINGS_TAB_KEYS.STORY, labelKey: "settings.story" },
       { key: SETTINGS_TAB_KEYS.READING, labelKey: "settings.reading" },
       {
         // The AI build and a provisioned API key are both needed to show this page.
@@ -82,11 +82,9 @@ export const getVisibleSettingsTabs = (
   isBelowMedium,
   discoverBuild = isDiscoverBuildEnabled(),
   aiSummariesAvailable = false,
-  includeNewPages = false,
 ) =>
   SETTINGS_TAB_DEFINITIONS.filter(
-    ({ mediumAndUp, requiresAiSummaries, requiresDiscoverBuild, needsContent }) =>
-      (!needsContent || includeNewPages) &&
+    ({ mediumAndUp, requiresAiSummaries, requiresDiscoverBuild }) =>
       (!isBelowMedium || !mediumAndUp) &&
       (!requiresDiscoverBuild || discoverBuild) &&
       (!requiresAiSummaries || aiSummariesAvailable),

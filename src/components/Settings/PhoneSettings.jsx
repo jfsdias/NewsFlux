@@ -1,6 +1,6 @@
 import { Button, Message, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 
 import NotificationSourcePicker from "./NotificationSourcePicker"
 import { PhoneAiDownload, PhoneAiStatus } from "./PhoneAiStatus"
@@ -13,6 +13,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import { callNative } from "@/platform/bridge"
 import { feedsState } from "@/store/dataState"
 import { addableItemsState } from "@/store/nativeAppState"
+import { phoneNotificationStatus } from "@/store/phoneNotificationState"
 
 import "./PhoneSettings.css"
 
@@ -62,28 +63,10 @@ const NotificationsNotice = ({ settings, status, t }) => {
 const PhoneNotifications = ({ polyglot }) => {
   const t = (key, options) => polyglot.t(`phone.${key}`, options)
   const feeds = useStore(feedsState)
-  const [status, setStatus] = useState(null)
+  const status = useStore(phoneNotificationStatus)
   const [picking, setPicking] = useState(false)
   const saveCount = useRef(0)
   const settings = { ...EMPTY, ...status?.settings }
-
-  useEffect(() => {
-    const read = async () => {
-      const next = await callNative("notificationStatus")
-      if (next) {
-        setStatus(next)
-      }
-    }
-    const readWhenVisible = () => {
-      if (document.visibilityState === "visible") {
-        void read()
-      }
-    }
-    void read()
-    // Coming back from the system's own settings may have changed the permission.
-    document.addEventListener("visibilitychange", readWhenVisible)
-    return () => document.removeEventListener("visibilitychange", readWhenVisible)
-  }, [])
 
   const save = async (patch) => {
     const next = { ...settings, ...patch }
@@ -93,19 +76,19 @@ const PhoneNotifications = ({ polyglot }) => {
       const asked = await callNative("requestNotifications")
       permission = asked?.permission ?? permission
       if (permission !== "granted") {
-        setStatus((current) => ({ ...current, permission }))
+        phoneNotificationStatus.set({ ...phoneNotificationStatus.get(), permission })
         Message.warning(t("notifications_blocked"))
         return
       }
     }
-    setStatus((current) => ({ ...current, permission, settings: next }))
+    phoneNotificationStatus.set({ ...phoneNotificationStatus.get(), permission, settings: next })
     const turn = ++saveCount.current
     if ((await callNative("setNotifications", next)) === null) {
       // The native side answers with nothing on success too; the stored settings decide, unless
       // another choice was made meanwhile.
       const stored = await callNative("notificationStatus")
       if (stored && turn === saveCount.current) {
-        setStatus(stored)
+        phoneNotificationStatus.set(stored)
       }
     }
   }

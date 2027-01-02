@@ -1,5 +1,6 @@
 import {
   IconBook,
+  IconList,
   IconCloudDownload,
   IconCommand,
   IconCompass,
@@ -17,8 +18,10 @@ import DiscoverSettings from "./DiscoverSettings"
 import FeedList from "./FeedList"
 import General from "./General"
 import Hotkeys from "./Hotkeys"
+import ListsPage from "./ListsPage"
 import OfflineDataPage from "./OfflineDataPage"
 import ReadingPage from "./ReadingPage"
+import StoryPage from "./StoryPage"
 
 import { SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
 
@@ -29,6 +32,8 @@ const TAB_CONTENT = {
   [SETTINGS_TAB_KEYS.AI_SUMMARIES]: { Component: AiSummariesPage, Icon: IconRobot },
   [SETTINGS_TAB_KEYS.OFFLINE_DATA]: { Component: OfflineDataPage, Icon: IconCloudDownload },
   [SETTINGS_TAB_KEYS.APPEARANCE]: { Component: Appearance, Icon: IconSkin },
+  [SETTINGS_TAB_KEYS.LISTS]: { Component: ListsPage, Icon: IconList },
+  [SETTINGS_TAB_KEYS.STORY]: { Component: StoryPage, Icon: IconBook },
   [SETTINGS_TAB_KEYS.FEEDS]: { Component: FeedList, Icon: IconFile },
   [SETTINGS_TAB_KEYS.CATEGORIES]: { Component: CategoryList, Icon: IconFolder },
   [SETTINGS_TAB_KEYS.HOTKEYS]: { Component: Hotkeys, Icon: IconCommand },

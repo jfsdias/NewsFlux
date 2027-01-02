@@ -2,13 +2,14 @@ import "@/arco-styles-settings"
 import { Tabs } from "@arco-design/web-react"
 import { IconClose, IconSearch } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import SettingsCompact from "./SettingsCompact"
 import TAB_CONTENT from "./SettingsTabContent"
 
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import { polyglotState } from "@/hooks/useLanguage"
+import useSettingsSearchContext from "@/hooks/useSettingsSearchContext"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useSettingsPanes from "@/hooks/useSettingsPanes"
 import { authState } from "@/store/authState"
@@ -63,16 +64,19 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
   const resolvedActiveTab = resolveSettingsTab(activeTab, isBelowMedium, aiSummariesAvailable)
   const trimmedSearchQuery = searchQuery.trim()
   const hasSearchQuery = trimmedSearchQuery.length > 0
-  const searchResults = useMemo(
-    () =>
-      searchSettingsCatalog({
-        query: trimmedSearchQuery,
-        polyglot,
-        isBelowMedium,
-        aiSummariesAvailable,
-      }),
-    [aiSummariesAvailable, isBelowMedium, polyglot, trimmedSearchQuery],
+  const context = useSettingsSearchContext(
+    trimmedSearchQuery,
+    polyglot,
+    isBelowMedium,
+    aiSummariesAvailable,
   )
+  const searchResults = searchSettingsCatalog({
+    query: trimmedSearchQuery,
+    polyglot,
+    isBelowMedium,
+    aiSummariesAvailable,
+    context,
+  })
 
   useEffect(() => {
     const handleFocusIn = (event) => {
