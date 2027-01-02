@@ -84,12 +84,13 @@ jobs:
         run: python -m pip install --disable-pip-version-check --require-hashes --requirement .github/workflows/library-audit-python-requirements.txt
 
       # Audits the file as it is, without building the service. An exception is one line in
-      # library-audit-python-exceptions.txt: advisory id, reason, review-by date.
+      # library-audit-python-exceptions.txt: advisory id, reason, last day it counts.
       - name: Fail on a known flaw in this requirements file
         run: |
           ignore_args=()
           while IFS= read -r line; do
             case "$line" in ''|'#'*) continue ;; esac
+            if [[ "${line##* }" < "$(date -u +%F)" ]]; then echo "Expired: $line"; continue; fi
             ignore_args+=(--ignore-vuln "${line%% *}")
           done < .github/workflows/library-audit-python-exceptions.txt
           index_args=()

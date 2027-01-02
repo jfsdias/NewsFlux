@@ -573,6 +573,7 @@ test("the weekly library audit is read-only, pinned and fails on a serious notic
       "ignore_args=()",
       "while IFS= read -r line; do",
       "  case \"$line\" in ''|'#'*) continue ;; esac",
+      '  if [[ "${line##* }" < "$(date -u +%F)" ]]; then echo "Expired: $line"; continue; fi',
       '  ignore_args+=(--ignore-vuln "${line%% *}")',
       "done < .github/workflows/library-audit-python-exceptions.txt",
       "index_args=()",
