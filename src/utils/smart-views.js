@@ -30,7 +30,10 @@ export const sanitizeSmartView = (value) => {
   }
   const needsId = value.source === "feed" || value.source === "category"
   const sourceId = needsId ? Number(value.sourceId) : null
-  if (needsId && (!Number.isSafeInteger(sourceId) || sourceId <= 0)) {
+  if (
+    needsId &&
+    (typeof sourceId !== "number" || !Number.isSafeInteger(sourceId) || sourceId <= 0)
+  ) {
     return null
   }
   const filterDate = value.filterDate == null ? null : value.filterDate

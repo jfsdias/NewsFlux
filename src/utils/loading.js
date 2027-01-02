@@ -1,5 +1,5 @@
 const hideSpinner = () => {
-  const spinner = document.querySelector(".spinner")
+  const spinner = /** @type {HTMLElement | null} */ (document.querySelector(".spinner"))
   if (spinner) {
     spinner.style.display = "none"
   }

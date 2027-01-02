@@ -8,6 +8,7 @@
 import { groupPanoramaStories, keepPanoramaCandidates } from "./home-panorama.js"
 /* eslint-enable import/extensions */
 
+/** @type {readonly any[]} */
 const EMPTY = Object.freeze([])
 
 /**

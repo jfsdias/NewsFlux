@@ -9,7 +9,11 @@ import { createUndoNoticeStore } from "./undo-notice-store"
  * The Undo offer the mounted slots show, or null (also null while the offer is in the snackbar, so
  * it never shows twice). `{ id, message, detail, reveal, atRest, onUndo }`.
  */
-export const undoNoticeState = atom(null)
+export const undoNoticeState = atom(
+  /** @type {{ id: string, message: string, detail?: string, reveal?: Boolean, atRest?: boolean, onUndo?: () => void } | null} */ (
+    null
+  ),
+)
 
 /** What a list's counter line says in the count's place, or null: `{ text, isRestored }`. */
 export const listLineState = atom(
@@ -19,14 +23,20 @@ export const listLineState = atom(
 const snackbar = {
   remove: (id) => Notification.remove(id),
   show: ({ detail, duration, id, message, onUndo, undoLabel }) =>
-    Notification.success({
-      id,
-      className: UNDO_SNACKBAR_CLASS_NAME,
-      title: message,
-      ...(detail ? { content: detail } : {}),
-      duration,
-      btn: createElement(Button, { className: UNDO_BUTTON_CLASS_NAME, onClick: onUndo }, undoLabel),
-    }),
+    Notification.success(
+      /** @type {import("@arco-design/web-react").NotificationProps} */ ({
+        id,
+        className: UNDO_SNACKBAR_CLASS_NAME,
+        title: message,
+        ...(detail ? { content: detail } : {}),
+        duration,
+        btn: createElement(
+          Button,
+          { className: UNDO_BUTTON_CLASS_NAME, onClick: onUndo },
+          undoLabel,
+        ),
+      }),
+    ),
 }
 
 const defaultStore = createUndoNoticeStore({

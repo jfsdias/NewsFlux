@@ -17,7 +17,7 @@ export const SOURCE_HEALTH_FILTERS = Object.freeze({ ALL: "all", STALE: "stale",
  * The holder of saved links is the exception: it is disabled on purpose (the server never polls
  * it again) and was read once at creation, so no place may call it paused, failing or stale.
  *
- * @param {object} feed
+ * @param {{ disabled?: boolean }} feed
  * @param {number} [now]
  * @returns {{ status: "ok" | "stale" | "error" | "paused" | "unchecked", checkedAt: number | null, days: number }}
  */

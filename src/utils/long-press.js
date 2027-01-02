@@ -23,7 +23,7 @@ export const startLongPress = ({
   y,
 }) => {
   let last = { x, y }
-  let timer = null
+  let timer = /** @type {ReturnType<typeof setTimeout> | null} */ (null)
   let fired = false
 
   const cancel = () => {

@@ -106,7 +106,7 @@ export const createDebouncedWriter = (
     clearTimer = globalThis.clearTimeout,
   } = {},
 ) => {
-  let timer = null
+  let timer = /** @type {ReturnType<typeof setTimeout> | null} */ (null)
   const cancel = () => {
     if (timer !== null) {
       clearTimer(timer)

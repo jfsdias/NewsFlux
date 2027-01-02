@@ -3,7 +3,7 @@
 // A new worker waits; the page only learns that an update is ready. Activation and the reload that
 // follows happen after accept(), never on their own, so a reading session keeps its scroll position
 // and transient state until the user chooses to switch builds.
-const resolveImmediately = () => Promise.resolve()
+const resolveImmediately = (/** @type {boolean} */ _force) => Promise.resolve()
 
 const createPwaUpdateController = ({
   registerSW,

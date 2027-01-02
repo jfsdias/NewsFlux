@@ -29,6 +29,9 @@ const pickFields = (source, fields) => {
   return picked
 }
 
+/**
+ * @param {{ content: Object, settings: Object, info?: { from: string, id: string | null } | null, sessionRevision: number }} options
+ */
 const createArticleListRequestKey = ({ content, settings, info, sessionRevision }) => {
   const contentKey = pickFields(content, articleListContentKeyFields)
   const settingsKey = pickFields(settings, articleListSettingsKeyFields)

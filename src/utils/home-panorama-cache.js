@@ -40,7 +40,7 @@ export const readPanoramaCache = (account, storage = defaultStorage()) => {
   if (!storage || typeof account !== "string" || account === "") {
     return null
   }
-  let raw = null
+  let raw = /** @type {string | null} */ (null)
   try {
     raw = storage.getItem(PANORAMA_CACHE_KEY)
   } catch {

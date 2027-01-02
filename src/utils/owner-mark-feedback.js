@@ -33,7 +33,9 @@ export const showOwnerMarkToast = ({ message, undo, undoLabel }) => {
     duration: OWNER_MARK_UNDO_DURATION_MS,
     undoLabel,
     onUndo: () => {
-      const pending = ownerMarkUndoActions.consume(token)
+      const pending = /** @type {{ undo: () => void } | null} */ (
+        ownerMarkUndoActions.consume(token)
+      )
       if (pending) {
         pending.undo()
       }

@@ -128,6 +128,9 @@ export const buildShortcutPayload = ({ nonce, prompt }) => JSON.stringify({ v: 1
 
 // `callbacks` ({ success, cancel, error }) only when the page can be reopened by a URL (a Safari
 // tab): an installed web app is never reopened by one, iOS opens Safari instead.
+/**
+ * @param {{ name: string, payload: string, callbacks?: { success: string, cancel: string, error: string } | null }} options
+ */
 export const buildShortcutUrl = ({ name, payload, callbacks = null }) => {
   const params = new URLSearchParams()
   params.set("name", name)
@@ -219,6 +222,10 @@ const isPending = (pending) =>
 // Binds a returned text to the request it answers. `entryId` is the article the text is being
 // attached to (null for a callback, which follows the pending request's own article).
 // Returns { ok: true, entryId, summary, truncated } or { ok: false, reason }.
+/**
+ * @param {{ raw: string, pending: Object | null, entryId?: string | number | null, now?: number }} options
+ * @returns {{ ok: true, entryId: number, summary: string, truncated: boolean } | { ok: false, reason: string }}
+ */
 export const bindShortcutResult = ({ raw, pending, entryId = null, now = Date.now() }) => {
   const parsed = parseShortcutResult(raw)
   if (!parsed) {

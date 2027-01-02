@@ -56,6 +56,18 @@ const favorites = (entry, profile) => {
  * feed id, values in [-1, 1]) is only given while learning from reading is on, and `profile` is the
  * starred-entries profile. Returns `{ score, components }`.
  */
+/**
+ * @param {Object} entry
+ * @param {Object} options
+ * @param {number} options.now
+ * @param {Map<string, number>} options.sourceFrequency
+ * @param {number} [options.otherSources]
+ * @param {Record<string, number>} [options.preferences]
+ * @param {Record<string, number>} [options.categoryPreferences]
+ * @param {{ sourceCounts: Map<string, number>, categoryCounts: Map<string, number> } | null} [options.profile]
+ * @param {Map<string, number> | null} [options.learnedAffinity]
+ * @param {boolean} [options.read]
+ */
 export const scoreHomeStory = (
   entry,
   {

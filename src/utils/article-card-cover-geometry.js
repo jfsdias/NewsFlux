@@ -31,7 +31,7 @@ const getAspectRatio = (cover) => {
  * its neighbours for a frame until the virtualizer re-measures it (the scroll flicker). In "auto"
  * the editorial classifier decides, so both layouts agree on which images are big.
  *
- * @param {Array<object>} candidates Cover candidates in preference order ({ src, width, height }).
+ * @param {Array<{ src?: string, width?: number, height?: number }>} candidates Cover candidates in preference order ({ src, width, height }).
  * @param {"auto"|"banner"|"thumbnail"|"none"} coverDisplayMode
  * @returns {{ aspectRatio: number|null, isWideImage: boolean }}
  */

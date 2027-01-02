@@ -47,7 +47,7 @@ const stableRequestHash = (entries) => {
   const input = JSON.stringify(entries)
   let hash = 0xcb_f2_9c_e4_84_22_23_25n
   for (const character of input) {
-    hash ^= BigInt(character.codePointAt(0))
+    hash ^= BigInt(character.codePointAt(0) ?? 0)
     hash = BigInt.asUintN(64, hash * 0x00_00_01_00_00_00_01_b3n)
   }
   return hash.toString(16).padStart(16, "0")
