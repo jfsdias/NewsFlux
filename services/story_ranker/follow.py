@@ -8,7 +8,7 @@ import unicodedata
 from array import array
 from collections import Counter
 from collections.abc import Iterable
-from heapq import heapify, heappop, heappush
+from heapq import heappop, heappush
 
 from services.story_ranker.core import AffinityValidationError, _affinity_id
 
@@ -22,10 +22,10 @@ RARE_TITLES = 5  # or this many in a small week, where one story alone is a larg
 WORD = re.compile(r"[^\W_]{3,}")
 
 
-def validate_follow(payload: dict) -> list[int]:
-    ids = payload["follow"]
-    if len(payload) != 1 or not isinstance(ids, list):
+def validate_follow(payload: object) -> list[int]:
+    if not isinstance(payload, dict) or payload.keys() != {"follow"} or not isinstance(payload["follow"], list):
         raise AffinityValidationError("FOLLOW_INVALID", "expected a follow list")
+    ids = payload["follow"]
     if not 1 <= len(ids) <= MAX_FOLLOWED:
         raise AffinityValidationError("FOLLOW_COUNT", f"expected 1 to {MAX_FOLLOWED} ids")
     for value in ids:
@@ -56,7 +56,7 @@ class Week:
         return {word for word in self._words[slot] if self._titles_with[word] <= limit}
 
     def _named_alike(self, first):
-        """Stories that share two rare words with the first title, of its own source too: names, places, numbers."""
+        """Stories that share two rare words with the first title, of its own source too: names and places."""
         rare = self._rare_words(first.slot)
         if len(rare) < MIN_RARE_WORDS or first.vector is None:
             return
@@ -66,27 +66,28 @@ class Week:
                     and math.sumprod(first.vector, vector) >= MIN_COSINE:
                 yield slot
 
-    def _when(self, slot):
-        row = self.stories[slot].row
-        return row["published_ts"], row["id"], slot
-
     def chapters(self, first) -> list[dict]:
         """In order of time, each piece that is named like the first, or has a strong link to one gathered before it.
         Never one older than the first."""
-        start = self._when(first.slot)
-        waiting = [when for slot in self._named_alike(first) if (when := self._when(slot)) > start]
-        heapify(waiting)
-        gathered = {first.slot}
+        waiting = []
+        known = {first.slot}
+
+        def add(slot, since):
+            if slot not in known and (story := self.stories.get(slot)) and story.row["published_ts"] >= since:
+                known.add(slot)
+                heappush(waiting, (story.row["published_ts"], story.row["id"], slot))
+
+        def add_linked(story):
+            for other, score, _ in self._links(story.slot):
+                if score >= MIN_SCORE:
+                    add(other, story.row["published_ts"])
+
+        for slot in self._named_alike(first):
+            add(slot, first.row["published_ts"])
+        add_linked(first)
         found = []
-        newest = start
-        while True:
-            for other, score, _ in self._links(newest[2]):
-                if score >= MIN_SCORE and other in self.stories and (when := self._when(other)) > newest:
-                    heappush(waiting, when)
-            while waiting and waiting[0][2] in gathered:
-                heappop(waiting)
-            if not waiting:
-                return found[-MAX_CHAPTERS:]
-            newest = heappop(waiting)
-            gathered.add(newest[2])
-            found.append(self.stories[newest[2]].row)
+        while waiting:
+            story = self.stories[heappop(waiting)[2]]
+            found.append(story.row)
+            add_linked(story)
+        return found[-MAX_CHAPTERS:]

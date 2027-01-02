@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 from array import array
+from heapq import heappush
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -69,7 +70,25 @@ class RuleTests(unittest.TestCase):
         others = [piece(2, "Antes de tudo", -1, FAR), piece(3, "Depois", 5, FAR), piece(4, "No meio", 2, FAR)]
         # 4 is only linked to 3, which came later: on the day of 4 nothing said that it belonged.
         self.assertEqual(chapters(self.first, *others, links=[(1, 2, 9), (1, 3, 9), (3, 4, 9)]), [3])
-        self.assertEqual(chapters(piece(5, "Gol e vazamento", 0), self.first), [])
+        self.assertEqual(chapters(piece(5, "Gol e vazamento", 0.1), self.first), [])
+
+    def test_pieces_of_the_same_minute_belong_whatever_their_ids(self):
+        first = piece(20, "Anúncio")
+        others = [piece(10, "Outra fonte", 0, FAR), piece(30, "Depois", 1, FAR)]
+        self.assertEqual(chapters(first, *others, links=[(20, 10, 5), (10, 30, 5)]), [10, 30])
+
+    def test_a_named_piece_brings_its_links_but_not_its_own_names(self):
+        others = [piece(2, "Gol: vazamento atinge Smiles e Delta", 1), piece(3, "Anac se pronuncia", 2, FAR),
+                  piece(4, "Smiles e Delta mudam regras", 3)]
+        self.assertEqual(chapters(self.first, *others, links=[(2, 3, 3.0)]), [2, 3])
+
+    def test_a_dense_story_queues_each_piece_once(self):
+        others = [piece(i, f"Capítulo {i}", i, FAR) for i in range(2, 32)]
+        slots = [1, *(other.slot for other in others)]
+        links = [(left, right, 5) for left in slots for right in slots if left < right]
+        with patch("services.story_ranker.follow.heappush", wraps=heappush) as push:
+            self.assertEqual(chapters(self.first, *others, links=links), slots[1:])
+        self.assertEqual(push.call_count, 30)
 
     def test_a_link_to_a_piece_that_left_the_week_is_ignored(self):
         self.assertEqual(chapters(self.first, links=[(1, 9, 9)]), [])
@@ -87,7 +106,7 @@ class RequestTests(unittest.TestCase):
     def test_validation(self):
         self.assertEqual(validate_follow({"follow": [3, 1]}), [3, 1])
         for payload, code in (({"follow": []}, "FOLLOW_COUNT"), ({"follow": list(range(1, 12))}, "FOLLOW_COUNT"),
-                              ({"follow": [1, 1]}, "FOLLOW_DUPLICATE"), ({"follow": {}}, "FOLLOW_INVALID"),
+                              ({"follow": [1, 1]}, "FOLLOW_DUPLICATE"), ({"follow": {}}, "FOLLOW_INVALID"), ({}, "FOLLOW_INVALID"), ([], "FOLLOW_INVALID"),
                               ({"follow": [1], "ids": [1]}, "FOLLOW_INVALID"),
                               *(({"follow": [value]}, "ID_INVALID") for value in (None, True, "1", 1.0, 0, -1, []))):
             with self.subTest(payload=payload), self.assertRaises(AffinityValidationError) as caught:
