@@ -81,13 +81,14 @@ class TtsPlayer(
         return added
     }
 
-    /** Takes one story out; the one being read gives way to the next, the last one stops the player. */
+    /** Takes one story out; the one being read gives way to the next, and with none after it the player stops. */
     fun removeItem(entryId: Long) {
         if (!hasQueue) return
         val wasCurrent = nav.item?.entryId == entryId
+        val wasLast = nav.index == nav.items.size - 1
         if (!nav.remove(entryId)) return
         failures = 0
-        if (nav.item == null) {
+        if ((wasCurrent && wasLast) || nav.item == null) {
             finish()
         } else if (wasCurrent) {
             quiet()

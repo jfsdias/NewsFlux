@@ -892,12 +892,21 @@ final class SpeechQueueTests: XCTestCase {
 
     func testRemoveTheLastLeavesAnIdleQueue() {
         var queue = SpeechQueue(items: [item(1), item(2)], index: 1)
+        // The one being read, and the last: none after it, so the player stops (no current item).
         XCTAssertTrue(queue.remove(entryId: 2))
-        XCTAssertEqual(queue.item?.entryId, 1)
+        XCTAssertNil(queue.item)
+        XCTAssertEqual(queue.index, 1)
         XCTAssertTrue(queue.remove(entryId: 1))
         XCTAssertNil(queue.item)
         XCTAssertEqual(queue.index, 0)
         // Idle: nothing there to take out.
         XCTAssertFalse(queue.remove(entryId: 1))
+    }
+
+    func testRemoveTheLastBehindTheCurrentKeepsTheOneBeingRead() {
+        var queue = SpeechQueue(items: [item(1), item(2), item(3)], index: 0)
+        XCTAssertTrue(queue.remove(entryId: 3))
+        XCTAssertEqual(queue.item?.entryId, 1)
+        XCTAssertEqual(queue.index, 0)
     }
 }

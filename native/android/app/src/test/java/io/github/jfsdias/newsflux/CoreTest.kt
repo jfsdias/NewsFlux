@@ -560,13 +560,23 @@ class SpeechNavTest {
     @Test
     fun removeTheLastLeavesAnIdleQueue() {
         val nav = SpeechNav(listOf(item(1), item(2)), index = 1)
+        // The one being read, and the last: none after it, so the player stops (no current item).
         assertTrue(nav.remove(2))
-        assertEquals(1L, nav.item?.entryId)
+        assertNull(nav.item)
+        assertEquals(1, nav.index)
         assertTrue(nav.remove(1))
         assertNull(nav.item)
         assertEquals(0, nav.index)
         // Idle: nothing there to take out.
         assertFalse(nav.remove(1))
+    }
+
+    @Test
+    fun removeTheLastBehindTheCurrentKeepsTheOneBeingRead() {
+        val nav = SpeechNav(listOf(item(1), item(2), item(3)), index = 0)
+        assertTrue(nav.remove(3))
+        assertEquals(1L, nav.item?.entryId)
+        assertEquals(0, nav.index)
     }
 
     @Test

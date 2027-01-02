@@ -90,13 +90,14 @@ final class Speaker: NSObject {
         return added
     }
 
-    /// Takes one story out of the queue; the one being read gives way to the next.
+    /// Takes one story out of the queue; the one being read gives way to the next, and with none after it the player stops.
     @discardableResult
     func remove(entryId: Int) -> Bool {
         guard status != .idle else { return false }
         let wasCurrent = queue.item?.entryId == entryId
+        let wasLast = queue.index == queue.items.count - 1
         guard queue.remove(entryId: entryId) else { return false }
-        if queue.item == nil {
+        if (wasCurrent && wasLast) || queue.item == nil {
             finish()
         } else if wasCurrent {
             moved()

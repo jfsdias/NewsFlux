@@ -39,7 +39,8 @@ class SpeechNav(items: List<SpeechItem>, index: Int = 0, chunk: Int = 0) {
 
     /**
      * Takes one story out of the queue. The one being read gives way to the next: the index
-     * stays on what follows the removed one, from its beginning.
+     * stays on what follows the removed one, from its beginning. With none after it, the index
+     * is left past the end and the player stops.
      */
     fun remove(entryId: Long): Boolean {
         val position = items.indexOfFirst { it.entryId == entryId }
@@ -55,8 +56,6 @@ class SpeechNav(items: List<SpeechItem>, index: Int = 0, chunk: Int = 0) {
         if (items.isEmpty()) {
             index = 0
             chunk = 0
-        } else if (index >= items.size) {
-            index = items.size - 1
         }
         return true
     }

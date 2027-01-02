@@ -45,7 +45,8 @@ struct SpeechQueue {
     }
 
     /// Takes one story out. The one being read gives way to the next: the index stays on what
-    /// follows the removed one, from its beginning.
+    /// follows the removed one, from its beginning. With none after it, the index is left past
+    /// the end and the player stops.
     @discardableResult
     mutating func remove(entryId: Int) -> Bool {
         guard let position = items.firstIndex(where: { $0.entryId == entryId }) else { return false }
@@ -58,8 +59,6 @@ struct SpeechQueue {
         if items.isEmpty {
             index = 0
             chunk = 0
-        } else if index >= items.count {
-            index = items.count - 1
         }
         return true
     }
