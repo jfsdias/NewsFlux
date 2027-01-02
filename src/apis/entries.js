@@ -471,6 +471,10 @@ export const getMutePreviewEntries = (feedId) =>
     ),
   )
 
+/**
+ * @param {string | null} [status]
+ * @param {Object} [filterParams]
+ */
 export const getAllEntries = async (status = null, filterParams = {}) => {
   const orderBy = getSettings("orderBy")
   const pageSize = getSettings("pageSize")
