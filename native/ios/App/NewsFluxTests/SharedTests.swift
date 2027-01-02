@@ -544,6 +544,27 @@ final class SharedTests: XCTestCase {
         XCTAssertNil(store.keptServer)
     }
 
+    func testTheSameAccountKeepsItsStatusAndOnlyClearsTheRefusal() {
+        let refused = SharedStore.Status(refused: true, checkedAt: "2027-01-02T03:04:05Z")
+        func status() -> SharedStore.Status? { store.read(.status) }
+
+        // The same server and key: the last check stays, the refusal goes.
+        store.save(.status, refused)
+        XCTAssertFalse(store.startAccount(on: account, after: account))
+        XCTAssertEqual(status()?.refused, false)
+        XCTAssertEqual(status()?.checkedAt, refused.checkedAt)
+
+        // Another server, and nobody signed in before: nothing of the old status is left.
+        var other = account
+        other.server = "https://other.example.org"
+        store.save(.status, refused)
+        XCTAssertTrue(store.startAccount(on: other, after: account))
+        XCTAssertNil(status())
+        store.save(.status, refused)
+        XCTAssertFalse(store.startAccount(on: account, after: nil))
+        XCTAssertNil(status())
+    }
+
     func testANewKeyOnTheSameServerKeepsTheQueue() {
         store.publish(snapshot([1]))
         wait([1])

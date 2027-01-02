@@ -145,7 +145,6 @@ final class Hub {
     func signIn(_ session: Session) -> Bool {
         if SharedStore.shared.startAccount(on: session, after: SessionVault.load()) { forgetShown() }
         guard SessionVault.save(session) else { return false }
-        SharedStore.shared.save(.status, SharedStore.Status())
         setMenu()
         Background.schedule()
         // What waited through a sign-out goes now.
