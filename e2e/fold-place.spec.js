@@ -123,6 +123,9 @@ const moveTo = async (page, fraction) => {
 
 const openList = async ({ mock, openApp }, { device, path, layout, start }) => {
   await mock.dataset("lists")
+  if (path === "/starred") {
+    await mock.inject(1, { starred: true })
+  }
   const { context, page, errors } = await openApp({
     path: null,
     ...device[start],
@@ -576,6 +579,25 @@ const checkStartsAtTop = async ({ mock, openApp }) => {
   await context.close()
 }
 
+const checkFoldTextSize = async ({ mock, openApp }) => {
+  const { context, page } = await openList(
+    { mock, openApp },
+    { device: DUO, path: "/starred", layout: "editorial", start: "open" },
+  )
+  const right = page.locator(".article-fold-pair").first().locator(".article-fold-page").last()
+  const atCut = right.locator("a[data-entry-id]").first()
+  const before = await atCut.getAttribute("data-entry-id")
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "32px"
+    globalThis.dispatchEvent(new Event("nf-root-font-size-change"))
+  })
+  await expect(atCut).not.toHaveAttribute("data-entry-id", before)
+  const headline = right.locator(".article-entry-title").first()
+  await expect(headline).toBeVisible()
+  expect((await headline.boundingBox()).x).toBeGreaterThanOrEqual(483)
+  await context.close()
+}
+
 for (const [name, device, path, layout] of [
   ["duo-editorial", DUO, "/all", "editorial"],
   ["duo-cards", DUO, "/all", "card"],
@@ -587,6 +609,9 @@ for (const [name, device, path, layout] of [
     openApp,
   }) => {
     test.setTimeout(160_000)
+    if (name === "duo-editorial") {
+      await checkFoldTextSize({ mock, openApp })
+    }
     for (const start of ["closed", "open"]) {
       const opened = await openList({ mock, openApp }, { device, path, layout, start })
       const { cdp, context, errors, page } = opened

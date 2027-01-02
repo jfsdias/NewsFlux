@@ -61,3 +61,33 @@ test("Dynamic Type scales from the default iOS body and stops at twice normal", 
     assert.equal(scale(pixels), expected)
   }
 })
+
+test("the iPhone tells listeners only when the root text size changes", () => {
+  const style = { fontSize: "" }
+  const visibility = new EventTarget()
+  const window = new EventTarget()
+  let pixels = "17px"
+  const sizes = []
+  window.addEventListener("nf-root-font-size-change", () => sizes.push(style.fontSize))
+  window.addEventListener("resize", () => assert.fail("must not dispatch resize"))
+
+  runInNewContext(boot, {
+    Event,
+    navigator: { userAgent: "iPhone" },
+    getComputedStyle: () => ({ fontSize: pixels }),
+    dispatchEvent: (event) => window.dispatchEvent(event),
+    document: {
+      createElement: () => ({ style: {}, remove() {} }),
+      documentElement: { style, append() {} },
+      addEventListener: (...args) => visibility.addEventListener(...args),
+    },
+  })
+  const show = () => visibility.dispatchEvent(new Event("visibilitychange"))
+  assert.deepEqual(sizes, [])
+  pixels = "25.5px"
+  show()
+  show()
+  pixels = "17px"
+  show()
+  assert.deepEqual(sizes, ["24px", ""])
+})
