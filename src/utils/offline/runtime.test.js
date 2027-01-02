@@ -776,16 +776,19 @@ test("signing out leaves nothing to read", async () => {
   assert.equal(await runtime.getServerVersionForResume(), null)
 })
 
-// A story read without the server, and then the key is refused: the app ends the session.
-const signedOutByServer = async (options) => {
-  const app = setup(options)
-  const { runtime, session } = app
-  await runtime.sync()
-  await runtime.enqueueEntryUpdates([1], { status: "read" })
+const refuseKey = ({ runtime, session }) => {
   const refused = { sessionKey: session.key, server: session.server }
   session.key = ""
   session.server = ""
-  return { ...app, isKept: await runtime.keepWaiting(refused) }
+  return runtime.keepWaiting(refused)
+}
+
+// A story read without the server, and then the key is refused: the app ends the session.
+const signedOutByServer = async (options) => {
+  const app = setup(options)
+  await app.runtime.sync()
+  await app.runtime.enqueueEntryUpdates([1], { status: "read" })
+  return { ...app, isKept: await refuseKey(app) }
 }
 
 const count = async (store, name) => {
@@ -824,8 +827,33 @@ test("what was kept is also what the next opening sends before its first lists",
   const { runtime, server, session } = await signedOutByServer()
 
   signIn(session)
-  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await runtime.replay(), {
+    sent: 1,
+    conflicts: 0,
+    refused: 0,
+    answered: true,
+  })
   assert.equal(server.entries.get(1).status, "read")
+})
+
+test("a kept change does not lose to what the app itself had sent of that story", async () => {
+  const app = setup()
+  const { runtime, server, session } = app
+  await runtime.sync()
+  // Read with the server there, and then saved without it.
+  await server.put("/v1/entries", { entry_ids: [1], status: "read" })
+  await runtime.keepTakenChange([1], { status: "read" })
+  await runtime.enqueueEntryUpdates([1], { starred: true })
+  // Another story was changed on another device meanwhile: there the server still wins.
+  await runtime.enqueueEntryUpdates([2], { starred: true })
+  server.entries.set(2, { ...server.entries.get(2), changed_at: minute(300) })
+  assert.equal(await refuseKey(app), true)
+
+  signIn(session)
+  const { sent, conflicts } = await runtime.replay()
+  assert.deepEqual({ sent, conflicts }, { sent: 1, conflicts: 1 })
+  assert.equal(server.entries.get(1).starred, true)
+  assert.equal(server.entries.get(2).starred, false)
 })
 
 test("a sign-in on another server erases what was kept for the first", async () => {

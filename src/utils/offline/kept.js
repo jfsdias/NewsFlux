@@ -7,6 +7,15 @@ const readValue = async (store, key) => {
   return record?.value
 }
 
+// The copy says which stories the app itself changed on the server (`changed_here`). Without it that
+// change would pass for one of another device, and win over what waits. No time means: just send it.
+const withoutOwnTimes = async (store, waiting) => {
+  const stored = await Promise.all(waiting.map(({ entryId }) => store.get("entries", entryId)))
+  return waiting
+    .filter((_, index) => stored[index]?.entry.changed_here)
+    .map((record) => ({ ...record, baseChangedAt: null }))
+}
+
 // Drops all but what waits, when there is some and it belongs to the refused sign-in (`key` is its
 // digest). False when nothing is to stay.
 export const keepOnlyWaiting = async (store, { key, mark, imageCache }) => {
@@ -17,6 +26,7 @@ export const keepOnlyWaiting = async (store, { key, mark, imageCache }) => {
   if (!mark || !isOwn || waiting.length === 0) {
     return false
   }
+  await store.write("actions", { put: await withoutOwnTimes(store, waiting) })
   await imageCache.clear()
   await store.clear(["entries", "images"])
   const records = await store.getAll("meta")
