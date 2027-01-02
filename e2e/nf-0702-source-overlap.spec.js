@@ -212,7 +212,7 @@ test("NF-0702-2: when the headlines cannot speak for the last day the line is no
   await page.getByRole("button", { name: "User menu" }).click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
   const settings = page.getByRole("dialog", { name: "Settings" })
-  await settings.locator('[data-settings-tab-key="reading"]').click()
+  await settings.locator('[data-settings-tab-key="lists"]').click()
   await settings.getByRole("switch", { name: "Home panorama" }).click()
   // On a phone Settings goes back one page at a time: to its list, then to Sources.
   await page.goBack()

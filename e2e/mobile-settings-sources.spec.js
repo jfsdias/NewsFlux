@@ -167,18 +167,23 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
       // comes last and only in the build with Discover, which is the build the scenarios run against.
       // AI & summaries needs the AI build flag and a provisioned key; this build has neither, so
       // the row must not appear (the tab would render empty).
+      const groupHeadings = dialog.locator(".settings-compact-group-title")
+      await expect(groupHeadings).toHaveText(["Appearance", "Reading", "Sources and sync"])
       const rows = dialog.locator("[data-settings-tab-key]")
       await expect(rows).toHaveText([
-        /General/,
+        /Look and bars/,
+        /Lists/,
+        /Story page/,
         /Reading & gestures/,
-        /Offline & data/,
-        /Appearance/,
         /Folders/,
         /Discover/,
+        /Offline & data/,
+        /Notifications and account/,
       ])
       await expect(dialog.locator('[data-settings-tab-key="ai-summaries"]')).toHaveCount(0)
       await expect(page.getByRole("tab")).toHaveCount(0)
-      await expect(rows.nth(3)).toContainText(scheme === "dark" ? "Dark" : "Light")
+      await expect(rows.nth(0)).toContainText(scheme === "dark" ? "Dark" : "Light")
+      await expect(rows.nth(1)).toContainText("Editorial")
       for (const row of await rows.all()) {
         const box = await row.boundingBox()
         expect(box.height).toBeGreaterThanOrEqual(MIN_TARGET)
@@ -212,13 +217,13 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
 
       // Into a subpage: large title takes focus, back is a 44px target.
       await rows.nth(1).click()
-      const title = dialog.getByRole("heading", { name: "Reading & gestures", level: 1 })
+      const title = dialog.getByRole("heading", { name: "Lists", level: 1 })
       await expect(title).toBeFocused()
       const back = dialog.getByRole("button", { name: "Back to Settings" })
       const backBox = await back.boundingBox()
       expect(backBox.width).toBeGreaterThanOrEqual(MIN_TARGET)
       expect(backBox.height).toBeGreaterThanOrEqual(MIN_TARGET)
-      await expect(dialog.getByRole("heading", { name: "Story list" })).toBeVisible()
+      await expect(dialog.getByRole("heading", { name: "Story list", exact: true })).toBeVisible()
       expect(await hasHorizontalOverflow(page)).toBe(false)
       await page.screenshot({ path: testInfo.outputPath(`settings-reading-${scheme}.png`) })
 
@@ -229,7 +234,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
 
       // Escape steps back from a subpage first and closes Settings from the list.
       await dialog.locator('[data-settings-tab-key="appearance"]').click()
-      await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
+      await expect(dialog.getByRole("heading", { name: "Look and bars", level: 1 })).toBeFocused()
       await page.keyboard.press("Escape")
       await expect(dialog.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible()
       await page.keyboard.press("Escape")
@@ -406,7 +411,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     openApp,
   }) => {
     const { page } = await openPhone(openApp)
-    await openSettingsPage(page, "reading")
+    await openSettingsPage(page, "lists")
     await expect(page.getByText("Group duplicate stories")).toBeVisible()
     await expect(page.getByText("Remove duplicate stories")).toHaveCount(0)
     await page.getByRole("button", { name: "Back to Settings" }).click()
@@ -436,12 +441,14 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     await expect(page.getByRole("menuitem", { name: "Clear reading positions" })).toHaveCount(0)
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
     const dialog = page.getByRole("dialog", { name: "Settings" })
-    await expect(dialog.getByRole("tab", { name: "General", exact: true })).toBeVisible()
+    await expect(
+      dialog.locator('[data-settings-tab-key="appearance"][aria-current="page"]'),
+    ).toBeVisible()
     await expect(dialog.locator(".settings-compact--two-pane")).toBeVisible()
-    await dialog.getByRole("tab", { name: "Reading & gestures", exact: true }).click()
+    await dialog.locator('[data-settings-tab-key="lists"]').click()
     await expect(dialog.getByText("Group duplicate stories")).toBeVisible()
     await expect(dialog.getByRole("button", { name: "Reset all settings" })).toHaveCount(0)
-    await dialog.getByRole("tab", { name: "Offline & data", exact: true }).click()
+    await dialog.locator('[data-settings-tab-key="offline-data"]').click()
     await expect(dialog.getByRole("button", { name: "Reset all settings" })).toBeVisible()
   })
 })
@@ -937,8 +944,8 @@ test.describe("MOBILE-RESTYLE grouped cards on the canvas", () => {
       openApp,
     }) => {
       const { page } = await openPhone(openApp, { width: 375, settings: { themeMode: scheme } })
-      await openSettingsPage(page, "reading")
-      await expect(page.getByRole("heading", { name: "Story list" })).toBeVisible()
+      await openSettingsPage(page, "lists")
+      await expect(page.getByRole("heading", { name: "Story list", exact: true })).toBeVisible()
 
       const settings = await settingsPaint(page)
       expect(settings.count).toBeGreaterThan(3)
@@ -985,15 +992,15 @@ const shoot = async (page, name) => {
   }
 }
 
-const openWideSettingsPage = async (page, tabName) => {
+const openWideSettingsPage = async (page, key) => {
   const userMenu = page.getByRole("button", { name: "User menu" })
   if (!(await userMenu.isVisible())) {
     await page.getByTestId("medium-nav-sources").click()
   }
   await userMenu.click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
-  await page.getByRole("tab", { name: tabName, exact: true }).click()
-  await expect(page.getByRole("tabpanel", { name: tabName, exact: true })).toBeVisible()
+  await page.locator(`[data-settings-tab-key="${key}"]`).click()
+  await expect(page.locator(`[data-settings-panel-key="${key}"]`)).toBeVisible()
 }
 
 const tabGeometry = (page, scopeSelector) =>
@@ -1068,7 +1075,7 @@ test.describe("MOBILE-RESTYLE-2 Categories and Hotkeys", () => {
         settings: { showStatus: "all", themeMode: scheme },
       })
       await expect(cards(page).first()).toBeVisible()
-      await openWideSettingsPage(page, "Hotkeys")
+      await openWideSettingsPage(page, "hotkeys")
       await expect(page.locator(".hotkey-caps").first()).toBeVisible()
       await shoot(page, `after-hotkeys-951-${scheme}`)
 
@@ -1103,7 +1110,7 @@ test.describe("MOBILE-RESTYLE-2 Categories and Hotkeys", () => {
       settings: { showStatus: "all" },
     })
     await expect(cards(page).first()).toBeVisible()
-    await openWideSettingsPage(page, "Hotkeys")
+    await openWideSettingsPage(page, "hotkeys")
     const row = page.locator(".setting-row").filter({ hasText: "Navigate to the next folder" })
     await expect(row.locator(".hotkey-caps")).toHaveText("Not set")
 

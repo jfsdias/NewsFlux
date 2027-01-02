@@ -733,6 +733,22 @@ test("AUDIT-READER-13-wide: a wide pane keeps the table, a narrow one in the sam
   })
   await expect(table).not.toHaveCSS("display", "table")
   expect(errors).toEqual([])
+
+  // The desktop dialog at its narrowest, with a mouse: the page stays over the table's 640px even
+  // when a scrollbar takes 15px of it (headless scrollbars take none).
+  const mouse = await openApp({ path: "/settings", width: 993, height: 768 })
+  await mouse.page.locator('[data-settings-tab-key="feeds"]').click()
+  await expect(mouse.page.locator(".feed-table tbody tr").first()).toBeVisible()
+  for (const width of [993, 1024, 1280]) {
+    await mouse.page.setViewportSize({ width, height: 768 })
+    await expect
+      .poll(
+        () => mouse.page.locator(".feed-list").evaluate((node) => node.offsetWidth),
+        `${width}px`,
+      )
+      .toBeGreaterThanOrEqual(656)
+  }
+  expect(mouse.errors).toEqual([])
 })
 
 // ---------------------------------------------------------------------------------------------

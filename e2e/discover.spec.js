@@ -191,7 +191,7 @@ test("DISCOVER-9: Settings > Discover chooses regions, World editions and the ma
   const { page } = await openApp({ path: "/", ...DESKTOP })
   await page.getByTestId("medium-navigation-rail").getByRole("button", { name: "Settings" }).click()
   const dialog = page.getByRole("dialog")
-  await dialog.getByRole("tab", { name: "Discover", exact: true }).click()
+  await dialog.locator('[data-settings-tab-key="discover"]').click()
 
   const editions = dialog.getByRole("group", { name: "World editions" })
   await editions.getByRole("button", { name: "United Kingdom" }).click()
@@ -220,7 +220,7 @@ test("DISCOVER-9: Settings > Discover chooses regions, World editions and the ma
 
   // One region left: no region control, and the chips are that region's.
   await page.getByTestId("medium-navigation-rail").getByRole("button", { name: "Settings" }).click()
-  await dialog.getByRole("tab", { name: "Discover", exact: true }).click()
+  await dialog.locator('[data-settings-tab-key="discover"]').click()
   await dialog
     .getByRole("group", { name: "Regions" })
     .getByRole("button", { name: "Brazil" })
@@ -231,7 +231,7 @@ test("DISCOVER-9: Settings > Discover chooses regions, World editions and the ma
 
   // The master switch removes the entry points; the tab stays so it can be turned back on.
   await page.getByTestId("medium-navigation-rail").getByRole("button", { name: "Settings" }).click()
-  await dialog.getByRole("tab", { name: "Discover", exact: true }).click()
+  await dialog.locator('[data-settings-tab-key="discover"]').click()
   await dialog.getByRole("switch", { name: "Show Discover" }).click()
   await expect(dialog.getByRole("group", { name: "Regions" })).toHaveCount(0)
   await page.keyboard.press("Escape")
@@ -500,7 +500,7 @@ test("DISCOVER-13: Block source hides a source and Settings unblocks it", async 
 
   await page.getByTestId("medium-navigation-rail").getByRole("button", { name: "Settings" }).click()
   const dialog = page.getByRole("dialog")
-  await dialog.getByRole("tab", { name: "Discover", exact: true }).click()
+  await dialog.locator('[data-settings-tab-key="discover"]').click()
   const blocked = dialog.getByRole("list", { name: "Blocked sources" })
   await expect(blocked).toContainText("Daily Lantern")
   await blocked.getByRole("button", { name: "Unblock Daily Lantern" }).click()

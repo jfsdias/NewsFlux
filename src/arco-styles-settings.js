@@ -4,4 +4,3 @@
 import "@arco-design/web-react/es/InputNumber/style/css"
 import "@arco-design/web-react/es/Slider/style/css"
 import "@arco-design/web-react/es/Table/style/css"
-import "@arco-design/web-react/es/Tabs/style/css"

@@ -89,7 +89,7 @@ const openBottomBarPicker = async (page) => {
   const dialog = page.getByRole("dialog", { name: "Settings" })
   await expect(dialog).toBeVisible()
   await dialog.locator('[data-settings-tab-key="appearance"]').click()
-  await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+  await expect(dialog.getByRole("heading", { name: "Look and bars", level: 1 })).toBeVisible()
   const picker = page.getByTestId("bottom-bar-picker")
   await expect(picker).toBeVisible()
   return { dialog, picker }
@@ -156,6 +156,8 @@ const checkHiddenCounts = async (openApp, mock, viewport) => {
   const today = page.getByTestId("compact-nav-today")
   await expect(today.locator(".compact-nav-badge")).toBeVisible()
   const { dialog } = await openBottomBarPicker(page)
+  await dialog.getByRole("button", { name: "Back to Settings" }).click()
+  await dialog.locator('[data-settings-tab-key="lists"]').click()
   await dialog.getByRole("switch", { name: "Hide unread numbers" }).click()
   await closeSettings(page, dialog)
   await expect(today).toHaveAccessibleName("Today, unread stories")

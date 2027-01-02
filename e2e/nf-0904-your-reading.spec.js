@@ -93,12 +93,7 @@ const openOfflineDataSettings = async (page) => {
   }
   await userMenu.click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
-  // Compact Settings is a list of categories; from 820px up the list stays beside the page, as tabs.
-  await (
-    compact
-      ? page.locator('[data-settings-tab-key="offline-data"]')
-      : page.getByRole("tab", { name: "Offline & data", exact: true })
-  ).click()
+  await page.locator('[data-settings-tab-key="offline-data"]').click()
 }
 
 const hasHorizontalOverflow = (page) =>
@@ -260,7 +255,7 @@ test.describe("NF-0904 your reading", () => {
     // Back to the category list, then open another page.
     await page.getByRole("button", { name: "Back to Settings" }).click()
     await page.locator('[data-settings-tab-key="appearance"]').click()
-    await expect(page.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
+    await expect(page.getByRole("heading", { name: "Look and bars", level: 1 })).toBeFocused()
   })
 
   test("NF-0904-6: export downloads only aggregate fields and never writes to Miniflux", async ({

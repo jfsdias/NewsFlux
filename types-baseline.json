@@ -83,8 +83,6 @@
   "src/components/Settings/PhoneSettings.jsx",
   "src/components/Settings/SettingItem.jsx",
   "src/components/Settings/SettingSection.jsx",
-  "src/components/Settings/SettingsCompact.jsx",
-  "src/components/Settings/SettingsTabs.jsx",
   "src/components/Settings/SimilarityProfileSetting.jsx",
   "src/components/Settings/SummaryEngineSetting.jsx",
   "src/components/Sidebar/MoreOptionsDropdown.jsx",

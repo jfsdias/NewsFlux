@@ -55,13 +55,8 @@ const openSettings = async (page, { compact }) => {
   await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible()
 }
 
-const openSettingsCategory = async (page, { compact }, { key, tabName }) => {
-  // Compact Settings is a list of categories; from 820px up the list stays beside the page, as tabs.
-  await (
-    compact
-      ? page.locator(`[data-settings-tab-key="${key}"]`)
-      : page.getByRole("tab", { name: tabName, exact: true })
-  ).click()
+const openSettingsCategory = async (page, _options, { key }) => {
+  await page.locator(`[data-settings-tab-key="${key}"]`).click()
   await expect(page.locator(`[data-settings-panel-key="${key}"]`)).toBeVisible()
 }
 
@@ -78,7 +73,6 @@ const READING_GESTURES_OFF_TOGGLES = [
   "Jump to next unread after marking all as read",
   "Open original when clicking stories",
   "Auto-save full text",
-  "Keep LLM verdicts as training candidates",
 ]
 
 test.describe("NF-VISUAL off-state switches", () => {
@@ -165,7 +159,7 @@ test.describe("NF-VISUAL off-state switches", () => {
           '[data-settings-panel-key="reading"] button[role="switch"][aria-checked="false"]',
         )
         await expect(readingOff).toHaveCount(READING_GESTURES_OFF_TOGGLES.length)
-        for (const name of READING_GESTURES_OFF_TOGGLES) {
+        const expectOffTrack = async (name) => {
           const toggle = page.getByRole("switch", { name, exact: true })
           await expect(toggle).toHaveAttribute("aria-checked", "false")
           const toggleTrack = parseRgb(
@@ -178,6 +172,9 @@ test.describe("NF-VISUAL off-state switches", () => {
             MIN_TRACK_CONTRAST,
           )
         }
+        for (const name of READING_GESTURES_OFF_TOGGLES) {
+          await expectOffTrack(name)
+        }
 
         // Every off switch in the DOM uses the visible track.
         for (const background of await offSwitches.evaluateAll((elements) =>
@@ -189,6 +186,13 @@ test.describe("NF-VISUAL off-state switches", () => {
         // At either width: learning and the choices on every device, and those of Reading & gestures.
         expect(offlineOffCount).toBe(2)
         expect(await readingOff.count()).toBe(READING_GESTURES_OFF_TOGGLES.length)
+
+        // Triage's own switch went to Lists with triage.
+        if (compact) {
+          await page.getByRole("button", { name: "Back to Settings" }).click()
+        }
+        await openSettingsCategory(page, { compact }, { key: "lists", tabName: "Lists" })
+        await expectOffTrack("Keep LLM verdicts as training candidates")
       })
     }
   }

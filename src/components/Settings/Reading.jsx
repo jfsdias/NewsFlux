@@ -1,8 +1,7 @@
-import { Button, InputNumber, Message, Radio, Select, Slider, Switch } from "@arco-design/web-react"
+import { Button, Message, Radio, Select, Slider, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 
 import NotNewsSettings from "./NotNewsSettings"
-import PanoramaFolders from "./PanoramaFolders"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
@@ -12,7 +11,6 @@ import useScreenWidth from "@/hooks/useScreenWidth"
 import { requestAppTour } from "@/store/appTourState"
 import { setContentBrowsingDirection } from "@/store/contentBrowsingDirectionState"
 import { settingsState, updateSettings } from "@/store/settingsState"
-import { MAX_ENTRIES_PER_PAGE, MIN_ENTRIES_PER_PAGE } from "@/utils/constants"
 import {
   CONTENT_BROWSING_DIRECTION_LTR,
   CONTENT_BROWSING_DIRECTION_RTL,
@@ -20,42 +18,26 @@ import {
 import { DESK_CONTROLS_POSITIONS } from "@/utils/desk-posture"
 import { SWIPE_LEFT_ACTIONS } from "@/utils/entry-swipe"
 
-const REMOVE_DUPLICATES_OPTIONS = [
-  { labelKey: "settings.remove_duplicates_option_none", value: "none" },
-  { labelKey: "settings.remove_duplicates_option_hash", value: "hash" },
-  { labelKey: "settings.remove_duplicates_option_title", value: "title" },
-  { labelKey: "settings.remove_duplicates_option_url", value: "url" },
-]
-
 // The tour shows over the page, not behind Settings: close Settings, the tour follows.
 const showTourAgain = () => {
   requestAppTour()
   closeSettings()
 }
 
-// Reading & Gestures tab: article list, read status, content interaction and gestures. Mutes
-// follow on the same tab (ReadingPage); AI & Summaries and Offline & Data have their own tabs.
 const Reading = () => {
   const {
     contentBrowsingDirection,
     deskControlsPosition,
     enableContextMenu,
     enableSwipeGesture,
-    feedTriage,
-    groupHomeStories,
-    homePanorama,
     markAllReadJumpToNext,
     markReadBy,
     markReadOnScroll,
     openSourceOnCardClick,
-    orderBy,
-    pageSize,
     readCopiesToo,
-    removeDuplicates,
     skipMarkAllReadConfirmation,
     swipeLeftAction,
     swipeSensitivity,
-    triageReviewKeepCandidates,
     updateContentOnFetch,
   } = useStore(settingsState, {
     keys: [
@@ -63,21 +45,14 @@ const Reading = () => {
       "deskControlsPosition",
       "enableContextMenu",
       "enableSwipeGesture",
-      "feedTriage",
-      "groupHomeStories",
-      "homePanorama",
       "markAllReadJumpToNext",
       "markReadBy",
       "markReadOnScroll",
       "openSourceOnCardClick",
-      "orderBy",
-      "pageSize",
       "readCopiesToo",
-      "removeDuplicates",
       "skipMarkAllReadConfirmation",
       "swipeLeftAction",
       "swipeSensitivity",
-      "triageReviewKeepCandidates",
       "updateContentOnFetch",
     ],
   })
@@ -97,106 +72,6 @@ const Reading = () => {
 
   return (
     <>
-      <SettingSection title={polyglot.t("settings.section_article_list")}>
-        <SettingItem
-          description={polyglot.t("settings.entries_order_description")}
-          title={polyglot.t("settings.entries_order_label")}
-        >
-          <Select
-            className="input-select"
-            value={orderBy}
-            onChange={(value) => updateSettings({ orderBy: value })}
-          >
-            <Select.Option value="published_at">
-              {polyglot.t("settings.entries_order_option_published_at")}
-            </Select.Option>
-            <Select.Option value="created_at">
-              {polyglot.t("settings.entries_order_option_created_at")}
-            </Select.Option>
-          </Select>
-        </SettingItem>
-
-        <SettingItem
-          description={polyglot.t("settings.entries_per_page_description")}
-          title={polyglot.t("settings.entries_per_page_label")}
-        >
-          <InputNumber
-            className="input-number input-number-compact"
-            max={MAX_ENTRIES_PER_PAGE}
-            min={MIN_ENTRIES_PER_PAGE}
-            mode="button"
-            precision={0}
-            size="small"
-            value={pageSize}
-            onChange={(value) => updateSettings({ pageSize: value })}
-          />
-        </SettingItem>
-
-        <SettingItem
-          description={polyglot.t("settings.remove_duplicates_description")}
-          title={polyglot.t("settings.remove_duplicates_label")}
-        >
-          <Select
-            className="input-select"
-            value={removeDuplicates}
-            onChange={(value) => updateSettings({ removeDuplicates: value })}
-          >
-            {REMOVE_DUPLICATES_OPTIONS.map(({ labelKey, value }) => (
-              <Select.Option key={value} value={value}>
-                {polyglot.t(labelKey)}
-              </Select.Option>
-            ))}
-          </Select>
-        </SettingItem>
-
-        <SettingItem
-          description={polyglot.t("settings.group_home_stories_description")}
-          title={polyglot.t("settings.group_home_stories_label")}
-        >
-          <Switch
-            checked={groupHomeStories}
-            onChange={(value) => updateSettings({ groupHomeStories: value })}
-          />
-        </SettingItem>
-
-        <SettingItem
-          description={polyglot.t("settings.home_panorama_description")}
-          title={polyglot.t("settings.home_panorama_label")}
-        >
-          <Switch
-            checked={homePanorama}
-            disabled={!groupHomeStories}
-            onChange={(value) => updateSettings({ homePanorama: value })}
-          />
-        </SettingItem>
-
-        {groupHomeStories && homePanorama && <PanoramaFolders />}
-
-        <SettingItem
-          description={polyglot.t("settings.feed_triage_description")}
-          title={polyglot.t("settings.feed_triage_label")}
-        >
-          <Switch
-            checked={feedTriage}
-            data-testid="setting-feed-triage"
-            onChange={(value) => updateSettings({ feedTriage: value })}
-          />
-        </SettingItem>
-
-        {feedTriage && (
-          <SettingItem
-            description={polyglot.t("settings.triage_review_keep_candidates_description")}
-            title={polyglot.t("settings.triage_review_keep_candidates_label")}
-          >
-            <Switch
-              checked={triageReviewKeepCandidates}
-              data-testid="setting-triage-review-keep-candidates"
-              onChange={(value) => updateSettings({ triageReviewKeepCandidates: value })}
-            />
-          </SettingItem>
-        )}
-      </SettingSection>
-
       <NotNewsSettings />
 
       <SettingSection title={polyglot.t("settings.section_read_status")}>

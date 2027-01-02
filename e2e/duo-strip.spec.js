@@ -139,7 +139,7 @@ for (const [name, path, ready] of [
   ["sources", "/sources", "main h1"],
   ["discover", "/discover", "main h1"],
   ["catch-up", "/catch-up", ".mag-stage--right .mag-page"],
-  ["settings", "/settings", ".settings-modal [role='tabpanel']"],
+  ["settings", "/settings", ".settings-modal [data-settings-panel-key]"],
 ]) {
   test(`DUO-STRIP-${name}: nothing to read or touch under the clock's strip`, async ({
     mock,

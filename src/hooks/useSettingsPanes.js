@@ -6,9 +6,10 @@ import bookFoldState from "@/store/bookFoldState"
 
 /**
  * How Settings fills the window.
- * - `isPaged`: the whole screen, a list of categories that opens pages. Every window under the
- *   desktop width; the desktop keeps the dialog with tabs.
- * - `isTwoPane`: the list stays beside the open page: on the open book, and from 820px up.
+ * - `isPaged`: the whole screen. Every window under the desktop width; the desktop keeps its
+ *   dialog frame.
+ * - `isTwoPane`: the list stays beside the open page: on the open book, from 820px up, and on
+ *   desktop.
  * - `bookPage`: the fold of the open book, or null. The list takes the left page and the open
  *   category the right one.
  */
@@ -21,7 +22,7 @@ const useSettingsPanes = () => {
   return {
     bookPage,
     isPaged: !isDesktop,
-    isTwoPane: isMedium && (Boolean(bookPage) || isTwoPaneWidth),
+    isTwoPane: isDesktop || (isMedium && (Boolean(bookPage) || isTwoPaneWidth)),
   }
 }
 

@@ -9,8 +9,35 @@
 
 .settings-modal {
   top: 5%;
-  width: 720px;
+  width: min(980px, calc(100vw - 48px));
   overflow: hidden;
+}
+
+.settings-modal:not(.settings-modal--compact) {
+  display: flex;
+  flex-direction: column;
+  height: 80vh;
+  height: 80dvh;
+}
+
+.settings-modal:not(.settings-modal--compact) > [data-focus-lock-disabled] {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+.settings-modal:not(.settings-modal--compact) .arco-modal-content {
+  box-sizing: border-box;
+  padding: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.settings-modal:not(.settings-modal--compact)
+  :is(.settings-modal-loading, .settings-modal-load-error) {
+  min-height: 0;
+  height: 100%;
 }
 
 .settings-modal-loading,
@@ -212,7 +239,7 @@
   }
 }
 
-/* Under the desktop width Settings fills the window (its panes are in SettingsCompact.css). The size
+/* Under the desktop width Settings fills the window (its panes are in SettingsTabs.css). The size
    is here because the window opens before that file has loaded. */
 .settings-modal-wrapper--compact.settings-modal-wrapper {
   box-sizing: border-box;

@@ -62,7 +62,7 @@ const hidePage = (page) =>
 const openOfflineDataSettings = async (page) => {
   await page.getByRole("button", { name: "User menu" }).click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
-  await page.getByRole("tab", { name: "Offline & data", exact: true }).click()
+  await page.locator('[data-settings-tab-key="offline-data"]').click()
   return page.getByRole("switch", { name: "Learn from my reading" })
 }
 

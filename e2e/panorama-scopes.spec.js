@@ -45,7 +45,7 @@ const openFolders = async (page) => {
   await page.getByRole("button", { name: /^(Account and settings|User menu)$/u }).click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
   const settings = page.getByRole("dialog", { name: "Settings" })
-  await settings.locator('[data-settings-tab-key="reading"]').click()
+  await settings.locator('[data-settings-tab-key="lists"]').click()
   const button = settings.getByRole("button", { name: /^(Choose folders|\d+ folders? chosen)$/u })
   await button.click()
   const dialog = page.getByRole("dialog", { name: "Local, national and world" })

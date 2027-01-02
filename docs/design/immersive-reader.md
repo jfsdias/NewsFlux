@@ -4,7 +4,7 @@ The immersive reader is the default way a story opens. The lead image runs edge 
 fades into the page, and the title sits low over the faded part. Opening, body and footer wear one
 palette, the reading theme's (see DESIGN.md, section 4). On a reader up to 520px wide (phones, one page of an open
 Duo) the actions sit in one glass bar at the bottom; on a wider one, in a side rail of round glass
-buttons. Either replaces the top and bottom bars. **Settings › Appearance › Immersive reader**
+buttons. Either replaces the top and bottom bars. **Settings › Story page › Immersive reader**
 turns it off and brings back the classic reader unchanged (top bar, compact thumb bar, the hero image
 inside the body).
 
@@ -156,7 +156,7 @@ Shown once, on the first story opened in the immersive reader: the page dims, a 
 SVG + CSS) swipes up, **That's it.** / **Swipe up for the next story.**, and the reader's main buttons
 shown large with their names. A **Skip** pill sits top-right. It is a modal dialog: focus starts on
 Skip and stays in, Escape closes it (and only it), a tap on the dim closes it. Reduced motion shows
-the hand still. Replay from **Settings › Appearance › Reader tour**.
+the hand still. Replay from **Settings › Story page › Reader tour**.
 
 ## Motion
 

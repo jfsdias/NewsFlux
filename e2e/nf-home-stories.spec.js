@@ -80,7 +80,7 @@ test("NF-STORY-2: the Settings kill switch shows each article on its own again",
   await userMenu.click()
   await settingsPage.getByRole("menuitem", { name: "Settings", exact: true }).click()
   const dialog = settingsPage.getByRole("dialog", { name: "Settings" })
-  await dialog.getByRole("tab", { name: "Reading & gestures", exact: true }).click()
+  await dialog.locator('[data-settings-tab-key="lists"]').click()
   const toggle = dialog.getByRole("switch", { name: "Group stories on Home" })
   await expect(toggle).toBeChecked()
   await toggle.click()
