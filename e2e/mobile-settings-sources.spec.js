@@ -992,15 +992,15 @@ const shoot = async (page, name) => {
   }
 }
 
-const openWideSettingsPage = async (page, tabName) => {
+const openWideSettingsPage = async (page, key) => {
   const userMenu = page.getByRole("button", { name: "User menu" })
   if (!(await userMenu.isVisible())) {
     await page.getByTestId("medium-nav-sources").click()
   }
   await userMenu.click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
-  await page.getByRole("button", { name: tabName, exact: true }).click()
-  await expect(page.locator("[data-settings-panel-key]")).toBeVisible()
+  await page.locator(`[data-settings-tab-key="${key}"]`).click()
+  await expect(page.locator(`[data-settings-panel-key="${key}"]`)).toBeVisible()
 }
 
 const tabGeometry = (page, scopeSelector) =>
@@ -1075,7 +1075,7 @@ test.describe("MOBILE-RESTYLE-2 Categories and Hotkeys", () => {
         settings: { showStatus: "all", themeMode: scheme },
       })
       await expect(cards(page).first()).toBeVisible()
-      await openWideSettingsPage(page, "Hotkeys")
+      await openWideSettingsPage(page, "hotkeys")
       await expect(page.locator(".hotkey-caps").first()).toBeVisible()
       await shoot(page, `after-hotkeys-951-${scheme}`)
 
@@ -1110,7 +1110,7 @@ test.describe("MOBILE-RESTYLE-2 Categories and Hotkeys", () => {
       settings: { showStatus: "all" },
     })
     await expect(cards(page).first()).toBeVisible()
-    await openWideSettingsPage(page, "Hotkeys")
+    await openWideSettingsPage(page, "hotkeys")
     const row = page.locator(".setting-row").filter({ hasText: "Navigate to the next folder" })
     await expect(row.locator(".hotkey-caps")).toHaveText("Not set")
 

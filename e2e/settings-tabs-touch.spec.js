@@ -1,8 +1,9 @@
 import { expect, test } from "./support/fixtures.js"
 
 /*
- * SETTINGS-TABS-TOUCH: every category of Settings is in view at once. The tabs wrap into rows, so
- * nothing scrolls sideways, no name is cut, and each tab is a 44px touch target (audit A17).
+ * SETTINGS-TABS-TOUCH: the list of Settings scrolls under the reader's finger. Every row, scrolled
+ * to, is whole, its name is not cut and it is a 44px touch target (audit A17); the last one can be
+ * reached.
  */
 
 const SCREENS = [
@@ -10,7 +11,7 @@ const SCREENS = [
   { width: 1180, height: 820 },
 ]
 
-test("SETTINGS-TABS-TOUCH-1: every settings tab is whole, in view and at least 44x44, clear of the Close button", async ({
+test("SETTINGS-TABS-TOUCH-1: every settings row, scrolled to, is whole and at least 44x44, and the search is clear of the Close button", async ({
   openApp,
 }) => {
   const { page } = await openApp({
@@ -30,6 +31,11 @@ test("SETTINGS-TABS-TOUCH-1: every settings tab is whole, in view and at least 4
       const found = []
       const sheet = modal.getBoundingClientRect()
       const tabs = [...modal.querySelectorAll("nav [data-settings-tab-key]")]
+      const list = modal.querySelector(".settings-compact-pane--list .settings-compact-scroll")
+      const isWhole = (box) => {
+        const shown = list.getBoundingClientRect()
+        return box.top >= shown.top - 0.5 && box.bottom <= shown.bottom + 0.5
+      }
       for (const tab of tabs) {
         tab.scrollIntoView({ block: "nearest" })
         const box = tab.getBoundingClientRect()
@@ -38,13 +44,25 @@ test("SETTINGS-TABS-TOUCH-1: every settings tab is whole, in view and at least 4
         if (box.width < 44 || box.height < 44) {
           found.push(`${tab.textContent}: ${box.width}x${box.height}`)
         }
-        if (box.left < sheet.left || box.right > sheet.right || !tab.contains(hit)) {
+        if (
+          !isWhole(box) ||
+          box.left < sheet.left ||
+          box.right > sheet.right ||
+          !tab.contains(hit)
+        ) {
           found.push(`${tab.textContent}: out of view`)
         }
         if (title.scrollWidth > title.clientWidth + 1) {
           found.push(`${tab.textContent}: cut`)
         }
       }
+      // The reader's own way there: a list longer than its pane scrolls, down to its last row.
+      list.scrollTop = list.scrollHeight
+      const scrolls = ["auto", "scroll"].includes(getComputedStyle(list).overflowY)
+      if (!scrolls || !isWhole(tabs.at(-1).getBoundingClientRect())) {
+        found.push("The last row cannot be reached")
+      }
+      list.scrollTop = 0
       const search = modal.querySelector(".settings-compact-search").getBoundingClientRect()
       const close = modal.querySelector(".arco-modal-close-icon").getBoundingClientRect()
       if (search.right > close.left && search.top < close.bottom) {

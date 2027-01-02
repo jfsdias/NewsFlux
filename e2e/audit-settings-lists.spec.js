@@ -69,16 +69,16 @@ test("AUDIT-SET-S1: the wide Settings scroller fades out and the last row scroll
 test("AUDIT-SET-S2: Settings selects fit their value and the title column keeps 120px", async ({
   openApp,
 }) => {
-  // Every Story page / Lists / Look and bars select starts on its longest label ("System theme",
-  // "Editorial", "Thumbnail", "Blurred", "Warm night", "LXGW WenKai Screen" - 140px of text -,
-  // "Relaxed", "Center"), so the measurement needs no popup: a value wider than its select would
-  // show as truncated. The old 130px select could not hold the 140px font name; the new width must.
+  // The selects of Look and bars, Lists and Story page start on long labels ("System theme",
+  // "Thumbnail", "Blurred", "Warm night", "LXGW WenKai Screen" - 140px of text -, "Relaxed",
+  // "Center"), so the measurement needs no popup: a value wider than its select would show as
+  // truncated. The old 130px select could not hold the 140px font name; the new width must.
   const { page } = await openApp({
     path: "/",
     ...WIDE,
     settings: {
       themeMode: "system",
-      articleListLayout: "editorial",
+      articleListLayout: "column",
       coverDisplayMode: "thumbnail",
       readerWideMode: "blurred",
       readerTheme: "warm-night",
@@ -87,64 +87,77 @@ test("AUDIT-SET-S2: Settings selects fit their value and the title column keeps 
       titleAlignment: "center",
     },
   })
-  const dialog = await openSettings(page, "Story page")
-  const values = await dialog
-    .locator(".setting-control .arco-select-view-value")
-    .evaluateAll((nodes) => nodes.map((node) => node.textContent))
-  expect(values).toContain("LXGW WenKai Screen")
-  expect(values.length).toBeGreaterThanOrEqual(5)
+  const dialog = await openSettings(page, "Look and bars")
+  const selected = dialog.locator(".setting-control .arco-select-view-value")
+  const values = []
+  for (const name of ["Look and bars", "Lists", "Story page"]) {
+    await page.setViewportSize(WIDE)
+    await dialog.getByRole("button", { name, exact: true }).click()
+    await expect(dialog.getByRole("heading", { name, level: 2 })).toBeVisible()
+    values.push(...(await selected.allTextContents()))
+    for (const rootSize of ["16px", "24px", "32px"]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size
+      }, rootSize)
+      const measured = await dialog.evaluate((node) => ({
+        truncated: [...node.querySelectorAll(".setting-control .arco-select-view-value")]
+          .filter((value) => value.getClientRects().length > 0)
+          .filter((value) => value.scrollWidth > value.clientWidth + 1)
+          .map((value) => value.textContent),
+        narrowTitles: [...node.querySelectorAll(".setting-row-header")]
+          .filter((header) => header.getClientRects().length > 0)
+          .filter((header) => header.getBoundingClientRect().width < 120)
+          .map((header) => header.textContent),
+        outside: [...node.querySelectorAll(".setting-control > *")]
+          .filter((control) => control.getClientRects().length > 0)
+          .filter(
+            (control) =>
+              control.getBoundingClientRect().right >
+              control.closest(".setting-row").getBoundingClientRect().right + 1,
+          )
+          .map((control) => control.textContent),
+      }))
+      if (rootSize !== "32px") {
+        expect(measured.truncated, `${name} ${rootSize}`).toEqual([])
+      }
+      expect(measured.outside, `${name} ${rootSize}`).toEqual([])
+      expect(measured.narrowTitles, `${name} ${rootSize}`).toEqual([])
+    }
+
+    // The closed Fold and the closed Duo, where the select stands beside its title too.
+    await page.evaluate(() => (document.documentElement.style.fontSize = ""))
+    for (const width of [475, 466]) {
+      await page.setViewportSize({ width, height: 700 })
+      await expect(dialog.getByRole("heading", { name, level: 1 })).toBeVisible()
+      const cut = await selected.evaluateAll((nodes) =>
+        nodes
+          .filter((node) => node.scrollWidth > node.clientWidth + 1)
+          .map((node) => node.textContent),
+      )
+      expect(cut, `${name} ${width}`).toEqual([])
+    }
+  }
+  expect(values.length).toBeGreaterThanOrEqual(7)
+  expect(values).toEqual(
+    expect.arrayContaining([
+      "System theme",
+      "Thumbnail",
+      "Blurred",
+      "Warm night",
+      "LXGW WenKai Screen",
+      "Relaxed",
+      "Center",
+    ]),
+  )
   // The font name needs more than the old 130px select width, so truncation here means a regression.
-  const fontTextWidth = await dialog
-    .locator(".setting-control .arco-select-view-value", { hasText: "LXGW WenKai Screen" })
+  const fontTextWidth = await selected
+    .filter({ hasText: "LXGW WenKai Screen" })
     .evaluate((node) => {
       const range = document.createRange()
       range.selectNodeContents(node)
       return range.getBoundingClientRect().width
     })
   expect(fontTextWidth).toBeGreaterThan(130)
-  for (const rootSize of ["16px", "24px", "32px"]) {
-    await page.evaluate((size) => {
-      document.documentElement.style.fontSize = size
-    }, rootSize)
-    const measured = await dialog.evaluate((node) => ({
-      truncated: [...node.querySelectorAll(".setting-control .arco-select-view-value")]
-        .filter((value) => value.getClientRects().length > 0)
-        .filter((value) => value.scrollWidth > value.clientWidth + 1)
-        .map((value) => value.textContent),
-      narrowTitles: [...node.querySelectorAll(".setting-row-header")]
-        .filter((header) => header.getClientRects().length > 0)
-        .filter((header) => header.getBoundingClientRect().width < 120)
-        .map((header) => header.textContent),
-      outside: [...node.querySelectorAll(".setting-control > *")]
-        .filter((control) => control.getClientRects().length > 0)
-        .filter(
-          (control) =>
-            control.getBoundingClientRect().right >
-            control.closest(".setting-row").getBoundingClientRect().right + 1,
-        )
-        .map((control) => control.textContent),
-    }))
-    if (rootSize !== "32px") {
-      expect(measured.truncated, `font ${rootSize}`).toEqual([])
-    }
-    expect(measured.outside, `font ${rootSize}`).toEqual([])
-    expect(measured.narrowTitles, `font ${rootSize}`).toEqual([])
-  }
-
-  // The closed Fold and the closed Duo, where the select stands beside its title too.
-  await page.evaluate(() => (document.documentElement.style.fontSize = ""))
-  for (const width of [475, 466]) {
-    await page.setViewportSize({ width, height: 700 })
-    await expect(dialog.getByRole("heading", { name: "Story page", level: 1 })).toBeVisible()
-    const cut = await dialog
-      .locator(".setting-control .arco-select-view-value")
-      .evaluateAll((nodes) =>
-        nodes
-          .filter((node) => node.scrollWidth > node.clientWidth + 1)
-          .map((node) => node.textContent),
-      )
-    expect(cut, `${width}`).toEqual([])
-  }
 })
 
 for (const scheme of SCHEMES) {
