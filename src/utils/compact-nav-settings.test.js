@@ -90,3 +90,10 @@ test("BAR-PICK: the encode path round-trips the pick through sanitize", () => {
   const roundTrip = decodeSettings(encoded)
   assert.deepEqual(roundTrip.compactNavDestinations, ["today", "home"])
 })
+
+test("BAR-PICK: a pick with Highlights survives the settings encode and decode", () => {
+  const pick = ["home", "highlights", "sources"]
+  const encoded = encodeSettings({ compactNavDestinations: pick })
+  assert.deepEqual(JSON.parse(encoded).compactNavDestinations, pick)
+  assert.deepEqual(decodeSettings(encoded).compactNavDestinations, pick)
+})

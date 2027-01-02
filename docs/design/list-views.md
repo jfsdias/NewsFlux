@@ -43,6 +43,8 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   Every source row ends with a 44px pin; the
   source menus have the same action first. An unpinned source keeps its row until the picker opens
   again (`ListTitlePicker.jsx`, `ListTitlePickerContent.jsx`, the `pinnedSources` setting).
+- **Next page.** Loading belongs to the current list, account session and loaded snapshot. A page
+  still in flight when another list opens cannot block or append to that list.
 - **The next source** [owner, 2026-12-29]. Where a source or folder ends, a pill names the next one with
   unread stories, in the order of Sources: "Next: Pantry Dispatch · 5 unread" (the name alone with
   "Hide unread numbers"). It is under the last story, and first in the notice of a list with nothing

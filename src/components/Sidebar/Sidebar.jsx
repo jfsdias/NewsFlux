@@ -4,6 +4,7 @@ import {
   IconCalendar,
   IconCompass,
   IconExclamationCircle,
+  IconHighlight,
   IconHistory,
   IconRefresh,
   IconRight,
@@ -285,6 +286,11 @@ const SidebarMenuItems = () => {
         countType="items"
         label={polyglot.t("sidebar.starred")}
         path="/starred"
+      />
+      <CustomMenuItem
+        Icon={IconHighlight}
+        label={polyglot.t("highlights.title")}
+        path="/highlights"
       />
       <CustomMenuItem
         Icon={IconHistory}

@@ -13,7 +13,8 @@ const useFeedIconsSync = () => {
   useEffect(() => {
     setEntries((prev) =>
       prev.map((entry) => {
-        const feedIconId = entry.feed.icon.icon_id
+        // A feed without an icon has `icon: null`: the list must still open the next list.
+        const feedIconId = entry.feed?.icon?.icon_id
         const feedIcon = feedIcons[feedIconId]
         if (entry.isMedia && feedIcon?.width) {
           return {

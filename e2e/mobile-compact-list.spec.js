@@ -1087,10 +1087,11 @@ for (const [id, viewport, openedAt] of [
     const held = new Promise((resolve) => {
       release = resolve
     })
-    await page.context().route(/before_entry_id=/, async (route) => {
+    const holdCursorPage = async (route) => {
       await held
       await route.continue()
-    })
+    }
+    await page.context().route(/before_entry_id=/, holdCursorPage)
     const scroller = listScrollArea(page).first()
     const asked = page.waitForRequest(/before_entry_id=/, { timeout: 8000 })
     // Stop one screen and a half above the end. Rows get their real height as they come on screen,
@@ -1126,6 +1127,66 @@ for (const [id, viewport, openedAt] of [
       .toBeGreaterThan(before.scrollHeight + 1000)
     const after = await place()
     expect(after.scrollTop).toBe(before.scrollTop)
+
+    if (id === "MOBILE-LIST-20") {
+      await page.context().unroute(/before_entry_id=/, holdCursorPage)
+      await scroller.evaluate((node) => (node.scrollTop = 0))
+      await page.locator(".search-and-sort-bar-compact .list-title-button").click()
+      await page.getByRole("button", { name: /^All folders/u }).click()
+      await expect(page).toHaveURL(/\/all$/)
+      await expect(cards(page).first()).toBeVisible()
+
+      const slowPage = Promise.withResolvers()
+      // All's next page has no published_after; Today's does. Only All's request is held.
+      const isAllPage = (url) =>
+        url.pathname.endsWith("/v1/entries") &&
+        url.searchParams.has("before_entry_id") &&
+        !url.searchParams.has("published_after")
+      const holdAllPage = async (route) => {
+        await slowPage.promise
+        await route.continue()
+      }
+      await page.context().route(isAllPage, holdAllPage)
+
+      try {
+        const allAsked = page.waitForRequest((request) => isAllPage(new URL(request.url())))
+        await scroller.evaluate((node) => (node.scrollTop = node.scrollHeight))
+        await allAsked
+
+        // Today is a second list with its own next page: it must ask and load while All waits.
+        await page.getByTestId("compact-nav-today").click()
+        await expect(page).toHaveURL(/\/today$/u)
+        await expect(cards(page).first()).toBeVisible()
+        await expect(page.locator(".load-more-container")).toHaveAttribute("aria-busy", "false")
+
+        const todayAsked = page.waitForResponse(
+          (response) => {
+            const url = new URL(response.url())
+            return (
+              url.pathname.endsWith("/v1/entries") &&
+              url.searchParams.has("before_entry_id") &&
+              response.ok()
+            )
+          },
+          { timeout: 8000 },
+        )
+        const todayScroller = listScrollArea(page).first()
+        const todayPlace = () =>
+          todayScroller.evaluate(({ scrollHeight, scrollTop }) => ({ scrollHeight, scrollTop }))
+        const todayBefore = await todayPlace()
+        await todayScroller.evaluate((node) => (node.scrollTop = node.scrollHeight))
+        await todayAsked
+        await expect
+          .poll(async () => {
+            const { scrollHeight } = await todayPlace()
+            return scrollHeight
+          })
+          .toBeGreaterThan(todayBefore.scrollHeight + 1000)
+      } finally {
+        slowPage.resolve()
+      }
+    }
+
     expect(await mock.mutations()).toEqual([])
   })
 }

@@ -1,6 +1,7 @@
 import {
   IconCalendar,
   IconFolder,
+  IconHighlight,
   IconHome,
   IconStar,
   IconUnorderedList,
@@ -134,6 +135,15 @@ const CompactNavigation = () => {
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.STARRED,
       count: starredCount,
       countType: "items",
+    },
+    {
+      key: COMPACT_NAV_DESTINATIONS.HIGHLIGHTS,
+      label: polyglot.t("sidebar.highlights"),
+      Icon: IconHighlight,
+      onClick: () => handleNavigate("/highlights"),
+      isActive: activeKey === COMPACT_NAV_DESTINATIONS.HIGHLIGHTS,
+      count: 0,
+      countType: "unread",
     },
     {
       key: COMPACT_NAV_DESTINATIONS.SOURCES,

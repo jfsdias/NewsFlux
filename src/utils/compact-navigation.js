@@ -7,6 +7,7 @@ export const COMPACT_NAV_DESTINATIONS = Object.freeze({
   ALL: "all",
   TODAY: "today",
   STARRED: "starred",
+  HIGHLIGHTS: "highlights",
   SOURCES: "sources",
 })
 
@@ -16,6 +17,7 @@ export const COMPACT_NAV_DESTINATION_ORDER = Object.freeze([
   COMPACT_NAV_DESTINATIONS.ALL,
   COMPACT_NAV_DESTINATIONS.TODAY,
   COMPACT_NAV_DESTINATIONS.STARRED,
+  COMPACT_NAV_DESTINATIONS.HIGHLIGHTS,
   COMPACT_NAV_DESTINATIONS.SOURCES,
 ])
 
@@ -66,7 +68,7 @@ export const sanitizeCompactNavDestinations = (value) => {
 
 /**
  * The destinations the bottom bar renders, always in canonical order (Home, All, Today,
- * Starred, Sources) regardless of pick order, capped at the §6.1 maximum of 4.
+ * Saved, Highlights, Sources) regardless of pick order, capped at the §6.1 maximum of 4.
  *
  * @param {unknown} destinations
  * @returns {string[]}
@@ -144,6 +146,9 @@ export const resolveCompactNavActiveKey = (pathname) => {
   }
   if (cleanPath === "/starred" || cleanPath.startsWith("/starred/")) {
     return COMPACT_NAV_DESTINATIONS.STARRED
+  }
+  if (cleanPath === "/highlights") {
+    return COMPACT_NAV_DESTINATIONS.HIGHLIGHTS
   }
   if (
     cleanPath === "/sources" ||

@@ -26,8 +26,8 @@ import { expect, test } from "./support/fixtures.js"
  *     "All folders" row (no duplicate row for a hidden "All").
  *
  * Reachability of a hidden destination (verified, no new navigation invented): the medium rail
- * (MediumNavigation, every width >= 600 incl. phone landscape) and the desktop sidebar list all
- * five; on compact itself /all and every category come from the list title picker, feeds and
+ * (MediumNavigation, every width >= 600 incl. phone landscape) and the desktop sidebar show Highlights with
+ * their fixed destinations; on compact itself /all and every category come from the list title picker, feeds and
  * categories from the picker, Home lanes and the Sources page, /history from the list menu.
  */
 
@@ -195,10 +195,67 @@ const checkHiddenCounts = async (openApp, mock, viewport) => {
   await expect(page.locator(".morning-heading")).not.toContainText(/\d/)
 }
 
+const captureHighlightsNavigation = async (openApp) => {
+  for (const [name, width, height] of [
+    ["air", 420, 912],
+    ["duo-closed", 466, 678],
+    ["duo-open", 951, 669],
+    ["fold-open", 933, 704],
+    ["desktop", 1280, 800],
+  ]) {
+    const duo = name.startsWith("duo")
+    const { context, page } = await openApp({
+      path: null,
+      width,
+      height,
+      touch: name !== "desktop",
+      userAgent: duo ? IPHONE_UA : undefined,
+      deviceScaleFactor: 1,
+      settings: {
+        themeMode: "dark",
+        compactNavDestinations: ["home", "starred", "highlights", "sources"],
+      },
+    })
+    if (duo) {
+      const cdp = await context.newCDPSession(page)
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { right: 84, bottom: 34 } })
+    }
+
+    await page.goto("/settings")
+    const dialog = page.getByRole("dialog", { name: "Settings" })
+    await dialog.locator('[data-settings-tab-key="appearance"]').click()
+    const picker = dialog.getByTestId("bottom-bar-picker")
+    await expect(picker.getByTestId("bottom-bar-pick-highlights")).toBeChecked()
+    await picker.scrollIntoViewIfNeeded()
+    await page.screenshot({
+      path: test.info().outputPath(`picker-${name}.png`),
+      animations: "disabled",
+    })
+
+    await page.goto("/highlights")
+    const selected =
+      width < 600
+        ? page.getByTestId("compact-nav-highlights")
+        : width < 993
+          ? page.locator('[data-nav-key="starred"] + [data-nav-key="highlights"]')
+          : page.locator(
+              '.custom-menu-link[href="/starred"] + .custom-menu-link[href="/highlights"]',
+            )
+    await expect(selected).toHaveAttribute("aria-current", "page")
+    await expect(selected).toHaveAccessibleName(width < 993 ? "Highlights" : "Highlights & Notes")
+    await page.screenshot({
+      path: test.info().outputPath(`nav-${name}.png`),
+      animations: "disabled",
+    })
+    await page.close()
+  }
+}
+
 test("BAR-PICK-3: toggling a row in the Bottom bar picker changes the bar and survives a reload", async ({
   mock,
   openApp,
 }) => {
+  test.slow()
   // No seeded settings: the pick the scenario makes in the UI is the only stored one.
   const page = await openPhone(openApp, { path: "/", viewport: PHONE_390 })
   expect(await navKeys(page)).toEqual(DEFAULT_PICK)
@@ -225,6 +282,39 @@ test("BAR-PICK-3: toggling a row in the Bottom bar picker changes the bar and su
   await settle(page)
   expect(await navKeys(page)).toEqual(["home", "starred", "sources"])
 
+  const highlightsLabel = "Highlights & Notes"
+  await page.getByTestId("compact-nav-starred").click()
+  await openTitlePicker(page)
+  await page.getByTestId("list-title-pick-highlights").click()
+  await expect(page).toHaveURL(/\/highlights$/)
+  expect(await activeNavKeys(page)).toEqual([])
+
+  await page.getByTestId("compact-nav-home").click()
+  const reopened = await openBottomBarPicker(page)
+  const highlightsPick = reopened.picker.getByRole("checkbox", { name: highlightsLabel })
+  await highlightsPick.click()
+  await expect(highlightsPick).toBeChecked()
+  await closeSettings(page, reopened.dialog)
+  expect(await navKeys(page)).toEqual(["home", "starred", "highlights", "sources"])
+
+  const highlightsTab = page.getByRole("button", { name: "Highlights", exact: true })
+  await highlightsTab.tap()
+  await expect(page).toHaveURL(/\/highlights$/)
+  await expect(highlightsTab).toHaveAttribute("aria-current", "page")
+  // One line, like the other names of the bar.
+  const labelFits = await highlightsTab.locator(".compact-nav-label").evaluate((label) => {
+    const tab = label.closest("button").getBoundingClientRect()
+    const bar = label.closest(".compact-nav-items").getBoundingClientRect()
+    const text = label.getBoundingClientRect()
+    return (
+      label.scrollWidth <= label.clientWidth + 1 &&
+      tab.top >= bar.top &&
+      tab.bottom <= bar.bottom &&
+      text.bottom <= tab.bottom
+    )
+  })
+  expect(labelFits).toBe(true)
+
   for (const viewport of [
     { width: 420, height: 912 },
     { width: 475, height: 751 },
@@ -247,10 +337,13 @@ test("BAR-PICK-3: toggling a row in the Bottom bar picker changes the bar and su
     await expect(wide.getByTestId("medium-nav-today")).toHaveAccessibleName("Today, unread stories")
     await expect(rail.locator(".navigation-unread-dot").first()).toHaveCSS("width", "8px")
     await expect(rail).not.toContainText(/\d/)
+    const highlightsLink = wide.getByTestId("medium-nav-highlights")
+    await expect(highlightsLink).toHaveAccessibleName("Highlights")
     await expect(wide.locator(".entry-list a.article-entry").first()).toBeVisible()
     await expect(wide.locator(".list-title-count")).toHaveCount(0)
     await wide.screenshot({ path: test.info().outputPath(`hidden-rail-${width}.png`) })
   }
+  await captureHighlightsNavigation(openApp)
 })
 
 test("BAR-PICK-4-limit: with 4 picks on, the unchecked rows are disabled with the max hint, rows >= 44px", async ({
@@ -269,8 +362,8 @@ test("BAR-PICK-4-limit: with 4 picks on, the unchecked rows are disabled with th
   )
 
   const rows = picker.locator(".bottom-bar-picker-row")
-  expect(await rows.count()).toBe(5)
-  for (let index = 0; index < 5; index += 1) {
+  expect(await rows.count()).toBe(6)
+  for (let index = 0; index < 6; index += 1) {
     const box = await rows.nth(index).boundingBox()
     expect(box.height).toBeGreaterThanOrEqual(44)
     const label = rows.nth(index).locator(".bottom-bar-picker-label")
@@ -394,7 +487,11 @@ test("BAR-PICK-8-reach-344: at 344x882 with Today and Starred hidden, both are r
 
   // The title picker's TOP rows are the hidden destinations, in canonical order.
   await openTitlePicker(page)
-  expect(await pickerNavTestIds(page)).toEqual(["list-title-pick-today", "list-title-pick-starred"])
+  expect(await pickerNavTestIds(page)).toEqual([
+    "list-title-pick-today",
+    "list-title-pick-starred",
+    "list-title-pick-highlights",
+  ])
 
   await page.getByTestId("list-title-pick-today").tap()
   await expect(page).toHaveURL(/\/today$/u)
@@ -420,7 +517,11 @@ test("BAR-PICK-9-reach-420: at 420x912 with Today and Starred hidden, both are r
   await expect(page).toHaveURL(/\/all$/u)
 
   await openTitlePicker(page)
-  expect(await pickerNavTestIds(page)).toEqual(["list-title-pick-today", "list-title-pick-starred"])
+  expect(await pickerNavTestIds(page)).toEqual([
+    "list-title-pick-today",
+    "list-title-pick-starred",
+    "list-title-pick-highlights",
+  ])
   await page.getByTestId("list-title-pick-starred").tap()
   await expect(page).toHaveURL(/\/starred$/u)
 
@@ -442,7 +543,7 @@ test("BAR-PICK-10-all-default: with the default pick, /all is reachable by tappi
   await openTitlePicker(page)
   // "all" is hidden from the bar, so it appears only as the existing All folders row — no
   // duplicate nav row for it.
-  expect(await pickerNavTestIds(page)).toEqual([])
+  expect(await pickerNavTestIds(page)).toEqual(["list-title-pick-highlights"])
   const allFoldersButton = page.getByRole("button", { name: /^All folders/u })
   await expect
     .poll(async () => {
