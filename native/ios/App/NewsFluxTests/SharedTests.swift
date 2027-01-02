@@ -447,6 +447,16 @@ final class SharedTests: XCTestCase {
         XCTAssertEqual(result?.stories.map(\.id), [9])
     }
 
+    func testSigningOutWhileTheAnswerIsWrittenLeavesNothingOfIt() async {
+        store.save(.keep, true)
+        // Gone as soon as the first part of the answer is on the phone.
+        let result = await Refresher.run(
+            store: store, account: { self.store.keptStories == nil ? self.account : nil }, client: server(Log()) { _ in 204 })
+        XCTAssertNil(result)
+        XCTAssertNil(store.snapshot)
+        XCTAssertNil(store.keptStories)
+    }
+
     func testOnlyARefusedBodyIsGivenUp() async {
         wait([1, 2, 3, 4, 5])
         let result = await refresh(server(Log()) {

@@ -27,6 +27,12 @@ enum Refresher {
             let next = store.publishAnswer(since: before, waiting: waiting) {
                 merge($0, total: answer.total, unread: answer.stories)
             }
+            // Signed out while this was written: it goes again, and nobody hears of it.
+            guard account() == session else {
+                store.remove(.snapshot)
+                store.remove(.articles)
+                return nil
+            }
             return RefreshResult(snapshot: next, stories: answer.stories)
         } catch ServerError.refused {
             // The answer to an account that is gone says nothing about the one signed in now.

@@ -856,6 +856,24 @@ test("a kept change does not lose to what the app itself had sent of that story"
   assert.equal(server.entries.get(2).starred, false)
 })
 
+test("what waits stays when the app is closed while the refused copy is being erased", async () => {
+  const app = setup()
+  const { runtime, server, session, store } = app
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  const { clear } = store
+  store.clear = async () => {
+    throw new Error("closed")
+  }
+  await assert.rejects(refuseKey(app), /closed/)
+  store.clear = clear
+
+  signIn(session)
+  await runtime.sync()
+  assert.equal(server.entries.get(1).status, "read")
+  assert.equal(await count(store, "actions"), 0)
+})
+
 test("a sign-in on another server erases what was kept for the first", async () => {
   const { runtime, server, session, store } = await signedOutByServer()
 

@@ -96,18 +96,21 @@ class Refresher(
             refused(session)
             return Outcome.AuthStopped
         }
-        // The account may have changed while the server answered.
-        if (!isCurrent(session)) return Outcome.NoSession
         val (entries, total, body) = fetched
         val now = Instant.now().toString()
-        store.setLastCheck(now)
-        // With keepArticles on, the raw answer is kept as it is, for reading without internet.
-        if (store.isKeepArticles()) store.keepArticlesBody(body)
-        val newStories = store.newIdsAmong(entries.map { it.id })
-            .mapNotNull { id -> entries.firstOrNull { it.id == id } }
-        store.publishAnswer(before, waiting) { Merge.mergeSnapshot(it, total, entries, now) }
-        store.markSeen(entries.map { it.id })
-        return Outcome.Ok(newStories, entries, entries.size >= total)
+        // The account may have changed while the server answered, and one that goes now must find all
+        // of this written, or none: looked at and written as one step (Store.endAccount).
+        return synchronized(Store.LOCK) {
+            if (!isCurrent(session)) return Outcome.NoSession
+            store.setLastCheck(now)
+            // With keepArticles on, the raw answer is kept as it is, for reading without internet.
+            if (store.isKeepArticles()) store.keepArticlesBody(body)
+            val newStories = store.newIdsAmong(entries.map { it.id })
+                .mapNotNull { id -> entries.firstOrNull { it.id == id } }
+            store.publishAnswer(before, waiting) { Merge.mergeSnapshot(it, total, entries, now) }
+            store.markSeen(entries.map { it.id })
+            Outcome.Ok(newStories, entries, entries.size >= total)
+        }
     }
 
     companion object {

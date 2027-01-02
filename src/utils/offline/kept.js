@@ -27,13 +27,14 @@ export const keepOnlyWaiting = async (store, { key, mark, imageCache }) => {
     return false
   }
   await store.write("actions", { put: await withoutOwnTimes(store, waiting) })
-  await imageCache.clear()
-  await store.clear(["entries", "images"])
+  // Before anything is erased: closed half way, the app still finds what waits at the next sign-in.
   const records = await store.getAll("meta")
   await store.write("meta", {
     put: [{ key: KEPT_KEY, value: { server: mark } }],
     remove: records.map((record) => record.key).filter((name) => name !== KEPT_KEY),
   })
+  await store.clear(["entries", "images"])
+  await imageCache.clear()
   return true
 }
 
