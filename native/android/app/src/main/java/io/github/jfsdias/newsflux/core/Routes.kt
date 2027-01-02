@@ -12,6 +12,9 @@ object Routes {
 
     data class Launch(val route: String, val action: String)
 
+    /** The share's title travels as plain text, cut like the reader cuts it. */
+    const val MAX_SHARED_TITLE = 300
+
     val home = Launch("/", "")
     val catchUp = Launch("/catch-up", "")
     val starred = Launch("/starred", "")
@@ -26,9 +29,13 @@ object Routes {
 
     fun feedEntry(feedId: Long, id: Long) = Launch("/feed/$feedId/entry/$id", "")
 
-    fun subscribe(address: String): Launch? {
+    /** A shared page: the address, and the share's subject (EXTRA_SUBJECT) as its title. */
+    fun subscribe(address: String, title: String = ""): Launch? {
         val url = Addresses.web(address.trim()) ?: return null
-        return Launch("/subscribe?" + query("url", url), "")
+        val route = StringBuilder("/subscribe?").append(query("url", url))
+        val clean = title.trim().take(MAX_SHARED_TITLE)
+        if (clean.isNotEmpty()) route.append('&').append(query("title", clean))
+        return Launch(route.toString(), "")
     }
 
     fun searching(text: String): Launch {
@@ -53,6 +60,7 @@ object Routes {
 
     /** The link form of a launch, for round-trip checks. */
     fun linkOf(launch: Launch): String {
+        if (launch.route.startsWith("/subscribe?")) return "newsflux://" + launch.route.removePrefix("/")
         val path = when {
             launch.action == "listen" -> "listen"
             launch.action == "search" -> "search"
@@ -73,10 +81,23 @@ object Routes {
     private fun link(url: URI): Launch {
         if (url.host?.lowercase() == "subscribe") {
             val query = url.rawQuery ?: return home
-            val value = query.split('&').firstOrNull { it.startsWith("url=") }
-                ?.removePrefix("url=")
-                ?.let { try { URLDecoder.decode(it, "UTF-8") } catch (_: Exception) { it } }
-            return value?.let { subscribe(it) } ?: home
+            var address: String? = null
+            var title = ""
+            for (part in query.split('&')) {
+                val eq = part.indexOf('=')
+                if (eq <= 0) return home
+                val decoded = try {
+                    URLDecoder.decode(part.substring(eq + 1), "UTF-8")
+                } catch (_: Exception) {
+                    return home
+                }
+                when (part.substring(0, eq)) {
+                    "url" -> address = decoded
+                    "title" -> title = decoded
+                    else -> return home
+                }
+            }
+            return address?.let { subscribe(it, title) } ?: home
         }
         val parts = (url.path ?: "").split('/').filter { it.isNotEmpty() }
         if (url.host?.lowercase() == "open" && parts.isNotEmpty()) {
@@ -157,20 +178,38 @@ object Routes {
             route == "" -> action == "listen" || action == "search"
             route.startsWith("/entry/") -> route.removePrefix("/entry/").toLongOrNull()?.let { it > 0 } == true
             route.startsWith("/feed/") -> feedRouteOk(route)
-            route.startsWith("/subscribe?url=") -> {
-                val raw = route.removePrefix("/subscribe?url=")
-                val decoded = try {
-                    URLDecoder.decode(raw, "UTF-8")
-                } catch (_: Exception) {
-                    null
-                }
-                decoded != null && Addresses.web(decoded) != null && encode(decoded) == raw
-            }
+            route.startsWith("/subscribe?") -> subscribeRouteOk(route)
             route.startsWith("/all?search=") -> route.length > "/all?search=".length
             else -> false
         }
         val okAction = action == "" || action == "listen" || action == "search"
         return if (okRoute && okAction) Launch(route, action) else home
+    }
+
+    /**
+     * "/subscribe?url=<enc>", optionally with "&title=<enc>": only these two parameters, each
+     * exactly as [encode] writes it, a web address, and a title of at most [MAX_SHARED_TITLE].
+     */
+    private fun subscribeRouteOk(route: String): Boolean {
+        var url: String? = null
+        var title: String? = null
+        for (part in route.removePrefix("/subscribe?").split("&")) {
+            val eq = part.indexOf('=')
+            if (eq <= 0) return false
+            val decoded = try {
+                URLDecoder.decode(part.substring(eq + 1), "UTF-8")
+            } catch (_: Exception) {
+                return false
+            }
+            if (encode(decoded) != part.substring(eq + 1)) return false
+            when (part.substring(0, eq)) {
+                "url" -> if (url != null) return false else url = decoded
+                "title" -> if (title != null) return false else title = decoded
+                else -> return false
+            }
+        }
+        if (url == null || Addresses.web(url) == null) return false
+        return title == null || title.length <= MAX_SHARED_TITLE
     }
 
     /** "/feed/<id>" or "/feed/<id>/entry/<id>" with positive whole ids only. */

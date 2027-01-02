@@ -17,9 +17,16 @@ struct Launch: Codable, Hashable, Sendable {
     /// A story among the others of its source: the next one is the source's next one.
     static func story(_ id: Int, in source: Int) -> Launch { Launch(route: "/feed/\(source)/entry/\(id)", action: "") }
 
-    static func subscribe(_ address: String) -> Launch? {
+    /// The share's title travels as plain text, cut like the reader cuts it.
+    static let maxSharedTitle = 300
+
+    /// A shared page: the address, and the share's attributed title or content text as its title.
+    static func subscribe(_ address: String, title: String = "") -> Launch? {
         guard let url = SafeAddress.web(address.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
-        return Launch(route: "/subscribe?" + query("url", url.absoluteString), action: "")
+        var route = "/subscribe?" + query("url", url.absoluteString)
+        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxSharedTitle)
+        if !clean.isEmpty { route += "&" + query("title", String(clean)) }
+        return Launch(route: route, action: "")
     }
 
     static func searching(_ text: String) -> Launch {
@@ -68,8 +75,11 @@ struct Launch: Codable, Hashable, Sendable {
 
     private static func link(_ url: URL) -> Launch {
         if url.host() == "subscribe" {
-            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
-            return items?.first { $0.name == "url" }?.value.flatMap(subscribe) ?? .home
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            guard !items.isEmpty, items.allSatisfy({ $0.name == "url" || $0.name == "title" }) else { return .home }
+            guard let address = items.first { $0.name == "url" }?.value else { return .home }
+            let title = items.first { $0.name == "title" }?.value ?? ""
+            return subscribe(address, title: title) ?? .home
         }
         let parts = url.pathComponents.filter { $0 != "/" }
         guard url.host() == "open", let first = parts.first else { return .home }
@@ -96,7 +106,7 @@ struct Launch: Codable, Hashable, Sendable {
         let text = url.absoluteString
         guard let colon = text.firstIndex(of: ":") else { return nil }
         let rest = String(text[text.index(after: colon)...])
-        return subscribe(rest.hasPrefix("//") ? "https:" + rest : rest)
+        return subscribe(rest.hasPrefix("//") ? "https:" + rest : rest, title: "")
     }
 
     private static func query(_ name: String, _ value: String) -> String {

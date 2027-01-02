@@ -9,9 +9,10 @@ import io.github.jfsdias.newsflux.notify.Notifier
 
 /**
  * Turns an external intent into a reader launch. All extras are untrusted:
- * ACTION_SEND takes the first http(s) address of the shared text,
- * ACTION_PROCESS_TEXT searches the selected text, VIEW links are parsed by
- * fixed templates; anything unknown opens Home.
+ * ACTION_SEND takes the first http(s) address of the shared text and the
+ * share's subject (EXTRA_SUBJECT) as its title, ACTION_PROCESS_TEXT searches
+ * the selected text, VIEW links are parsed by fixed templates; anything
+ * unknown opens Home.
  */
 object LaunchRouter {
 
@@ -30,7 +31,11 @@ object LaunchRouter {
             Intent.ACTION_SEND -> {
                 if (intent.type?.startsWith("text/") != true) return
                 val url = Routes.firstHttpUrl(intent.getStringExtra(Intent.EXTRA_TEXT))
-                if (url != null) Routes.subscribe(url) ?: Routes.home else Routes.home
+                if (url != null) {
+                    Routes.subscribe(url, intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: "") ?: Routes.home
+                } else {
+                    Routes.home
+                }
             }
             Intent.ACTION_PROCESS_TEXT -> {
                 val text = intent.getStringExtra(Intent.EXTRA_PROCESS_TEXT) ?: return
