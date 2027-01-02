@@ -579,7 +579,14 @@ test("the weekly library audit is read-only, pinned and fails on a serious notic
       '  ignore_args+=(--ignore-vuln "${line%% *}")',
       "done < .github/workflows/library-audit-python-exceptions.txt",
       'sed \'s/+cpu//\' "${{ matrix.file }}" > "$RUNNER_TEMP/requirements.txt"',
-      'python -m pip_audit --progress-spinner off --strict --disable-pip --no-deps --requirement "$RUNNER_TEMP/requirements.txt" "${ignore_args[@]}"',
+      "for attempt in 1 2 3; do",
+      "  answer=0",
+      '  python -m pip_audit --progress-spinner off --strict --disable-pip --no-deps --requirement "$RUNNER_TEMP/requirements.txt" "${ignore_args[@]}" 2> "$RUNNER_TEMP/audit-errors.txt" || answer=$?',
+      '  cat "$RUNNER_TEMP/audit-errors.txt" >&2',
+      "  grep -q '^Traceback' \"$RUNNER_TEMP/audit-errors.txt\" || break",
+      "  sleep $((attempt * 10))",
+      "done",
+      'exit "$answer"',
     ].join("\n"),
   ])
 })

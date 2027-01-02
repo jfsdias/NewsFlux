@@ -1,8 +1,6 @@
-"""Rate limiting and API-key digests shared by the NewsFlux sidecars.
+"""The gate in front of the discover-headlines and reading-signals servers: who is asking, and how often.
 
-One copy of the gate helpers lives here: services/article_intel_auth ships in every sidecar image, and
-the discover-headlines and reading-signals servers import them from this module. Limits, timings and
-header parsing must not differ between the sidecars.
+Both images copy services/article_intel_auth, so a fix made here reaches both.
 """
 
 from __future__ import annotations
