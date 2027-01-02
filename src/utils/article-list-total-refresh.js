@@ -7,6 +7,7 @@ import { getDataSessionRevision } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import { shouldRefreshArticleListTotal } from "@/utils/article-list-filters"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
+import { resolveArticleListStatus } from "@/utils/article-list-status"
 import {
   getEntryMutationSnapshot,
   isEntryMutationSnapshotCurrent,
@@ -26,6 +27,8 @@ const subscribeArticleListTotalRefresh = (getEntries, info) => {
   const refreshTotal = async (revision) => {
     const content = contentState.get()
     const settings = settingsState.get()
+    // The count is asked with the status of the list now: a search has one of its own.
+    const showStatus = resolveArticleListStatus(content, settings.showStatus)
     const mutationSnapshot = getEntryMutationSnapshot()
     const sessionRevision = getDataSessionRevision()
     const requestKey = createArticleListRequestKey({ content, settings, info, sessionRevision })
@@ -53,7 +56,7 @@ const subscribeArticleListTotalRefresh = (getEntries, info) => {
       mutationSnapshot.pendingRequests > 0 ||
       (info.from === "home"
         ? !homeSettlementPending
-        : !shouldRefreshArticleListTotal(content, settings))
+        : !shouldRefreshArticleListTotal(content, { ...settings, showStatus }))
     ) {
       return
     }
@@ -62,15 +65,11 @@ const subscribeArticleListTotalRefresh = (getEntries, info) => {
       const response =
         info.from === "home"
           ? await getEntries({ pageSize: 1 })
-          : await getEntries(
-              settings.showStatus === "unread" ? "unread" : null,
-              settings.showStatus === "starred",
-              {
-                filterDate: content.filterDate,
-                ...(content.filterString && { search: content.filterString }),
-                limit: 1,
-              },
-            )
+          : await getEntries(showStatus === "unread" ? "unread" : null, showStatus === "starred", {
+              filterDate: content.filterDate,
+              ...(content.filterString && { search: content.filterString }),
+              limit: 1,
+            })
 
       if (!isCurrentRequest()) {
         return

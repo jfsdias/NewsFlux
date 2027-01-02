@@ -29,6 +29,7 @@ const SearchQueryInput = ({ inputRef, value, onCancel, onChange, onConfirm }) =>
       ref={inputRef}
       allowClear
       aria-label={polyglot.t("search.article_input_label")}
+      enterKeyHint="search"
       placeholder={polyglot.t("search.article_placeholder")}
       value={value}
       prefix={
@@ -83,7 +84,7 @@ export const SearchModal = memo(
           <>
             <Button onClick={onCancel}>{polyglot.t("search.cancel")}</Button>
             <Button type="primary" onClick={() => onConfirm(value)}>
-              {polyglot.t("search.confirm")}
+              {polyglot.t("search.search")}
             </Button>
           </>
         }

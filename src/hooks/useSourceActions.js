@@ -25,6 +25,7 @@ import {
   visibleFeedsState,
 } from "@/store/dataState"
 import { pinnedSourcesState, settingsState, updateSettings } from "@/store/settingsState"
+import { resolveArticleListStatus } from "@/utils/article-list-status"
 import {
   createBulkReadFeedback,
   getBulkReadScopeLabel,
@@ -47,8 +48,10 @@ export const toggleFeedPin = (feed) => {
 }
 
 const updateEntriesAsRead = (entryIds) => {
-  const { activeContent } = contentState.get()
-  const { showStatus } = settingsState.get()
+  const content = contentState.get()
+  const { activeContent } = content
+  // What the list keeps after a mark follows the status of the list now, not always the saved one.
+  const showStatus = resolveArticleListStatus(content, settingsState.get().showStatus)
   const markedEntryIds = new Set(entryIds)
   if (activeContent && markedEntryIds.has(activeContent.id)) {
     setActiveContent({ ...activeContent, status: "read" })

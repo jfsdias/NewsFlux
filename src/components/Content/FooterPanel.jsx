@@ -35,6 +35,7 @@ import {
 } from "@/utils/age-based-mark-read"
 import { hasArticleListFilters } from "@/utils/article-list-filters"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
+import { resolveArticleListStatus } from "@/utils/article-list-status"
 import {
   createBulkReadFeedback,
   getBulkReadScopeLabel,
@@ -50,8 +51,10 @@ import { getPathAfterMarkAll } from "@/utils/source-navigation"
 import "./FooterPanel.css"
 
 const updateEntriesAsRead = (entryIds) => {
-  const { activeContent } = contentState.get()
-  const { showStatus } = settingsState.get()
+  const content = contentState.get()
+  const { activeContent } = content
+  // What the list keeps after a mark follows the status of the list now, not always the saved one.
+  const showStatus = resolveArticleListStatus(content, settingsState.get().showStatus)
   const markedEntryIds = new Set(entryIds)
   if (activeContent && markedEntryIds.has(activeContent.id)) {
     setActiveContent({ ...activeContent, status: "read" })
@@ -169,11 +172,13 @@ const FooterPanel = ({
     const sessionRevision = getDataSessionRevision()
     const markedEntryIds = new Set()
     const requestKey = getCurrentListIdentity()
-    const filteredUnreadQuery = settings.showStatus === "unread" && hasArticleListFilters(content)
+    // What the list marks follows the status of the list now: a search has one of its own.
+    const listStatus = resolveArticleListStatus(content, settings.showStatus)
+    const filteredUnreadQuery = listStatus === "unread" && hasArticleListFilters(content)
     let jumpedToNext = false
     const isCurrentSession = () => sessionRevision === getDataSessionRevision()
     const isCurrentList = () => isCurrentSession() && requestKey === getCurrentListIdentity()
-    const starred = ["feed", "category"].includes(source) && settings.showStatus === "starred"
+    const starred = ["feed", "category"].includes(source) && listStatus === "starred"
     const scope = ["feed", "category"].includes(source) ? source : "global"
     const filterParams = {
       filterDate: source === "today" ? null : content.filterDate,
@@ -195,7 +200,7 @@ const FooterPanel = ({
     if (
       (goTo || markAllReadJumpToNext) &&
       ["feed", "category"].includes(source) &&
-      settings.showStatus === "unread" &&
+      listStatus === "unread" &&
       content.entries.length > 0
     ) {
       onMarkAllReadJumpPendingChange?.(getCurrentListIdentity())
@@ -349,7 +354,8 @@ const FooterPanel = ({
     const isCurrentSession = () => sessionRevision === getDataSessionRevision()
     const isCurrentList = () => isCurrentSession() && requestKey === getCurrentListIdentity()
     const starred =
-      ["feed", "category"].includes(confirmedSource) && settings.showStatus === "starred"
+      ["feed", "category"].includes(confirmedSource) &&
+      resolveArticleListStatus(content, settings.showStatus) === "starred"
     const scope = ["feed", "category"].includes(confirmedSource) ? confirmedSource : "global"
     const filterParams = {
       filterDate: confirmedSource === "today" ? null : content.filterDate,

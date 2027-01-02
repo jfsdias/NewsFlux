@@ -92,12 +92,19 @@ test("LIST-DATE-2-420: Mark all as read inside a period leaves the older stories
   })
   await expect(cards(page).first()).toBeVisible()
   await openPicker(page)
+  const asked = listQuery(page)
   await page.getByRole("button", { name: "Last 7 days" }).click()
+  const listParams = await asked
   await expect(chip(page)).toBeVisible()
   await expect(cards(page).first()).toBeVisible()
 
+  // Midnight passes with the list open: it still shows, and marks, the days it was asked for.
+  await page.clock.setFixedTime(Date.now() + 24 * 3600 * 1000)
+  const marked = listQuery(page)
   await page.getByRole("button", { name: "More list options" }).click()
   await page.getByRole("menuitem", { name: "Mark all as read", exact: true }).click()
+  const markParams = await marked
+  expect(markParams.get("published_after")).toBe(listParams.get("published_after"))
   await expect.poll(() => readCount(mock)).toBeGreaterThan(1)
 
   await chip(page).click()
@@ -105,7 +112,7 @@ test("LIST-DATE-2-420: Mark all as read inside a period leaves the older stories
   await expect(rowOf(page, "Lighthouse repainted")).toHaveCount(0)
 })
 
-test("LIST-DATE-3-951: on the open Duo the periods fit two by two and the chip joins the pills", async ({
+test("LIST-DATE-3-951: on the open Duo the periods fit two by two, Yesterday beside Today, and the chip joins the pills", async ({
   openApp,
 }) => {
   const { page } = await openApp({
@@ -130,8 +137,9 @@ test("LIST-DATE-3-951: on the open Duo the periods fit two by two and the chip j
       }
     }),
   )
-  expect(buttons).toHaveLength(4)
-  expect(new Set(buttons.map(({ top }) => top)).size).toBe(2)
+  expect(buttons).toHaveLength(5)
+  // Two per row: Today and Yesterday share the first row, the rest follow.
+  expect(new Set(buttons.map(({ top }) => top)).size).toBe(3)
   for (const { height, spare } of buttons) {
     expect(height).toBeGreaterThanOrEqual(44)
     expect(spare).toBeGreaterThan(0)

@@ -19,6 +19,7 @@ import {
 import { settingsState } from "@/store/settingsState"
 import { hasArticleListFilters } from "@/utils/article-list-filters"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
+import { resolveArticleListStatus } from "@/utils/article-list-status"
 import {
   createBulkReadFeedback,
   getBulkReadScopeLabel,
@@ -31,8 +32,10 @@ import markRelativeEntriesAsRead from "@/utils/mark-relative-read"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 
 const updateEntriesAsRead = (entryIds) => {
-  const { activeContent } = contentState.get()
-  const { showStatus } = settingsState.get()
+  const content = contentState.get()
+  const { activeContent } = content
+  // What the list keeps after a mark follows the status of the list now, not always the saved one.
+  const showStatus = resolveArticleListStatus(content, settingsState.get().showStatus)
   const markedEntryIds = new Set(entryIds)
   if (activeContent && markedEntryIds.has(activeContent.id)) {
     setActiveContent({ ...activeContent, status: "read" })

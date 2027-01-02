@@ -445,7 +445,7 @@ for (const [name, device] of Object.entries(OPEN)) {
       } else {
         expect(Math.abs((left + right) / 2 - device.width / 2)).toBeLessThanOrEqual(1)
       }
-      for (const action of ["Cancel", "Confirm"]) {
+      for (const action of ["Cancel", "Search"]) {
         const { height } = await box(dialog.getByRole("button", { name: action, exact: true }))
         expect(height).toBeGreaterThanOrEqual(44)
       }

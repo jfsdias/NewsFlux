@@ -618,7 +618,7 @@ test("AUDIT-REST-D-settings: switches and source links have 44px hit areas", asy
 })
 
 for (const device of [duo, fold]) {
-  test(`AUDIT-REST-D-search-${device.name}: Cancel and Confirm have 44px hit areas`, async ({
+  test(`AUDIT-REST-D-search-${device.name}: Cancel and Search have 44px hit areas`, async ({
     openApp,
   }) => {
     const { page } = await deviceApp(openApp, device)
@@ -626,7 +626,7 @@ for (const device of [duo, fold]) {
     await page.getByRole("button", { name: "Search", exact: true }).last().tap()
     const dialog = page.locator(".search-modal")
     await expect(dialog).toBeVisible()
-    for (const name of ["Cancel", "Confirm"]) {
+    for (const name of ["Cancel", "Search"]) {
       const size = await targetSize(dialog.getByRole("button", { name, exact: true }))
       report(`D-search-${device.name}`, { name, ...size })
       checkTarget(size)

@@ -55,9 +55,12 @@ const {
   commitArticleListSnapshot,
   contentState,
   dynamicCountState,
+  listStatusState,
   resetContent,
   setActiveContent,
   setEntries,
+  setFilterString,
+  setSearchStatus,
 } = await import(pathToFileURL(path.join(sourceRoot, "store/contentState.js")).href)
 const {
   adjustUnreadInfo,
@@ -72,6 +75,36 @@ const { settingsState } = await import(
 )
 const { displayedContentVersion, mustSaveBeforeAi, patchEntries, storedContentVersion } =
   await import(pathToFileURL(path.join(sourceRoot, "utils/fetched-content.js")).href)
+
+test("a search starts with a status of its own at 'all' and forgets it when it ends", () => {
+  const saved = settingsState.get().showStatus
+  try {
+    resetContent()
+    settingsState.set({ ...settingsState.get(), showStatus: "unread" })
+    assert.equal(listStatusState.get(), "unread")
+
+    setFilterString("linux")
+    assert.equal(contentState.get().searchStatus, "all")
+    assert.equal(listStatusState.get(), "all", "the saved setting is untouched by the search")
+
+    setSearchStatus("unread")
+    assert.equal(listStatusState.get(), "unread")
+
+    // Another query of the same search keeps the status.
+    setFilterString("kernel")
+    assert.equal(contentState.get().searchStatus, "unread")
+    assert.equal(listStatusState.get(), "unread")
+
+    // Clearing the search forgets it: the list returns to the saved filter.
+    setFilterString("")
+    assert.equal(contentState.get().searchStatus, null)
+    assert.equal(listStatusState.get(), "unread")
+    assert.equal(settingsState.get().showStatus, "unread")
+  } finally {
+    settingsState.set({ ...settingsState.get(), showStatus: saved })
+    resetContent()
+  }
+})
 
 test("article snapshot entries and pagination metadata commit in one observable store update", () => {
   resetContent()

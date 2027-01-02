@@ -28,6 +28,7 @@ import {
   contentState,
   dynamicCountState,
   filteredEntriesState,
+  listStatusState,
   setActiveContent,
   setFilterString,
 } from "@/store/contentState"
@@ -93,9 +94,11 @@ const SearchAndSortBar = ({
       "isArticleListReady",
     ],
   })
-  const { orderDirection, showFeedIcon, showStatus } = useStore(settingsState, {
-    keys: ["orderDirection", "showFeedIcon", "showStatus"],
+  const { orderDirection, showFeedIcon } = useStore(settingsState, {
+    keys: ["orderDirection", "showFeedIcon"],
   })
+  // The status of the list now: a search has one of its own.
+  const showStatus = useStore(listStatusState)
   const listTools = useStore(listToolsState)
   const { polyglot } = useStore(polyglotState)
   const feeds = useStore(catalogFeedsState)
@@ -130,10 +133,10 @@ const SearchAndSortBar = ({
     scrollContainerRef: entryListRef,
   })
   const [modalDraft, setModalDraft] = useState({ scopeKey: null, query: null, value: "" })
+  // The search scope is the place only: a change of status keeps the query.
   const searchScopeKey = createArticleListSearchScopeKey({
     from: infoFrom,
     id: infoId,
-    showStatus,
   })
   const showDateFilter = isArticleListDateFilterVisible({ from: infoFrom, homeMode })
   const modalInputValue = resolveArticleListSearchInputValue({

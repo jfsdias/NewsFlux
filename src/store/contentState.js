@@ -14,6 +14,7 @@ import { settingsState } from "./settingsState"
 
 import { reconcileArticleListFilterScope } from "@/utils/article-list-filter-scope"
 import { hasArticleListFilters } from "@/utils/article-list-filters"
+import { nextSearchStatus, resolveArticleListStatus } from "@/utils/article-list-status"
 import { extractHeadings } from "@/utils/dom"
 import { projectDuplicates } from "@/utils/duplicate-projection"
 import { withFetchedContent } from "@/utils/fetched-content"
@@ -33,7 +34,9 @@ const defaultValue = {
   articleListUpdatedAt: null, // Epoch ms of the last committed list response
   entries: [], // All articles returned by the API
   filterDate: null, // A day, or a range name (@/utils/list-date-ranges)
+  listDay: null, // The day ("YYYY-MM-DD") the list was asked on; a date range counts from it
   filterString: "", // Search text
+  searchStatus: null, // The list's own status while a search is in force; null without one
   homePaginationBoundary: null,
   isHomeSnapshotOffline: false, // Home's last committed list came from the offline copy
   infoFrom: "all", // all | today | starred | history | feed | category
@@ -51,6 +54,12 @@ const defaultValue = {
 }
 
 export const contentState = map(defaultValue)
+
+// The status of the list now: while a search is in force the list has one of its own
+// (searchStatus, "all" for every new search); without a search it is the saved setting.
+export const listStatusState = computed([contentState, settingsState], (content, settings) =>
+  resolveArticleListStatus(content, settings.showStatus),
+)
 
 export const activeContentState = selectStore(contentState, ({ activeContent }) => activeContent)
 export const activeContentIdState = selectStore(
@@ -90,12 +99,19 @@ const NOT_NEWS_LISTS = new Set(["home", "morning", "all", "today", "feed", "cate
 const projectOnce = createProjectOnce()
 
 export const notNewsProjectionState = computed(
-  [contentState, mutedProjectionState, settingsState, ownerMarksState, learnedState],
-  (content, { visible }, { notNewsModes, showStatus }, { marks }, learned) =>
+  [
+    contentState,
+    mutedProjectionState,
+    settingsState,
+    listStatusState,
+    ownerMarksState,
+    learnedState,
+  ],
+  (content, { visible }, { notNewsModes }, listStatus, { marks }, learned) =>
     projectOnce(visible, {
       isApplied:
         NOT_NEWS_LISTS.has(content.infoFrom) &&
-        (showStatus !== "starred" || ["home", "morning"].includes(content.infoFrom)) &&
+        (listStatus !== "starred" || ["home", "morning"].includes(content.infoFrom)) &&
         !content.filterString?.trim(),
       learned,
       loadedAt: content.articleListUpdatedAt,
@@ -159,10 +175,9 @@ const isCountPending = ({ infoFrom, infoId }, { knownCounts, unreadInfo }, showS
 }
 
 const serverCountState = computed(
-  [contentState, dataState, unreadTotalState, settingsState, feedsState, visibleFeedsState],
-  (content, data, unreadTotal, settings, feeds, visibleFeeds) => {
+  [contentState, dataState, unreadTotalState, listStatusState, feedsState, visibleFeedsState],
+  (content, data, unreadTotal, showStatus, feeds, visibleFeeds) => {
     const { infoFrom, total } = content
-    const { showStatus } = settings
 
     // Search and non-"today" date filters use query totals, not unfiltered sidebar counts.
     if (hasArticleListFilters(content)) {
@@ -214,8 +229,8 @@ const serverCountState = computed(
 // hide; entries not loaded yet cannot be matched, so the count may still include some until they
 // load. What is only gathered at the end of the list still counts.
 export const dynamicCountState = computed(
-  [serverCountState, mutedProjectionState, notNewsProjectionState, settingsState],
-  (count, muted, notNews, { showStatus }) => {
+  [serverCountState, mutedProjectionState, notNewsProjectionState, listStatusState],
+  (count, muted, notNews, showStatus) => {
     const hidden = [...muted.hidden, ...notNews.hidden]
     const hiddenCount =
       showStatus === "unread"
@@ -312,6 +327,7 @@ export const reconcileArticleListFilters = ({ filterDate, filterString }) => {
     ...current,
     filterDate: nextFilterDate,
     filterString: nextFilterString,
+    searchStatus: nextSearchStatus(current, nextFilterString),
   })
   return true
 }
@@ -322,19 +338,24 @@ export const setFilterDate = (filterDate) => {
     ["home", "today"].includes(infoFrom) ? null : (filterDate ?? null),
   )
 }
-export const setFilterString = createSetter(contentState, "filterString")
+export const setFilterString = (filterString) => {
+  const current = contentState.get()
+  const nextFilterString = filterString ?? ""
+  if (current.filterString === nextFilterString) {
+    return
+  }
+  contentState.set({
+    ...current,
+    filterString: nextFilterString,
+    searchStatus: nextSearchStatus(current, nextFilterString),
+  })
+}
+export const setSearchStatus = createSetter(contentState, "searchStatus")
+export const setListDay = createSetter(contentState, "listDay")
 export const setArticleListSource = ({ from, id }) => {
   const current = contentState.get()
-  const nextScope = {
-    from: from ?? "all",
-    id: id ?? null,
-    showStatus: settingsState.get().showStatus,
-  }
-  const previousScope = {
-    from: current.infoFrom,
-    id: current.infoId,
-    showStatus: settingsState.get().showStatus,
-  }
+  const nextScope = { from: from ?? "all", id: id ?? null }
+  const previousScope = { from: current.infoFrom, id: current.infoId }
   const filters = reconcileArticleListFilterScope({
     previousScope,
     nextScope,
@@ -362,6 +383,7 @@ export const setArticleListSource = ({ from, id }) => {
     temporalPaginationState: null,
     filterDate: filters.filterDate,
     filterString: filters.filterString,
+    searchStatus: nextSearchStatus(current, filters.filterString),
   })
   return true
 }

@@ -1,4 +1,5 @@
 /* eslint-disable import/extensions -- Native ESM tests import this pure utility directly. */
+import { resolveArticleListStatus } from "./article-list-status.js"
 import { projectDuplicates } from "./duplicate-projection.js"
 import { buildPaginationCursorParams } from "./pagination-cursor.js"
 /* eslint-enable import/extensions */
@@ -37,17 +38,17 @@ export const getReaderSourceHopQuery = (showStatus) => ({
   starred: showStatus === "starred",
 })
 
-const getScopeStatus = (source, settings) => {
+const getScopeStatus = (source, showStatus) => {
   if (source.from === "home") {
     return { status: "unread", starred: false }
   }
   if (source.from === "history") {
     return { status: "read", starred: false }
   }
-  if (settings.showStatus === "unread") {
+  if (showStatus === "unread") {
     return { status: "unread", starred: false }
   }
-  if (settings.showStatus === "starred") {
+  if (showStatus === "starred") {
     return { status: null, starred: ["feed", "category"].includes(source.from) }
   }
   return { status: null, starred: false }
@@ -100,7 +101,11 @@ export const buildReaderPageRequest = ({
     pageDirection: direction,
   })
 
-  const { status, starred } = getScopeStatus(source, settings)
+  // The next page follows the status of the list now: a search has one of its own.
+  const { status, starred } = getScopeStatus(
+    source,
+    resolveArticleListStatus(content, settings.showStatus),
+  )
   const filterParams = {
     order,
     direction: orderDirection,

@@ -51,17 +51,18 @@ test("Category-to-Feed scope change clears the active query", () => {
   })
 })
 
-test("All-to-Unread status scope change clears the active query", () => {
+test("a status change is not a change of place: the query stays", () => {
   assert.deepEqual(reconcile(scope("all", null, "all"), scope("all", null, "unread")), {
-    scopeChanged: true,
-    filterString: "",
+    scopeChanged: false,
+    filterString: "linux",
   })
-})
-
-test("Unread-to-All status scope change clears the active query", () => {
   assert.deepEqual(reconcile(scope("all", null, "unread"), scope("all", null, "all")), {
-    scopeChanged: true,
-    filterString: "",
+    scopeChanged: false,
+    filterString: "linux",
+  })
+  assert.deepEqual(reconcile(scope("feed", 11, "unread"), scope("feed", 11, "starred")), {
+    scopeChanged: false,
+    filterString: "linux",
   })
 })
 
@@ -134,7 +135,7 @@ test("entering Home from a list scope clears the list query", () => {
   })
 })
 
-test("scope identity uses source kind, source ID, and status rather than labels", () => {
+test("scope identity uses source kind and source ID rather than labels or status", () => {
   assert.equal(
     createArticleListSearchScopeKey(scope("feed", 11)),
     createArticleListSearchScopeKey(scope("feed", "11")),
@@ -147,7 +148,8 @@ test("scope identity uses source kind, source ID, and status rather than labels"
     createArticleListSearchScopeKey(scope("feed", 11)),
     createArticleListSearchScopeKey(scope("category", 11)),
   )
-  assert.notEqual(
+  // The status is not part of the search scope: only the place is.
+  assert.equal(
     createArticleListSearchScopeKey(scope("all", null, "all")),
     createArticleListSearchScopeKey(scope("all", null, "unread")),
   )

@@ -205,6 +205,7 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
 
   const fetchSourceEntries = useCallback(async (targetSource) => {
     const latestSettings = settingsState.get()
+    // The next source opens without the search, so its stories follow the saved setting.
     const query = getReaderSourceHopQuery(latestSettings.showStatus)
     const filterParams = {
       order: latestSettings.orderBy,

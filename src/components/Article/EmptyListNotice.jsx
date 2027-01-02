@@ -5,7 +5,7 @@ import StateNotice from "@/components/ui/StateNotice"
 import useDateLabels from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
 import useNextSource from "@/hooks/useNextSource"
-import { contentState } from "@/store/contentState"
+import { contentState, setFilterString, setSearchStatus } from "@/store/contentState"
 import { dataState, unreadTotalState } from "@/store/dataState"
 import { updateSettings } from "@/store/settingsState"
 
@@ -54,8 +54,8 @@ const getEmptyStateSummary = ({ date, query, status }, polyglot, formatListDate)
   return summaryParts.join(" · ")
 }
 
-/** Why the list is empty and the way on: the next source with unread stories, then "Show all". */
-const EmptyListNotice = ({ canPullToRefresh, emptyState: { filters, reason, showAll } }) => {
+/** Why the list is empty and the way on: the next source with unread stories, then the actions. */
+const EmptyListNotice = ({ canPullToRefresh, emptyState: { actions = [], filters, reason } }) => {
   const { polyglot } = useStore(polyglotState)
   const { infoFrom } = useStore(contentState, { keys: ["infoFrom"] })
   const { formatListDate } = useDateLabels()
@@ -66,17 +66,58 @@ const EmptyListNotice = ({ canPullToRefresh, emptyState: { filters, reason, show
   const next = isDone ? nextSource : null
   const hintKey = getEmptyHintKey(reason, infoFrom, canPullToRefresh, isAllRead)
   const summary = getEmptyStateSummary(filters, polyglot, formatListDate)
-  // The unread filter hid every article: one tap shows them all.
-  const showAllAction = {
-    id: "show-all",
-    label: polyglot.t("article_list.show_all"),
-    onClick: () => updateSettings({ showStatus: "all" }),
-    quiet: next !== null,
+
+  // The empty state's actions, by id. "Search all stories" widens the search to every status and
+  // keeps the query; "Clear search" ends it; the two "show…" ones change the saved filter, as
+  // "Show all" always did.
+  const buildAction = (id) => {
+    switch (id) {
+      case "show-all": {
+        return {
+          id,
+          label: polyglot.t("article_list.show_all"),
+          onClick: () => updateSettings({ showStatus: "all" }),
+          quiet: next !== null,
+        }
+      }
+      case "search-all": {
+        return {
+          id,
+          label: polyglot.t("article_list.search_all_stories"),
+          onClick: () => setSearchStatus("all"),
+        }
+      }
+      case "clear-search": {
+        return {
+          id,
+          label: polyglot.t("search.clear_search"),
+          onClick: () => setFilterString(""),
+        }
+      }
+      case "show-read-too": {
+        return {
+          id,
+          label: polyglot.t("article_list.show_read_stories_too"),
+          onClick: () => updateSettings({ showStatus: "all" }),
+        }
+      }
+      default: {
+        return null
+      }
+    }
+  }
+  /** @type {Array<{ id: string, label: string, onClick: () => void, quiet?: boolean }>} */
+  const noticeActions = [...(next ? [next] : [])]
+  for (const id of actions) {
+    const action = buildAction(id)
+    if (action) {
+      noticeActions.push(action)
+    }
   }
 
   return (
     <StateNotice
-      actions={[...(next ? [next] : []), ...(showAll ? [showAllAction] : [])]}
+      actions={noticeActions}
       body={hintKey ? polyglot.t(hintKey) : undefined}
       className="article-list-state"
       icon={isDone ? <IconCheck /> : <IconEmpty />}
