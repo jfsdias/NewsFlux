@@ -316,7 +316,9 @@ const ReaderTopBar = ({
                 >
                   <div className="settings-menu-item">
                     <span>{actionLabels.fullText}</span>
-                    <span className="reader-action-sheet__state">{actionLabels.fullTextState}</span>
+                    <span aria-hidden="true" className="reader-action-sheet__state">
+                      {actionLabels.fullTextState}
+                    </span>
                   </div>
                 </Menu.Item>
               )}

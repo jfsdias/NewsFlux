@@ -149,9 +149,11 @@ const ActionButtons = ({
   const sourceFullText = useSourceFullText(activeContent.feed?.id)
   const handleToggleSourceFullText = async () => {
     const turnOn = !sourceFullText.enabled
+    const storyId = activeContent.id
     const saved = await sourceFullText.setEnabled(turnOn)
-    // Turning it on brings the story on screen in full too, as "Get full text" does.
-    if (saved && turnOn && !isOriginalContentFetched) {
+    // Turning it on brings the story on screen in full too, as "Get full text" does. By then the
+    // reader may be on another story, of a source that was not asked about: that one stays as it is.
+    if (saved && turnOn && contentState.get().activeContent?.id === storyId) {
       void handleFetchContent()
     }
   }

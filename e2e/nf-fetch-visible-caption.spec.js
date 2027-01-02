@@ -87,11 +87,11 @@ test("NF-FETCH-2: fetched full content saved in Miniflux replaces the teaser for
     await expect(article.getByText("Subtítulo", { exact: true })).toHaveCount(0)
   })
 
-  await test.step("always get full text from this source: a checkbox in More, refused then kept", async () => {
+  await test.step("always get full text from this source: a switch in More, refused then kept", async () => {
     const entry = await mock.json("/v1/entries/3")
     const feedId = entry.feed.id
     let sheet = await openMore(page)
-    await expect(sourceToggle(sheet)).toHaveAttribute("role", "menuitemcheckbox")
+    await expect(sourceToggle(sheet)).toHaveAttribute("role", "switch")
     await expect(sourceToggle(sheet)).toHaveAttribute("aria-checked", "false")
     await expect(sourceToggle(sheet)).toContainText("Always get full text from this source")
     await expect(sourceToggle(sheet)).toContainText("Off")

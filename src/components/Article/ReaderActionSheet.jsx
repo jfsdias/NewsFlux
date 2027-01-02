@@ -84,7 +84,7 @@ const ReaderActionSheet = ({
                       className="reader-action-sheet__item"
                       data-action={itemKey}
                       disabled={disabled}
-                      role={checked === undefined ? undefined : "menuitemcheckbox"}
+                      role={checked === undefined ? undefined : "switch"}
                       type="button"
                       onClick={() => {
                         if (!keepOpen) {
@@ -96,7 +96,9 @@ const ReaderActionSheet = ({
                       <Icon aria-hidden="true" />
                       <span>{itemLabel}</span>
                       {stateLabel && (
-                        <span className="reader-action-sheet__state">{stateLabel}</span>
+                        <span aria-hidden="true" className="reader-action-sheet__state">
+                          {stateLabel}
+                        </span>
                       )}
                     </button>
                   ),

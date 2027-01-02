@@ -28,7 +28,8 @@
   touch-action: manipulation;
 }
 
-/* On/off items (a checkbox in the menu) show their state in words, at the end of the row. */
+/* On/off items (a switch here, a checkbox in the wide menu) show their state in words, at the end
+   of the row. */
 .reader-action-sheet__state {
   margin-inline-start: auto;
   color: var(--nf-text-secondary);
