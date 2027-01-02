@@ -1,6 +1,3 @@
 {
-  "accepted": [
-    "exports|src/hooks/useProminence.js|prominenceForPage",
-    "exports|src/store/highlightsState.js|reloadHighlights"
-  ]
+  "accepted": []
 }

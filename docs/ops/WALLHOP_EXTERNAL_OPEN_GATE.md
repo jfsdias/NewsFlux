@@ -1,5 +1,9 @@
 # WallHop path A — explicit external open: dark-ship gate and real-device checklist
 
+> Record of 2026-11. Today: the action is off in a plain build and **switched on in the live site**, by the
+> owner's choice at a release; every release reads the switch from the live bundle and keeps it. The phone
+> apps are built without it. It is in use: do not remove it as dormant code.
+
 Stacked on PR #257 (`6850cf43`), reusing its implementation unchanged: URL safety filter, localized consent,
 `noopener,noreferrer`, More-menu entry. This change only makes the action **ship dark** and documents the
 gate. `WALLHOP_ACTIVATION=NO_GO`; provider contract HOLD.

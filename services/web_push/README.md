@@ -1,8 +1,10 @@
 # Owner Web Push
 
-Code-only implementation of [ADR 0003](../../docs/adr/0003-web-push-priority-sources.md).
-No deployment or release wiring is included. One instance and one SQLite volume per owner.
-A dedicated read-only Miniflux token identifies the owner via GET /v1/me at startup.
+Implementation of [ADR 0003](../../docs/adr/0003-web-push-priority-sources.md); the deploy script is
+`ops/deploy/web-push/deploy.sh`. One instance and one SQLite volume per owner.
+A dedicated read-only Miniflux token identifies the owner via GET /v1/me at startup. While Miniflux
+does not answer (a server that is booting), the service waits and asks again instead of exiting, and
+listens only after the answer; a refused token stops the start.
 Use a fresh volume if changing accounts. The service reads feeds every five minutes and
 selects the first 200 by ID in the case-insensitive Priority category. Leaving that set
 drops cursor and cooldown state. Rejoining starts at the latest entry.

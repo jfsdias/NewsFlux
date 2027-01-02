@@ -28,7 +28,6 @@ const {
   addHighlight,
   highlightsState,
   importHighlights,
-  reloadHighlights,
   removeHighlight,
   restoreHighlight,
   saveHighlightNote,
@@ -52,11 +51,17 @@ const ENTRY = {
 const PASSAGE = { quote: "the budget passed", prefix: "a ", suffix: " b", position: 4 }
 const read = () => JSON.parse(stored.get(KEY)).highlights
 const add = (changes) => addHighlight(ENTRY, { ...PASSAGE, ...changes })
+// The public way back in after writing storage directly: the storage event the store listens to.
+const reloadFromStorage = () => {
+  const event = new Event("storage")
+  Object.defineProperty(event, "key", { value: KEY })
+  globalThis.dispatchEvent(event)
+}
 
 beforeEach(() => {
   refuse = false
   stored.clear()
-  reloadHighlights()
+  reloadFromStorage()
   commitIdentityData({ id: 1, username: "reader" })
 })
 
@@ -118,7 +123,7 @@ test("a full list refuses the next one instead of dropping the oldest", () => {
     position: index + 100,
   }))
   stored.set(KEY, JSON.stringify({ version: 1, highlights: many }))
-  reloadHighlights()
+  reloadFromStorage()
 
   assert.equal(add({ quote: "one more" }).status, "full")
   assert.equal(read().length, MAX_HIGHLIGHTS)
@@ -135,7 +140,7 @@ test("the list may not take the room of the rest of the app", () => {
     quote: "q",
   }))
   stored.set(KEY, JSON.stringify({ version: 1, highlights: many }))
-  reloadHighlights()
+  reloadFromStorage()
 
   let status = "saved"
   for (let index = 0; index < 20 && status === "saved"; index += 1) {
@@ -166,7 +171,7 @@ test("a note typed while the session ended is still written to its highlight", (
 
 test("a record nobody can read is set aside, not lost, when the next highlight is written", () => {
   stored.set(KEY, "{ not json")
-  reloadHighlights()
+  reloadFromStorage()
 
   assert.equal(add().status, "saved")
   assert.equal(stored.get(`${KEY}-unreadable`), "{ not json")
@@ -174,7 +179,7 @@ test("a record nobody can read is set aside, not lost, when the next highlight i
 
 test("with no room to set it aside, an unreadable record is left alone and the change refused", () => {
   stored.set(KEY, "{ not json")
-  reloadHighlights()
+  reloadFromStorage()
   refuse = `${KEY}-unreadable`
 
   assert.equal(add().status, "failed")
@@ -274,7 +279,7 @@ test("a backup that does not fit changes nothing", () => {
 
 test("a record this version cannot read is never written over", () => {
   stored.set(KEY, JSON.stringify({ version: 2, highlights: { shape: "new" } }))
-  reloadHighlights()
+  reloadFromStorage()
 
   assert.equal(add().status, "failed")
   assert.equal(JSON.parse(stored.get(KEY)).version, 2)

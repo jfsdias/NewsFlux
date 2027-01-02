@@ -86,6 +86,8 @@ jobs:
       # version, so "+cpu" goes from the copy that is read; --strict fails on a library that is not found.
       # An exception is one line in library-audit-python-exceptions.txt: advisory id, reason, last day it
       # counts.
+      # A flaw is an answer and fails at once; a lookup that broke off (a traceback, such as a timeout of the
+      # package index) is asked again, twice at most.
       - name: Fail on a known flaw in this requirements file
         run: |
           ignore_args=()
@@ -97,4 +99,11 @@ jobs:
             ignore_args+=(--ignore-vuln "${line%% *}")
           done < .github/workflows/library-audit-python-exceptions.txt
           sed 's/+cpu//' "${{ matrix.file }}" > "$RUNNER_TEMP/requirements.txt"
-          python -m pip_audit --progress-spinner off --strict --disable-pip --no-deps --requirement "$RUNNER_TEMP/requirements.txt" "${ignore_args[@]}"
+          for attempt in 1 2 3; do
+            answer=0
+            python -m pip_audit --progress-spinner off --strict --disable-pip --no-deps --requirement "$RUNNER_TEMP/requirements.txt" "${ignore_args[@]}" 2> "$RUNNER_TEMP/audit-errors.txt" || answer=$?
+            cat "$RUNNER_TEMP/audit-errors.txt" >&2
+            if [[ "$attempt" == 3 ]] || ! grep -q '^Traceback' "$RUNNER_TEMP/audit-errors.txt"; then break; fi
+            sleep $((attempt * 10))
+          done
+          exit "$answer"
