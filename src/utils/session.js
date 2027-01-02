@@ -1,3 +1,4 @@
+import { callNative } from "@/platform/bridge"
 import { authState } from "@/store/authState"
 import { clearAllReadingContinuity } from "@/store/readingContinuityState"
 import { clearLocalReadingSignals } from "@/store/readingSignalsState"
@@ -8,6 +9,8 @@ import { clearSession } from "@/utils/session-state"
 // positions (reading continuity) and the unsent reading-signal buffer.
 const clearSignedOutSession = () => {
   clearSession()
+  // Also when the server ended the session first: the phone forgets what it kept for a sign-in.
+  void callNative("clearSession")
   clearAllReadingContinuity()
   clearLocalReadingSignals()
 }
@@ -24,4 +27,9 @@ export const logoutSession = (options = {}) =>
     ...options,
   })
 
-export { clearSession, resetSessionData, startSession } from "@/utils/session-state"
+export {
+  clearSession,
+  endRefusedSession,
+  resetSessionData,
+  startSession,
+} from "@/utils/session-state"

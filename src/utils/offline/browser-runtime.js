@@ -3,7 +3,7 @@ import { batch } from "nanostores"
 
 import { openIndexedDbStore } from "./database"
 import { createOfflineImageCache } from "./image-cache"
-import { createOfflineRuntime } from "./runtime"
+import createOfflineRuntime from "./runtime"
 import { requestWhileAnswering } from "./server-silence"
 import { rememberWaitingChanges } from "./waiting-hint"
 
@@ -55,6 +55,7 @@ const browser = {
     const auth = authState.get()
     return isValidAuth(auth) ? getAuthSessionKey(auth) : ""
   },
+  getServer: () => authState.get().server,
   digest: (value) => continuityFingerprint(`offline:${value}`),
   getSettings: () => settingsState.get(),
   getServerVersion: () => dataState.get().version,

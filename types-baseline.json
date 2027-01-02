@@ -155,7 +155,6 @@
   "src/pages/Morning.jsx",
   "src/pages/RouterProtect.jsx",
   "src/platform/Reader.jsx",
-  "src/platform/bridge.js",
   "src/platform/device-intelligence.js",
   "src/platform/home-stories.js",
   "src/platform/native.js",

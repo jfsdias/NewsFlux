@@ -14,7 +14,7 @@ final class SharedStore: @unchecked Sendable {
     static let maxQuick = 3
 
     enum File: String, CaseIterable {
-        case snapshot, queue, outbox, notifications, seen, launch, status, focus, sources, answers, keep, articles, summary, quick, search, hideCounts
+        case snapshot, queue, outbox, notifications, seen, launch, status, focus, sources, answers, keep, articles, summary, quick, search, hideCounts, kept
     }
 
     struct Seen: Codable {
@@ -65,12 +65,39 @@ final class SharedStore: @unchecked Sendable {
     }
 
     /// Everything that belongs to an account. Notification choices stay unless asked.
-    func clearAccount(includingSettings: Bool) {
-        for file in File.allCases where includingSettings || ![.notifications, .focus, .summary].contains(file) {
+    func clearAccount(includingSettings: Bool, keepingQueue: Bool = false) {
+        for file in File.allCases
+        where (includingSettings || ![.notifications, .focus, .summary].contains(file)) && !(keepingQueue && file == .queue) {
             remove(file)
         }
         for name in ["images", "icons"] { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
         pictures.clear()
+    }
+
+    /// The server that refused the key, while what waits for it is kept; nil otherwise.
+    var keptServer: String? { read(.kept) }
+
+    /// The account goes. With `server`, the one that refused its key, what waits to be sent and the
+    /// notification choices stay for it.
+    func endAccount(keeping server: String?) {
+        clearAccount(includingSettings: server == nil, keepingQueue: server != nil)
+        if let server { save(.kept, server) }
+    }
+
+    /// Before `session` is stored: what the `previous` one left is kept or cleared. True when
+    /// something was cleared, so that what the system shows of it goes too.
+    func startAccount(on session: Session, after previous: Session?) -> Bool {
+        let from = previous?.server ?? keptServer
+        remove(.kept)
+        if let from, from != session.server {
+            clearAccount(includingSettings: true)
+        } else if let previous, previous.token != session.token {
+            // A new key for the same server: the same person signing in again, as far as can be told.
+            clearAccount(includingSettings: false, keepingQueue: true)
+        } else {
+            return false
+        }
+        return true
     }
 
     // MARK: Snapshot

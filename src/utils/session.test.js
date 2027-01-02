@@ -50,10 +50,16 @@ Object.defineProperty(globalThis, "localStorage", {
   },
 })
 
-const [{ authState }, { dataState }, { clearSession, startSession }] = await Promise.all([
+const [
+  { authState },
+  { dataState },
+  { clearSession, endRefusedSession, startSession },
+  { isSessionRefused },
+] = await Promise.all([
   import("@/store/authState"),
   import("@/store/dataState"),
   import("@/utils/session"),
+  import("@/utils/session-state"),
 ])
 
 beforeEach(() => {
@@ -110,4 +116,26 @@ test("the saves waiting from notifications never outlive a session, nor enter a 
   } finally {
     delete globalThis.caches
   }
+})
+
+test("a refused key ends the session and says so while it does", () => {
+  const auth = { server: "https://miniflux.example.test", token: "fixture-token" }
+  const seen = []
+  const stop = authState.listen(({ token }) => seen.push([token, isSessionRefused()]))
+
+  startSession(auth)
+  endRefusedSession()
+  // A second request that met the refusal finds the session already ended.
+  endRefusedSession()
+  startSession(auth)
+  clearSession()
+  stop()
+
+  assert.deepEqual(seen, [
+    ["fixture-token", false],
+    ["", true],
+    ["fixture-token", false],
+    ["", false],
+  ])
+  assert.equal(isSessionRefused(), false)
 })

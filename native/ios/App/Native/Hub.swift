@@ -143,26 +143,28 @@ final class Hub {
     }
 
     func signIn(_ session: Session) -> Bool {
-        let old = SessionVault.load()
-        if let old, old.server != session.server || old.token != session.token {
-            forget(includingSettings: old.server != session.server)
-        }
+        if SharedStore.shared.startAccount(on: session, after: SessionVault.load()) { forgetShown() }
         guard SessionVault.save(session) else { return false }
         SharedStore.shared.save(.status, SharedStore.Status())
         setMenu()
         Background.schedule()
+        // What waited through a sign-out goes now.
+        if !SharedStore.shared.waitingChanges.isEmpty { Task { await Refresher.flush() } }
         return true
     }
 
-    func signOut() {
+    /// With `keepWaiting` the server refused the key: what waits to be sent stays for that server.
+    func signOut(keepWaiting: Bool) {
+        let server = keepWaiting ? SessionVault.load()?.server ?? SharedStore.shared.keptServer : nil
         SessionVault.clear()
-        forget(includingSettings: true)
+        SharedStore.shared.endAccount(keeping: server)
+        forgetShown()
         Background.cancel()
     }
 
-    private func forget(includingSettings: Bool) {
+    /// What the system shows of an account that is gone.
+    private func forgetShown() {
         Speaker.shared.stop()
-        SharedStore.shared.clearAccount(includingSettings: includingSettings)
         setMenu()
         Notifier.clear()
         indexed = []

@@ -12,6 +12,7 @@ import io.github.jfsdias.newsflux.core.Merge
 import io.github.jfsdias.newsflux.core.MinifluxClient
 import io.github.jfsdias.newsflux.core.OfflinePictures
 import io.github.jfsdias.newsflux.core.NotificationSettings
+import io.github.jfsdias.newsflux.core.Refresher
 import io.github.jfsdias.newsflux.core.Routes
 import io.github.jfsdias.newsflux.core.Snapshot
 import io.github.jfsdias.newsflux.core.Source
@@ -47,7 +48,9 @@ class MemoryKv : KeyValueStore {
     override fun put(key: String, value: String?) {
         if (value == null) map.remove(key) else map[key] = value
     }
-    override fun clear() = map.clear()
+    override fun clear(keep: Set<String>) {
+        map.keys.retainAll(keep)
+    }
 }
 
 private fun story(id: Long, read: Boolean = false, at: String = "2026-12-21T10:00:00Z") = Story(
@@ -1276,5 +1279,150 @@ class HideCountsStoreTest {
         assertTrue(store.setHideCounts(true))
         assertTrue(store.setHideCounts(false))
         assertFalse(store.isHideCounts())
+    }
+}
+
+/** A Miniflux that answers each change as [put] says and always has the same unread stories. */
+private class FakeServer(private val put: (Long) -> Int) {
+    val asked = mutableListOf<Long>()
+    private val unread = """{"total":1,"entries":[{"id":9,"title":"Nine","status":"unread","feed_id":7}]}"""
+
+    fun connect(url: java.net.URL): java.net.HttpURLConnection = object : java.net.HttpURLConnection(url) {
+        private val sent = java.io.ByteArrayOutputStream()
+        override fun connect() {}
+        override fun disconnect() {}
+        override fun usingProxy() = false
+        override fun getOutputStream() = sent
+        override fun getInputStream() = unread.byteInputStream()
+        override fun getResponseCode(): Int {
+            if (requestMethod != "PUT") return 200
+            val id = JSONObject(sent.toString("UTF-8")).getJSONArray("entry_ids").getLong(0)
+            asked.add(id)
+            return put(id)
+        }
+    }
+}
+
+class RefresherTest {
+
+    private val session = Credentials.Session("https://a.example", "key", "")
+
+    private fun waiting(vararg ids: Long) = Store(MemoryKv()).also { store -> ids.forEach { store.change(Change(it, read = true)) } }
+
+    private fun refresher(store: Store, server: FakeServer, limitMs: Long = 25_000L) =
+        Refresher(store, { session }, MinifluxClient(server::connect), limitMs)
+
+    private fun ids(store: Store) = store.getQueue().toList().map { it.id }
+
+    @Test
+    fun aChangeTheServerCannotTakeNowHoldsNeitherTheOthersNorTheStories() {
+        val store = waiting(1, 2, 3)
+        val server = FakeServer { if (it == 2L) 503 else 204 }
+        val outcome = refresher(store, server).refresh()
+        assertEquals(listOf(1L, 2L, 3L), server.asked)
+        assertEquals(listOf(2L), ids(store))
+        assertEquals(listOf(9L), (outcome as Refresher.Outcome.Ok).entries.map { it.id })
+        assertFalse(store.isAuthInvalid())
+        // Still to be sent: the worker that only sends tries again.
+        assertFalse(refresher(store, server).flushQueue())
+    }
+
+    @Test
+    fun onlyARefusedBodyIsGivenUp() {
+        val store = waiting(1, 2, 3, 4, 5)
+        val server = FakeServer {
+            when (it) {
+                1L -> 404
+                2L -> throw java.io.IOException("no answer")
+                3L -> 400
+                4L -> 422
+                else -> 429
+            }
+        }
+        assertTrue(refresher(store, server).refresh() is Refresher.Outcome.Ok)
+        assertEquals(listOf(1L, 2L, 5L), ids(store))
+    }
+
+    @Test
+    fun aRefusedKeyKeepsEveryChangeAndStops() {
+        for (status in listOf(401, 403)) {
+            val store = waiting(1, 2, 3)
+            val server = FakeServer { status }
+            assertEquals(Refresher.Outcome.AuthStopped, refresher(store, server).refresh())
+            assertEquals(listOf(1L), server.asked)
+            assertEquals(listOf(1L, 2L, 3L), ids(store))
+            assertTrue(store.isAuthInvalid())
+        }
+    }
+
+    @Test
+    fun noTimeLeftIsAFailureNotARefusal() {
+        val store = waiting(1)
+        val server = FakeServer { 204 }
+        assertEquals(Refresher.Outcome.Failed, refresher(store, server, limitMs = 500).refresh())
+        assertEquals(listOf(1L), ids(store))
+        assertFalse(store.isAuthInvalid())
+    }
+}
+
+class RefusedSessionTest {
+
+    private val kept = NotificationSettings.DEFAULT.copy(enabled = true, newStories = true, feedIds = listOf(7L))
+
+    /** Signed in on a.example with one change waiting, then signed out by that server. */
+    private fun refused() = Store(MemoryKv()).also { store ->
+        store.saveSnapshot(snapshot(listOf(1, 2)))
+        store.saveSettings(kept)
+        store.saveSources(listOf(Source(7, "Seven", "")))
+        store.change(Change(1, read = true))
+        store.saveSessionBlob("blob")
+        store.endAccount(keeping = "https://a.example")
+    }
+
+    @Test
+    fun onlyWhatWaitsAndTheNotificationSettingsStay() {
+        val store = refused()
+        assertEquals(listOf(Change(1, read = true)), store.getQueue().toList())
+        assertEquals(kept, store.getSettings())
+        assertNull(store.getSnapshot())
+        assertNull(store.getSessionBlob())
+        assertEquals(emptyList<Source>(), store.getSources())
+        assertEquals(emptyList<Change>(), store.takeOutbox())
+        // The app opens again, still signed out.
+        store.endAccount(keeping = store.keptServer())
+        assertEquals(1, store.getQueue().size())
+    }
+
+    @Test
+    fun theSameServerGoesOnWithThemAndAnotherStartsClean() {
+        val same = refused()
+        same.startAccount(null, "https://a.example", "new-key")
+        assertEquals(1, same.getQueue().size())
+        assertEquals(kept, same.getSettings())
+        assertNull(same.keptServer())
+
+        val other = refused()
+        other.startAccount(null, "https://b.example", "key")
+        assertTrue(other.getQueue().isEmpty())
+        assertEquals(NotificationSettings.DEFAULT, other.getSettings())
+    }
+
+    @Test
+    fun signingOutErasesThem() {
+        val store = refused()
+        store.endAccount(keeping = null)
+        assertTrue(store.getQueue().isEmpty())
+        assertEquals(NotificationSettings.DEFAULT, store.getSettings())
+        assertNull(store.keptServer())
+    }
+
+    @Test
+    fun aNewKeyOnTheSameServerKeepsTheQueue() {
+        val store = Store(MemoryKv())
+        store.saveSnapshot(snapshot(listOf(1)))
+        store.change(Change(1, read = true))
+        store.startAccount(Credentials.Session("https://a.example", "old", ""), "https://a.example", "new")
+        assertEquals(1, store.getQueue().size())
+        assertNull(store.getSnapshot())
     }
 }

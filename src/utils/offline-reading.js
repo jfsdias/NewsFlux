@@ -14,7 +14,7 @@ import scheduleWhenIdle from "@/utils/idle-callback"
 import { isLeavingBefore, trackChange } from "@/utils/offline/change-tracking"
 import { endOpening, isSilentOpening, OPENING_LIMIT_MS } from "@/utils/offline/opening"
 import { isLeftUnanswered, isServerThere, noteSlowConnection } from "@/utils/offline/server-silence"
-import { mayHaveWaitingChanges } from "@/utils/offline/waiting-hint"
+import { mayHaveWaitingChanges, rememberWaitingChanges } from "@/utils/offline/waiting-hint"
 import { isNetworkUnavailableError } from "@/utils/safe-request-error"
 
 let runtimePromise = null
@@ -216,7 +216,8 @@ const sendChange = async (send, change, updates, { isOnDevice }) => {
     if (isNetworkUnavailableError(error) && (await keepForLater())) {
       return
     }
-    if (isSaved) {
+    // With the key refused it was not turned down: what is on the device goes after the next sign-in.
+    if (isSaved && error?.status !== 401) {
       // The reader is told that it failed: it must not be made later.
       void settleOnDevice(change.getCurrent(), updates, { isSaved, isTaken: false })
     }
@@ -368,6 +369,16 @@ export const checkServerOrOpenOffline = async (check) => {
 export const clearOfflineData = async () => {
   resetOfflineState()
   await readOffline((runtime) => runtime.clear())
+}
+
+// Signed out by the server: the copy goes, but what waits to be sent stays for the next sign-in on
+// it. `session` is the one refused: { sessionKey, server }.
+export const keepWaitingChanges = async (session) => {
+  resetOfflineState()
+  if (await readOffline((runtime) => runtime.keepWaiting(session))) {
+    // The next opening sends them before it asks for its lists.
+    rememberWaitingChanges(true)
+  }
 }
 
 // Offline reading is off. The copy may be from an earlier visit that nothing has read yet, so the

@@ -5,7 +5,7 @@ import { authState } from "@/store/authState"
 import { getDataSessionRevision } from "@/store/dataState"
 import isValidAuth, { getAuthHeaders } from "@/utils/auth"
 import { createSafeRequestError, getSafeRequestErrorDetails } from "@/utils/safe-request-error"
-import { clearSession } from "@/utils/session"
+import { endRefusedSession } from "@/utils/session"
 
 const REQUEST_AUTH_SESSION_KEY = Symbol("requestAuth")
 const MUTATING_HTTP_METHODS = new Set(["DELETE", "PATCH", "POST", "PUT"])
@@ -71,7 +71,7 @@ const createApiClient = () => {
       ) {
         const { location } = router.state
         const from = `${location.pathname}${location.search}${location.hash}`
-        clearSession()
+        endRefusedSession()
         await router.navigate("/login", { replace: true, state: { from } })
       }
       console.error(

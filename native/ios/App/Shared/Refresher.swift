@@ -9,11 +9,12 @@ struct RefreshResult: Sendable {
 /// One refresh: send waiting changes, read the unread stories, keep the reader's Essentials order.
 enum Refresher {
     static func run(
-        store: SharedStore = .shared, account: () -> Session? = SessionVault.load, seconds: TimeInterval = 25
+        store: SharedStore = .shared, account: () -> Session? = SessionVault.load, seconds: TimeInterval = 25,
+        client connect: (Session) -> MinifluxClient = { MinifluxClient(session: $0) }
     ) async -> RefreshResult? {
         guard let session = account(), store.read(.status, as: SharedStore.Status.self)?.refused != true else { return nil }
         let deadline = Date().addingTimeInterval(seconds)
-        let client = MinifluxClient(session: session)
+        let client = connect(session)
         do {
             try await sendWaiting(client, store: store, until: deadline, account: account)
             let waiting: [StoryChange] = store.read(.queue) ?? []
@@ -25,6 +26,12 @@ enum Refresher {
             store.keepArticles(answer.body)
             let next = store.publishAnswer(since: before, waiting: waiting) {
                 merge($0, total: answer.total, unread: answer.stories)
+            }
+            // Signed out while this was written: it goes again, and nobody hears of it.
+            guard account() == session else {
+                store.remove(.snapshot)
+                store.remove(.articles)
+                return nil
             }
             return RefreshResult(snapshot: next, stories: answer.stories)
         } catch ServerError.refused {
@@ -117,8 +124,11 @@ enum Refresher {
                 store.sent([change])
             } catch ServerError.rejected {
                 store.sent([change])
-            } catch ServerError.unavailable {
-                // One story the server cannot change now does not hold the others.
+            } catch ServerError.refused {
+                throw ServerError.refused
+            } catch {
+                // A change the server cannot take now, or does not answer, goes on waiting and holds
+                // neither the others nor the stories.
                 continue
             }
         }

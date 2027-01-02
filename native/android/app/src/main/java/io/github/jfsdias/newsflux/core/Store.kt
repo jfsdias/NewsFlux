@@ -10,7 +10,7 @@ import java.io.File
 interface KeyValueStore {
     fun get(key: String): String?
     fun put(key: String, value: String?)
-    fun clear()
+    fun clear(keep: Set<String> = emptySet())
 }
 
 class PrefsKeyValueStore(context: Context) : KeyValueStore {
@@ -25,7 +25,12 @@ class PrefsKeyValueStore(context: Context) : KeyValueStore {
         }
     }
 
-    override fun clear() = prefs.edit().clear().apply()
+    // In one edit, so that what stays is never gone from the disk.
+    override fun clear(keep: Set<String>) {
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it !in keep }.forEach { editor.remove(it) }
+        editor.apply()
+    }
 }
 
 /**
@@ -67,6 +72,7 @@ class Store(
         private const val K_SOURCE_ANSWERS = "source_answers"
         private const val K_KEEP_ARTICLES = "keep_articles"
         private const val K_HIDE_COUNTS = "hide_counts"
+        private const val K_KEPT_SERVER = "kept_server"
 
         /** Cache folders that go with the account. */
         val ACCOUNT_CACHE_DIRS = listOf("source-icons", "widget-pictures")
@@ -415,12 +421,38 @@ class Store(
         }
     }
 
+    /** The server that refused the key, while what waits for it is kept; null otherwise. */
+    fun keptServer(): String? = kv.get(K_KEPT_SERVER)
+
+    /**
+     * The account goes. With [keeping], the server that refused its key, what waits to be sent and the
+     * notification settings stay for it.
+     */
+    fun endAccount(keeping: String?) = synchronized(LOCK) {
+        if (keeping == null) return@synchronized clearAll()
+        kv.put(K_KEPT_SERVER, keeping)
+        kv.clear(keep = setOf(K_KEPT_SERVER, K_QUEUE, K_SETTINGS))
+        deleteArticles()
+        deleteAccountCaches()
+    }
+
+    /** Before a session on [server] is stored: what the [previous] one left is kept or cleared. */
+    fun startAccount(previous: Credentials.Session?, server: String, token: String) = synchronized(LOCK) {
+        val from = previous?.server ?: keptServer()
+        when {
+            from != null && from != server -> clearAll()
+            // A new key for the same server: the same person signing in again, as far as can be told.
+            previous != null && previous.token != token -> clearAccount(includingSettings = false, keepQueue = true)
+        }
+        kv.put(K_KEPT_SERVER, null)
+    }
+
     /** Everything of the previous account; settings stay unless asked. */
-    fun clearAccount(includingSettings: Boolean) = synchronized(LOCK) {
+    fun clearAccount(includingSettings: Boolean, keepQueue: Boolean = false) = synchronized(LOCK) {
         kv.put(K_SNAPSHOT, null)
         kv.put(K_SEEN, null)
         kv.put(K_SEEN_PRIMED, null)
-        kv.put(K_QUEUE, null)
+        if (!keepQueue) kv.put(K_QUEUE, null)
         kv.put(K_OUTBOX, null)
         kv.put(K_LAUNCH, null)
         kv.put(K_AUTH_BAD, null)

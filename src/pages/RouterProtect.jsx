@@ -23,6 +23,7 @@ import {
 import { checkServerOrOpenOffline, sendChangesBeforeOpening } from "@/utils/offline-reading"
 import {
   clearSession,
+  endRefusedSession,
   endSessionRevokingKey,
   logoutSession,
   resetSessionData,
@@ -94,7 +95,7 @@ const LegacyPasswordMigrationGate = ({ auth, currentLocation, onLogout }) => {
       }
     } catch (error) {
       if (error?.status === 401) {
-        clearSession()
+        endRefusedSession()
         void navigate("/login", { replace: true, state: { from: currentLocation } })
         return
       }
@@ -318,7 +319,7 @@ const RouterProtect = () => {
         }
 
         if (error?.status === 401) {
-          clearSession()
+          endRefusedSession()
           void navigate("/login", { replace: true, state: { from: currentLocation } })
           return
         }
