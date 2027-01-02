@@ -392,21 +392,19 @@ No red cross and no red tone for reading a story: it is not a destructive action
 
 ### 6.1 Bars
 
-- **Bottom navigation:** at most 4 labelled destinations, icon plus a one-word label, never
-  icon-only; the owner picks which ones in Settings › Appearance › Bottom bar (default Home,
-  Today, Saved, Sources), and the bar always renders them in the canonical order Home, All,
-  Today, Saved, Sources. A hidden destination keeps no tab on the bar (the active route then
-  shows no active item and no scroll pill) but stays reachable elsewhere: on compact widths the
-  list title picker lists every hidden destination at its top ("All" through its "All folders"
-  row), and the medium rail, desktop sidebar and Sources page keep the rest. The bars keep the
-  glass material [owner] with the
-  contrast guard: high-opacity fill
-  (88 to 92%), a solid fallback under `prefers-reduced-transparency`, and label contrast ≥ 7:1
-  over any content.
+- **Bottom navigation:** at most 4 destinations with an icon and a label. The owner picks them in
+  Settings › Appearance › Bottom bar (default Home, Today, Saved, Sources). The bar renders them
+  in the order Home, All, Today, Saved, Highlights & Notes, Sources. A hidden destination keeps no
+  tab on the bar (its route shows no active item or scroll pill). On compact widths the list title
+  picker lists every hidden destination at its top ("All" through the "All folders" row). Highlights
+  & Notes sits after Saved on the medium rail and desktop sidebar and carries no unread count.
+  The bars keep the glass material [owner] with high-opacity fill (88 to 92%), a solid fallback
+  under `prefers-reduced-transparency`, and label contrast ≥ 7:1 over any content.
 - **On scroll** the bottom bar shrinks to a compact pill after about 24 px of downward scroll and
   comes back on upward scroll or a tap [owner, 2026-12-20].
 - **A list never stops to load.** The next page is asked for two screens before the end, so a flick does not land on
-  "Loading more" [lead] (`MOBILE-LIST-20`). Opening a list still costs one page. A pending page belongs to the list that asked for it, so switching lists leaves the new list free to ask for its
+  "Loading more" [lead] (`MOBILE-LIST-20`). Opening a list still costs one page. A pending page
+  belongs to the list that asked for it, so switching lists leaves the new list free to ask for its
   next page.
 - **The app opens at once.** From the second visit on, the frame (bars, title, the places of the
   stories) shows before the server answers anything; no ring stands in front of it [lead]

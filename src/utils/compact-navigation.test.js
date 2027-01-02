@@ -23,6 +23,7 @@ test("COMPACT-NAV: destination keys integrity", () => {
   assert.equal(COMPACT_NAV_DESTINATIONS.ALL, "all")
   assert.equal(COMPACT_NAV_DESTINATIONS.TODAY, "today")
   assert.equal(COMPACT_NAV_DESTINATIONS.STARRED, "starred")
+  assert.equal(COMPACT_NAV_DESTINATIONS.HIGHLIGHTS, "highlights")
   assert.equal(COMPACT_NAV_DESTINATIONS.SOURCES, "sources")
 })
 
@@ -42,6 +43,9 @@ test("COMPACT-NAV: active key resolution across routes", () => {
   // Starred and Starred article
   assert.equal(resolveCompactNavActiveKey("/starred"), COMPACT_NAV_DESTINATIONS.STARRED)
   assert.equal(resolveCompactNavActiveKey("/starred/entry/101"), COMPACT_NAV_DESTINATIONS.STARRED)
+
+  assert.equal(resolveCompactNavActiveKey("/highlights"), "highlights")
+  assert.equal(resolveCompactNavActiveKey("/highlights?from=bar"), "highlights")
 
   // Feed and Feed article -> Sources
   assert.equal(resolveCompactNavActiveKey("/feed/42"), COMPACT_NAV_DESTINATIONS.SOURCES)
@@ -99,14 +103,14 @@ test("COMPACT-NAV: destination keys contract and immutability", () => {
   assert.throws(() => {
     COMPACT_NAV_DESTINATIONS.EXTRA = "extra"
   })
-  const expectedKeys = ["HOME", "ALL", "TODAY", "STARRED", "SOURCES"]
+  const expectedKeys = ["HOME", "ALL", "TODAY", "STARRED", "HIGHLIGHTS", "SOURCES"]
   assert.deepEqual(Object.keys(COMPACT_NAV_DESTINATIONS).toSorted(), expectedKeys.toSorted())
 })
 
 test("BAR-PICK: canonical order, limits and default are the frozen §6.1 contract", () => {
   assert.deepEqual(
     [...COMPACT_NAV_DESTINATION_ORDER],
-    ["home", "all", "today", "starred", "sources"],
+    ["home", "all", "today", "starred", "highlights", "sources"],
   )
   assert.equal(COMPACT_NAV_MAX_DESTINATIONS, 4)
   assert.equal(COMPACT_NAV_MIN_DESTINATIONS, 2)
@@ -157,6 +161,11 @@ test("BAR-PICK: visible destinations render in canonical order regardless of pic
     resolveCompactNavVisibleDestinations(["sources", "starred", "today", "all", "home"]),
     ["home", "all", "today", "starred"],
   )
+  assert.deepEqual(resolveCompactNavVisibleDestinations(["sources", "highlights", "starred"]), [
+    "starred",
+    "highlights",
+    "sources",
+  ])
   assert.deepEqual(resolveCompactNavVisibleDestinations(["bogus"]), [])
   assert.deepEqual(resolveCompactNavVisibleDestinations(), [])
   assert.deepEqual(
@@ -180,24 +189,40 @@ test("BAR-PICK: toggle respects the 4-maximum and the 2-minimum", () => {
     "starred",
   ])
   assert.deepEqual(toggleCompactNavDestination(["home", "today"], "today"), null)
+  assert.deepEqual(toggleCompactNavDestination(["home", "today"], "highlights"), [
+    "home",
+    "today",
+    "highlights",
+  ])
   assert.equal(toggleCompactNavDestination(["home", "today"], "bogus"), null)
 })
 
 test("BAR-PICK: hidden destinations are the canonical complement of the pick", () => {
-  assert.deepEqual(resolveCompactNavHiddenDestinations(DEFAULT_COMPACT_NAV_DESTINATIONS), ["all"])
+  assert.deepEqual(resolveCompactNavHiddenDestinations(DEFAULT_COMPACT_NAV_DESTINATIONS), [
+    "all",
+    "highlights",
+  ])
   assert.deepEqual(resolveCompactNavHiddenDestinations(["home", "all", "sources"]), [
     "today",
     "starred",
+    "highlights",
   ])
   assert.deepEqual(resolveCompactNavHiddenDestinations(["all", "today", "starred", "sources"]), [
     "home",
+    "highlights",
   ])
   assert.deepEqual(resolveCompactNavHiddenDestinations(["home", "all", "today", "starred"]), [
+    "highlights",
+    "sources",
+  ])
+  assert.deepEqual(resolveCompactNavHiddenDestinations(["home", "today", "highlights"]), [
+    "all",
+    "starred",
     "sources",
   ])
   // A corrupted stored pick still resolves through the visible set.
-  assert.deepEqual(resolveCompactNavHiddenDestinations(["bogus"]), ["all"])
-  assert.deepEqual(resolveCompactNavHiddenDestinations(), ["all"])
+  assert.deepEqual(resolveCompactNavHiddenDestinations(["bogus"]), ["all", "highlights"])
+  assert.deepEqual(resolveCompactNavHiddenDestinations(), ["all", "highlights"])
 })
 
 test("BAR-PICK: CompactNavigation renders only the picked destinations and gates the pill on them", () => {
@@ -225,7 +250,7 @@ test("BAR-PICK: the list title picker lists hidden destinations on compact only,
   assert.ok(pickerSource.includes("key !== COMPACT_NAV_DESTINATIONS.ALL"))
   assert.ok(pickerSource.includes("list-title-pick-"))
   // The bar's own icons and labels are reused for the hidden rows.
-  for (const icon of ["IconHome", "IconCalendar", "IconStar", "IconFolder"]) {
+  for (const icon of ["IconHome", "IconCalendar", "IconStar", "IconHighlight", "IconFolder"]) {
     assert.ok(pickerSource.includes(icon), icon)
   }
 })
@@ -326,4 +351,13 @@ test("NAV-PR1-R3: no persistent state in R2 and R3 files", () => {
     assert.ok(!content.includes("localStorage"), `${relativePath} must not access localStorage`)
     assert.ok(!content.includes("sessionStorage"), `${relativePath} must not access sessionStorage`)
   }
+})
+
+test("BAR-PICK: an older app drops highlights and still shows a valid two-key bar", () => {
+  // Builds before Highlights know only these keys. They drop the unknown key from a stored pick.
+  const OLDER_APP_KEYS = new Set(["home", "all", "today", "starred", "sources"])
+  const storedPick = ["home", "highlights", "sources"]
+  const knownToOlderApp = storedPick.filter((key) => OLDER_APP_KEYS.has(key))
+  assert.deepEqual(sanitizeCompactNavDestinations(knownToOlderApp), ["home", "sources"])
+  assert.deepEqual(resolveCompactNavVisibleDestinations(knownToOlderApp), ["home", "sources"])
 })

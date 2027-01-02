@@ -1,6 +1,7 @@
 import {
   IconCalendar,
   IconFolder,
+  IconHighlight,
   IconHome,
   IconStar,
   IconUnorderedList,
@@ -80,7 +81,7 @@ const CompactNavigation = () => {
   )
 
   // A tap on the pill brings the full bar back (DESIGN.md §6.1) and does not navigate: in the
-  // pill the bar shows only the active destination (icon + one-word label + badge, like a
+  // pill the bar shows only the active destination (icon + label + badge, like a
   // minimized tab bar — DESIGN.md §6.1 forbids icon-only navigation), so the pill's button and its
   // padding both just expand the bar.
   // The pill is disabled on routes with no active destination (e.g. /history) and when the
@@ -136,6 +137,15 @@ const CompactNavigation = () => {
       countType: "items",
     },
     {
+      key: COMPACT_NAV_DESTINATIONS.HIGHLIGHTS,
+      label: polyglot.t("highlights.title"),
+      Icon: IconHighlight,
+      onClick: () => handleNavigate("/highlights"),
+      isActive: activeKey === COMPACT_NAV_DESTINATIONS.HIGHLIGHTS,
+      count: 0,
+      countType: "unread",
+    },
+    {
       key: COMPACT_NAV_DESTINATIONS.SOURCES,
       label: polyglot.t("sidebar.sources"),
       Icon: IconFolder,
@@ -149,7 +159,7 @@ const CompactNavigation = () => {
   const navAriaLabel = polyglot.t("sidebar.navigation_menu")
 
   // Pill content (lead decision; DESIGN.md §6.1 forbids icon-only navigation): in the pill the bar
-  // shows ONLY the active destination — icon + its one-word label (+ its unread badge) in a
+  // shows ONLY the active destination — icon + its label (+ its unread badge) in a
   // compact glass capsule, like a minimized tab bar. A tap anywhere on the pill restores the full
   // bar and does NOT navigate. The pill is disabled when no shown destination is active (e.g.
   // /history, or a hidden active destination): the full bar stays and every button navigates.

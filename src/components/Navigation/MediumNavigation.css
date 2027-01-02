@@ -20,6 +20,7 @@
   gap: 8px;
   box-sizing: border-box;
   width: 100%;
+  overflow-y: auto;
   padding: max(12px, env(safe-area-inset-top, 0px)) 8px env(safe-area-inset-bottom, 0px);
 }
 
@@ -111,6 +112,18 @@
   text-align: center;
 }
 
+/* "Highlights" is the widest word of the rail: the item is wider so the word keeps clear of the edges. */
+.medium-navigation-item[data-nav-key="highlights"] {
+  width: 72px;
+  min-height: 62px;
+  padding: 0 4px;
+}
+
+.medium-navigation-item[data-nav-key="highlights"] .medium-navigation-label {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
 .medium-navigation-badge {
   position: absolute;
   top: -7px;
@@ -139,13 +152,15 @@
   margin-bottom: 12px;
 }
 
-/*
- * Short windows (the Duo's outer screen in landscape, 466px tall): seven 64px items do not fit.
- * Items stay at least 48px tall (52px here), still a touch target with its label.
- */
-@media (max-height: 520px) {
+@media (max-height: 700px) {
   .medium-navigation-items {
     gap: 4px;
+  }
+}
+
+/* Keep labelled touch targets usable in short windows. */
+@media (max-height: 520px) {
+  .medium-navigation-items {
     padding-top: max(8px, env(safe-area-inset-top, 0px));
   }
 

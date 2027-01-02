@@ -36,6 +36,13 @@ NAV-PR1-ROUTE-FOCUS-01=OPEN_P3
 FUTURE_SLICES_AUTHORIZED=NO
 ```
 
+## Highlights & Notes
+
+Settings › Appearance › Bottom bar includes Highlights & Notes. The compact bar displays it after
+Saved when selected, and the list title picker offers it when hidden. The medium rail and desktop
+sidebar always show it after Saved, without an unread count. See DESIGN.md §6.1 for the order and
+pick limits.
+
 ## Window classes and architecture
 
 ```text

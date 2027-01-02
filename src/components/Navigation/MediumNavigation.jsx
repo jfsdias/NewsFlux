@@ -3,6 +3,7 @@ import {
   IconCalendar,
   IconCompass,
   IconFolder,
+  IconHighlight,
   IconHome,
   IconSettings,
   IconStar,
@@ -28,8 +29,8 @@ import {
   RAIL_NAVIGATION_BADGE_MAX,
 } from "@/utils/source-navigation"
 
-// Catch up is a rail destination only: the compact tab bar keeps its five. /morning is its old
-// address (redirected), matched too so the rail never loses its place during the redirect.
+// Catch up is a rail destination only. /morning is matched so the rail keeps its place during
+// the redirect.
 const isMorningRoute = (pathname) =>
   ["/catch-up", "/morning"].some((root) => pathname === root || pathname.startsWith(`${root}/`))
 
@@ -121,6 +122,15 @@ const MediumNavigation = () => {
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.STARRED,
       count: starredCount,
       countType: "items",
+    },
+    {
+      key: COMPACT_NAV_DESTINATIONS.HIGHLIGHTS,
+      label: polyglot.t("highlights.title"),
+      Icon: IconHighlight,
+      to: "/highlights",
+      isActive: activeKey === COMPACT_NAV_DESTINATIONS.HIGHLIGHTS,
+      count: 0,
+      countType: "unread",
     },
     {
       key: COMPACT_NAV_DESTINATIONS.SOURCES,

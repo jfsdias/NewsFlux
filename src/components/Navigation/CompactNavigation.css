@@ -137,6 +137,16 @@
   max-width: 100%;
 }
 
+.compact-nav-bar:not(.compact-nav-bar-pill) .compact-nav-item[data-nav-key="highlights"] {
+  padding-top: 1px;
+}
+
+.compact-nav-item[data-nav-key="highlights"] .compact-nav-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
 /* The badge anchors on the icon's top-right corner with an offset up and right.
    It overlaps the icon by at most 25% of the icon's height (6px of the 24px box) and at most 25%
    of the icon's area, and — the tab gave the icon 10px of top room — it stays inside its own tab.
@@ -187,7 +197,7 @@
  * scroll and comes back on upward scroll or a tap; useBottomBarPill drives the state).
  *
  * Choice of pill content (lead decision): the pill shows ONLY the active destination — icon + its
- * one-word label (+ its unread badge) in a compact glass capsule >= 44px tall, the same pattern as a
+ * label (+ its unread badge) in a compact glass capsule >= 44px tall, the same pattern as a
  * minimized tab bar. DESIGN.md §6.1 says the bottom navigation is "never icon-only", so icon-only
  * pill buttons are out; with a single labelled destination the other four are two taps away (tap to
  * expand, then tap the destination), which the lead accepted. A tap anywhere on the pill restores

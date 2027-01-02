@@ -39,7 +39,7 @@ test("the default bar shows four destinations, and at the maximum the unchecked 
   const { container } = await render(createElement(BottomBarPicker))
   assert.deepEqual(
     rowsOf(container).map((row) => row.name),
-    ["Home", "All", "Today", "Saved", "Sources"],
+    ["Home", "All", "Today", "Saved", "Highlights & Notes", "Sources"],
   )
   assert.deepEqual(compactNavDestinationsState.get(), [...DEFAULT_COMPACT_NAV_DESTINATIONS])
   assert.equal(
@@ -77,7 +77,9 @@ test("toggling a row writes the setting, within the maximum", async () => {
   await act(async () => rowNamed(container, "All").input.click())
   assert.deepEqual(
     [...settingsState.get().compactNavDestinations].toSorted(),
-    COMPACT_NAV_DESTINATION_ORDER.filter((key) => key !== "starred").toSorted(),
+    COMPACT_NAV_DESTINATION_ORDER.filter(
+      (key) => !["starred", "highlights"].includes(key),
+    ).toSorted(),
     "picking another below the maximum is written",
   )
 })

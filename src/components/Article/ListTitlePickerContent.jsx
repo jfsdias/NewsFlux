@@ -3,6 +3,7 @@ import {
   IconCalendar,
   IconCheck,
   IconFolder,
+  IconHighlight,
   IconHome,
   IconList,
   IconPushpin,
@@ -69,6 +70,13 @@ const NAV_DESTINATION_ROWS = {
     path: "/starred",
     countFrom: "starredCount",
     countType: "items",
+  },
+  [COMPACT_NAV_DESTINATIONS.HIGHLIGHTS]: {
+    Icon: IconHighlight,
+    labelKey: "highlights.title",
+    path: "/highlights",
+    count: 0,
+    countType: "unread",
   },
   [COMPACT_NAV_DESTINATIONS.SOURCES]: {
     Icon: IconFolder,

@@ -1,6 +1,7 @@
 import {
   IconCalendar,
   IconFolder,
+  IconHighlight,
   IconHome,
   IconStar,
   IconUnorderedList,
@@ -21,7 +22,7 @@ import {
 
 import "./BottomBarPicker.css"
 
-// The five bar destinations with the same icons and labels the bar itself uses.
+// The bar destinations with the same icons and labels the bar itself uses.
 const DESTINATION_ROWS = [
   {
     key: COMPACT_NAV_DESTINATIONS.HOME,
@@ -42,6 +43,11 @@ const DESTINATION_ROWS = [
     key: COMPACT_NAV_DESTINATIONS.STARRED,
     Icon: IconStar,
     labelKey: "sidebar.starred",
+  },
+  {
+    key: COMPACT_NAV_DESTINATIONS.HIGHLIGHTS,
+    Icon: IconHighlight,
+    labelKey: "highlights.title",
   },
   {
     key: COMPACT_NAV_DESTINATIONS.SOURCES,
