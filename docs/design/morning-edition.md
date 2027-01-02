@@ -79,6 +79,14 @@ Dark theme is the primary target. All copy is time-neutral.
   engine is credited at the end. The loading message says whether the phone or server is writing.
 - The sheet's buttons ("Read the article", "Save") stay whole at its foot on every screen, side by
   side where both labels fit; only the text above them scrolls.
+- When opened over a story whose `content_fingerprint` matches the story on screen (rebuilt from
+  the stored HTML with the service's paragraph rule), each point whose first cited paragraph is
+  found on screen ends with a quiet 44×44 right-arrow button ("Go to this part of the story" plus
+  the point text). Tapping it closes the sheet, scrolls that paragraph to a quarter of the screen
+  from the top (clear of the bar, keeping the open Duo's scroll inside the story pane) with focus
+  and a 2-second accent tint (instant under reduced motion), saves the reading place, and keeps the
+  sheet's scroll position when reopened. Points whose story changed or paragraph is missing show no
+  link and no error.
 
 ### Desk mode
 

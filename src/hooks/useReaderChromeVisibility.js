@@ -162,6 +162,7 @@ export default function useReaderChromeVisibility({
     // Sync initial scroll position
     scrollStateRef.current.lastScrollTop = scrollElement.scrollTop
     let width = scrollElement.clientWidth
+    let jumpGraceUntil = 0
 
     const handleScroll = () => {
       rAFRef.current = null
@@ -174,12 +175,17 @@ export default function useReaderChromeVisibility({
         scrollStateRef.current.accumulatedDelta = 0
         return
       }
-      const effectiveForcedVisible = isForcedVisibleRef.current || isFocusedWithinRef.current
-
       const atEnd =
         immersive &&
         currentScrollTop > 0 &&
         currentScrollTop + scrollElement.clientHeight >= scrollElement.scrollHeight - 1
+      if (!atEnd && Date.now() < jumpGraceUntil) {
+        scrollStateRef.current.lastScrollTop = currentScrollTop
+        scrollStateRef.current.accumulatedDelta = 0
+        return
+      }
+      const effectiveForcedVisible = isForcedVisibleRef.current || isFocusedWithinRef.current
+
       const result = atEnd
         ? {
             accumulatedDelta: 0,
@@ -235,11 +241,18 @@ export default function useReaderChromeVisibility({
     if (immersive && scrollElement.scrollTop === 0) {
       onScroll()
     }
+    const handleJump = () => {
+      jumpGraceUntil = Date.now() + 800
+      scrollStateRef.current.lastScrollTop = scrollElement.scrollTop
+      scrollStateRef.current.accumulatedDelta = 0
+    }
     scrollElement.addEventListener("click", reveal)
+    scrollElement.addEventListener("nf-reader-jump", handleJump)
     scrollElement.addEventListener("scroll", onScroll, { passive: true })
 
     return () => {
       scrollElement.removeEventListener("click", reveal)
+      scrollElement.removeEventListener("nf-reader-jump", handleJump)
       scrollElement.removeEventListener("scroll", onScroll)
       if (rAFRef.current !== null) {
         globalThis.cancelAnimationFrame(rAFRef.current)

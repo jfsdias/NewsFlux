@@ -63,6 +63,7 @@ import getExplicitArticleDoi from "@/utils/article-doi"
 import { parseSanitizedArticleHtml } from "@/utils/article-html-sanitizer"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
+import { getReaderBarClearance, scrollReaderToTarget } from "@/utils/hold-reading-line"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import buildArticleImageModel from "@/utils/images"
 import { resolveWideScreenMode } from "@/utils/immersive-reader"
@@ -92,7 +93,10 @@ const ArticleDetail = forwardRef((_, ref) => {
 
   const articleTitleId = useId()
   const activeContent = useStore(activeContentState)
-  const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
+  const { currentUser, sessionRevision } = useStore(dataState, {
+    keys: ["currentUser", "sessionRevision"],
+  })
+  const summaryUserId = activeContent.user_id ?? currentUser?.id ?? null
   const scrollContainerRef = useRef(null)
   const articleSummary = useArticleSummary({
     activeContent,
@@ -122,7 +126,7 @@ const ArticleDetail = forwardRef((_, ref) => {
   const isArticleBodyPending = deferredContentHtml !== activeContentHtml
   const continuityIdentity = useStore(homeIdentityState)
   const hasCoarsePointer = useStore(hasCoarsePointerState)
-  useReaderContinuity({
+  const noteReaderJump = useReaderContinuity({
     identityKey: getHomeIdentityKey(continuityIdentity),
     entryId: activeContent.id,
     content: activeContentHtml,
@@ -299,6 +303,72 @@ const ArticleDetail = forwardRef((_, ref) => {
     isPhotoSliderVisible,
     scrollContainerRef,
   })
+
+  const jumpStateRef = useRef({
+    pendingFocusTarget: /** @type {HTMLElement | null} */ (null),
+    target: /** @type {HTMLElement | null} */ (null),
+    timer: /** @type {ReturnType<typeof setTimeout> | undefined} */ (undefined),
+  })
+  useEffect(() => {
+    const jumpState = jumpStateRef.current
+    return () => {
+      clearTimeout(jumpState.timer)
+      if (jumpState.target) {
+        delete jumpState.target.dataset.summaryTarget
+      }
+      jumpState.target = null
+      jumpState.pendingFocusTarget = null
+    }
+  }, [activeContent.id])
+
+  const getArticleBody = useCallback(
+    () => scrollContainerRef.current?.getScrollElement()?.querySelector(".article-body") ?? null,
+    [],
+  )
+
+  const handleJumpToParagraph = useCallback(
+    (paragraphElement) => {
+      const scroller = scrollContainerRef.current?.getScrollElement()
+      if (!scroller || !paragraphElement || !paragraphElement.isConnected) {
+        return
+      }
+      const jumpState = jumpStateRef.current
+      clearTimeout(jumpState.timer)
+      if (jumpState.target && jumpState.target !== paragraphElement) {
+        delete jumpState.target.dataset.summaryTarget
+      }
+      paragraphElement.tabIndex = -1
+      delete paragraphElement.dataset.summaryTarget
+      void paragraphElement.offsetWidth
+      paragraphElement.dataset.summaryTarget = "true"
+      jumpState.target = paragraphElement
+      jumpState.pendingFocusTarget = paragraphElement
+      jumpState.timer = setTimeout(() => {
+        delete paragraphElement.dataset.summaryTarget
+        if (jumpStateRef.current.target === paragraphElement) {
+          jumpStateRef.current.target = null
+        }
+      }, 2000)
+
+      noteReaderJump()
+      scroller.dispatchEvent(new CustomEvent("nf-reader-jump"))
+      const clearance = getReaderBarClearance(articleRef.current, scroller)
+      scrollReaderToTarget(scroller, paragraphElement, {
+        gap: Math.max(scroller.clientHeight * 0.25, clearance),
+        reducedMotion: prefersReducedMotion,
+      })
+      closeHoldSummary()
+    },
+    [closeHoldSummary, noteReaderJump, prefersReducedMotion],
+  )
+
+  const handleAfterSummaryClose = useCallback(() => {
+    const target = jumpStateRef.current.pendingFocusTarget
+    jumpStateRef.current.pendingFocusTarget = null
+    if (target?.isConnected) {
+      target.focus({ preventScroll: true })
+    }
+  }, [])
   const lightboxAnimationConfig = useMemo(() => {
     if (prefersReducedMotion) {
       return { fade: 0, navigation: 0 }
@@ -571,7 +641,11 @@ const ArticleDetail = forwardRef((_, ref) => {
             inReader
             articleSummary={articleSummary}
             entry={holdSummaryEntry}
+            getArticleBody={getArticleBody}
+            userId={summaryUserId}
+            onAfterClose={handleAfterSummaryClose}
             onClose={closeHoldSummary}
+            onJumpToParagraph={handleJumpToParagraph}
             onLater={saveHoldSummaryForLater}
             onRead={closeHoldSummary}
           />

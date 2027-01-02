@@ -21,7 +21,7 @@ import {
 } from "@/store/highlightsState"
 import { describeRange, readArticleText } from "@/utils/highlight-text"
 import { getHighlightsOfEntry, MAX_QUOTE_LENGTH } from "@/utils/highlights"
-import holdReadingLine from "@/utils/hold-reading-line"
+import holdReadingLine, { scrollReaderToTarget } from "@/utils/hold-reading-line"
 import { getTextPosition } from "@/utils/text-position"
 
 import "./Highlights.css"
@@ -153,10 +153,9 @@ const ReaderHighlights = ({ entry, pending = false, scrollMode, scrollRef }) => 
       open(id)
       return
     }
-    const distance = range.getBoundingClientRect().top - scroller.getBoundingClientRect().top
-    scroller.scrollTo({
-      top: scroller.scrollTop + distance - scroller.clientHeight * PASSAGE_GAP,
-      behavior: reducedMotion ? "auto" : "smooth",
+    scrollReaderToTarget(scroller, range, {
+      gap: scroller.clientHeight * PASSAGE_GAP,
+      reducedMotion,
     })
   }
 

@@ -9,7 +9,7 @@ import { createDomHarness } from "#scripts/support/dom-harness.js"
 
 // The web build cannot write a summary on a phone, so who wrote one is checked here for all three.
 const dom = await createDomHarness()
-const { createElement, load, render } = dom
+const { act, createElement, load, render } = dom
 const { default: ArticleSummaryStates } = await load(
   "/src/components/Article/ArticleSummaryStates.jsx",
 )
@@ -68,10 +68,10 @@ const CREDITS = [
   ],
 ]
 
-const show = async (articleSummary, phrases = english) => {
+const show = async (articleSummary, phrases = english, extraProps = {}) => {
   const polyglot = new Polyglot({ phrases })
   const { container } = await render(
-    createElement(ArticleSummaryStates, { articleSummary, polyglot }),
+    createElement(ArticleSummaryStates, { articleSummary, polyglot, ...extraProps }),
   )
   return container
 }
@@ -120,4 +120,73 @@ test("while writing, the reader is told where the article is being read", async 
 
   const away = await show({ status: "loading", provenance: "server" })
   assert.equal(away.textContent, "Asking your server…")
+})
+
+test("matching server fingerprint adds a jump button per found paragraph and hides links on mismatch", async () => {
+  const { loadStorySummarySnapshot } = await load("/src/utils/summary-paragraphs.js")
+  const html = "<p>First harbour paragraph.</p><p>Repeated line.</p><p>Repeated line.</p>"
+  const entry = { id: 501, user_id: 1, title: "Harbour Shift", content: html }
+  const snapshot = await loadStorySummarySnapshot({
+    entryId: entry.id,
+    userId: entry.user_id,
+    title: entry.title,
+    contentHtml: entry.content,
+  })
+  const body = document.createElement("div")
+  body.className = "article-body"
+  body.innerHTML = html
+  document.body.append(body)
+
+  const jumped = []
+  const matchingSummary = {
+    ...server,
+    summary: {
+      ...server.summary,
+      schema_version: "2",
+      profile: { sections: ["summary", "key_points"] },
+      key_points: [
+        { text: "Third paragraph point.", paragraph_ids: ["p3", "p1"] },
+        { text: "Missing paragraph point.", paragraph_ids: ["p9"] },
+      ],
+      provenance: { content_fingerprint: snapshot.contentFingerprint },
+    },
+  }
+  const container = await show(matchingSummary, english, {
+    entry,
+    userId: 1,
+    getArticleBody: () => body,
+    onJumpToParagraph: (target) => jumped.push(target),
+  })
+  await act(async () => {})
+
+  const jumpButtons = container.querySelectorAll("button.article-intelligence-summary__jump")
+  assert.equal(jumpButtons.length, 1)
+  assert.equal(
+    jumpButtons[0].getAttribute("aria-label"),
+    "Go to this part of the story: Third paragraph point.",
+  )
+  jumpButtons[0].click()
+  assert.equal(jumped.length, 1)
+  assert.equal(jumped[0], body.querySelectorAll("p")[2])
+
+  await dom.cleanup()
+  document.body.append(body)
+  const mismatched = await show(
+    {
+      ...matchingSummary,
+      summary: {
+        ...matchingSummary.summary,
+        provenance: { content_fingerprint: "b".repeat(64) },
+      },
+    },
+    english,
+    {
+      entry,
+      userId: 1,
+      getArticleBody: () => body,
+      onJumpToParagraph: () => jumped.push("unexpected"),
+    },
+  )
+  assert.equal(mismatched.querySelectorAll("button.article-intelligence-summary__jump").length, 0)
+  assert.equal(jumped.length, 1)
 })

@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react"
-import { useId, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 
 import PhoneSummarySetup, { SummarySettingsButton } from "./PhoneSummarySetup"
 
@@ -13,6 +13,7 @@ import { dataState } from "@/store/dataState"
 import { startsSummaryOnOpen } from "@/utils/article-summary-consent"
 import { isAccountFailure } from "@/utils/article-summary-errors"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
+import { loadStorySummarySnapshot } from "@/utils/summary-paragraphs"
 
 // The sheet's tokens (--me-*) live there; the reader opens it without the Morning view loaded.
 import "./morning-edition.css"
@@ -25,7 +26,19 @@ import "./SummarySheet.css"
  * held press, S) is the consent: the summary starts at once, with no second tap. Nothing is sent
  * before such a tap.
  */
-const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead, polyglot }) => {
+const SummaryView = ({
+  articleSummary,
+  entry,
+  getArticleBody,
+  inReader,
+  onClose,
+  onJumpToParagraph,
+  onLater,
+  onRead,
+  polyglot,
+  savedScrollRef,
+  userId,
+}) => {
   const { canSummarize, otherEngine, status, summarize } = articleSummary
   const isLoading = status === "loading"
   const needsSetup = isNative && !canSummarize
@@ -39,12 +52,57 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
   const canWriteAgain = status === "complete" && articleSummary.provenance === "device"
   const source = entry.feed?.title
   const headlineId = useId()
+  const bodyRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const scrollKey = `${entry.id}:${articleSummary.summary?.request_id ?? articleSummary.summary?.summary?.slice(0, 24) ?? "pending"}`
+
+  // Warm the story fingerprint while the sheet opens so reopening renders jump links at once.
+  useEffect(() => {
+    if (
+      inReader &&
+      onJumpToParagraph &&
+      Number.isSafeInteger(entry.id) &&
+      entry.id > 0 &&
+      Number.isSafeInteger(userId) &&
+      userId > 0 &&
+      typeof entry.content === "string"
+    ) {
+      void loadStorySummarySnapshot({
+        entryId: entry.id,
+        userId,
+        title: entry.title ?? "",
+        contentHtml: entry.content,
+      })
+    }
+  }, [entry.content, entry.id, entry.title, inReader, onJumpToParagraph, userId])
+
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    const savedScroll = savedScrollRef?.current
+    if (!body || !savedScroll) {
+      return
+    }
+    body.scrollTop = savedScroll.get(scrollKey) ?? 0
+    return () => {
+      savedScroll.set(scrollKey, body.scrollTop)
+    }
+  }, [savedScrollRef, scrollKey])
 
   return (
     <>
       {/* Only the text scrolls: the sheet's buttons stay whole at its foot. It takes the focus, so
           that the keys can scroll it. */}
-      <div aria-labelledby={headlineId} className="summary-sheet__body" role="group" tabIndex={0}>
+      <div
+        ref={bodyRef}
+        aria-labelledby={headlineId}
+        className="summary-sheet__body"
+        role="group"
+        tabIndex={0}
+        onScroll={() => {
+          if (bodyRef.current && savedScrollRef?.current) {
+            savedScrollRef.current.set(scrollKey, bodyRef.current.scrollTop)
+          }
+        }}
+      >
         {/* Over its own story the headline is not shown again; it still names the group. */}
         <h3
           id={headlineId}
@@ -89,7 +147,14 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
                   )}
                 </div>
               )}
-              <ArticleSummaryStates articleSummary={articleSummary} polyglot={polyglot} />
+              <ArticleSummaryStates
+                articleSummary={articleSummary}
+                entry={entry}
+                getArticleBody={getArticleBody}
+                polyglot={polyglot}
+                userId={userId}
+                onJumpToParagraph={onJumpToParagraph}
+              />
               {(canWriteAgain || otherEngine || needsModel) && (
                 <div className="summary-sheet__engines">
                   {canWriteAgain && (
@@ -191,17 +256,31 @@ const OwnSummaryBody = ({ entry, ...props }) => {
 const SummarySheet = ({
   articleSummary,
   entry,
+  getArticleBody = null,
   inReader = false,
+  onAfterClose,
   onClose,
+  onJumpToParagraph = null,
   onLater,
   onRead,
   returnFocusRef,
   onRightPage = false,
+  userId = null,
 }) => {
   const { polyglot } = useStore(polyglotState)
+  const scrollPositionsRef = useRef(/** @type {Map<string, number>} */ (new Map()))
   // Keep the last story, and its page of the open book, while the sheet animates out.
   const [shownEntry, setShownEntry] = useState(entry)
   const [shownOnRight, setShownOnRight] = useState(onRightPage)
+  const [wasOpen, setWasOpen] = useState(Boolean(entry))
+  const [restoreFocusOnClose, setRestoreFocusOnClose] = useState(true)
+  const isOpen = Boolean(entry)
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen)
+    if (isOpen) {
+      setRestoreFocusOnClose(true)
+    }
+  }
   if (entry && onRightPage !== shownOnRight) {
     setShownOnRight(onRightPage)
   }
@@ -209,14 +288,23 @@ const SummarySheet = ({
     setShownEntry(entry)
   }
 
+  const handleJumpToParagraph = onJumpToParagraph
+    ? (target) => {
+        setRestoreFocusOnClose(false)
+        onJumpToParagraph(target)
+      }
+    : null
+
   return (
     <AccessibleModal
       maskClosable
       unmountOnExit
+      afterClose={onAfterClose}
       className="summary-sheet"
       closeLabel={polyglot.t("morning_edition.summary_close")}
       dialogLabel={polyglot.t("morning_edition.summary_title")}
       footer={null}
+      restoreFocus={restoreFocusOnClose}
       returnFocusRef={returnFocusRef}
       title={polyglot.t("morning_edition.summary_title")}
       visible={Boolean(entry)}
@@ -228,9 +316,13 @@ const SummarySheet = ({
           <SummaryView
             articleSummary={articleSummary}
             entry={shownEntry}
+            getArticleBody={getArticleBody}
             inReader={inReader}
             polyglot={polyglot}
+            savedScrollRef={scrollPositionsRef}
+            userId={userId}
             onClose={onClose}
+            onJumpToParagraph={handleJumpToParagraph}
             onLater={onLater}
             onRead={onRead}
           />
@@ -240,6 +332,7 @@ const SummarySheet = ({
             entry={shownEntry}
             inReader={inReader}
             polyglot={polyglot}
+            savedScrollRef={scrollPositionsRef}
             onClose={onClose}
             onLater={onLater}
             onRead={onRead}
