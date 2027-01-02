@@ -13,7 +13,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import { callNative } from "@/platform/bridge"
 import { feedsState } from "@/store/dataState"
 import { addableItemsState } from "@/store/nativeAppState"
-import { phoneNotificationStatus } from "@/store/phoneNotificationState"
+import phoneNotificationStatus from "@/store/phoneNotificationState"
 
 import "./PhoneSettings.css"
 

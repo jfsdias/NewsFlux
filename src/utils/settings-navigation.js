@@ -27,6 +27,21 @@ export const SETTINGS_TAB_ALIASES = Object.freeze({
 // A link to Settings: it opens the Settings dialog over Home.
 export const SETTINGS_PATH = "/settings"
 
+/**
+ * @typedef {{
+ *   key: string,
+ *   labelKey: string,
+ *   mediumAndUp?: boolean,
+ *   requiresAiSummaries?: boolean,
+ *   requiresDiscoverBuild?: boolean,
+ * }} SettingsTabDefinition
+ * @typedef {{
+ *   labelKey: string,
+ *   tabs: SettingsTabDefinition[],
+ * }} SettingsGroupDefinition
+ */
+
+/** @type {readonly SettingsGroupDefinition[]} */
 const SETTINGS_GROUP_DEFINITIONS = Object.freeze([
   {
     labelKey: "settings.group_appearance",

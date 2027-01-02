@@ -1,4 +1,5 @@
 // Node's direct tests require explicit sibling extensions.
+import { MIN_CORRECTIONS } from "./not-news/learn.js" // eslint-disable-line import/extensions
 import { NOT_NEWS_KINDS } from "./not-news/rules.js" // eslint-disable-line import/extensions
 import { SETTINGS_TAB_KEYS } from "./settings-navigation.js" // eslint-disable-line import/extensions
 
@@ -86,6 +87,25 @@ const entries = [
     titleKey: `not_news.kinds.${kind}`,
   })),
   {
+    id: "learn-not-news",
+    tabKey: READING,
+    sectionKey: "settings.section_not_news",
+    titleKey: "settings.learn_not_news_label",
+    descriptionKey: "settings.learn_not_news_description",
+    descriptionArgs: { count: MIN_CORRECTIONS },
+    keywords: ["corrections", "learn", "outside the news"],
+  },
+  {
+    id: "learned-not-news",
+    tabKey: READING,
+    sectionKey: "settings.section_not_news",
+    titleKey: "settings.learned_not_news",
+    descriptionKey: "settings.learned_not_news_description",
+    titleArgs: ({ notNewsCorrectionCount }) => ({ smart_count: notNewsCorrectionCount }),
+    when: ({ notNewsCorrectionCount }) => notNewsCorrectionCount > 0,
+    keywords: ["forget", "corrections", "outside the news"],
+  },
+  {
     id: "offline-sync",
     tabKey: OFFLINE_DATA,
     sectionKey: "settings.section_offline",
@@ -142,25 +162,34 @@ const entries = [
     when: nativeOnly,
   },
   {
+    id: "similarity-profile",
+    tabKey: AI_SUMMARIES,
+    sectionKey: "article_intelligence.settings_section",
+    titleKey: "similarity_profile.label",
+    descriptionKey: "similarity_profile.description",
+    when: ({ serverAiReady, storyCandidateRanking }) => serverAiReady && storyCandidateRanking,
+    keywords: ["similarity", "grouping", "ranking", "home", "model"],
+  },
+  {
     id: "ai-fallback",
     tabKey: AI_SUMMARIES,
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.fallback_label",
-    when: ({ aiModelCatalogue }) => aiModelCatalogue,
+    when: ({ serverAiReady, aiModelCatalogue }) => serverAiReady && aiModelCatalogue,
   },
   ...["status", "key", "models"].map((key) => ({
     id: `litellm-${key}`,
     tabKey: AI_SUMMARIES,
     sectionKey: "article_intelligence.litellm_section",
     titleKey: `article_intelligence.litellm_${key}`,
-    when: ({ liteLlmAdmin }) => liteLlmAdmin,
+    when: ({ serverAiReady, liteLlmAdmin }) => serverAiReady && liteLlmAdmin,
   })),
   {
     id: "litellm-migration",
     tabKey: AI_SUMMARIES,
     sectionKey: "article_intelligence.litellm_migration_section",
     titleKey: "article_intelligence.litellm_migration_title",
-    when: ({ liteLlmMigration }) => liteLlmMigration,
+    when: ({ serverAiReady, liteLlmMigration }) => serverAiReady && liteLlmMigration,
   },
 ]
 

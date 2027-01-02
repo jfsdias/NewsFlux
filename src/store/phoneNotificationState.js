@@ -3,7 +3,8 @@ import { atom, onMount } from "nanostores"
 import { callNative } from "@/platform/bridge"
 import { isNative } from "@/platform/runtime"
 
-export const phoneNotificationStatus = atom(null)
+/** @type {import("nanostores").WritableAtom<Record<string, any> | null>} */
+const phoneNotificationStatus = atom(null)
 
 onMount(phoneNotificationStatus, () => {
   if (!isNative) {
@@ -28,3 +29,5 @@ onMount(phoneNotificationStatus, () => {
     document.removeEventListener("visibilitychange", readWhenVisible)
   }
 })
+
+export default phoneNotificationStatus

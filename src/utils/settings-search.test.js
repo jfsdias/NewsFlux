@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
-import { resolve } from "node:path"
+import path from "node:path"
 import test from "node:test"
 
 import Polyglot from "node-polyglot"
@@ -180,17 +180,19 @@ test("searchSettingsCatalog hides every AI & summaries entry when the tab is una
   assert.equal(language.tabKey, "ai-summaries")
 })
 
-const settingsDir = resolve("src/components/Settings")
-const content = readFileSync(resolve(settingsDir, "SettingsTabContent.jsx"), "utf8")
-const { getVisibleSettingsTabs, SETTINGS_TAB_KEYS } = await import("./settings-navigation.js")
+const settingsDir = path.resolve("src/components/Settings")
+const content = readFileSync(path.resolve(settingsDir, "SettingsTabContent.jsx"), "utf8")
+const { getVisibleSettingsTabs, SETTINGS_TAB_KEYS } = await import(
+  new URL("settings-navigation.js", import.meta.url)
+)
 
 const pageSource = (name, seen = new Set()) => {
-  const path = resolve(settingsDir, `${name}.jsx`)
-  if (!existsSync(path) || seen.has(path)) {
+  const filePath = path.resolve(settingsDir, `${name}.jsx`)
+  if (!existsSync(filePath) || seen.has(filePath)) {
     return ""
   }
-  seen.add(path)
-  const source = readFileSync(path, "utf8")
+  seen.add(filePath)
+  const source = readFileSync(filePath, "utf8")
   return [
     source,
     ...[...source.matchAll(/from "\.\/([A-Za-z]+)"/gu)].map(([, child]) => pageSource(child, seen)),
@@ -231,9 +233,10 @@ test("each titled control on the moved pages has an entry on that page", () => {
     ["PanoramaFolders", "lists"],
     ["StoryPage", "story"],
     ["Reading", "reading"],
+    ["NotNewsLearning", "reading"],
     ["General", "general"],
   ]) {
-    const source = readFileSync(resolve(settingsDir, `${component}.jsx`), "utf8")
+    const source = readFileSync(path.resolve(settingsDir, `${component}.jsx`), "utf8")
     const titles = [...source.matchAll(/title=\{polyglot\.t\("([^"]+)"\)\}/gu)]
     for (const [, key] of titles) {
       if (source.includes(`<SettingSection title={polyglot.t("${key}")}`)) {
@@ -250,10 +253,26 @@ test("each titled control on the moved pages has an entry on that page", () => {
       ({ id, tabKey }) => id === "panorama-folders" && tabKey === "lists",
     ),
   )
+  assert.ok(
+    SETTINGS_SEARCH_CATALOG.some(
+      ({ id, tabKey, titleKey }) =>
+        id === "learn-not-news" &&
+        tabKey === "reading" &&
+        titleKey === "settings.learn_not_news_label",
+    ),
+  )
+  assert.ok(
+    SETTINGS_SEARCH_CATALOG.some(
+      ({ id, tabKey, titleKey }) =>
+        id === "similarity-profile" &&
+        tabKey === "ai-summaries" &&
+        titleKey === "similarity_profile.label",
+    ),
+  )
 })
 
-test("conditional list and story settings are searchable only while drawn", () => {
-  for (const [id, setting, on, off] of [
+test("conditional list, story, reading and AI settings are searchable only while drawn", () => {
+  for (const [id, key, on, off] of [
     ["panorama-folders", "groupHomeStories", true, false],
     ["triage-review-keep-candidates", "feedTriage", true, false],
     ["wide-mode", "immersiveReader", true, false],
@@ -268,11 +287,51 @@ test("conditional list and story settings are searchable only while drawn", () =
     const find = (value) =>
       search({
         ...params,
-        context: { settings: { homePanorama: true, [setting]: value } },
+        context: { settings: { homePanorama: true, [key]: value } },
       }).some((candidate) => candidate.id === id)
     assert.equal(find(on), true, id)
     assert.equal(find(off), false, id)
   }
+
+  // NotNewsLearning's Forget button and SimilarityProfileSetting are drawn only when their condition holds.
+  assert.equal(
+    search({
+      query: "corrections to learn from",
+      polyglot,
+      isBelowMedium: false,
+      context: { notNewsCorrectionCount: 3 },
+    }).find((candidate) => candidate.id === "learned-not-news")?.title,
+    "3 corrections to learn from",
+  )
+  assert.deepEqual(
+    search({
+      query: "corrections to learn from",
+      polyglot,
+      isBelowMedium: false,
+      context: { notNewsCorrectionCount: 0 },
+    }).filter((candidate) => candidate.id === "learned-not-news"),
+    [],
+  )
+  assert.equal(
+    search({
+      query: "similarity model",
+      polyglot,
+      isBelowMedium: false,
+      aiSummariesAvailable: true,
+      context: { serverAiReady: true, storyCandidateRanking: true },
+    }).some((candidate) => candidate.id === "similarity-profile"),
+    true,
+  )
+  assert.equal(
+    search({
+      query: "similarity model",
+      polyglot,
+      isBelowMedium: false,
+      aiSummariesAvailable: true,
+      context: { serverAiReady: true, storyCandidateRanking: false },
+    }).some((candidate) => candidate.id === "similarity-profile"),
+    false,
+  )
 })
 
 test("the split moved each Reading block to its new tab and search still finds it there", () => {

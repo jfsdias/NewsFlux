@@ -1,11 +1,11 @@
 import {
   IconBook,
-  IconList,
   IconCloudDownload,
   IconCommand,
   IconCompass,
   IconFile,
   IconFolder,
+  IconList,
   IconRobot,
   IconSettings,
   IconSkin,

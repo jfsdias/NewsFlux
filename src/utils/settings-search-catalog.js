@@ -1,6 +1,6 @@
 // Node's direct tests require explicit sibling extensions.
-import extraEntries from "./settings-search-extra.js" // eslint-disable-line import/extensions
 import { SETTINGS_TAB_KEYS } from "./settings-navigation.js" // eslint-disable-line import/extensions
+import extraEntries from "./settings-search-extra.js" // eslint-disable-line import/extensions
 
 const {
   GENERAL,

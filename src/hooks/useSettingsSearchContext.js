@@ -7,22 +7,26 @@ import useServerAiReady from "@/hooks/useServerAiReady"
 import { isNative } from "@/platform/runtime"
 import { authState } from "@/store/authState"
 import { addableItemsState } from "@/store/nativeAppState"
-import { phoneNotificationStatus } from "@/store/phoneNotificationState"
+import { correctionCountState } from "@/store/notNewsLearningState"
+import phoneNotificationStatus from "@/store/phoneNotificationState"
 import { settingsState } from "@/store/settingsState"
 import { isAppBadgeAvailable } from "@/utils/app-badge"
 import { getAuthSessionKey } from "@/utils/auth"
 import { migrationActions } from "@/utils/litellm-migration-state"
 import { isWebPushAvailable } from "@/utils/push-notifications"
 import { searchSettingsCatalog } from "@/utils/settings-search"
+import { storyCandidateRankingEndpoint } from "@/utils/story-candidate-api"
 
 const useSettingsSearchContext = (query, polyglot, isBelowMedium, aiSummariesAvailable) => {
   const settings = useStore(settingsState)
   const addableItems = useStore(addableItemsState)
+  const notNewsCorrectionCount = useStore(correctionCountState)
   const phoneStatus = useStore(phoneNotificationStatus)
   const sessionKey = getAuthSessionKey(useStore(authState))
   const serverAiReady = useServerAiReady()
   const [online, setOnline] = useState(() => navigator.onLine)
-  const [remote, setRemote] = useState(null)
+  /** @type {[Record<string, any> | null, Function]} */
+  const [remote, setRemote] = useState(/** @type {Record<string, unknown> | null} */ (null))
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine)
@@ -37,8 +41,10 @@ const useSettingsSearchContext = (query, polyglot, isBelowMedium, aiSummariesAva
   const context = {
     settings,
     addableItems,
+    notNewsCorrectionCount,
     online,
     serverAiReady,
+    storyCandidateRanking: storyCandidateRankingEndpoint() !== null,
     phoneNotifications: phoneStatus?.settings,
     native: isNative,
     appBadge: isAppBadgeAvailable(),

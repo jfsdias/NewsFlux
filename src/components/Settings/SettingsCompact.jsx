@@ -36,7 +36,7 @@ const useCategoryValues = (polyglot) => {
   const categories = useStore(categoriesState)
 
   return {
-    [SETTINGS_TAB_KEYS.READING]: optionLabel(
+    [SETTINGS_TAB_KEYS.LISTS]: optionLabel(
       ARTICLE_LIST_LAYOUT_OPTIONS,
       articleListLayout,
       polyglot,

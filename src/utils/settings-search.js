@@ -56,12 +56,19 @@ export const searchSettingsCatalog = ({
       continue
     }
 
-    if (item.when && !item.when({ settings: {}, ...context })) {
+    const resolvedContext = { settings: {}, ...context }
+    if (item.when && !item.when(resolvedContext)) {
       continue
     }
 
-    const title = polyglot.t(item.titleKey)
-    const description = item.descriptionKey ? polyglot.t(item.descriptionKey) : ""
+    const titleArgs =
+      typeof item.titleArgs === "function" ? item.titleArgs(resolvedContext) : item.titleArgs
+    const descriptionArgs =
+      typeof item.descriptionArgs === "function"
+        ? item.descriptionArgs(resolvedContext)
+        : item.descriptionArgs
+    const title = polyglot.t(item.titleKey, titleArgs)
+    const description = item.descriptionKey ? polyglot.t(item.descriptionKey, descriptionArgs) : ""
     const sectionTitle = polyglot.t(item.sectionKey)
     const tabLabel = polyglot.t(labelKey)
 
