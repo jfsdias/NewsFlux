@@ -61,7 +61,7 @@ const CompactNavigation = () => {
   const { addFeedModalVisible, settingsModalVisible } = useModalToggle()
   const isPhotoSliderVisible = useStore(isPhotoSliderVisibleState)
 
-  const navRef = useRef(null)
+  const navRef = useRef(/** @type {HTMLElement | null} */ (null))
   const { isPill, restore } = useBottomBarPill({
     enabled: isVisible,
     isForcedVisible: settingsModalVisible || addFeedModalVisible || isPhotoSliderVisible,
