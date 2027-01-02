@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 191
+export const E2E_SCENARIO_CONTRACT_VERSION = 192
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -849,6 +849,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "OFFLINE-WEAK-2-420", state: "PASSED" },
   { id: "OFFLINE-WEAK-3-420", state: "PASSED" },
   { id: "OFFLINE-WEAK-4-420", state: "PASSED" },
+  { id: "OFFLINE-WEAK-5-933", state: "PASSED" },
   { id: "READER-MEDIA-1-420", state: "PASSED" },
   { id: "READER-MEDIA-1-540", state: "PASSED" },
   { id: "READER-MEDIA-1-616", state: "PASSED" },

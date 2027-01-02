@@ -39,7 +39,8 @@ import {
 import {
   isSourcePinned,
   movePinnedSource,
-  resolvePickerPinnedFeeds,
+  orderPinnedSourcesAs,
+  resolvePinnedFeeds,
   searchPickerDestinations,
   togglePinnedSource,
 } from "@/utils/pinned-sources"
@@ -217,11 +218,6 @@ const SourceRow = ({
 const togglePin = (feedId) =>
   updateSettings({ pinnedSources: togglePinnedSource(pinnedSourcesState.get(), feedId) })
 
-const movePin = (feedId, direction, visibleFeedIds) =>
-  updateSettings({
-    pinnedSources: movePinnedSource(pinnedSourcesState.get(), feedId, direction, visibleFeedIds),
-  })
-
 // The row of what is on screen, brought into the menu's own view; the page never moves. Offsets,
 // not boxes: the sheet and the popover are still growing into place.
 const showCurrentRow = (scroller) => {
@@ -270,7 +266,7 @@ const ListTitlePickerContent = ({
   })
   const pinnedHeadingId = useId()
   const [query, setQuery] = useState("")
-  const [pinnedOnOpen] = useState(pinnedSources)
+  const [pinnedOnOpen, setPinnedOnOpen] = useState(pinnedSources)
   const [reorderingPinned, setReorderingPinned] = useState(false)
   // The folders the reader opened or closed since the menu opened.
   const [toggled, setToggled] = useState({})
@@ -405,17 +401,17 @@ const ListTitlePickerContent = ({
           (key) => key !== COMPACT_NAV_DESTINATIONS.ALL,
         )
       : []
-    const visibleFeedIds = visibleFeeds.map((feed) => feed.id)
-    const pinnedFeeds = resolvePickerPinnedFeeds({
-      pinnedOnOpen,
-      pinnedSources,
-      visibleFeeds,
-    })
+    const pinnedFeeds = resolvePinnedFeeds(pinnedOnOpen, visibleFeeds)
     const activePinnedIds = pinnedFeeds
       .filter((feed) => isSourcePinned(pinnedSources, feed.id))
       .map((feed) => feed.id)
     const canReorderPinned = activePinnedIds.length > 1
     const showPinnedReorder = canReorderPinned && reorderingPinned
+    const movePin = (feedId, direction) => {
+      const shownIds = movePinnedSource(pinnedOnOpen, feedId, direction, activePinnedIds)
+      setPinnedOnOpen(shownIds)
+      updateSettings({ pinnedSources: orderPinnedSourcesAs(pinnedSourcesState.get(), shownIds) })
+    }
     const allLabel = polyglot.t("article_list.view_picker_all")
     return (
       <>
@@ -475,7 +471,7 @@ const ListTitlePickerContent = ({
                       polyglot={polyglot}
                       reordering={showPinnedReorder}
                       selected={isCurrent("feed", feed.id)}
-                      onMove={(feedId, direction) => movePin(feedId, direction, visibleFeedIds)}
+                      onMove={movePin}
                       onSelect={onSelect}
                       onTogglePin={togglePin}
                     />

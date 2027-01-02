@@ -20,7 +20,7 @@ import TroubleRecord from "./TroubleRecord"
 import SharedChoicesWarning from "@/components/ui/SharedChoicesWarning"
 import useHomePage from "@/hooks/useHomePage"
 import { polyglotState } from "@/hooks/useLanguage"
-import useModalToggle from "@/hooks/useModalToggle"
+import { closeSettings } from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import { isNative } from "@/platform/runtime"
 import { ensureCurrentHomePage } from "@/store/homePageState"
@@ -39,7 +39,6 @@ import {
 
 const General = () => {
   const navigate = useNavigate()
-  const { setSettingsModalVisible } = useModalToggle()
   const { checkForUpdates } = useStore(settingsState, {
     keys: ["checkForUpdates"],
   })
@@ -218,13 +217,7 @@ const General = () => {
           <Button
             icon={<IconPoweroff aria-hidden="true" />}
             status="danger"
-            onClick={() =>
-              confirmLogout({
-                navigate,
-                onBeforeNavigate: () => setSettingsModalVisible(false),
-                polyglot,
-              })
-            }
+            onClick={() => confirmLogout({ navigate, onBeforeNavigate: closeSettings, polyglot })}
           >
             {polyglot.t("sidebar.logout")}
           </Button>

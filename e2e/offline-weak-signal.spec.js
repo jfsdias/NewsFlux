@@ -1,6 +1,7 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 import { heldIn, openWithCopy, waitForCopy } from "./support/offline.js"
+import { tapAtRest } from "./support/touch.js"
 
 /*
  * OFFLINE-WEAK — the phone says it has a network, but nothing answers (a weak signal, a Wi-Fi
@@ -192,7 +193,7 @@ test("OFFLINE-WEAK-4-420: a change does not wait for an earlier one that is stil
 const assertMarkInsideRail = (page, where) =>
   assertMarkInBar(page.getByTestId("medium-navigation-rail"), mark(page), where)
 
-test("OFFLINE-WEAK-5-933: moving between a list and Home keeps the offline mark inside the navigation rail", async ({
+test("OFFLINE-WEAK-5-933: the offline mark is on the navigation rail, and on the bar of an open story", async ({
   openApp,
 }) => {
   const { context, page } = await openApp({
@@ -200,7 +201,7 @@ test("OFFLINE-WEAK-5-933: moving between a list and Home keeps the offline mark 
     width: 933,
     height: 704,
     touch: true,
-    settings: { showStatus: "all" },
+    settings: { immersiveReader: false, showStatus: "all" },
     serviceWorkers: "allow",
   })
   await page.evaluate(() => navigator.serviceWorker.ready)
@@ -222,4 +223,10 @@ test("OFFLINE-WEAK-5-933: moving between a list and Home keeps the offline mark 
   await page.getByTestId("medium-nav-all").click()
   await expect(page).toHaveURL(/\/all$/)
   await assertMarkInsideRail(page, "back on list")
+
+  // With a story open, without the immersive reader, it is on the bar above the story.
+  await tapAtRest(page, cards(page).first())
+  const bar = page.locator(".action-buttons")
+  await expect(bar).toBeVisible()
+  await assertMarkInBar(bar, mark(page), "story bar")
 })

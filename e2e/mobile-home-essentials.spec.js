@@ -405,7 +405,7 @@ test("HOME-ESS-4: 'Show Essentials' is on by default, remembered, and preference
   expect(errors).toEqual([])
 })
 
-test("HOME-ESS-5: the account button opens the menu and Settings › General offers Logout", async ({
+test("HOME-ESS-5: the account button opens the menu and Settings, General, offers Logout", async ({
   openApp,
 }) => {
   const { page } = await openHome(openApp)

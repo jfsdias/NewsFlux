@@ -58,34 +58,26 @@ export const togglePinnedSource = (pinnedSources, feedId) =>
     : pinSource(pinnedSources, feedId)
 
 /**
- * Moves a pinned feed up (-1) or down (+1) among the currently visible pinned feeds,
- * keeping any hidden or missing feed ids in their surrounding slots.
+ * Moves a pinned feed up (-1) or down (+1) among `movableIds`. Every other id of the list, such as
+ * a hidden source or one just unpinned, keeps its slot.
  */
-export const movePinnedSource = (pinnedSources, feedId, direction, visibleFeedIds = null) => {
-  if (!Array.isArray(pinnedSources) || ![-1, 1].includes(direction)) {
-    return pinnedSources
+export const movePinnedSource = (list, feedId, direction, movableIds) => {
+  const from = movableIds.indexOf(feedId)
+  const neighbor = from === -1 ? undefined : movableIds[from + direction]
+  if (neighbor === undefined) {
+    return list
   }
+  return list.map((id) => (id === feedId ? neighbor : id === neighbor ? feedId : id))
+}
 
-  const visibleSet = Array.isArray(visibleFeedIds) ? new Set(visibleFeedIds) : null
-
-  const movableIndices = []
-  for (const [index, id] of pinnedSources.entries()) {
-    if (!visibleSet || visibleSet.has(id)) {
-      movableIndices.push(index)
-    }
-  }
-
-  const slot = movableIndices.findIndex((index) => pinnedSources[index] === feedId)
-  const nextSlot = slot + direction
-  if (slot < 0 || nextSlot < 0 || nextSlot >= movableIndices.length) {
-    return pinnedSources
-  }
-
-  const next = [...pinnedSources]
-  const fromIndex = movableIndices[slot]
-  const toIndex = movableIndices[nextSlot]
-  ;[next[fromIndex], next[toIndex]] = [next[toIndex], next[fromIndex]]
-  return next
+/**
+ * The setting in the order the open picker shows. Pins the picker does not show there, hidden or
+ * pinned since it opened, keep their slots.
+ */
+export const orderPinnedSourcesAs = (pinnedSources, shownIds) => {
+  const shown = shownIds.filter((id) => pinnedSources.includes(id))
+  const isShown = new Set(shown)
+  return pinnedSources.map((id) => (isShown.has(id) ? shown.shift() : id))
 }
 
 /**
@@ -111,56 +103,6 @@ export const resolvePinnedFeeds = (pinnedSources, visibleFeeds) => {
       resolved.push(feed)
     }
   }
-  return resolved
-}
-
-/**
- * Resolves the Pinned group inside an open picker: unpinned sources keep their slot until reopen,
- * while reordering moves still-pinned sources immediately.
- */
-export const resolvePickerPinnedFeeds = ({ pinnedOnOpen, pinnedSources, visibleFeeds }) => {
-  const snapshotIds = Array.isArray(pinnedOnOpen) ? pinnedOnOpen : []
-  const liveSet = new Set(Array.isArray(pinnedSources) ? pinnedSources : [])
-  const liveFeeds = resolvePinnedFeeds(pinnedSources, visibleFeeds)
-  const feedsById = new Map()
-  if (Array.isArray(visibleFeeds)) {
-    for (const feed of visibleFeeds) {
-      if (feed && isPositiveFeedId(feed.id)) {
-        feedsById.set(feed.id, feed)
-      }
-    }
-  }
-
-  let liveCursor = 0
-  const resolved = []
-  const seen = new Set()
-
-  for (const id of snapshotIds) {
-    if (liveSet.has(id)) {
-      const nextLive = liveFeeds[liveCursor]
-      if (nextLive && !seen.has(nextLive.id)) {
-        resolved.push(nextLive)
-        seen.add(nextLive.id)
-      }
-      liveCursor += 1
-      continue
-    }
-    const unpinnedFeed = feedsById.get(id)
-    if (unpinnedFeed && !seen.has(unpinnedFeed.id)) {
-      resolved.push(unpinnedFeed)
-      seen.add(unpinnedFeed.id)
-    }
-  }
-
-  while (liveCursor < liveFeeds.length) {
-    const remaining = liveFeeds[liveCursor]
-    if (remaining && !seen.has(remaining.id)) {
-      resolved.push(remaining)
-      seen.add(remaining.id)
-    }
-    liveCursor += 1
-  }
-
   return resolved
 }
 

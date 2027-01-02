@@ -276,8 +276,6 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  /* 1em inside the container query tracks the page's root font size, even under Arco's 14px body. */
-  font-size: 1rem;
 }
 
 .feedmag-pair {
@@ -287,12 +285,12 @@
   gap: var(--feedmag-gap);
 }
 
-/* The partner is gone, or the pair is narrower than 17em: each story takes the whole width. */
+/* The partner is gone, or the pair is narrower than 17rem: each story takes the whole width. */
 .feedmag-pair-alone {
   grid-template-columns: minmax(0, 1fr);
 }
 
-@container feedmag-pair (width < 17em) {
+@container feedmag-pair (width < 17rem) {
   .feedmag-pair {
     grid-template-columns: minmax(0, 1fr);
   }

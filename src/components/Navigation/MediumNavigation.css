@@ -27,15 +27,15 @@
 .medium-navigation-item {
   position: relative;
   display: flex;
-  flex: 0 1 64px;
+  flex: 0 0 auto;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
   width: 64px;
   min-width: 48px;
+  height: 64px;
   min-height: 48px;
-  max-height: 64px;
   border: 1px solid transparent;
   border-radius: var(--nf-radius-control, 8px);
   padding: 6px 4px;
@@ -181,6 +181,14 @@
 
   .medium-navigation-settings {
     margin-bottom: 8px;
+  }
+}
+
+/* The items make room for the mark, down to what an icon and its word need. */
+@media (min-height: 521px) {
+  .medium-navigation-items:has(> .offline-mark) .medium-navigation-item {
+    flex-shrink: 1;
+    min-height: 56px;
   }
 }
 

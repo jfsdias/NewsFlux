@@ -8,8 +8,8 @@ import {
   LIST_TITLE_PICKER_SEARCH_THRESHOLD,
   movePinnedSource,
   normalizeAccentFolded,
+  orderPinnedSourcesAs,
   pinSource,
-  resolvePickerPinnedFeeds,
   resolvePinnedFeeds,
   sanitizePinnedSources,
   searchPickerDestinations,
@@ -129,49 +129,28 @@ test("searchPickerDestinations returns folders first, then sources (pinned first
   )
 })
 
-test("movePinnedSource swaps a pinned source up or down without dropping hidden ids", () => {
+test("movePinnedSource swaps two neighbours on screen and leaves every other id in its slot", () => {
   const initial = Object.freeze([30, 999, 10, 888, 20])
-  const visibleIds = [10, 20, 30]
+  const movable = [30, 10, 20]
 
-  // Boundary moves keep identity.
-  assert.equal(movePinnedSource(initial, 30, -1, visibleIds), initial)
-  assert.equal(movePinnedSource(initial, 20, 1, visibleIds), initial)
-  assert.equal(movePinnedSource(initial, 777, 1, visibleIds), initial)
-  assert.equal(movePinnedSource(initial, 10, 0, visibleIds), initial)
-
-  // Moving 10 up swaps with visible neighbor 30 across hidden 999.
-  const movedUp = movePinnedSource(initial, 10, -1, visibleIds)
-  assert.deepEqual(movedUp, [10, 999, 30, 888, 20])
-  assert.deepEqual(initial, [30, 999, 10, 888, 20])
-
-  // Without visibleIds filter, adjacent entries swap directly.
-  assert.deepEqual(movePinnedSource([30, 10, 20], 30, 1), [10, 30, 20])
+  for (const [feedId, direction] of [
+    [30, -1],
+    [20, 1],
+    [777, 1],
+  ]) {
+    assert.equal(movePinnedSource(initial, feedId, direction, movable), initial)
+  }
+  assert.deepEqual(movePinnedSource(initial, 10, -1, movable), [10, 999, 30, 888, 20])
+  assert.deepEqual(movePinnedSource(initial, 10, 1, movable), [30, 999, 20, 888, 10])
+  // 10 was unpinned with the picker open: 30 goes past it.
+  assert.deepEqual(movePinnedSource(initial, 30, 1, [30, 20]), [20, 999, 10, 888, 30])
 })
 
-test("resolvePickerPinnedFeeds updates order immediately while keeping unpinned-on-open rows in slot", () => {
-  const visibleFeeds = [
-    { id: 10, title: "Alpha" },
-    { id: 20, title: "Beta" },
-    { id: 30, title: "Gamma" },
-  ]
-
-  // Immediate reorder reflected right away.
-  assert.deepEqual(
-    resolvePickerPinnedFeeds({
-      pinnedOnOpen: [30, 10, 20],
-      pinnedSources: [10, 30, 20],
-      visibleFeeds,
-    }).map((feed) => feed.id),
-    [10, 30, 20],
-  )
-
-  // Unpinned row keeps its slot until reopen, while remaining pinned rows can still reorder.
-  assert.deepEqual(
-    resolvePickerPinnedFeeds({
-      pinnedOnOpen: [30, 10, 20],
-      pinnedSources: [20, 30],
-      visibleFeeds,
-    }).map((feed) => feed.id),
-    [20, 10, 30],
-  )
+test("orderPinnedSourcesAs writes the order on screen and keeps what is not on it", () => {
+  assert.deepEqual(orderPinnedSourcesAs([30, 999, 10, 20], [10, 30, 20]), [10, 999, 30, 20])
+  // Pinned since the picker opened (40), and unpinned in it (10).
+  assert.deepEqual(orderPinnedSourcesAs([30, 20, 40], [20, 10, 30]), [20, 30, 40])
+  // Unpinned and pinned again: last in the setting, still first on screen.
+  assert.deepEqual(orderPinnedSourcesAs([20, 30, 10], [10, 30, 20]), [10, 30, 20])
+  assert.deepEqual(orderPinnedSourcesAs([], [10]), [])
 })
