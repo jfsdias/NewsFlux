@@ -94,6 +94,13 @@ const storyAt = (page, index) =>
       title: row.querySelector(".article-entry-title").textContent.trim(),
     }))
 
+// The same, by the position of the card, outside the selection mode.
+const cardAt = (page, index) =>
+  page
+    .locator("[data-entry-id]")
+    .nth(index)
+    .evaluate((row) => ({ id: Number(row.dataset.entryId) }))
+
 const linkOf = async (mock, id) => {
   const { url } = await mock.json(`/v1/entries/${id}`)
   return url
@@ -194,14 +201,19 @@ test("SHARE-SELECTED-1-420: the stories tapped go to the share sheet in the orde
   expect(remaining[0].source.length).toBeGreaterThan(0)
 
   // The sheet does not come back by itself: with the sheet open, the phone stops the player (the
-  // last story ended, the lock screen), and when a queue starts again later the bar is there
-  // and the sheet is not.
+  // last story ended, the lock screen); the reader learns it at the next remove, which asks the
+  // state, and the bar and the sheet go. A queue started again later: the bar is there, the
+  // sheet is not.
+  await page.keyboard.press("Escape")
+  await expect(queueSheet).toHaveCount(0)
+  const added = await cardAt(page, 2)
   await cardActions(page, 2).tap()
   await page.getByRole("menuitem", { name: "Add to listening" }).tap()
   await expect(page.getByTestId("listen-bar")).toBeVisible()
   await page.getByTestId("listen-bar-title").tap()
   await expect(queueSheet.locator(".listen-queue-row")).toHaveCount(2)
   await page.evaluate(() => globalThis.__fakeBridge.plugin.speechStop())
+  await queueSheet.getByTestId(`listen-queue-remove-${added.id}`).tap()
   await expect(page.getByTestId("listen-bar")).toHaveCount(0)
   await expect(page.getByTestId("listen-queue")).toHaveCount(0)
   await cardActions(page, 3).tap()
