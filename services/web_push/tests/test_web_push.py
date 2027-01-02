@@ -165,13 +165,15 @@ class OwnerAtStart(unittest.TestCase):
         return HTTPError(BASE, code, "synthetic", None, None)
 
     def test_waits_until_miniflux_answers(self):
-        failures = [URLError("refused"), TimeoutError(), RemoteDisconnected(), self.refused(502), self.refused(429)]
+        failures = [URLError(ConnectionRefusedError()), TimeoutError(), RemoteDisconnected(), self.refused(502), self.refused(429)]
         client, waits = Mock(), []
         client.get.side_effect = [*failures, {"id": 7}]
         with self.assertLogs(server_module.LOG, "WARNING") as logs:
             self.assertEqual(wait_for_owner(client, sleep=waits.append), 7)
         self.assertEqual(waits, list(OWNER_WAITS[: len(failures)]))
         self.assertEqual(len(logs.output), len(failures))
+        self.assertIn("(ConnectionRefusedError)", logs.output[0])
+        self.assertIn("(502)", logs.output[3])
         self.assertNotIn("example.org", "".join(logs.output))
 
     def test_the_longest_wait_repeats(self):

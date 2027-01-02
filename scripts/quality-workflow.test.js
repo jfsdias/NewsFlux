@@ -583,7 +583,7 @@ test("the weekly library audit is read-only, pinned and fails on a serious notic
       "  answer=0",
       '  python -m pip_audit --progress-spinner off --strict --disable-pip --no-deps --requirement "$RUNNER_TEMP/requirements.txt" "${ignore_args[@]}" 2> "$RUNNER_TEMP/audit-errors.txt" || answer=$?',
       '  cat "$RUNNER_TEMP/audit-errors.txt" >&2',
-      "  grep -q '^Traceback' \"$RUNNER_TEMP/audit-errors.txt\" || break",
+      '  if [[ "$attempt" == 3 ]] || ! grep -q \'^Traceback\' "$RUNNER_TEMP/audit-errors.txt"; then break; fi',
       "  sleep $((attempt * 10))",
       "done",
       'exit "$answer"',

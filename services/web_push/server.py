@@ -214,13 +214,17 @@ def wait_for_owner(client, sleep=time.sleep) -> int:
             uid = client.get("me")["id"]
             break
         except (OSError, HTTPException) as error:
-            code = error.code if isinstance(error, HTTPError) else None
-            if code is not None and code != 429 and code < 500:
-                raise
+            if isinstance(error, HTTPError):
+                cause = error.code
+                if cause != 429 and cause < 500:
+                    raise
+                error.close()
+            else:
+                cause = type(getattr(error, "reason", error)).__name__
             wait = OWNER_WAITS[min(attempt, len(OWNER_WAITS) - 1)]
             attempt += 1
             # Never the address: the log must not name the server.
-            LOG.warning("Miniflux does not answer yet (%s); asking again in %d s", code or type(error).__name__, wait)
+            LOG.warning("Miniflux does not answer yet (%s); asking again in %d s", cause, wait)
             sleep(wait)
     if type(uid) is not int or uid <= 0:
         raise ValueError
