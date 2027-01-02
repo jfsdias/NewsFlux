@@ -1,3 +1,4 @@
+/* eslint import/extensions: off -- Native Node ESM tests require explicit file extensions. */
 import assert from "node:assert/strict"
 import test from "node:test"
 
@@ -21,9 +22,15 @@ test("selectQueueEntries keeps the order of the list, drops known and repeated s
   assert.equal(chosen.length, MAX_QUEUE_STORIES)
   assert.equal(MAX_QUEUE_STORIES, 30)
   // The same story twice in one batch is taken once.
-  assert.deepEqual(selectQueueEntries([entry(1), entry(1), entry(2)]).map(({ id }) => id), [1, 2])
+  assert.deepEqual(
+    selectQueueEntries([entry(1), entry(1), entry(2)]).map(({ id }) => id),
+    [1, 2],
+  )
   // Null entries drop out; ids that are not safe integers drop out.
-  assert.deepEqual(selectQueueEntries([null, entry("x"), entry(3)]).map(({ id }) => id), [3])
+  assert.deepEqual(
+    selectQueueEntries([null, entry("x"), entry(3)]).map(({ id }) => id),
+    [3],
+  )
   assert.deepEqual(selectQueueEntries([], {}), [])
 })
 

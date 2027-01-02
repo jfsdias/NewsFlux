@@ -5,12 +5,14 @@ import {
   IconCopy,
   IconExclamationCircle,
   IconShareExternal,
+  IconSound,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { memo } from "react"
 
 import { polyglotState } from "@/hooks/useLanguage"
 import { canShareLinks } from "@/platform/bridge"
+import { canListenQueue } from "@/platform/listen-queue"
 
 const ArticleSelectionControls = memo(
   ({
@@ -23,6 +25,7 @@ const ArticleSelectionControls = memo(
     selectTriggerRef,
     onEnter,
     onCancel,
+    onListen,
     onMarkAsRead,
     onSetKind,
     onShare,
@@ -84,6 +87,17 @@ const ArticleSelectionControls = memo(
           </Button>
         </div>
         <div className="article-selection-marks">
+          {canListenQueue() && (
+            <Button
+              className="nf-glass-control"
+              data-testid="selection-listen"
+              disabled={nothingToDo}
+              onClick={onListen}
+            >
+              <IconSound aria-hidden="true" />
+              {polyglot.t("listen.listen_selected")}
+            </Button>
+          )}
           <Button
             aria-haspopup="dialog"
             className="nf-glass-control"

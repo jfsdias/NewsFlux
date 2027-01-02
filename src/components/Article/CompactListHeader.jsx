@@ -66,6 +66,7 @@ const CompactListHeader = ({
   toggleOrderDirection,
   onCancelSelection,
   onEnterSelectionMode,
+  onListenSelected,
   onMarkOlderRead,
   onMarkSelectedRead,
   onRefresh,
@@ -103,6 +104,7 @@ const CompactListHeader = ({
             selectedUnreadCount={selectedUnreadCount}
             onCancel={onCancelSelection}
             onEnter={onEnterSelectionMode}
+            onListen={onListenSelected}
             onMarkAsRead={onMarkSelectedRead}
             onSetKind={onSetSelectedKind}
             onShare={onShareSelected}

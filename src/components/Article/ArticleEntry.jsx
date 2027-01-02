@@ -10,6 +10,7 @@ import {
   IconMore,
   IconRecord,
   IconSave,
+  IconSound,
   IconStar,
   IconStarFill,
 } from "@arco-design/web-react/icon"
@@ -31,6 +32,7 @@ import useMarkRelativeRead from "@/hooks/useMarkRelativeRead"
 import useReadingSignalImpression from "@/hooks/useReadingSignalImpression"
 import { hasCoarsePointerState } from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
+import { canListenQueue, queueStories } from "@/platform/listen-queue"
 import { openLinkLabel } from "@/platform/runtime"
 import { contentState } from "@/store/contentState"
 import { catalogFeedsByIdState, hasIntegrationsState } from "@/store/dataState"
@@ -449,6 +451,19 @@ const ArticleEntry = ({
                 {menuOpenAction.icon}
               </div>
             </Menu.Item>
+
+            {canListenQueue() && (
+              <Menu.Item
+                key="add-to-listening"
+                data-testid="add-to-listening"
+                onClick={() => void queueStories([entry])}
+              >
+                <div className="settings-menu-item">
+                  <span>{polyglot.t("listen.add_to_queue")}</span>
+                  <IconSound aria-hidden="true" />
+                </div>
+              </Menu.Item>
+            )}
 
             <Divider style={{ margin: "4px 0" }} />
 

@@ -2058,7 +2058,14 @@
     "resume": "Continuar",
     "stop": "Parar de ouvir",
     "position": "%{current} de %{total}",
-    "speed": "Velocidade %{rate}. Mudar velocidade"
+    "speed": "Velocidade %{rate}. Mudar velocidade",
+    "add_to_queue": "Adicionar à escuta",
+    "listen_selected": "Ouvir",
+    "listen_list": "Ouvir esta lista",
+    "added": "Adicionado à escuta |||| Adicionados %{smart_count} à escuta",
+    "queue_title": "Fila de escuta",
+    "now_playing": "Tocando agora",
+    "remove_story": "Remover %{title} da fila"
   },
   "phone": {
     "trouble": {

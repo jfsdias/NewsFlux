@@ -88,9 +88,8 @@ export const queueStories = async (entries) => {
   if (!canListenQueue() || !Array.isArray(entries) || entries.length === 0) {
     return { added: 0, started: false }
   }
-  const known = new Set(
-    ((await callNative("speechQueue"))?.queue ?? []).map((row) => Number(row?.entryId)),
-  )
+  const queueAnswer = await callNative("speechQueue")
+  const known = new Set((queueAnswer?.queue ?? []).map((row) => Number(row?.entryId)))
   const selected = selectQueueEntries(entries, { knownEntryIds: known })
   if (selected.length === 0) {
     return { added: 0, started: false }

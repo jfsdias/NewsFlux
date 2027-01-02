@@ -6,10 +6,14 @@ import {
   IconSkipPrevious,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
+import { useState } from "react"
 import { Link } from "react-router"
+
+import ListenQueueSheet from "./ListenQueueSheet"
 
 import { polyglotState } from "@/hooks/useLanguage"
 import { callNative } from "@/platform/bridge"
+import { canListenQueue } from "@/platform/listen-queue"
 import { contentState } from "@/store/contentState"
 import { nativeSpeechState } from "@/store/nativeAppState"
 
@@ -28,9 +32,13 @@ const ListenBar = () => {
   const { polyglot } = useStore(polyglotState)
   const state = useStore(nativeSpeechState)
   const { activeContent } = useStore(contentState, { keys: ["activeContent"] })
+  const [queueOpen, setQueueOpen] = useState(false)
   if (state.status === "idle" || state.entryId === null || state.entryId === activeContent?.id) {
     return null
   }
+  // With more than one story in the queue, the title opens the queue; with one, it goes to the
+  // story, as it does today.
+  const titleOpensQueue = state.itemCount > 1 && canListenQueue()
   const t = (key, options) => polyglot.t(`listen.${key}`, options)
   const isPlaying = state.status === "playing"
   const nextRate = RATES[(RATES.indexOf(state.rate) + 1) % RATES.length]
@@ -50,11 +58,22 @@ const ListenBar = () => {
       className={`reader-speech listen-bar${activeContent ? "" : " reader-speech--above-bar"}`}
       data-testid="listen-bar"
     >
-      {state.title && (
-        <Link className="listen-bar__title" to={`/entry/${state.entryId}`}>
-          {state.title}
-        </Link>
-      )}
+      {state.title &&
+        (titleOpensQueue ? (
+          <button
+            aria-haspopup="dialog"
+            className="listen-bar__title"
+            data-testid="listen-bar-title"
+            type="button"
+            onClick={() => setQueueOpen(true)}
+          >
+            {state.title}
+          </button>
+        ) : (
+          <Link className="listen-bar__title" to={`/entry/${state.entryId}`}>
+            {state.title}
+          </Link>
+        ))}
       <div className="listen-bar__controls">
         {state.itemCount > 1 && button(t("previous"), IconSkipPrevious, () => skipItems(-1))}
         {button(
@@ -79,6 +98,7 @@ const ListenBar = () => {
         </button>
         {button(t("stop"), IconClose, () => void callNative("speechStop"))}
       </div>
+      {queueOpen && <ListenQueueSheet onClose={() => setQueueOpen(false)} />}
     </section>
   )
 }

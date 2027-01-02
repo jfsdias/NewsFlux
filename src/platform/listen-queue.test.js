@@ -10,11 +10,14 @@ const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 
 // The stores and APIs the queue module reads are mocked, so the test drives them directly.
 const moduleMocks = {
-  "@arco-design/web-react": "export const Message = { success: (m) => globalThis.__messages.push(m) }",
-  "@/apis": "export const getOriginalContent = (...args) => globalThis.__getOriginalContent(...args)",
+  "@arco-design/web-react":
+    "export const Message = { success: (m) => globalThis.__messages.push(m) }",
+  "@/apis":
+    "export const getOriginalContent = (...args) => globalThis.__getOriginalContent(...args)",
   "@/hooks/useLanguage":
     "export const polyglotState = { get: () => ({ polyglot: { t: (key, opts) => globalThis.__t(key, opts) } }) }",
-  "@/store/contentState": "export const displayedEntriesState = { get: () => globalThis.__displayed }",
+  "@/store/contentState":
+    "export const displayedEntriesState = { get: () => globalThis.__displayed }",
   "@/store/dataState":
     "export const catalogFeedsByIdState = { get: () => globalThis.__feeds }; export const getDataSessionRevision = () => globalThis.__sessionRevision",
   "@/store/nativeAppState": "export const nativeSpeechState = globalThis.__speechAtom",
@@ -40,17 +43,20 @@ registerHooks({
   },
 })
 
-const atom = (value) => ({
-  value,
-  get() {
-    return this.value
-  },
-  set(next) {
-    this.value = next
-  },
-})
+const atom = (initial) => {
+  let value = initial
+  return {
+    get: () => value,
+    set: (next) => {
+      value = next
+    },
+  }
+}
 
-const entry = (id, { content = `<p>Stored text of story ${id}.</p>`, feedId = 1, status = "unread" } = {}) => ({
+const entry = (
+  id,
+  { content = `<p>Stored text of story ${id}.</p>`, feedId = 1, status = "unread" } = {},
+) => ({
   id,
   title: `Story ${id}`,
   status,
@@ -121,7 +127,7 @@ const makePhone = () => {
     },
     speechRemove: async ({ entryId }) => {
       const position = phone.queue.findIndex((row) => row.entryId === entryId)
-      if (position < 0) {
+      if (position === -1) {
         return { removed: false }
       }
       phone.queue.splice(position, 1)
@@ -134,7 +140,8 @@ const makePhone = () => {
       if (phone.queue.length === 0) {
         Object.assign(phone.state, { ...IDLE })
       } else {
-        phone.state.entryId = phone.queue[Math.min(phone.state.itemIndex, phone.queue.length - 1)].entryId
+        phone.state.entryId =
+          phone.queue[Math.min(phone.state.itemIndex, phone.queue.length - 1)].entryId
         phone.state.itemCount = phone.queue.length
       }
       phone.emit()
@@ -166,14 +173,16 @@ globalThis.__sessionRevision = 1
 globalThis.__feeds = new Map()
 globalThis.__displayed = []
 globalThis.__speechAtom = atom({ ...IDLE })
-globalThis.__htmlToText = (html) => String(html).replace(/<[^>]*>/gu, " ")
+globalThis.__htmlToText = (html) => String(html).replaceAll(/<[^>]*>/gu, " ")
 globalThis.__fetches = []
 globalThis.__order = []
 globalThis.__getOriginalContent = async (id) => {
   globalThis.__fetches.push(id)
   globalThis.__order.push(`fetch:${id}`)
   await Promise.resolve()
-  return { content: `<p>Fetched full text of story ${id}, with many more words than the teaser had.</p>` }
+  return {
+    content: `<p>Fetched full text of story ${id}, with many more words than the teaser had.</p>`,
+  }
 }
 globalThis.__items = []
 globalThis.__toSpeechItem = (current) => {
@@ -192,7 +201,7 @@ globalThis.__toSpeechItem = (current) => {
 const { connectBridge } = await import("./bridge.js")
 connectBridge(phone)
 const mod = await import("./listen-queue.js")
-const { getEntryMutationSessionRevision } = await import("../utils/entry-mutation-state.js")
+const { getEntryMutationSessionRevision } = await import("../utils/entry-mutation-state.js") // eslint-disable-line import/no-relative-parent-imports -- the session registry lives one folder up
 
 beforeEach(() => {
   phone.reset()
@@ -207,7 +216,9 @@ beforeEach(() => {
     globalThis.__fetches.push(id)
     globalThis.__order.push(`fetch:${id}`)
     await Promise.resolve()
-    return { content: `<p>Fetched full text of story ${id}, with many more words than the teaser had.</p>` }
+    return {
+      content: `<p>Fetched full text of story ${id}, with many more words than the teaser had.</p>`,
+    }
   }
   globalThis.__speechAtom.set({ ...IDLE })
   getEntryMutationSessionRevision()
@@ -236,7 +247,10 @@ test("queues the stories in order, one preparation at a time, and starts reading
     phone.events.filter((event) => event.startsWith("add:")),
     ["add:1", "add:2", "add:3"],
   )
-  assert.deepEqual(globalThis.__items.map(({ id }) => id), [1, 2, 3])
+  assert.deepEqual(
+    globalThis.__items.map(({ id }) => id),
+    [1, 2, 3],
+  )
   // It began to read: the bar is the answer, no message.
   assert.deepEqual(globalThis.__messages, [])
   assert.equal(phone.state.status, "playing")
@@ -306,7 +320,7 @@ test("the run ends when the player is stopped", async () => {
   Object.assign(phone.state, { status: "playing", entryId: 9, itemCount: 1 })
   globalThis.__speechAtom.set({ ...phone.state })
   const pending = mod.queueStories([entry(1), entry(2), entry(3)])
-  await until(() => phone.events.some((event) => event === "add:1"))
+  await until(() => phone.events.includes("add:1"))
   await phone.speechStop()
   const result = await pending
   assert.equal(result.added, 1)
@@ -328,7 +342,7 @@ test("the run ends when the system closes the player (idle event, no stop call)"
   Object.assign(phone.state, { status: "playing", entryId: 9, itemCount: 1 })
   globalThis.__speechAtom.set({ ...phone.state })
   const pending = mod.queueStories([entry(1), entry(2), entry(3)])
-  await until(() => phone.events.some((event) => event === "add:1"))
+  await until(() => phone.events.includes("add:1"))
   // A system control ends the player: the event says idle, no speechStop was called.
   Object.assign(phone.state, { ...IDLE })
   phone.emit()
@@ -352,7 +366,7 @@ test("the run ends on sign-out and when another account signs in", async () => {
   globalThis.__speechAtom.set({ ...phone.state })
 
   let pending = mod.queueStories([entry(1), entry(2), entry(3)])
-  await until(() => phone.events.some((event) => event === "add:1"))
+  await until(() => phone.events.includes("add:1"))
   globalThis.__sessionRevision += 1 // sign-out
   getEntryMutationSessionRevision()
   let result = await pending
@@ -368,7 +382,7 @@ test("the run ends on sign-out and when another account signs in", async () => {
   Object.assign(phone.state, { status: "playing", entryId: 9, itemCount: 1 })
   globalThis.__speechAtom.set({ ...phone.state })
   pending = mod.queueStories([entry(4), entry(5)])
-  await until(() => phone.events.some((event) => event === "add:4"))
+  await until(() => phone.events.includes("add:4"))
   globalThis.__sessionRevision += 1 // another account
   getEntryMutationSessionRevision()
   result = await pending

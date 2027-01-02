@@ -2058,7 +2058,14 @@
     "resume": "Resume",
     "stop": "Stop listening",
     "position": "%{current} of %{total}",
-    "speed": "Speed %{rate}. Change speed"
+    "speed": "Speed %{rate}. Change speed",
+    "add_to_queue": "Add to listening",
+    "listen_selected": "Listen",
+    "listen_list": "Listen to this list",
+    "added": "Added to listening |||| Added %{smart_count} to listening",
+    "queue_title": "Listening queue",
+    "now_playing": "Now playing",
+    "remove_story": "Remove %{title} from the queue"
   },
   "phone": {
     "trouble": {

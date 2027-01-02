@@ -12,10 +12,15 @@
   max-width: 420px;
   min-height: 44px;
   padding: 10px 12px 4px;
+  border: 0;
+  background: transparent;
   color: var(--nf-text-primary, var(--color-text-1));
   font: var(--nf-type-meta);
   overflow-wrap: anywhere;
   text-decoration: none;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
 .listen-bar__controls {

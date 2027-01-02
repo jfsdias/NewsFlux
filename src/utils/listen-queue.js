@@ -11,7 +11,10 @@ export const MAX_QUEUE_STORIES = 30
 export const MIN_FULL_TEXT_WORDS = 40
 
 /** Words of a plain text, whitespace-separated. */
-export const wordCount = (text) => String(text ?? "").split(/\s+/u).filter(Boolean).length
+export const wordCount = (text) =>
+  String(text ?? "")
+    .split(/\s+/u)
+    .filter(Boolean).length
 
 /**
  * The stories to queue, in the order of the list: the ones already in the queue are left out and
@@ -20,7 +23,10 @@ export const wordCount = (text) => String(text ?? "").split(/\s+/u).filter(Boole
  * @param {Array<{ id: number | string }>} entries
  * @param {{ knownEntryIds?: Set<number>, limit?: number }} [options]
  */
-export const selectQueueEntries = (entries, { knownEntryIds = new Set(), limit = MAX_QUEUE_STORIES } = {}) => {
+export const selectQueueEntries = (
+  entries,
+  { knownEntryIds = new Set(), limit = MAX_QUEUE_STORIES } = {},
+) => {
   const seen = new Set(knownEntryIds)
   const chosen = []
   for (const entry of entries ?? []) {

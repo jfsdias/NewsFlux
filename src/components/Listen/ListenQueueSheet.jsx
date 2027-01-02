@@ -1,0 +1,88 @@
+import { IconClose } from "@arco-design/web-react/icon"
+import { useStore } from "@nanostores/react"
+import { useCallback, useEffect, useState } from "react"
+
+import ReaderActionSheet from "@/components/Article/ReaderActionSheet"
+import { polyglotState } from "@/hooks/useLanguage"
+import { callNative } from "@/platform/bridge"
+import { removeFromListenQueue } from "@/platform/listen-queue"
+import { nativeSpeechState } from "@/store/nativeAppState"
+
+import "./ListenQueueSheet.css"
+
+/**
+ * The player's queue, opened from the title of the Listen bar: the story being read is marked,
+ * each of the others has "Remove", and a tap on a row goes to that story. It opens in the pane
+ * of the bar that called it (listPane).
+ */
+const ListenQueueSheet = ({ onClose }) => {
+  const { polyglot } = useStore(polyglotState)
+  const state = useStore(nativeSpeechState)
+  const [rows, setRows] = useState([])
+  const refresh = useCallback(() => {
+    void callNative("speechQueue").then((result) =>
+      setRows(Array.isArray(result?.queue) ? result.queue : []),
+    )
+  }, [])
+  useEffect(() => {
+    refresh()
+  }, [refresh])
+  const t = (key, options) => polyglot.t(`listen.${key}`, options)
+  const goTo = (index) => {
+    if (index !== state.itemIndex) {
+      void callNative("speechSkip", { items: index - state.itemIndex })
+    }
+    onClose()
+  }
+  return (
+    <ReaderActionSheet
+      listPane
+      visible
+      closeLabel={polyglot.t("reader_chrome.close")}
+      label={t("queue_title")}
+      title={t("queue_title")}
+      onClose={onClose}
+    >
+      <div className="listen-queue" data-testid="listen-queue">
+        {rows.map((row, index) => {
+          const current = Number(row.entryId) === state.entryId
+          return (
+            <div
+              key={row.entryId}
+              className={`listen-queue-row${current ? " listen-queue-row--current" : ""}`}
+            >
+              <button
+                aria-current={current ? "true" : undefined}
+                className="listen-queue-row__main"
+                data-testid={`listen-queue-row-${row.entryId}`}
+                type="button"
+                onClick={() => goTo(index)}
+              >
+                <span className="listen-queue-row__title">{row.title}</span>
+                <span className="listen-queue-row__meta">
+                  {row.source}
+                  {current && <span className="listen-queue-row__now">{t("now_playing")}</span>}
+                </span>
+              </button>
+              {!current && (
+                <button
+                  aria-label={t("remove_story", { title: row.title })}
+                  className="listen-queue-row__remove"
+                  data-testid={`listen-queue-remove-${row.entryId}`}
+                  type="button"
+                  onClick={() => {
+                    void removeFromListenQueue(row.entryId).then(refresh)
+                  }}
+                >
+                  <IconClose aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </ReaderActionSheet>
+  )
+}
+
+export default ListenQueueSheet

@@ -81,6 +81,7 @@ const ListControlRail = ({
   toggleOrderDirection,
   onCancelSelection,
   onEnterSelectionMode,
+  onListenSelected,
   onMarkOlderRead,
   onMarkSelectedRead,
   onRefresh,
@@ -302,6 +303,7 @@ const ListControlRail = ({
             selectedUnreadCount={selectedUnreadCount}
             onCancel={onCancelSelection}
             onEnter={onEnterSelectionMode}
+            onListen={onListenSelected}
             onMarkAsRead={onMarkSelectedRead}
             onSetKind={onSetSelectedKind}
             onShare={onShareSelected}
