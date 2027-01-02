@@ -161,22 +161,30 @@ const checkLargeText = async (openApp, width, height) => {
   }
 }
 
+// The pages are cut again when the photos and the serif font arrive, so a card that was listed may
+// be on another page a moment later: the walk starts over until a whole page holds.
 const checkCatchUpPage = async (page) => {
-  for (const headline of await page.locator(".mag-headline").all()) {
-    await headline.scrollIntoViewIfNeeded()
-    expect(
-      await headline.evaluate((node) => {
-        const rect = node.getBoundingClientRect()
-        const story = node.closest(".mag-story").getBoundingClientRect()
-        return [
-          rect.top >= story.top - 1,
-          rect.bottom <= story.bottom + 1,
-          node.scrollHeight <= node.clientHeight + 1,
-          node.scrollWidth <= node.clientWidth + 1,
-        ]
-      }),
-    ).toEqual([true, true, true, true])
-  }
+  await expect(async () => {
+    for (const headline of await page.locator(".mag-headline").all()) {
+      await headline.scrollIntoViewIfNeeded({ timeout: 3000 })
+      expect(
+        await headline.evaluate(
+          (node) => {
+            const rect = node.getBoundingClientRect()
+            const story = node.closest(".mag-story").getBoundingClientRect()
+            return [
+              rect.top >= story.top - 1,
+              rect.bottom <= story.bottom + 1,
+              node.scrollHeight <= node.clientHeight + 1,
+              node.scrollWidth <= node.clientWidth + 1,
+            ]
+          },
+          undefined,
+          { timeout: 3000 },
+        ),
+      ).toEqual([true, true, true, true])
+    }
+  }).toPass({ timeout: 20_000 })
   await checkHeadlines(page)
 }
 

@@ -1,5 +1,7 @@
 # Settings UX: Summary language and fallback row (PR #250)
 
+> Record of PR #250 (November 2026). Today: the interface ships in `en-US` and `pt-BR` (#477/#482) and the summary language follows it until chosen separately; see WORDS-01 in the [roadmap](../../../../docs/NEWSFLUX_ROADMAP.md).
+
 Evidence for the visual-only PR #250, reconciled with `main` after #248 (dynamic catalog) and #249
 (primary/fallback). Every image here was captured from the reconciled tree. Older images from the
 pre-#248 tree were removed.

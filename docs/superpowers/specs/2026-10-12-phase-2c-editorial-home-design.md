@@ -5,6 +5,8 @@
 **Repository base:** main at 28fe942beaada7de0553cb3b3cbc54e43e01b845
 **Scope:** One deterministic, unread-oriented editorial Home at the root route
 
+> Record of 2026-10-12. Today: the shipped interface uses the `en-US`/`pt-BR` locale files and the WORDS-01 vocabulary ("Essentials", "You're all caught up."), not hardcoded Portuguese strings — see [DESIGN.md](../../../DESIGN.md).
+
 ## 1. Purpose and product intent
 
 Phase 2C introduces a real editorial Home at /. It replaces the current configurable redirect at that route with a composed editorial cover.

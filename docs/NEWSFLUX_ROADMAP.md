@@ -1,20 +1,17 @@
 # NewsFlux Roadmap
 
-- **Status:** canonical state reconciled on 2026-11-26 against `main` `664e404197e1eb9d9aeb52f921690a95b6559190` (post-PR #321). The owner-approved Sprint 0–8+ queue below is the current planning order. The 2026-11-08 snapshot (post-PR #193) is historical. Section 24 is retained as a historical snapshot. This reconciliation supersedes the planning content of PR #291 and the operational content of PR #290; neither PR is closed or merged by this change.
-- **Created:** 2026-10-15.
-- **Last reconciled:** 2026-11-26 (post-PR #321).
-- **Reconciled against (historical, post-PR #129):** GitHub `main` at `de138bc961d665005fe3322082034963bf263b16`. The production baseline remains `dc4154d7729204c65c8a1abaa50f9bfc9f92be64` (image `newsflux-local:dc4154d77292`); main/production SHA parity is **NO**, while there is no application runtime delta since production and PR #129 requires no deployment. Open PR: #130 (documentation reconciliation, draft). Active track: STORY-01B-D (human labeling gate).
-- **Previously reconciled against (historical, post-PR #128):** GitHub `main` at `dc4154d7729204c65c8a1abaa50f9bfc9f92be64`; production at `dc4154d7729204c65c8a1abaa50f9bfc9f92be64`. The earlier post-PR #120, post-PR #108 and post-PR #96 snapshots and prior states are preserved below; see Sections 19–22.
+- **Status (2027-01-02):** `main` is at PR #663 and the phone apps are built at version 1.5.23; the batches of the audit of 2027-01-01 are under way. The current part starts at the newest dated entry below — no commit number is kept here, it would be old tomorrow.
+- **Created:** 2026-10-15. **Last reconciled:** 2026-11-26 (post-PR #321); the wave sections and addenda below carry the newer state.
 - **Purpose:** preserve completed work, accepted findings, sequencing, architecture/product gates, upstream baseline, and the next recommended action without turning the roadmap into implementation authorization.
 - **Related planning documents:** [`PWA_ARCHITECTURE.md`](./PWA_ARCHITECTURE.md) (PWA Foundation architecture contract) and [`DESIGN_REFERENCES.md`](./DESIGN_REFERENCES.md) (NetNewsWire UX research track). Both are planning documents and authorize no implementation.
 
-This document is the canonical **roadmap**, not an implementation authorization. Detailed design decisions remain in the dedicated design documents and implementation plans remain in `docs/superpowers/plans/` where present.
-
-For present execution status, current PRs and audit outcomes, the current canonical snapshot below is authoritative. Section 24 and earlier status tables remain historical records; they do not override it.
+This document is the canonical **roadmap**, not an implementation authorization. Detailed design decisions remain in the dedicated design documents and implementation plans remain in `docs/superpowers/plans/` where present. Section 24 is retained as a historical snapshot. Every dated section below is a record of its date and does not override the newest entry.
 
 No roadmap item may bypass project governance: one identifiable purpose per PR; no merge without explicit user authorization; no blind upstream sync; upstream sync, redesign and functional changes stay isolated; incidental findings are reported, classified and routed to backlog; no new persistent NewsFlux state without an explicit architecture decision; and no incidental scope expansion.
 
 ## Current canonical state (verified 2026-11-26; post-PR #321)
+
+> Record of 2026-11-26. Today: `main` is at PR #663, the apps are built at 1.5.23, and `knip-baseline.json` holds 2 accepted exports (see [`docs/qa/KNIP_BASELINE.md`](./qa/KNIP_BASELINE.md)); see the newest entry below for the current part.
 
 **2026-12-20 addendum:** main is d716d80f (#474). Production (OPERATOR_REPORTED): reader, Caddy and web-push sidecar at 8467d43e (reader first promoted at 0f44e78d for #462–#465, then at 8467d43e with #468–#473; #456 triage routes via #472). Current status is in the "Wave close (2026-12-20)", "Items 1–2 close" and "Item 4 delivery" sections of the roadmap; the field values above are historical.
 
@@ -280,7 +277,7 @@ This addendum records what merged on `main` on 2026-12-07, up to `5bd2655c800a08
 - **DONE Robustness, offline and polish:** #365 (nav badges, Sources naming, focus rings, contrast, Home `h1`, `dvh`), #374 (lazy Arco styles, content error boundaries, throttled continuity), #369 (offline reading with saved articles, images and an action queue; default 100 articles).
 - **DONE Touch and wide layouts (Duo):** #367 (row swipe with Undo, header folds on scroll, inline search), #371 (list and reader side by side on the open Duo; Sources page at every width), #376 (NF-STORY-2 E2E fix), #378 (navigation feedback tiers: Undo banner in the thumb zone, Settings in the list menu, leaner sidebar).
 - **DONE Reader:** #372 (action hierarchy: compact bottom bar plus More sheet, Copy link; see [`design/READER_ACTION_HIERARCHY.md`](./design/READER_ACTION_HIERARCHY.md)), #375 (contrast and reading tokens), #379 (reading progress line and Listen), #380 (reader themes, line height and hyphenation; new persisted settings `readerTheme` and `readerLineHeight`, owner-approved), #385 (reader tools use the fetched full content; on an explicit AI tap Miniflux `update_content` is called first).
-- **DONE Lists and Home:** #377 (Editorial list layout, opt-in; default stays Column; see [`design/EDITORIAL_LIST_LAYOUT.md`](./design/EDITORIAL_LIST_LAYOUT.md)), #373 (mute a word or source for a while; local storage per [`MUTES_STORAGE.md`](./MUTES_STORAGE.md)), #370 (story grouping with "+N sources", URL duplicate default, single Home score; the story-ranker `PAIR_WINDOW_HOURS` change from 168 to 24 needs a sidecar rebuild and restart), #386 (editorial efficiency items, read items allowed in Essentials, rolling "last 24 hours"), #387 (calibrated story grouping, threshold 0.40, 0.50 since the 2026-12-22 correction; "Group stories" switch disables it), #389 (each story shown once on Home, Essentials frozen per snapshot; E2E contract v46), #388 (React #185 fix: batched feed-icon writes).
+- **DONE Lists and Home:** #377 (Editorial list layout, opt-in; the default became Editorial with the 2026-12-20 owner decision; see [`design/EDITORIAL_LIST_LAYOUT.md`](./design/EDITORIAL_LIST_LAYOUT.md)), #373 (mute a word or source for a while; local storage per [`MUTES_STORAGE.md`](./MUTES_STORAGE.md)), #370 (story grouping with "+N sources", URL duplicate default, single Home score; the story-ranker `PAIR_WINDOW_HOURS` change from 168 to 24 needs a sidecar rebuild and restart), #386 (editorial efficiency items, read items allowed in Essentials, rolling "last 24 hours"), #387 (calibrated story grouping, threshold 0.40, 0.50 since the 2026-12-22 correction; "Group stories" switch disables it), #389 (each story shown once on Home, Essentials frozen per snapshot; E2E contract v46), #388 (React #185 fix: batched feed-icon writes).
 - **DONE On-tap AI:** #383 ("Brief me" on Essentials and "Translate with AI" in the reader More menu; Summary API contract v4 on the existing route; Reader and `article_intel_summary` sidecar rebuild; nothing persisted).
 - **DONE Web push (owner-only):** [ADR 0003](./adr/0003-web-push-priority-sources.md) was proposed in #381 and accepted on 2026-12-20; the sidecar and its deployment are #470 and #473.
 - **DONE Title picker (DESIGN.md §6.2, item 3, F2.4):** a list's title opens the reader's pinned sources first, then the folders, with a search over folders and sources when there are more than 12; a source is pinned from its row there or from its menu (`pinnedSources`, on this device). Not reordered by hand yet. PR #600, which also keeps a closed Fold's layout while the Android keyboard is open.
@@ -289,7 +286,7 @@ This addendum records what merged on `main` on 2026-12-07, up to `5bd2655c800a08
 - **DONE Excerpt lines per source (DESIGN.md §5.1, item 3):** a story without a photo shows two lines of its text; the "Look" of a source sets none to four for its stories (`excerptLinesBySource`, on this device).
 - **DONE Visual regression matrix (DESIGN.md §9, item 3, F4.4):** 16-row pairwise covering table across 3 themes (light, dark, Black), 4 accents, 2 locales and 4 priority sizes over 8 surfaces (128 shots per build), comparing the merge base with the current worktree via Playwright snapshots (`npm run test:visual`, `tests/aux/visual-matrix/`).
 - **DONE Room beside a wide lead (DESIGN.md §9, F4.4):** the visual matrix showed a hole beside the first story on an open Duo and a first story without its text on an open Fold. Across the Duo the Editorial list now fills one page and then the other (`layOutFoldPages`), in the order of the list; beside the photo of a wide lead its text may take up to four lines.
-- **Not done:** reader audit items for a tonal palette (new dependency), a control for letter/word spacing (the reader now brings the letter spacing each font needs, `getFontTracking`; extra word spacing looked worse in every font); self-hosted fonts are DONE (`a45702d7`, `public/styles/fonts.css`); Content Fallback as an AI source (needs the service and persistence in [ADR 0001](./adr/0001-content-fallback-service.md)); the PLANNED and HOLD_ARCHITECTURE items above are unchanged.
+- **Not done:** reader audit items for a tonal palette (new dependency), a control for letter/word spacing (the reader now brings the letter spacing each font needs, `getFontTracking`; extra word spacing looked worse in every font); self-hosted fonts are DONE (`a45702d7`, `public/styles/fonts.css`); Content Fallback as an AI source (retired 2026-11-29, see [ADR 0001](./adr/0001-content-fallback-service.md)); the PLANNED and HOLD_ARCHITECTURE items above are unchanged.
 
 ### Owner decisions pending
 
@@ -348,7 +345,7 @@ At `664e404`: #286 (model selector), #287 (English-only interface), #288 (Summar
 
 ### Open decisions
 
-- NF-E02/E03/E05: closed on 2026-12-24. Local storage per account: [Smart Views](./SMART_VIEWS_STORAGE.md), [reading continuity](./READING_CONTINUITY_STORAGE.md), [Home preferences](./HOME_PREFERENCES_STORAGE.md). Cross-device sync later.
+- NF-E02/E03/E05: closed on 2026-12-24. Local storage per account: [Smart Views](./SMART_VIEWS_STORAGE.md), [reading continuity](./READING_CONTINUITY_STORAGE.md), [Home preferences](./HOME_PREFERENCES_STORAGE.md). Opt-in cross-device sync shipped 2027-01-01 (#651/#652, [CHOICES_SYNC.md](./CHOICES_SYNC.md)); reading continuity and offline copies stay on the device.
 - NF-E04: closed; the owner reopened pt-BR on 2026-12-20 and #477 delivered it. UI locale is independent of summary language.
 - NF-E05: evaluate existing V1 and Story code before adopting experimental functionality; reject silent ranking and auto-read.
 - NF-E07: demand and architecture proof before offline cache, persistent notes or automatic mutations.
@@ -452,7 +449,7 @@ Current reference decisions:
 - **ADOPT:** multi-select; mark-selected-as-read; keyboard navigation expansion; provider-backed range mark-as-read; visible feed-health signaling; stronger list/read-state redundancy; editorial typography/details that do not alter behavior.
 - **ADAPT:** Favorites as Miniflux `starred`; density control using existing local settings; Miniflux block/keep rules; external-save/read-later handoff through Miniflux integrations; category rhythm on Home; Material-style confirmations/snackbars only where they preserve NewsFlux scope semantics.
 - **PARTIAL / PLANNED:** HOME-VISUAL-02 is complete (category sections #186, Home composition #394, deterministic briefing #464, Latest prominence #484 and Panorama #511/#519 are merged; refresh recency and refresh button in Home's header are HOME-REFRESH-01); structural contextual-chrome consolidation remains gated on product decisions. NAV-VISUAL-01 PR0, PR1, PR4 and scoped PR5 work are complete; PR6 is an evidence gap and PR7 is product-held. The implementation inventory in Section 24 is a historical 2026-11-06 snapshot; the live operational state is recorded at the top of this roadmap.
-- **HOLD:** NewsFlux-owned Saved umbrella, internal Read Later queue, internal Bookmarks, Boards, Tags, Smart folders, per-feed layout sync, swipe-save to an undefined target, story clustering, ML.
+- **HOLD:** NewsFlux-owned Saved umbrella, internal Read Later queue, internal Bookmarks, Boards, Tags, per-feed layout sync, ML. (Smart folders shipped as Smart Views #302/#324; story grouping shipped as the conservative Home grouping #370/#465/#508; row swipe shipped #367 on 2026-12-24.)
 - **DO NOT COPY:** Apple News ad-like blocks/oversized imagery; Feedly/Inoreader toolbar density; NewsBlur visual density; glass over content; permanent three-pane UI; algorithmic For You outside Home.
 - **NetNewsWire UX research track — ACCEPTED AS DESIGN INPUT** (`NETNEWSWIRE_UX_REFERENCE`): source identity, navigation density, contextual toolbar, reader source header and a research-only multi-pane study, each separating `REFERENCE_PATTERN` from `NEWSFLUX_PRODUCT_DECISION`. See `DESIGN_REFERENCES.md`. This is not a visual-clone request and does not reopen the single-pane, opaque-content, glass-as-chrome or `884×1104` decisions.
 
@@ -833,14 +830,14 @@ Section 24 records the live upstream head, previous review frontier, full 20-com
 
 ### 3.9 Personalization and explicit rules
 
-| Item                                           | Status                | Notes                                                                       |
-| ---------------------------------------------- | --------------------- | --------------------------------------------------------------------------- |
-| Phase 2D V1 deterministic Home personalization | **COMPLETED**         | Home-only; All/Unread remain predictable                                    |
-| FILTER-RULES-01                                | **COMPLETED**         | PR #55; explicit per-feed Miniflux-backed rules, no NewsFlux persistence    |
-| Phase 2D V2 signal expansion                   | **PLANNED**           | Deterministic signals only until architecture is proven                     |
-| Story clustering                               | **HOLD_ARCHITECTURE** | After Personalization V2; Home-only and opt-in if adopted                   |
-| User-controlled learned relevance              | **PARTIAL**           | NF-E08: signals (#326) and "Your reading" (#330); weights wait for data     |
-| ML ranking                                     | **HOLD_ARCHITECTURE** | Last, after deterministic behavior/privacy/explainability/storage decisions |
+| Item                                           | Status                      | Notes                                                                                                                                     |
+| ---------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 2D V1 deterministic Home personalization | **COMPLETED**               | Home-only; All/Unread remain predictable                                                                                                  |
+| FILTER-RULES-01                                | **COMPLETED**               | PR #55; explicit per-feed Miniflux-backed rules, no NewsFlux persistence                                                                  |
+| Phase 2D V2 signal expansion                   | **PLANNED**                 | Deterministic signals only until architecture is proven                                                                                   |
+| Story clustering                               | **SHIPPED (Home grouping)** | Conservative, explainable Home grouping shipped in #370/#465/#508; learned/ML clustering stays HOLD_ARCHITECTURE after Personalization V2 |
+| User-controlled learned relevance              | **PARTIAL**                 | NF-E08: signals (#326) and "Your reading" (#330); weights wait for data                                                                   |
+| ML ranking                                     | **HOLD_ARCHITECTURE**       | Last, after deterministic behavior/privacy/explainability/storage decisions                                                               |
 
 ### 3.10 Saved states / external save
 
@@ -855,7 +852,7 @@ Section 24 records the live upstream head, previous review frontier, full 20-com
 | Tags                           | **HOLD_ARCHITECTURE** | Separate decision; do not infer from provider feed rules                                                                                                            |
 | Smart folders / saved searches | **SHIPPED**           | Smart Views (#302, #324), kept in the browser per account; the same on every device when CHOICES-SYNC-01 is on                                                      |
 | Per-feed layout                | **HOLD_ARCHITECTURE** | Decide source/sync after NAV-02F                                                                                                                                    |
-| Swipe-save                     | **HOLD_ARCHITECTURE** | Target and Fold gesture semantics must be explicit                                                                                                                  |
+| Swipe-save                     | **SHIPPED**           | Row swipe with Undo shipped in #367 (2026-12-24)                                                                                                                    |
 
 ### 3.11 Provider-backed capability inventory
 
@@ -1097,6 +1094,8 @@ The existing `markAllReadJumpToNext` behavior remains intentional. `MARK-ALL-UND
 ---
 
 ## 9. Historical test debt and incidental findings (2026-10-22 snapshot; current dispositions are in Section 19)
+
+> Record of 2026-10-22. Today: the short-article wording is in the phone apps' prompts too ([`SummaryText.swift`](../native/ios/App/Shared/SummaryText.swift) and the Android `SummaryText.kt`); highlights and notes sync opt-in across devices (#651/#652, [CHOICES_SYNC.md](./CHOICES_SYNC.md)) and Highlights can stand in the bars (#660).
 
 - `HARNESS-UNDO-ID-01` was resolved by test-maintenance PR #36 (feature head `ef90eb733dbc6a26c0b85bcf33a9a866569a92b7`, merge `b65f6f88b0c27f049723714a5338527ffc92fa1a`); its focused list regression passed 29/29.
 - `HARNESS-CODEBLOCK-SSR-01` is no longer open: PR #38 reports `CODEBLOCK_SSR_GATE=PASS` within the full Node suite on both main and candidate.
@@ -1839,6 +1838,8 @@ Historical snapshots may retain earlier values such as `PR96_STATUS=OPEN`, the f
 
 ## 20. Historical canonical state: post-PR #108 (2026-10-24; superseded by Section 21)
 
+> Record of 2026-10-24. Today: PWA-01A is merged and deployed (#114), the `Caddyfile` security headers and CSP shipped, API-key login works (#112), and sidebar width and unread grouping are settled (#116/#128); see the newest entry below.
+
 GitHub `main` is `bc9f175a3447a67b06d7deee12c6e19374bb7664` after PR #108 merged. Production has been deployed and verified live via read-only SSH container inspection to the same commit (`newsflux-local:bc9f175a3447`, OCI revision `bc9f175a3447a67b06d7deee12c6e19374bb7664`, container `newsflux`, 0 restarts, internal HTTP 200, public root HTTP 200, public `/all` SPA fallback HTTP 200, static 404 canary HTTP 404). Main and production are in full parity (`MAIN_PRODUCTION_PARITY=YES`).
 
 ```text
@@ -2143,7 +2144,7 @@ Production remains `bf1f911f0e2d405dbf84a04414a04cc0bc6530c9` (`newsflux-local:b
 
 ### Docker publishing identity — separate architecture backlog
 
-`DOCKER_PUBLISHING_IDENTITY_01` is `BACKLOG_HOLD` (`HOLD_ARCHITECTURE_AUDIT_REQUIRED`). Ten files in `.github/workflows/` contain eleven `github.repository == 'electh/ReactFlux'` guards (`deploy-docker.yml` and `dockerhub-description.yml` target `electh/reactflux`, and `docker-compose.yml` sets `image: electh/reactflux`), so publishing remains blocked for `jfsdias/NewsFlux`. A separate decision must establish whether NewsFlux wants GitHub/Docker Hub publishing given its self-hosted exact-SHA local-image production model. Do not enable publishing, change guards or destination, add credentials, or alter topology in this roadmap reconciliation.
+`DOCKER_PUBLISHING_IDENTITY_01` is `BACKLOG_HOLD` (`HOLD_ARCHITECTURE_AUDIT_REQUIRED`). Nine workflows gated on the upstream repository's name never ran in this fork and were removed on 2027-01-02, together with the root compose file that started the upstream image; `dependabot-auto-merge.yml` stays: its first job checks Dependabot's pull requests here, and the two that comment and merge are still gated on the upstream name and never run. Publishing remains blocked for `jfsdias/NewsFlux`. A separate decision must establish whether NewsFlux wants GitHub/Docker Hub publishing given its self-hosted exact-SHA local-image production model. Do not enable publishing, change guards or destination, add credentials, or alter topology in this roadmap reconciliation.
 
 ### Next-track decision matrix recorded on 2026-10-24
 
@@ -2529,7 +2530,7 @@ Seen and left alone: the time of the Home lead wraps at 616px; the Discover "Bra
 | ------------------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | HOME-VISUAL-02                                                            | COMPLETED         | Category sections (#186), Home composition (#394), briefing (#464), Latest prominence (#484) and Panorama (#511, #519) merged; refresh recency and refresh button in Home's header are HOME-REFRESH-01.                                                                                                                                                                                |
 | Story identity production, Story-02 ranking and Draft PRs #134–#140       | PARTIAL           | Deterministic Home grouping (`STORY-01/02`) shipped in #370, #465 and #508; `story_ranker` deployed behind `READER_STORY_RANKING` (#395, #396, #484); Draft PRs #134–#140 are no longer open; `STORY-03` clustering V2 remains on hold. The story identity runtime stays off (`VITE_STORY_IDENTITY_ENABLED`): preserve the Story product, privacy and acceptance gates; no activation. |
-| Saved / Bookmarks / Later / Boards / Tags / Smart folders                 | HOLD_ARCHITECTURE | No approved source-of-truth, persistence, export or sync architecture.                                                                                                                                                                                                                                                                                                                 |
+| Saved / Bookmarks / Later / Boards / Tags / Smart folders                 | HOLD_ARCHITECTURE | No approved source-of-truth, persistence, export or sync architecture for the rest; Smart folders shipped as Smart Views (#302/#324, synced when CHOICES-SYNC-01 is on)                                                                                                                                                                                                                |
 | PWA expansion (push, background sync, share target, offline account data) | HOLD_ARCHITECTURE | Separate storage, lifecycle and privacy decision required.                                                                                                                                                                                                                                                                                                                             |
 | SECURITY_HEADERS_01 hardening beyond baseline headers                     | COMPLETED         | CSP, iframe sandbox and sanitizer are in place, and since 2026-12-24 the browser scenarios run under the live headers (see "Security baseline").                                                                                                                                                                                                                                       |
 | Podcast/self-hosted audio                                                 | BACKLOG           | No implementation commitment.                                                                                                                                                                                                                                                                                                                                                          |

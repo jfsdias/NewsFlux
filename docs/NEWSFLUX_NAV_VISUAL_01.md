@@ -208,13 +208,13 @@ Keep exactly these nine decisions open; do not replace them with visual packages
 8. Toast/Undo placement relative to bottom navigation.
 9. Migration of the legacy 768px content-density axis.
 
-All nine remain `OPEN`; the approved contract records boundaries without deciding these questions.
+Items 1 and 4 are resolved (2026-12); the other seven remain `OPEN`; the approved contract records boundaries without deciding these questions.
 
 ## Open findings retained
 
 - `MOBILE-SCROLL-FLICKER-01` — CLOSED on 2026-12-23 (causes and evidence in the roadmap). The optional PR6 glass expansion still needs its own decision.
-- `TABLET-HEADER-WIDTH-01` — CONFIRMED. The narrow header was observed without overflow at 768×1024, 884×1104, 900×1100 and 992×1104. Fix now: NO; target: PR4 MEDIUM-RAIL.
-- `DOCS-LINT-01` — OPEN; preserve unrelated documentation/superpowers formatting debt.
+- `TABLET-HEADER-WIDTH-01` — CLOSED by PR #76 (PM review of PR #86). Historical note: the narrow header was observed without overflow at 768×1024, 884×1104, 900×1100 and 992×1104; fix-now was NO, target PR4 MEDIUM-RAIL.
+- `DOCS-LINT-01` — COMPLETED by PR #75. Historical note: at the 2026-10-22 snapshot it was OPEN to preserve unrelated documentation/superpowers formatting debt.
 - `HOME-HARNESS-STABILITY-01` — closed on 2026-12-24 (page retired); until then, deterministic baseline failures must remain separate from intermittent stability failures and are not part of NAV-VISUAL implementation.
 
 `ABOUT-RUNTIME-REVISION-01` is resolved by PR #63 and `ABOUT-ACCESSIBLE-BRAND-01` is resolved by PR #65; neither is an open finding.

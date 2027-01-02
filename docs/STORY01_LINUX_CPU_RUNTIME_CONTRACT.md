@@ -2,7 +2,7 @@
 
 **Status:** Canonical Runtime Hardening Contract (`STORY01_LINUX_CPU_RUNTIME_CONTRACT`)
 **Scope:** `services/story_ranker/` sidecar reproducibility, offline model provenance, and cross-backend evaluation policy
-**Default Activation State:** `VITE_STORY_CANDIDATE_RANKING` remains **disabled by default** (`DORMANT_OPTIONAL_CAPABILITY`). Production `docker-compose.yml` is unchanged.
+**Default Activation State:** `VITE_STORY_CANDIDATE_RANKING` remains **disabled by default** (`DORMANT_OPTIONAL_CAPABILITY`). The root compose file was removed on 2027-01-02 (it ran the upstream image, not this app).
 
 ---
 

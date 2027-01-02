@@ -81,6 +81,8 @@ The repository already ships a partial PWA. **PWA-01 is therefore an audit-and-h
 
 ### 3.1 What exists
 
+> Record of 2026-10-22. Today: `vite.config.js` is the source for the plugin, manifest, icons and caches. An update waits for the reader (`registerType: "prompt"`, no `skipWaiting()`, still `clientsClaim()`), maskable icons exist, the manifest's `theme_color` is the dark palette's `#0B0D10`, `/assets/` keeps 240 entries, and the root compose file was removed on 2027-01-02.
+
 | Area                  | Finding                                                                                                                                                                                                                                                                                                                                                          | Evidence                                                           |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | Plugin                | `vite-plugin-pwa` with `registerType: "autoUpdate"`, Workbox `generateSW`, `devOptions.enabled: false` (`vite.config.js`).                                                                                                                                                                                                                                       | `CODE_VERIFIED`                                                    |
@@ -260,7 +262,7 @@ Goal: make installation correct and consistent with the OLED/editorial identity 
 - **GOAL:** make the web server honor the PWA contract: `Cache-Control: no-cache` for `sw.js`, `manifest.webmanifest` and `index.html`; a real 404 for missing `/assets/*`; verified behavior under a non-root base path.
 - **NON_GOALS:** changing application code, adding caching, changing the registry/deployer model.
 - **CANDIDATE_FILES:** `Caddyfile` (and, only if unavoidable, `Dockerfile`).
-- **ARCHITECTURE_ASSUMPTIONS:** production topology is `PM_REPORTED` (§3.4): Nginx Proxy Manager terminates TLS and proxies to `http://newsflux:2000`; header behavior must be verified **through NPM**. The repository `docker-compose.yml` is not the production definition.
+- **ARCHITECTURE_ASSUMPTIONS:** production topology is `PM_REPORTED` (§3.4): Nginx Proxy Manager terminates TLS and proxies to `http://newsflux:2000`; header behavior must be verified **through NPM**. No checked-in compose file is the production definition (the root compose file was removed on 2027-01-02).
 - **PREREQUISITES:** `ID-DEPLOY-01` (HOLD — ARCHITECTURE) decided **or** an explicit PM waiver for this checked-in distribution change; PWA-00 header measurements; decision D5.
 - **GATES:** `PWA_SERVING_HEADERS`, `PWA_STALE_ASSET_RECOVERY`, `PWA_BASE_PATH`, `PWA_SW_SCOPE`, plus the existing runtime/provenance gates (`ABOUT-RUNTIME-REVISION-01` identity must remain intact).
 - **MATRIX:** M3, M5, M7 (HTTP behavior) and one installed device per platform.
@@ -299,7 +301,7 @@ Defect-driven: each sub-phase starts from PWA-VAL-01 findings. If validation fin
 - **NON_GOALS:** any sync of settings/credentials between Safari and the installed app (that would be a persistence architecture change).
 - **CANDIDATE_FILES:** `src/main.jsx` (installed-app viewport workaround), `src/index.css`, `src/pages/Login.*`, locale files (src/locales/*.json).
 - **ARCHITECTURE_ASSUMPTIONS:** standalone storage is isolated from Safari (`PLATFORM_KNOWLEDGE`); `100vh`/`dvh` and the keyboard `visualViewport` need explicit validation.
-- **PREREQUISITES:** PWA-VAL-01 Apple findings; `i18n` rule: every new string ships in `en-US` (the only interface locale).
+- **PREREQUISITES:** PWA-VAL-01 Apple findings; `i18n` rule: every new string ships in `en-US` and `pt-BR` (the two interface locales).
 - **GATES:** `PWA_SAFE_AREA`, `PWA_AUTH_PERSISTENCE`, `PWA_NAV_ESCAPE`, `PWA_BACK_NAV` (swipe-back), `A11Y_*`, `PWA_FOLD_TABLET`/iPad split-view widths, a real-device check remains required before any glass work (`MOBILE-SCROLL-FLICKER-01` closed on 2026-12-23).
 - **MATRIX:** M6, M8 (primary), M7, M9 (control), M2.
 - **ROLLBACK:** revert the PR.
@@ -324,6 +326,8 @@ Principle: `CORRECT_FRESH_RUNTIME > AGGRESSIVE_OFFLINE_CACHING`.
 - **PR_BOUNDARIES:** one PR. **Outranks PWA-01A/01B if PWA-00 confirms a mid-reading reload or update disruption** (§8: correctness before cosmetic installability hardening); otherwise it follows PWA-VAL-01.
 
 #### PWA-03B — Offline and error states (no data cache)
+
+> Record of 2026-10-22. Today: offline reading is no longer a non-goal — it shipped in #369 on 2026-12-23 (see the amendment at the top of this document and [`OFFLINE_STORAGE.md`](./OFFLINE_STORAGE.md)).
 
 - **GOAL:** an explicit offline/unreachable-server screen and reconnect behavior, showing no cached user content.
 - **NON_GOALS:** offline reading, caching of API data.
@@ -599,6 +603,8 @@ DEPLOY_AUTHORIZED=NO
 PR #96's API retry correction is a functional main change, not a PWA deployment. The PWA-03A2 sequence was active in production at the PR #95 baseline (historical snapshot; current production evidence is recorded in §17). D1 (manifest ID), D2 (manifest theme/background policy), and D3 (maskable icon art) remain product decisions; this architecture document authorizes no implementation, merge or deployment.
 
 ## 17. Current implementation at the audited commit (2026-11-06)
+
+> Record of 2026-11-06. Today: offline article and image storage shipped in #369 (see [`OFFLINE_STORAGE.md`](./OFFLINE_STORAGE.md)), and the root `Caddyfile` now sets a CSP and the security headers (see the `Caddyfile`).
 
 LAST_USER_VALIDATED_PRODUCTION_SHA=fbbd2357caaa2d9d4a0a6b4cf3ed1bc2e8f71063
 PRODUCTION_EVIDENCE=USER_REPORTED_AND_RECEIPT_VERIFIED

@@ -12,7 +12,7 @@ Rules for both systems
   rejects with code `UNAVAILABLE`. Bad arguments reject with `INVALID_ARGUMENT`.
 - Native code talks only HTTPS. It refuses redirects to another origin and never sends a credential
   to one.
-- All visible native text is English and says nothing about the time of day ("Stories to catch up
+- All visible native text ships in English and Portuguese (`en-US`/`pt-BR`, like the web app) and says nothing about the time of day ("Stories to catch up
   on", never "Good morning"). Dark appearance is the first one to design; light must work too.
 - Story titles are never cut with an ellipsis. Where a title does not fit, show fewer stories or use
   a smaller supported text style; as a last resort in a fixed-size widget pick a family/layout with
