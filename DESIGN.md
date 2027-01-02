@@ -491,7 +491,8 @@ drop-down from 408 px up [owner, 2026-12-26].
 
 The same holds for the Sources table [lead, 2026-12-29]: in a page up to 640 px wide the search and
 the buttons take lines of their own and each source is a row with its name, folder, last check and
-actions, with targets of 44 px by touch. The address is left to "Edit".
+actions, with targets of 44 px by touch. The address is left to "Edit". The page of the desktop
+dialog stays wider than that, with room for a scrollbar.
 
 A choice of appearance is shown, not only named [lead, 2026-12-25]: the list layouts are small
 pictures in the theme's greys (never the accent, a source's colour or a real story), each with its name

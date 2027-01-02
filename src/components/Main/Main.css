@@ -9,7 +9,7 @@
 
 .settings-modal {
   top: 5%;
-  width: min(980px, calc(100vw - 80px));
+  width: min(980px, calc(100vw - 48px));
   overflow: hidden;
 }
 

@@ -95,8 +95,10 @@
   column-gap: var(--settings-fold-gap, 0px);
 }
 
+/* The page keeps room for the table of sources: its rows turn into cards at 640px, and a scrollbar
+   takes 15px of it. */
 .settings-compact--dialog {
-  grid-template-columns: clamp(238px, calc(100% - 674px), 280px) minmax(0, 1fr);
+  grid-template-columns: clamp(238px, calc(100% - 694px), 280px) minmax(0, 1fr);
 }
 
 .settings-compact--two-pane .settings-compact-pane--page {
