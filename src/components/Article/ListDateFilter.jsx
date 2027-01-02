@@ -108,23 +108,9 @@ const DateFilter = ({
     >
       <DatePicker
         popupVisible={calendarVisible}
-        // Arco's DatePicker declares only the six vertical positions, but it forwards `position`
-        // to its Trigger, which also takes "left" — the rail hangs the picker to the left.
-        position={
-          /** @type {"bl" | "bottom" | "br" | "tl" | "top" | "tr"} */ (
-            /** @type {unknown} */ (position)
-          )
-        }
         showNowBtn={false}
         triggerElement={calendarTrigger()}
         triggerProps={popupProps}
-        // getListDatePickerValue answers null for ranges with no single day; Arco's CalendarValue
-        // type omits null, but the picker treats it as "no day chosen" at runtime.
-        value={
-          /** @type {import("@arco-design/web-react/es/DatePicker/interface").CalendarValue} */ (
-            getListDatePickerValue(filterDate)
-          )
-        }
         extra={
           <div className="calendar-actions">
             <div aria-label={selectRangeLabel} className="calendar-ranges" role="group">
@@ -145,6 +131,20 @@ const DateFilter = ({
               {polyglot.t("search.clear_date")}
             </Button>
           </div>
+        }
+        // Arco's DatePicker declares only the six vertical positions, but it forwards `position`
+        // to its Trigger, which also takes "left" — the rail hangs the picker to the left.
+        position={
+          /** @type {"bl" | "bottom" | "br" | "tl" | "top" | "tr"} */ (
+            /** @type {unknown} */ (position)
+          )
+        }
+        // getListDatePickerValue answers null for ranges with no single day; Arco's CalendarValue
+        // type omits null, but the picker treats it as "no day chosen" at runtime.
+        value={
+          /** @type {import("@arco-design/web-react/es/DatePicker/interface").CalendarValue} */ (
+            getListDatePickerValue(filterDate)
+          )
         }
         onChange={setFilterDate}
         onVisibleChange={setCalendarVisible}
