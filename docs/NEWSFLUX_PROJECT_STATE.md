@@ -102,7 +102,7 @@ The open PR inventory also contains Story research PRs #134–#140, all Draft an
 
 ## Historical snapshot (audited GitHub main `fbbd2357caaa2d9d4a0a6b4cf3ed1bc2e8f71063`, post-PR #183, 2026-11-06)
 
-> Record of 2026-11-06. Today: the draggable floating Mark All control was removed in PR #501 (Mark All is in the list's More menu on phones), and the interface ships in `en-US` and `pt-BR` (#477/#482), following the browser or device language until changed — see [DESIGN.md](../../DESIGN.md) WORDS-01.
+> Record of 2026-11-06. Today: the draggable floating Mark All control was removed in PR #501 (Mark All is in the list's More menu on phones), and the interface ships in `en-US` and `pt-BR` (#477/#482), following the browser or device language until changed — see WORDS-01 in the [roadmap](NEWSFLUX_ROADMAP.md).
 
 **Historical record:** reconciled 2026-11-06 against `fbbd2357caaa2d9d4a0a6b4cf3ed1bc2e8f71063` as the post-PR #183 snapshot. The statements below describe that date only; the current operational state is above. Earlier snapshots below this section are also historical.
 
@@ -183,7 +183,7 @@ Earlier history (PRs #1 to #129) is summarized in the historical sections below.
 ### Engineering and QA state (post-QA stabilization and bug fixes)
 
 - **Tests:** 624 source tests + 206 script tests = 830 total pass on Node 22 and Node 24 (pnpm test). The 206 figure is the script-suite subtotal, not the full total. Tests use node:test.
-- **CI:** `.github/workflows/quality.yaml`, `.github/workflows/e2e.yaml`, and `.github/workflows/linter.yaml` are active and passing. The deploy and maintenance workflows that were gated on the upstream repository's name never ran in this fork and were removed on 2027-01-02.
+- **CI:** `.github/workflows/quality.yaml`, `.github/workflows/e2e.yaml`, and `.github/workflows/linter.yaml` run on every pull request. The deploy and maintenance workflows that were gated on the upstream repository's name never ran in this fork and were removed on 2027-01-02.
 - **knip:** pnpm knip:check passes with 44 accepted findings, 0 new and 0 stale.
 - **Upstream review:** current/reviewed upstream head `6ceca12bd4221ad811b469d1cd7179c408f646d9`; integrated frontier remains `3b2b08fb6036ef94f92a757ac6f3df889be8515c`. The 20-commit audit classifies 3 INTEGRATE, 1 ADAPT, 2 SKIP and 14 HOLD; no sync PR is required now. Dependency maintenance is not considered complete or authorized as a batch.
 - **Current order:** visual evolution was priority 1 and its closing pass is done (`DESIGN-CLOSE-00` to `-02`, 2026-12-23; results in the roadmap), except the physical validation (`DESIGN-CLOSE-03`); selective upstream integration is priority 2; deferred roadmap tracks are priority 3.
@@ -372,11 +372,11 @@ DEPLOY_AUTHORIZED=NO
 
 ### PR #118–#120 disposition
 
-| PR   | Status                    | Merge SHA                                  | Scope and runtime consequence                                                                                                                                                                                 |
-| ---- | ------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| #118 | Merged documentation      | `27ace63bf524304fe28b9fffb61e3da049c5a6a8` | Canonical documentation reconciliation only; no application runtime change.                                                                                                                                   |
-| #119 | Merged upstream INTEGRATE | `aed1459f2546fd987718723ab11293793a7afa13` | a workflow file since removed on 2027-01-02 (never ran in this fork); uses `GITHUB_REPOSITORY` in the failure-report comment path; no deployment required.                                                    |
-| #120 | Merged upstream ADAPT     | `4c91f25f0ac92c9806f31ea7b766d28d22eb0d28` | a workflow file since removed on 2027-01-02 (never ran in this fork); preserves cache reads, narrows authorized cache exports and preserves fatal build/push failures and provenance; no deployment required. |
+| PR   | Status                    | Merge SHA                                  | Scope and runtime consequence                                                                                                                                                  |
+| ---- | ------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| #118 | Merged documentation      | `27ace63bf524304fe28b9fffb61e3da049c5a6a8` | Canonical documentation reconciliation only; no application runtime change.                                                                                                    |
+| #119 | Merged upstream INTEGRATE | `aed1459f2546fd987718723ab11293793a7afa13` | `.github/workflows/font-update-auto-merge.yml`; uses `GITHUB_REPOSITORY` in the failure-report comment path; no deployment required.                                           |
+| #120 | Merged upstream ADAPT     | `4c91f25f0ac92c9806f31ea7b766d28d22eb0d28` | `.github/workflows/deploy-docker.yml`; preserves cache reads, narrows authorized cache exports and preserves fatal build/push failures and provenance; no deployment required. |
 
 The deployed application remains at PR #114's exact SHA. Main is ahead only through the documentation and GitHub workflow merges listed above; this is a literal SHA mismatch, not an application runtime delta. A deployment to “catch up” with #118, #119 or #120 is not required and was not performed.
 
@@ -404,7 +404,7 @@ The formal audit reviewed 13 commits from `3b2b08fb6036ef94f92a757ac6f3df889be85
 
 ### Separate Docker publishing identity finding
 
-`DOCKER_PUBLISHING_IDENTITY_01` is `BACKLOG_HOLD` / `HOLD_ARCHITECTURE_AUDIT_REQUIRED`. Nine workflows gated on the upstream repository's name never ran in this fork and were removed on 2027-01-02, together with the root compose file that started the upstream image; `dependabot-auto-merge.yml` keeps its guard because `.github/scripts/retry-dependabot-release-age.sh` retries its runs, so publishing remains disabled for `jfsdias/NewsFlux`. A future bounded architecture audit must decide whether a GitHub/Docker Hub publishing pipeline is wanted given production's self-hosted exact-SHA local-image model. Do not enable publishing, change repository guards or destination, add credentials, or alter release topology without that decision.
+`DOCKER_PUBLISHING_IDENTITY_01` is `BACKLOG_HOLD` / `HOLD_ARCHITECTURE_AUDIT_REQUIRED`. Nine workflows gated on the upstream repository's name never ran in this fork and were removed on 2027-01-02, together with the root compose file that started the upstream image; `dependabot-auto-merge.yml` stays: its first job checks Dependabot's pull requests here, and the two that comment and merge are still gated on the upstream name and never run, so publishing remains disabled for `jfsdias/NewsFlux`. A future bounded architecture audit must decide whether a GitHub/Docker Hub publishing pipeline is wanted given production's self-hosted exact-SHA local-image model. Do not enable publishing, change repository guards or destination, add credentials, or alter release topology without that decision.
 
 #### Historical next-track decision matrix (post-PR #129)
 

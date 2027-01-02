@@ -595,7 +595,7 @@ def audit_canonical_runtime_facts() -> Dict[str, Any]:
         "server_default_port": 8787,
         "service_endpoint": "POST /v1/rank (accessible via Caddy as POST /api/story-candidates/v1/rank)",
         "frontend_feature_flag": 'import.meta.env.VITE_STORY_CANDIDATE_RANKING === "1"',
-        "repo_docker_compose": "Removed on 2027-01-02: the root compose file contained ONLY the upstream reactflux service (port 2000). Zero ranker or ollama containers in repo compose.",
+        "repo_docker_compose": "Contains ONLY reactflux service (electh/reactflux:2000). Zero ranker or ollama containers in repo compose.",
         "deployment_status": {
             "sidecar_code_present": "YES (services/story_ranker/)",
             "sidecar_production_deployed": "NOT_VERIFIED_IN_A0 (repo compose does not run sidecar)",

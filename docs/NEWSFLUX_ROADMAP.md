@@ -1095,7 +1095,7 @@ The existing `markAllReadJumpToNext` behavior remains intentional. `MARK-ALL-UND
 
 ## 9. Historical test debt and incidental findings (2026-10-22 snapshot; current dispositions are in Section 19)
 
-> Record of 2026-10-22. Today: the short-article wording is in the phone apps' prompts too ([`SummaryText.swift`](../../native/ios/App/Shared/SummaryText.swift) and the Android `SummaryText.kt`); highlights and notes sync opt-in across devices (#651/#652, [CHOICES_SYNC.md](./CHOICES_SYNC.md)) and Highlights can stand in the bars (#660).
+> Record of 2026-10-22. Today: the short-article wording is in the phone apps' prompts too ([`SummaryText.swift`](../native/ios/App/Shared/SummaryText.swift) and the Android `SummaryText.kt`); highlights and notes sync opt-in across devices (#651/#652, [CHOICES_SYNC.md](./CHOICES_SYNC.md)) and Highlights can stand in the bars (#660).
 
 - `HARNESS-UNDO-ID-01` was resolved by test-maintenance PR #36 (feature head `ef90eb733dbc6a26c0b85bcf33a9a866569a92b7`, merge `b65f6f88b0c27f049723714a5338527ffc92fa1a`); its focused list regression passed 29/29.
 - `HARNESS-CODEBLOCK-SSR-01` is no longer open: PR #38 reports `CODEBLOCK_SSR_GATE=PASS` within the full Node suite on both main and candidate.
@@ -2144,7 +2144,7 @@ Production remains `bf1f911f0e2d405dbf84a04414a04cc0bc6530c9` (`newsflux-local:b
 
 ### Docker publishing identity — separate architecture backlog
 
-`DOCKER_PUBLISHING_IDENTITY_01` is `BACKLOG_HOLD` (`HOLD_ARCHITECTURE_AUDIT_REQUIRED`). Nine workflows gated on the upstream repository's name never ran in this fork and were removed on 2027-01-02, together with the root compose file that started the upstream image; `dependabot-auto-merge.yml` keeps its guard because `.github/scripts/retry-dependabot-release-age.sh` retries its runs. Publishing remains blocked for `jfsdias/NewsFlux`. A separate decision must establish whether NewsFlux wants GitHub/Docker Hub publishing given its self-hosted exact-SHA local-image production model. Do not enable publishing, change guards or destination, add credentials, or alter topology in this roadmap reconciliation.
+`DOCKER_PUBLISHING_IDENTITY_01` is `BACKLOG_HOLD` (`HOLD_ARCHITECTURE_AUDIT_REQUIRED`). Nine workflows gated on the upstream repository's name never ran in this fork and were removed on 2027-01-02, together with the root compose file that started the upstream image; `dependabot-auto-merge.yml` stays: its first job checks Dependabot's pull requests here, and the two that comment and merge are still gated on the upstream name and never run. Publishing remains blocked for `jfsdias/NewsFlux`. A separate decision must establish whether NewsFlux wants GitHub/Docker Hub publishing given its self-hosted exact-SHA local-image production model. Do not enable publishing, change guards or destination, add credentials, or alter topology in this roadmap reconciliation.
 
 ### Next-track decision matrix recorded on 2026-10-24
 

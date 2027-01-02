@@ -10,7 +10,7 @@ attribution are preserved (see [LICENSE](LICENSE)).
 - A Home with Highlights and Latest. Saved stories can inform source and folder affinity for the
   secondary lists; the lead story stays freshness-driven.
 - A focused reader, and Column, Card, List and Editorial list layouts. Editorial is the default
-  layout; the theme is dark-first and follows the system appearance until changed.
+  layout; the theme is designed for dark first and follows the system appearance until changed.
 - The interface in English and Portuguese (`en-US` and `pt-BR`), following the browser or device
   language until one is chosen.
 - iPhone and Galaxy Fold apps (version 1.5.23) that wrap the same web app, with home-screen widgets
