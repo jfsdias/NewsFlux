@@ -16,6 +16,7 @@ from services.story_ranker.core import (
     AFFINITY_TITLE_MAX_CHARS, NEAR_DUP_WINDOW_HOURS, AffinityValidationError, RankingStopped,
     _affinity_id, _norm, _validate_vectors, score_both,
 )
+from services.story_ranker.follow import Week
 
 WEEK = 7 * 86400  # Keep recent coverage, including stories already read.
 FUTURE = 86400  # Tolerate a publisher's clock being a day ahead.
@@ -241,12 +242,17 @@ class SameStoryIndex:
         finally:
             gate.release_idle()
 
+    def _refusal(self, user_id):
+        if self._owner is None:
+            return {"available": False, "reason_code": "INDEX_STARTING"}
+        if self._owner != user_id:
+            return {"available": False, "reason_code": "OTHER_ACCOUNT"}
+        return None
+
     def answer(self, user_id, ids):
         with self._lock:
-            if self._owner is None:
-                return {"available": False, "reason_code": "INDEX_STARTING"}
-            if self._owner != user_id:
-                return {"available": False, "reason_code": "OTHER_ACCOUNT"}
+            if refusal := self._refusal(user_id):
+                return refusal
             requested = [self._stories[i] for i in ids if i in self._stories]
             pending = [s.row["id"] for s in requested if not s.done]
             complete = bool(self._reload_at) and not self.pending
@@ -266,3 +272,18 @@ class SameStoryIndex:
                 "near": near, "others": others}
         return {"available": True, "complete": complete, "stories": stories, "pending": pending,
                 "persistent_state": False}
+
+    def follow(self, user_id, ids):
+        """What came after each of these stories. One that left the week is absent from the answer."""
+        with self._lock:
+            if refusal := self._refusal(user_id):
+                return refusal
+            complete = bool(self._reload_at) and not self.pending
+            firsts = [self._stories[i] for i in ids if i in self._stories]
+            stories = list(self._stories.values()) if firsts else []
+            links = {s.slot: s.links for s in stories}
+        # Titles, vectors and link buffers are immutable once published, so the week is read outside the lock.
+        week = Week(stories, lambda slot: LINK.iter_unpack(links[slot]))
+        return {"available": True, "complete": complete, "persistent_state": False, "stories": {
+            str(first.row["id"]): {"chapters": [{k: row[k] for k in ("id", "feed_id", "published_at", "title")}
+                                                for row in week.chapters(first)]} for first in firsts}}
