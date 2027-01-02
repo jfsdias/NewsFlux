@@ -333,8 +333,10 @@ const AddFeedModal = () => {
     setSelectedDiscoveryUrl,
   } = useFeedDiscoveryPrompt()
   const [feedForm] = Form.useForm()
-  const feedUrlInputRef = useRef(null)
-  const discoveryTriggerRef = useRef(null)
+  const feedUrlInputRef = useRef(
+    /** @type {import("@arco-design/web-react/es/Input").RefInputType | null} */ (null),
+  )
+  const discoveryTriggerRef = useRef(/** @type {HTMLElement | null} */ (null))
   const discoveryRequestIdRef = useRef(0)
 
   const { refreshFeedData } = useAppData()
@@ -358,10 +360,7 @@ const AddFeedModal = () => {
   const topicLabels = { brazil: "brazil", tech: "tech", science: "science", economy: "economy" }
   const languageLabels = { pt: "portuguese", en: "english" }
 
-  const handleAfterOpen = () =>
-    /** @type {import("@arco-design/web-react/es/Input").RefInputType | null} */ (
-      feedUrlInputRef.current
-    )?.focus()
+  const handleAfterOpen = () => feedUrlInputRef.current?.focus()
   const handleAddFeed = async (url, categoryId, isFullText) => {
     setFeedModalLoading(true)
     const id = "add-feed-loading"
@@ -407,7 +406,7 @@ const AddFeedModal = () => {
       return
     }
 
-    ;/** @type {HTMLElement | null} */ (discoveryTriggerRef.current)?.focus({ preventScroll: true })
+    discoveryTriggerRef.current?.focus({ preventScroll: true })
     const requestId = ++discoveryRequestIdRef.current
     setDiscoveryLoading(true)
     try {
@@ -423,9 +422,7 @@ const AddFeedModal = () => {
           if (requestId !== discoveryRequestIdRef.current) {
             return null
           }
-          ;/** @type {HTMLElement | null} */ (discoveryTriggerRef.current)?.focus({
-            preventScroll: true,
-          })
+          discoveryTriggerRef.current?.focus({ preventScroll: true })
           return resolveDiscoveryCandidate(candidates)
         },
         subscribe: handleAddFeed,

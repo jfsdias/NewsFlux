@@ -127,14 +127,13 @@ export const restoreDrawerFocus = ({
       return
     }
 
-    const targetElement = resolveCurrentDrawerFocusTarget(invoker, {
-      headerTriggerRef,
-      documentRef,
-    })
+    // What can take the focus is an HTMLElement; querySelector only promises an Element.
+    const targetElement = /** @type {HTMLElement | null} */ (
+      resolveCurrentDrawerFocusTarget(invoker, { headerTriggerRef, documentRef })
+    )
 
     if (targetElement) {
-      // The candidates are focusable HTMLElements; querySelector types them as plain Element.
-      ;/** @type {HTMLElement} */ (targetElement).focus({ preventScroll: true })
+      targetElement.focus({ preventScroll: true })
       const doc = documentRef || globalThis.document
       if (doc?.activeElement === targetElement) {
         onFocusSuccess?.(targetElement)
@@ -239,11 +238,12 @@ export const handoffRouteFocus = ({
       return
     }
 
-    const targetElement = resolveDestinationFocusTarget({ documentRef })
+    const targetElement = /** @type {HTMLElement | null} */ (
+      resolveDestinationFocusTarget({ documentRef })
+    )
 
     if (targetElement) {
-      // The candidates are focusable HTMLElements; querySelector types them as plain Element.
-      ;/** @type {HTMLElement} */ (targetElement).focus({ preventScroll: true })
+      targetElement.focus({ preventScroll: true })
       const doc = documentRef || globalThis.document
       if (doc?.activeElement === targetElement) {
         onFocusSuccess?.(targetElement)

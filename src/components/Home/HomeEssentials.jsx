@@ -247,9 +247,9 @@ const HomeEssentials = ({ articleActivation, entries, model, personalizationNote
         visible={articlesOpen}
         afterClose={() => {
           if (!restoreArticlesFocus) {
-            ;/** @type {HTMLElement | null} */ (document.querySelector(".article-content"))?.focus({
-              preventScroll: true,
-            })
+            /** @type {HTMLElement | null} */
+            const story = document.querySelector(".article-content")
+            story?.focus({ preventScroll: true })
           }
         }}
         onClose={() => setArticlesOpen(false)}

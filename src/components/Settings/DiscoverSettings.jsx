@@ -82,12 +82,13 @@ const DiscoverSettings = () => {
       return
     }
     unblockedIndexRef.current = null
-    const buttons =
-      /** @type {HTMLElement | null} */ (blockedRef.current)?.querySelectorAll(
-        ".discover-unblock-button",
-      ) ?? []
-    const target = buttons[Math.min(index, buttons.length - 1)] ?? blockedRef.current
-    ;/** @type {HTMLElement | null} */ (target)?.focus({ preventScroll: true })
+    // The list, or the sentence in its place.
+    const list = /** @type {HTMLElement | null} */ (blockedRef.current)
+    const buttons = list?.querySelectorAll(".discover-unblock-button") ?? []
+    const target = /** @type {HTMLElement | null} */ (
+      buttons[Math.min(index, buttons.length - 1)] ?? list
+    )
+    target?.focus({ preventScroll: true })
   }, [discoverBlockedSources])
 
   const unblock = (host, index) => {
