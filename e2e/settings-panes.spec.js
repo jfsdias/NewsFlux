@@ -67,9 +67,29 @@ test("SETTINGS-PANES-704: on the upright Fold the list opens one page at a time,
   expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, ...FOLD_UPRIGHT })
   await expect(page.getByRole("tab")).toHaveCount(0)
   await expect(view).toHaveAttribute("data-settings-page", "list")
+  const groups = await dialog.locator(".settings-compact-group").evaluateAll((nodes) =>
+    nodes.map((node, index) => {
+      const heading = node.querySelector("h2")
+      const list = node.querySelector("ul")
+      const prevList = index > 0 ? nodes[index - 1].querySelector("ul") : null
+      return {
+        text: heading.textContent,
+        labelled: list.getAttribute("aria-labelledby") === heading.id,
+        transform: getComputedStyle(heading).textTransform,
+        gap: prevList
+          ? Math.round(node.getBoundingClientRect().top - prevList.getBoundingClientRect().bottom)
+          : null,
+      }
+    }),
+  )
+  expect(groups).toEqual([
+    { text: "Appearance", labelled: true, transform: "none", gap: null },
+    { text: "Reading", labelled: true, transform: "none", gap: 24 },
+    { text: "Sources and sync", labelled: true, transform: "none", gap: 24 },
+  ])
 
   await row(dialog, "appearance").tap()
-  await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+  await expect(dialog.getByRole("heading", { name: "Look and bars", level: 1 })).toBeVisible()
   await expect(row(dialog, "general")).toHaveCount(0)
   expect(await sidewaysOverflow(dialog)).toEqual([])
 
@@ -89,29 +109,31 @@ test("SETTINGS-PANES-933: on the Fold on its side the list stays beside every pa
   })
   expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, ...FOLD_SIDEWAYS })
   // The second pane is never empty.
-  await expect(dialog.getByRole("tabpanel", { name: "General", exact: true })).toBeVisible()
+  await expect(dialog.locator('[data-settings-panel-key="appearance"]')).toBeVisible()
 
-  const rows = dialog.getByRole("tab")
+  const rows = dialog.locator("nav button[data-settings-tab-key]")
   const count = await rows.count()
   expect(count).toBeGreaterThanOrEqual(8)
   for (let index = 0; index < count; index += 1) {
     const name = await rows.nth(index).textContent()
     await rows.nth(index).tap()
     await expect(dialog.getByRole("heading", { name, exact: true, level: 2 })).toBeVisible()
-    await expect(dialog.getByRole("tab", { selected: true })).toHaveText(name)
-    const panel = await dialog.getByRole("tabpanel", { name, exact: true }).boundingBox()
+    await expect(dialog.locator('button[data-settings-tab-key][aria-current="page"]')).toHaveText(
+      name,
+    )
+    const panel = await dialog.locator("[data-settings-panel-key]").boundingBox()
     const list = await rows.nth(index).boundingBox()
     expect(panel.x, name).toBeGreaterThanOrEqual(list.x + list.width)
     expect(await sidewaysOverflow(dialog), name).toEqual([])
   }
 
   // A page opens at its top, wherever the last one was left.
-  await row(dialog, "appearance").tap()
+  await row(dialog, "lists").tap()
   const scroller = dialog.locator(".settings-compact-pane--page .settings-compact-scroll")
   await scroller.evaluate((node) => (node.scrollTop = 600))
   expect(await scroller.evaluate((node) => node.scrollTop)).toBeGreaterThan(300)
   await row(dialog, "reading").tap()
-  await expect(dialog.getByRole("tabpanel", { name: "Reading & gestures" })).toBeVisible()
+  await expect(dialog.locator('[data-settings-panel-key="reading"]')).toBeVisible()
   await expect.poll(() => scroller.evaluate((node) => node.scrollTop)).toBe(0)
 
   // Nothing to step back to: Escape closes Settings at once.
@@ -124,13 +146,15 @@ test("SETTINGS-PANES-turn: turning the Fold keeps the open page, or goes to the 
   openApp,
 }) => {
   const { page, dialog, errors, view } = await openSettings(openApp, FOLD_SIDEWAYS)
-  await row(dialog, "appearance").tap()
-  await expect(view).toHaveAttribute("data-settings-page", "appearance")
+  await row(dialog, "lists").tap()
+  await expect(view).toHaveAttribute("data-settings-page", "lists")
 
   await page.setViewportSize(FOLD_UPRIGHT)
-  await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+  await expect(dialog.getByRole("heading", { name: "Lists", level: 1 })).toBeVisible()
   await page.setViewportSize(FOLD_SIDEWAYS)
-  await expect(dialog.getByRole("tab", { selected: true })).toHaveText("Appearance")
+  await expect(dialog.locator('button[data-settings-tab-key][aria-current="page"]')).toHaveText(
+    "Lists",
+  )
 
   // The page stays where it was read, with the focus on its title, not on its first control.
   const pageScroller = dialog.locator(".settings-compact-pane--page .settings-compact-scroll")
@@ -138,17 +162,17 @@ test("SETTINGS-PANES-turn: turning the Fold keeps the open page, or goes to the 
   await page.setViewportSize(FOLD_UPRIGHT)
   await row(dialog, "general").waitFor({ state: "detached" })
   await dialog.getByRole("button", { name: "Back to Settings" }).tap()
-  await row(dialog, "appearance").tap()
-  await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
+  await row(dialog, "lists").tap()
+  await expect(dialog.getByRole("heading", { name: "Lists", level: 1 })).toBeFocused()
   await pageScroller.evaluate((node) => (node.scrollTop = 500))
   await expect.poll(scrollTop).toBe(500)
   const start = await placeOf(pageScroller)
   for (let turn = 0; turn < 3; turn += 1) {
     await page.setViewportSize(FOLD_SIDEWAYS)
-    await expect(dialog.getByRole("heading", { name: "Appearance", level: 2 })).toBeFocused()
+    await expect(dialog.getByRole("heading", { name: "Lists", level: 2 })).toBeFocused()
     await expect.poll(() => placeOf(pageScroller)).toEqual(start)
     await page.setViewportSize(FOLD_UPRIGHT)
-    await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
+    await expect(dialog.getByRole("heading", { name: "Lists", level: 1 })).toBeFocused()
     await expect.poll(() => placeOf(pageScroller)).toEqual(start)
   }
 
@@ -165,16 +189,16 @@ test("SETTINGS-PANES-turn: turning the Fold keeps the open page, or goes to the 
   for (const size of [{ width: 475, height: 751 }, FOLD_UPRIGHT]) {
     for (const scroll of [intoPicker, toEnd]) {
       await page.setViewportSize(size)
-      await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+      await expect(dialog.getByRole("heading", { name: "Lists", level: 1 })).toBeVisible()
       await scroll()
       await page.waitForTimeout(100)
       const before = await scrollTop()
       for (let turn = 0; turn < 2; turn += 1) {
         await page.setViewportSize(FOLD_SIDEWAYS)
-        await expect(dialog.getByRole("heading", { name: "Appearance", level: 2 })).toBeVisible()
+        await expect(dialog.getByRole("heading", { name: "Lists", level: 2 })).toBeVisible()
         await page.waitForTimeout(100)
         await page.setViewportSize(size)
-        await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+        await expect(dialog.getByRole("heading", { name: "Lists", level: 1 })).toBeVisible()
         await expect
           .poll(async () => Math.abs((await scrollTop()) - before), `${size.width} ${scroll.name}`)
           .toBeLessThanOrEqual(2)
@@ -191,27 +215,33 @@ test("SETTINGS-PANES-turn: turning the Fold keeps the open page, or goes to the 
   await expect(dialog.getByRole("heading", { name: "Reading & gestures", level: 1 })).toBeVisible()
   await expect(dialog.locator("input:focus")).toHaveValue("half typed")
   await page.setViewportSize(FOLD_SIDEWAYS)
-  await expect(dialog.getByRole("tab", { selected: true })).toHaveText("Reading & gestures")
+  await expect(dialog.locator('button[data-settings-tab-key][aria-current="page"]')).toHaveText(
+    "Reading & gestures",
+  )
   await expect(dialog.locator("input:focus")).toHaveValue("half typed")
 
   // The table of sources is only for wide windows; the upright one has the Sources page.
   await row(dialog, "feeds").tap()
-  await expect(dialog.getByRole("tabpanel", { name: "Sources", exact: true })).toBeVisible()
+  await expect(dialog.locator('[data-settings-panel-key="feeds"]')).toBeVisible()
   await page.setViewportSize(FOLD_UPRIGHT)
   await expect(view).toHaveAttribute("data-settings-page", "list")
 
   // Never chosen, the first category is only what the second pane shows: upright starts on the list.
   await page.setViewportSize(FOLD_SIDEWAYS)
-  await expect(dialog.getByRole("tab", { selected: true })).toHaveText("General")
+  await expect(dialog.locator('button[data-settings-tab-key][aria-current="page"]')).toHaveText(
+    "Look and bars",
+  )
   await page.setViewportSize(FOLD_UPRIGHT)
   await expect(view).toHaveAttribute("data-settings-page", "list")
 
-  // A tablet turns across the desktop width: the dialog's tabs open the same page, both ways.
+  // A tablet turns across the desktop width: the dialog uses the same grouped list, both ways.
   await row(dialog, "appearance").tap()
   await page.setViewportSize(TABLET_SIDEWAYS)
-  await expect(dialog.locator(".custom-tabs")).toBeVisible()
-  await expect(dialog.getByRole("tab", { selected: true })).toHaveText("Appearance")
-  await dialog.getByRole("tab", { name: "Folders" }).tap()
+  await expect(dialog.locator(".settings-compact--dialog")).toBeVisible()
+  await expect(dialog.locator('button[data-settings-tab-key][aria-current="page"]')).toHaveText(
+    "Look and bars",
+  )
+  await row(dialog, "categories").tap()
   await page.setViewportSize(TABLET_UPRIGHT)
   await expect(view).toHaveAttribute("data-settings-page", "categories")
   expect(errors).toEqual([])
@@ -231,7 +261,7 @@ test("SETTINGS-PANES-search: a result opens beside the results, which stay", asy
 
   await search.fill("black")
   await result("Pure black").tap()
-  await expect(dialog.getByRole("heading", { name: "Appearance", level: 2 })).toBeVisible()
+  await expect(dialog.getByRole("heading", { name: "Look and bars", level: 2 })).toBeVisible()
   await expect(control("Pure black")).toBeFocused()
   await expect(search).toHaveValue("black")
 
@@ -241,7 +271,9 @@ test("SETTINGS-PANES-search: a result opens beside the results, which stay", asy
   await expect(control("Compact sidebar groups")).toBeFocused()
 
   await dialog.getByRole("button", { name: "Clear settings search" }).tap()
-  await expect(dialog.getByRole("tab", { selected: true })).toHaveText("Appearance")
+  await expect(dialog.locator('button[data-settings-tab-key][aria-current="page"]')).toHaveText(
+    "Look and bars",
+  )
   expect(errors).toEqual([])
 })
 
@@ -249,7 +281,7 @@ test("SETTINGS-PANES-layouts: the list layouts are pictures, two by two or in a 
   openApp,
 }) => {
   const { page, dialog, errors } = await openSettings(openApp, { width: 475, height: 751 })
-  await row(dialog, "appearance").tap()
+  await row(dialog, "lists").tap()
   const group = dialog.getByRole("group", { name: "Story list layout" })
   const radios = group.getByRole("radio")
   await expect(radios).toHaveCount(4)
@@ -311,8 +343,8 @@ test("SETTINGS-PANES-insets: both panes keep clear of the clock, the camera and 
   await row(dialog, "appearance").tap()
 
   const close = await dialog.getByRole("button", { name: "Close Settings" }).boundingBox()
-  const title = await dialog.getByRole("heading", { name: "Appearance", level: 2 }).boundingBox()
-  const first = await row(dialog, "general").boundingBox()
+  const title = await dialog.getByRole("heading", { name: "Look and bars", level: 2 }).boundingBox()
+  const first = await row(dialog, "appearance").boundingBox()
   const panel = await dialog.locator(".setting-section-items").first().boundingBox()
   expect(close.y).toBeGreaterThanOrEqual(insets.top)
   expect(close.x).toBeGreaterThanOrEqual(insets.left)
@@ -330,7 +362,7 @@ test("SETTINGS-PANES-insets: both panes keep clear of the clock, the camera and 
   const small = { width: 812, height: 375 }
   await page.setViewportSize(small)
   await dialog.getByRole("button", { name: "Back to Settings" }).tap()
-  for (const part of [dialog.locator(".settings-compact-search"), row(dialog, "general")]) {
+  for (const part of [dialog.locator(".settings-compact-search"), row(dialog, "appearance")]) {
     const box = await part.boundingBox()
     expect(box.x).toBeGreaterThanOrEqual(insets.left)
     expect(box.x + box.width).toBeLessThanOrEqual(small.width - insets.right)
@@ -352,7 +384,7 @@ test("SETTINGS-PANES-half-open: a Fold held as a book gives each page its own pa
   })
   await page.goto("/settings")
   const dialog = page.getByRole("dialog", { name: "Settings" })
-  await expect(dialog.getByRole("tabpanel", { name: "General", exact: true })).toBeVisible()
+  await expect(dialog.locator('[data-settings-panel-key="appearance"]')).toBeVisible()
   await expect
     .poll(() => dialog.evaluate((node) => Math.round(node.getBoundingClientRect().width)))
     .toBe(size.width)
@@ -360,7 +392,7 @@ test("SETTINGS-PANES-half-open: a Fold held as a book gives each page its own pa
     await row(dialog, key).tap()
     await expect(dialog.locator(`[data-settings-panel-key="${key}"]`)).toBeVisible()
     const list = await row(dialog, key).boundingBox()
-    const panel = await dialog.getByRole("tabpanel").boundingBox()
+    const panel = await dialog.locator(`[data-settings-panel-key="${key}"]`).boundingBox()
     expect(list.x + list.width, key).toBeLessThanOrEqual(300)
     expect(panel.x, key).toBeGreaterThanOrEqual(316)
     expect(await sidewaysOverflow(dialog), key).toEqual([])

@@ -694,9 +694,9 @@ test.describe("IMMERSIVE coach mark", () => {
     await expect(page.locator(".article-title")).toContainText("A fern survey")
     await expect(coach(page)).toHaveCount(0)
 
-    // Settings › Appearance replays it; Skip closes it.
+    // Settings › Story page replays it; Skip closes it.
     await page.goto("/settings")
-    await page.locator('[data-settings-tab-key="appearance"]').click()
+    await page.locator('[data-settings-tab-key="story"]').click()
     await page.getByTestId("setting-reader-tour").click()
     await page.keyboard.press("Escape")
     await fetch(`${mock.url}/v1/entries`, {
@@ -826,7 +826,7 @@ test("IMMERSIVE-8: turning the setting off restores the classic reader", async (
   await expect(rail(page)).toBeVisible()
 
   await page.goto("/settings")
-  await page.locator('[data-settings-tab-key="appearance"]').click()
+  await page.locator('[data-settings-tab-key="story"]').click()
   const toggle = page.getByRole("switch", { name: "Immersive reader" })
   await expect(toggle).toHaveAttribute("aria-checked", "true")
   await toggle.click()

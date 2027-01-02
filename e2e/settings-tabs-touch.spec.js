@@ -22,17 +22,18 @@ test("SETTINGS-TABS-TOUCH-1: every settings tab is whole, in view and at least 4
   })
   for (const { width, height } of SCREENS) {
     await page.setViewportSize({ width, height })
-    await expect(page.getByRole("tab", { name: "General", exact: true })).toBeVisible()
+    await expect(page.locator('[data-settings-tab-key="general"]')).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     // The dialog's open animation settles before anything is measured.
     await page.waitForTimeout(550)
     const problems = await page.locator(".settings-modal").evaluate((modal) => {
       const found = []
       const sheet = modal.getBoundingClientRect()
-      const tabs = [...modal.querySelectorAll('[role="tab"]')]
+      const tabs = [...modal.querySelectorAll("nav [data-settings-tab-key]")]
       for (const tab of tabs) {
+        tab.scrollIntoView({ block: "nearest" })
         const box = tab.getBoundingClientRect()
-        const title = tab.querySelector(".custom-tab-title")
+        const title = tab.querySelector(".settings-compact-nav-label")
         const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
         if (box.width < 44 || box.height < 44) {
           found.push(`${tab.textContent}: ${box.width}x${box.height}`)
@@ -44,7 +45,7 @@ test("SETTINGS-TABS-TOUCH-1: every settings tab is whole, in view and at least 4
           found.push(`${tab.textContent}: cut`)
         }
       }
-      const search = modal.querySelector(".settings-search-field").getBoundingClientRect()
+      const search = modal.querySelector(".settings-compact-search").getBoundingClientRect()
       const close = modal.querySelector(".arco-modal-close-icon").getBoundingClientRect()
       if (search.right > close.left && search.top < close.bottom) {
         found.push("Close overlaps the search field")
@@ -53,10 +54,9 @@ test("SETTINGS-TABS-TOUCH-1: every settings tab is whole, in view and at least 4
     })
     expect(problems.found, `${width}x${height}`).toEqual([])
     expect(problems.count).toBeGreaterThanOrEqual(5)
-    await expect(page.locator(".arco-tabs-left-icon, .arco-tabs-right-icon")).toHaveCount(0)
   }
 
-  const last = page.getByRole("tab").last()
+  const last = page.locator("nav [data-settings-tab-key]").last()
   await last.tap()
-  await expect(last).toHaveAttribute("aria-selected", "true")
+  await expect(last).toHaveAttribute("aria-current", "page")
 })

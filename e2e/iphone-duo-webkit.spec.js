@@ -556,19 +556,20 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
       await page.getByTestId("medium-nav-settings").tap()
       const sheet = page.locator(".settings-modal")
       await expect(sheet).toBeVisible()
-      await expect(sheet.getByRole("tab", { name: /General/ })).toBeVisible()
+      await expect(sheet.locator('[data-settings-tab-key="general"]')).toBeVisible()
       const box = await settledBoxOf(sheet)
       expect([box.left, box.right]).toEqual([0, BOOK.width])
       // The categories fill the left page and the open one the right page, whichever it is.
-      const rows = sheet.getByRole("tab")
+      const rows = sheet.locator("nav button[data-settings-tab-key]")
       const count = await rows.count()
       expect(count).toBeGreaterThanOrEqual(6)
       for (let index = 0; index < count; index += 1) {
         const row = rows.nth(index)
         const name = await row.textContent()
         await row.tap()
-        const panel = sheet.getByRole("tabpanel", { name, exact: true })
+        const panel = sheet.locator("[data-settings-panel-key]")
         await expect(panel).toBeVisible()
+        await expect(sheet.getByRole("heading", { name, exact: true, level: 2 })).toBeVisible()
         const listBox = await boxOf(row)
         const pageBox = await boxOf(panel)
         expect(listBox.right, name).toBeLessThanOrEqual(467)
@@ -605,7 +606,7 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
         )
         expect(indented, name).toEqual([])
       }
-      await sheet.getByRole("tab", { name: "Appearance", exact: true }).tap()
+      await sheet.locator('[data-settings-tab-key="appearance"]').tap()
       const colours = await sheet
         .locator(".theme-color-swatch")
         .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().top)))
@@ -853,7 +854,7 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     await openAll()
     const length = await page.evaluate(() => history.length)
     await openSheet()
-    await sheet.getByRole("tab", { name: /Sources/ }).tap()
+    await sheet.locator('[data-settings-tab-key="feeds"]').tap()
     const source = sheet.locator('a[href^="/feed/"]').first()
     await source.scrollIntoViewIfNeeded()
     const sourcePath = await source.getAttribute("href")
@@ -930,7 +931,7 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     // Home, All, then a source followed from Settings › Sources (it takes the sheet's place).
     await openAll()
     await openSheet("/all")
-    await sheet.getByRole("tab", { name: /Sources/ }).tap()
+    await sheet.locator('[data-settings-tab-key="feeds"]').tap()
     await firstSource().scrollIntoViewIfNeeded()
     const sourcePath = await firstSource().getAttribute("href")
     await firstSource().tap()
@@ -940,7 +941,7 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     // On the source's page, Settings › Sources › the same source: the sheet closes, the page stays
     // and the history is as it was before the sheet opened.
     await openSheet(sourcePath)
-    await sheet.getByRole("tab", { name: /Sources/ }).tap()
+    await sheet.locator('[data-settings-tab-key="feeds"]').tap()
     await firstSource().scrollIntoViewIfNeeded()
     expect(await firstSource().getAttribute("href")).toBe(sourcePath)
     await firstSource().tap()
@@ -972,7 +973,7 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     // Home, All, a source followed from Settings › Sources, then Settings again on its page.
     await openAll()
     await openSheet("/all")
-    await sheet.getByRole("tab", { name: /Sources/ }).tap()
+    await sheet.locator('[data-settings-tab-key="feeds"]').tap()
     await firstSource().scrollIntoViewIfNeeded()
     const sourcePath = await firstSource().getAttribute("href")
     await firstSource().tap()
@@ -982,7 +983,7 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
 
     // Settings › Sources › delete the source on show: the app replaces its page with Home. The
     // sheet stays open over Home, with no entry of its own (the entry it had is Home's now).
-    await sheet.getByRole("tab", { name: /Sources/ }).tap()
+    await sheet.locator('[data-settings-tab-key="feeds"]').tap()
     const more = sheet.locator(".feed-more-action:visible").first()
     if (await more.count()) {
       await more.click()
@@ -1096,7 +1097,8 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     await page.getByTestId("medium-nav-settings").tap()
     const sheet = page.locator(".settings-modal")
     await expect(sheet).toBeVisible()
-    await expect(sheet.getByRole("tab", { name: /General/ })).toBeVisible()
+    await sheet.locator('[data-settings-tab-key="general"]').tap()
+    await expect(sheet.locator('[data-settings-panel-key="general"]')).toBeVisible()
     await settledBoxOf(sheet)
 
     // Import, Export and Logout.

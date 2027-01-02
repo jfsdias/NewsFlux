@@ -22,8 +22,9 @@ const CONTROLS = [
 // Controls that were too small once: a page that shows none of its own would pass unseen.
 const KNOWN = {
   "/discover": ["Brazil", "World"],
-  "Settings, appearance": ["Show again"],
-  "Settings, reading": ["Choose folders", "Show the tour again"],
+  "Settings, story": ["Show again"],
+  "Settings, lists": ["Choose folders"],
+  "Settings, reading": ["Show the tour again"],
 }
 
 /* eslint-disable unicorn/consistent-function-scoping -- the whole function runs inside the page. */

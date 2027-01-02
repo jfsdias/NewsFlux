@@ -225,7 +225,7 @@ test("ON-DEVICE-1: the Summary engine and language choices persist, with the set
       // loaded yet would pass with zero tabs even in a build with AI.
       await expect(dialog).toBeVisible()
       await expect(page.locator('[data-settings-tab-key="general"]')).toBeVisible()
-      await page.getByRole("tab", { name: "Reading & gestures", exact: true }).click()
+      await page.locator('[data-settings-tab-key="reading"]').click()
       await expect(page.locator('[data-settings-panel-key="reading"]')).toBeVisible()
       await expect(aiSummariesTab).toHaveCount(0)
       await expect(setting).toHaveCount(0)

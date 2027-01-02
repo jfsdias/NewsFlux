@@ -212,7 +212,7 @@ test.describe("NF-MUTE mute a source or a word", () => {
     const { page } = await openApp({ path: "/all", ...DUO_OPEN })
     await page.getByTestId("medium-navigation-rail").getByRole("button", { name: "Settings" }).tap()
     const settings = page.getByRole("dialog")
-    await settings.getByRole("tab", { name: "Reading & gestures", exact: true }).tap()
+    await settings.locator('[data-settings-tab-key="reading"]').tap()
     const input = settings.getByRole("textbox", { name: "Word or phrase" })
     await input.fill("zeppelin")
     const preview = settings.locator(".mute-preview").getByRole("status")

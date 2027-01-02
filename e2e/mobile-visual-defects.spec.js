@@ -55,13 +55,8 @@ const openSettings = async (page, { compact }) => {
   await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible()
 }
 
-const openSettingsCategory = async (page, { compact }, { key, tabName }) => {
-  // Compact Settings is a list of categories; from 820px up the list stays beside the page, as tabs.
-  await (
-    compact
-      ? page.locator(`[data-settings-tab-key="${key}"]`)
-      : page.getByRole("tab", { name: tabName, exact: true })
-  ).click()
+const openSettingsCategory = async (page, _options, { key }) => {
+  await page.locator(`[data-settings-tab-key="${key}"]`).click()
   await expect(page.locator(`[data-settings-panel-key="${key}"]`)).toBeVisible()
 }
 
@@ -78,7 +73,6 @@ const READING_GESTURES_OFF_TOGGLES = [
   "Jump to next unread after marking all as read",
   "Open original when clicking stories",
   "Auto-save full text",
-  "Keep LLM verdicts as training candidates",
 ]
 
 test.describe("NF-VISUAL off-state switches", () => {

@@ -27,7 +27,7 @@ const openSettings = async (page, tab) => {
   const dialog = page.getByRole("dialog")
   await expect(dialog).toBeVisible()
   if (tab) {
-    await dialog.getByRole("tab", { name: tab, exact: true }).click()
+    await dialog.getByRole("button", { name: tab, exact: true }).click()
   }
   return dialog
 }
@@ -49,16 +49,12 @@ const routeUnhealthyFeeds = (page, mockUrl) =>
 test("AUDIT-SET-S1: the wide Settings scroller fades out and the last row scrolls clear of the edge", async ({
   openApp,
 }) => {
-  // The dialog with tabs starts at the desktop width; under it Settings fills the window.
+  // The desktop dialog uses the same grouped list beside the page; Lists scrolls at 768px height.
   const { page } = await openApp({ path: "/settings", width: 1024, height: 768 })
-  await page.getByRole("tab", { name: "Appearance", exact: true }).click()
+  await page.getByRole("button", { name: "Lists", exact: true }).click()
   const result = await page.evaluate(async () => {
-    const root = document.querySelector(".settings-tabs-scroll")
-    const scroller = [root, ...root.querySelectorAll("*")].find((node) => {
-      const { overflowY } = getComputedStyle(node)
-      return ["auto", "scroll"].includes(overflowY) && node.scrollHeight > node.clientHeight
-    })
-    scroller.scrollTop = scroller.scrollHeight
+    const root = document.querySelector(".settings-compact-pane--page .settings-compact-scroll")
+    root.scrollTop = root.scrollHeight
     await new Promise((resolve) => requestAnimationFrame(resolve))
     const rows = [...root.querySelectorAll(".setting-row")]
     return {
@@ -73,10 +69,10 @@ test("AUDIT-SET-S1: the wide Settings scroller fades out and the last row scroll
 test("AUDIT-SET-S2: Settings selects fit their value and the title column keeps 120px", async ({
   openApp,
 }) => {
-  // Every Appearance select starts on its longest label ("System theme", "Editorial", "Thumbnail",
-  // "Blurred", "Warm night", "LXGW WenKai Screen" - 140px of text -, "Relaxed", "Center"), so the
-  // measurement needs no popup: a value wider than its select would show as truncated. The old
-  // 130px select could not hold the 140px font name; the new width must.
+  // Every Story page / Lists / Look and bars select starts on its longest label ("System theme",
+  // "Editorial", "Thumbnail", "Blurred", "Warm night", "LXGW WenKai Screen" - 140px of text -,
+  // "Relaxed", "Center"), so the measurement needs no popup: a value wider than its select would
+  // show as truncated. The old 130px select could not hold the 140px font name; the new width must.
   const { page } = await openApp({
     path: "/",
     ...WIDE,
@@ -91,12 +87,12 @@ test("AUDIT-SET-S2: Settings selects fit their value and the title column keeps 
       titleAlignment: "center",
     },
   })
-  const dialog = await openSettings(page, "Appearance")
+  const dialog = await openSettings(page, "Story page")
   const values = await dialog
     .locator(".setting-control .arco-select-view-value")
     .evaluateAll((nodes) => nodes.map((node) => node.textContent))
   expect(values).toContain("LXGW WenKai Screen")
-  expect(values.length).toBeGreaterThanOrEqual(7)
+  expect(values.length).toBeGreaterThanOrEqual(5)
   // The font name needs more than the old 130px select width, so truncation here means a regression.
   const fontTextWidth = await dialog
     .locator(".setting-control .arco-select-view-value", { hasText: "LXGW WenKai Screen" })
@@ -139,7 +135,7 @@ test("AUDIT-SET-S2: Settings selects fit their value and the title column keeps 
   await page.evaluate(() => (document.documentElement.style.fontSize = ""))
   for (const width of [475, 466]) {
     await page.setViewportSize({ width, height: 700 })
-    await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+    await expect(dialog.getByRole("heading", { name: "Story page", level: 1 })).toBeVisible()
     const cut = await dialog
       .locator(".setting-control .arco-select-view-value")
       .evaluateAll((nodes) =>
@@ -156,7 +152,7 @@ for (const scheme of SCHEMES) {
     openApp,
   }) => {
     const { page } = await openApp({ path: "/", ...WIDE, settings: { themeMode: scheme } })
-    const dialog = await openSettings(page, "Reading & gestures")
+    const dialog = await openSettings(page, "Lists")
     const stepper = dialog.locator(".arco-input-number-mode-button").first()
     await expect(stepper).toBeVisible()
     const borders = await stepper.evaluate((node) => {
