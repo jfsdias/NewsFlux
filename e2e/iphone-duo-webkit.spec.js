@@ -46,7 +46,13 @@ const MIN_TARGET = 44
 // on every load of this app (N2 of the diagnosis): benign (the observers settle on the next frame)
 // and WebKit's alone. Only these WebKit scenarios drop it, and only that exact message.
 const WEBKIT_RESIZE_OBSERVER_LOOP = "ResizeObserver loop completed with undelivered notifications."
-const pageErrors = (errors) => errors.filter((message) => message !== WEBKIT_RESIZE_OBSERVER_LOOP)
+// It also reports a request cut short by a navigation as an access control failure. Here the app and
+// its API share one origin, where no such failure exists, and the scenarios open one page after another.
+const WEBKIT_CUT_REQUEST = /^\/localhost:\d+\/api\/\S+ due to access control checks\.$/u
+const pageErrors = (errors) =>
+  errors.filter(
+    (message) => message !== WEBKIT_RESIZE_OBSERVER_LOOP && !WEBKIT_CUT_REQUEST.test(message),
+  )
 
 const reader = (page) => page.locator(".article-container")
 const entryColumn = (page) => page.locator(".entry-col")
