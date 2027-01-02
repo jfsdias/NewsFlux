@@ -23,3 +23,48 @@ updates:
       day: friday
       time: "18:00"
       timezone: Asia/Shanghai
+
+  # The Python libraries and the base images of the services that ship. Same rhythm as the npm part.
+  # Dependabot does not write .lock files: a bump of their .txt needs the lock made again, by the
+  # command at its top.
+  - package-ecosystem: pip
+    directories:
+      - /services/article_intel_summary
+      - /services/news_mcp
+      - /services/story_ranker
+      - /services/web_push
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 1
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+
+  - package-ecosystem: docker
+    directories:
+      - /services/article_intel_summary
+      - /services/discover_headlines
+      - /services/news_mcp
+      - /services/reading_signals
+      - /services/story_ranker
+      - /services/web_push
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 1
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch

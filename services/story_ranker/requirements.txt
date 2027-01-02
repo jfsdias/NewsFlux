@@ -1,10 +1,13 @@
-# Pinned canonical Linux CPU runtime dependencies for STORY01 candidate ranking
-# Note: torch==2.14.1+cpu is installed explicitly in services/story_ranker/Dockerfile
-# from https://download.pytorch.org/whl/cpu before installing this file.
-sentence-transformers==5.4.1
-transformers==5.20.2
+# Direct pins of the STORY01 candidate-ranking inference stack (Python 3.12, linux x86_64).
+# torch==2.14.1+cpu is the CPU-only wheel from https://download.pytorch.org/whl/cpu; it is
+# hash-locked together with every transitive dependency in requirements.lock, which the
+# Dockerfile installs with --require-hashes. Regenerate the lock with the command at the top
+# of requirements.lock.
+torch==2.14.1+cpu
+sentence-transformers==5.6.0
+transformers==5.25.0
 tokenizers==0.23.3
-huggingface-hub==2.3.0
+huggingface-hub==2.4.0
 safetensors==0.8.0
 numpy==2.5.4
 scipy==1.18.1

@@ -22,3 +22,7 @@ services/<package>/tests -p 'test_*.py'`).
 - Services must not import from `ops/`, `research/`, `tests/aux/` or `archive/`.
 - Operator tooling that deploys or audits these services lives in `ops/deploy/`, not here. A service
   may name an `ops/` path in documentation or in a frozen contract string, never in an import.
+- Every requirements file of a package that ships (a folder with a `Dockerfile`) is audited weekly
+  by the `audit-python` job of `.github/workflows/library-audit.yaml`, and
+  `scripts/quality-workflow.test.js` fails when one is missing from that job. A hash-locked file
+  (like `story_ranker/requirements.lock`) is installed with `--require-hashes`.

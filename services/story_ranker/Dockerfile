@@ -18,9 +18,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY services/story_ranker/requirements.txt /tmp/story-ranker-requirements.txt
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 'torch==2.14.1+cpu' && \
-    pip install --no-cache-dir -r /tmp/story-ranker-requirements.txt
+# One hashed install: requirements.lock pins torch==2.14.1+cpu (CPU-only wheel from the PyTorch
+# CPU index) and every transitive dependency for linux x86_64, so --require-hashes keeps the
+# CUDA-linked wheels out even with the extra index enabled.
+COPY services/story_ranker/requirements.lock /tmp/story-ranker-requirements.lock
+RUN pip install --no-cache-dir --only-binary=:all: --require-hashes \
+      --extra-index-url https://download.pytorch.org/whl/cpu \
+      -r /tmp/story-ranker-requirements.lock
 
 # Only what the service imports: auth (with its pinned HTTP client) and the ranker. No other service, tests or ops code.
 COPY services/__init__.py /app/services/__init__.py
