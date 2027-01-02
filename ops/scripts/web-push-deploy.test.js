@@ -348,7 +348,10 @@ test("web-push handles failed rollback, pre-swap failure, AUTO_ROLLBACK=0, same 
     writeFileSync(fx.baseEnv.FAKE_RUNNING, `${OLD_IMAGE}\n`)
     const res = fx.run("deploy", { FAKE_UNHEALTHY_IMAGE: IMAGE, FAKE_MISSING_IMAGE: OLD_IMAGE })
     assert.equal(res.status, 1)
-    assert.match(res.stdout, /AUTO_ROLLBACK=FAILED/u)
+    assert.match(
+      res.stdout,
+      /AUTO_ROLLBACK=RUNNING\nAUTO_ROLLBACK=FAILED\nAUTO_ROLLBACK_CODE=PREVIOUS_IMAGE_MISSING\n/u,
+    )
     assert.match(res.stdout, /^ROLLBACK=sudo -E APPROVED_SHA=/mu)
     assert.match(res.stdout, /GATE=BLOCKED STEP=DEPLOY CODE=HEALTH_FAILED/u)
   }
@@ -385,6 +388,17 @@ test("web-push handles failed rollback, pre-swap failure, AUTO_ROLLBACK=0, same 
     assert.match(res.stdout, /AUTO_ROLLBACK=NOT_POSSIBLE/u)
     assert.match(res.stdout, /GATE=BLOCKED STEP=DEPLOY CODE=HEALTH_FAILED/u)
     assert.doesNotMatch(res.stdout, /^ROLLBACK=/mu)
+    assert.equal(readFileSync(fx.baseEnv.FAKE_RUNNING, "utf8").trim(), IMAGE)
+  }
+  // The same image again never goes back to an older version by itself: that is one command away
+  {
+    const fx = setupWebPushFixture(t)
+    writeFileSync(fx.baseEnv.FAKE_RUNNING, `${OLD_IMAGE}\n`)
+    assert.equal(fx.run("deploy").status, 0)
+    const res = fx.run("deploy", { FAKE_HEALTH: "unhealthy" })
+    assert.equal(res.status, 1)
+    assert.match(res.stdout, /AUTO_ROLLBACK=NOT_POSSIBLE/u)
+    assert.match(res.stdout, /^ROLLBACK=sudo -E APPROVED_SHA=/mu)
     assert.equal(readFileSync(fx.baseEnv.FAKE_RUNNING, "utf8").trim(), IMAGE)
   }
   // 5. Nothing ran before -> stops & removes container, clears CURRENT

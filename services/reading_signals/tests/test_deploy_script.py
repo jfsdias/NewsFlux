@@ -342,7 +342,7 @@ class DeployScriptTests(SidecarIPCases, unittest.TestCase):
         Path(self.env["FAKE_RUNNING"]).write_text(old_image + "\n")
         code, out = self.run_script("apply", FAKE_UNHEALTHY_IMAGE=IMAGE, FAKE_MISSING_IMAGE=old_image)
         self.assertEqual(code, 1, out)
-        self.assertIn("AUTO_ROLLBACK=FAILED\n", out)
+        self.assertIn("AUTO_ROLLBACK=RUNNING\nAUTO_ROLLBACK=FAILED\nAUTO_ROLLBACK_CODE=PREVIOUS_IMAGE_MISSING\n", out)
         self.assertIsNotNone(re.search(r"^ROLLBACK=sudo -E APPROVED_SHA=", out, re.M), out)
         self.assertIn("GATE=BLOCKED STEP=APPLY CODE=HEALTH_unhealthy\n", out)
         self.assertLess(out.index("AUTO_ROLLBACK=FAILED"), out.index("GATE=BLOCKED"))
@@ -377,6 +377,15 @@ class DeployScriptTests(SidecarIPCases, unittest.TestCase):
         self.assertIn("AUTO_ROLLBACK=NOT_POSSIBLE\n", out)
         self.assertIn("GATE=BLOCKED STEP=APPLY CODE=HEALTH_unhealthy\n", out)
         self.assertIsNone(re.search(r"^ROLLBACK=", out, re.M), out)
+        self.assertEqual(Path(self.env["FAKE_RUNNING"]).read_text().strip(), IMAGE)
+
+    def test_reapplying_same_image_never_goes_back_to_an_older_version(self):
+        Path(self.env["FAKE_RUNNING"]).write_text("sha256:" + "cd" * 32 + "\n")
+        self.assertEqual(self.run_script("apply")[0], 0)
+        code, out = self.run_script("apply", FAKE_HEALTH="unhealthy")
+        self.assertEqual(code, 1, out)
+        self.assertIn("AUTO_ROLLBACK=NOT_POSSIBLE\n", out)
+        self.assertRegex(out, r"(?m)^ROLLBACK=sudo -E APPROVED_SHA=")
         self.assertEqual(Path(self.env["FAKE_RUNNING"]).read_text().strip(), IMAGE)
 
     def test_unhealthy_first_apply_removes_container_and_clears_current(self):

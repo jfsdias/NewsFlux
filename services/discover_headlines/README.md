@@ -18,4 +18,6 @@ from clients), `DISCOVER_PORT` (8796) and `DISCOVER_CACHE_TTL_SECONDS` (1800).
 Tests: `python -m unittest discover -s services/discover_headlines/tests -p 'test_*.py'`. They never contact
 the upstream; every fixture is invented. Deploy: `ops/deploy/discover/deploy.sh`.
 
-`/healthz` reports only this sidecar's own readiness (never `news.google.com` or Miniflux), so an external outage cannot make an automatic rollback undo a good version. If `deploy.sh apply` fails after touching the container (except `PROTECTED_CONTAINER_CHANGED`), it saves the last 200 log lines to `<release dir>/failed-container.log` (0600) and runs `rollback` automatically (leaving a re-applied same image running; `AUTO_ROLLBACK=0` keeps the failed container in place).
+`/healthz` speaks only of this sidecar, never of `news.google.com` or Miniflux. Keep it so: a failed health check undoes the deploy.
+
+If `deploy.sh apply` fails once it has replaced the container, the former version comes back by itself (`AUTO_ROLLBACK=PASS`) and the apply still ends in failure. That includes the one real fetch from `news.google.com` it makes after health, so a deploy during an outage there is undone too. The last 200 log lines of the failed container stay in `<release dir>/failed-container.log`. The version that was already running is never removed (`AUTO_ROLLBACK=NOT_POSSIBLE`), a change in the protected containers is left for a person, and `AUTO_ROLLBACK=0` keeps the failed container.

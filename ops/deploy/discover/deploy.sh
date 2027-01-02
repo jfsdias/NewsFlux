@@ -168,7 +168,7 @@ remove_sidecar() { # only ever the managed sidecar
 }
 
 start_sidecar() { # gate image -> the sidecar runs that image with this release's settings
-  local network rc=0
+  local network
   local -a ip_args=()
   [[ "$SIDECAR_IP" == dynamic ]] || ip_args=(--ip "$SIDECAR_IP")
   remove_sidecar || return $?
@@ -221,7 +221,7 @@ do_rollback() {
 }
 
 fail_after_touch() {
-  local step="$1" code="$2" rollback_rc=0
+  local step="$1" code="$2" rollback_rc=0 rollback_output=""
   local log_file="$RELEASE_DIR/failed-container.log"
   docker logs --tail 200 "$CONTAINER" >"$log_file" 2>&1 || true
   chmod 0600 "$log_file" 2>/dev/null || true
@@ -230,12 +230,15 @@ fail_after_touch() {
     echo "$ROLLBACK_HINT"
     die "$step" "$code"
   fi
-  if [[ "$PREVIOUS_IMAGE" == "$IMAGE_ID" || ( "$RUNNING_BEFORE" == "$IMAGE_ID" && ( "$PREVIOUS_IMAGE" == none || -z "$PREVIOUS_IMAGE" ) ) ]]; then
+  if [[ "$RUNNING_BEFORE" == "$IMAGE_ID" ]]; then
+    # This very version was running: it stays, and going further back is for the owner to decide.
     gate AUTO_ROLLBACK NOT_POSSIBLE
+    [[ "${PREVIOUS_IMAGE:-none}" == none || "$PREVIOUS_IMAGE" == "$IMAGE_ID" ]] || echo "$ROLLBACK_HINT"
     die "$step" "$code"
   fi
+  gate AUTO_ROLLBACK RUNNING # it can take minutes: nobody should interrupt it
   set +e
-  ( set -e; do_rollback ) >/dev/null 2>&1
+  rollback_output="$(set -e; do_rollback 2>&1)"
   rollback_rc=$?
   set -e
   if [[ "$rollback_rc" -eq 0 ]]; then
@@ -243,6 +246,7 @@ fail_after_touch() {
   else
     rm -f "$STATE_ROOT/CURRENT"
     gate AUTO_ROLLBACK FAILED
+    gate AUTO_ROLLBACK_CODE "$(sed -n 's/^\(.* \)\{0,1\}CODE=\([A-Za-z0-9_]*\)$/\2/p' <<<"$rollback_output" | tail -n 1)"
     echo "$ROLLBACK_HINT"
   fi
   die "$step" "$code"
