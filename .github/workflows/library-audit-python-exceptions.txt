@@ -1,0 +1,7 @@
+# Exceptions to the Python half of the weekly library audit (the audit-python job of
+# .github/workflows/library-audit.yaml). One exception per line:
+#   <advisory id> <reason> <review-by date>
+# for example:
+#   GHSA-xxxx-xxxx-xxxx Not reachable in the shipped image: no code path imports it. 2027-04-01
+# The advisory id (first field) is passed to pip-audit as --ignore-vuln; the rest of the line
+# is for the humans who review the exception. Every line must carry a date so exceptions expire.

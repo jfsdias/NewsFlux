@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
 
 import { parse } from "yaml"
@@ -16,6 +16,15 @@ import validatePackageScripts from "./package-script-contract.js"
 const WORKFLOW_PATH = new URL("../.github/workflows/quality.yaml", import.meta.url)
 const E2E_WORKFLOW_PATH = new URL("../.github/workflows/e2e.yaml", import.meta.url)
 const LIBRARY_AUDIT_PATH = new URL("../.github/workflows/library-audit.yaml", import.meta.url)
+const LIBRARY_AUDIT_TOOL_PATH = new URL(
+  "../.github/workflows/library-audit-python-requirements.txt",
+  import.meta.url,
+)
+const LIBRARY_AUDIT_EXCEPTIONS_PATH = new URL(
+  "../.github/workflows/library-audit-python-exceptions.txt",
+  import.meta.url,
+)
+const SERVICES_PATH = new URL("../services/", import.meta.url)
 const PACKAGE_PATH = new URL("../package.json", import.meta.url)
 const PINNED_ACTION = /^[\w.-]+\/[\w.-]+@[\da-f]{40}$/
 const SUPPORTED_NODE_VERSIONS = ["22", "24"]
@@ -508,19 +517,112 @@ for (const [file, read] of WORKFLOW_FILES) {
   })
 }
 
-test("the weekly library audit is read-only, pinned and fails on a serious notice", () => {
+const readLibraryAudit = () => {
+  assert.ok(existsSync(LIBRARY_AUDIT_PATH), ".github/workflows/library-audit.yaml must exist")
   const source = readFileSync(LIBRARY_AUDIT_PATH, "utf8")
-  const workflow = parse(source)
-  const job = workflow.jobs.audit
+  return { source, workflow: parse(source) }
+}
+
+// Every requirements file of a service that ships, i.e. of a folder under services/ that has a
+// Dockerfile. The audit-python job must list each of them.
+const REQUIREMENTS_FILE_NAME = /^requirements[^/]*\.(txt|lock)$/
+const isPinLine = (line) => /^[a-zA-Z0-9_.-]+==/.test(line)
+const shippedRequirementsFiles = () => {
+  const files = []
+  for (const entry of readdirSync(SERVICES_PATH, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue
+    }
+    const dir = new URL(`../services/${entry.name}/`, import.meta.url)
+    if (!existsSync(new URL("Dockerfile", dir))) {
+      continue
+    }
+    for (const name of readdirSync(dir)) {
+      if (REQUIREMENTS_FILE_NAME.test(name)) {
+        files.push(`services/${entry.name}/${name}`)
+      }
+    }
+  }
+  return files.toSorted()
+}
+
+test("the weekly library audit is read-only, pinned and fails on a serious notice in both halves", () => {
+  const { source, workflow } = readLibraryAudit()
+  const npmJob = workflow.jobs.audit
+  const pythonJob = workflow.jobs["audit-python"]
 
   assert.equal(workflow.on.schedule.length, 1)
   assert.ok(workflow.on.pull_request.paths.includes("pnpm-lock.yaml"))
+  assert.ok(workflow.on.pull_request.paths.includes("services/**/requirements*.txt"))
   assert.deepEqual(workflow.permissions, { contents: "read" })
-  assert.equal(job.permissions, undefined)
-  assert.ok([job, ...stepsOf(job)].every((node) => node.if === undefined))
   assert.doesNotMatch(source, /secrets\.|continue-on-error|\|\| true/)
-  assert.deepEqual(runCommands(job), ["pnpm audit --prod --audit-level high"])
-  for (const step of stepsOf(job).filter((step) => step.uses)) {
-    assert.match(step.uses, PINNED_ACTION)
+  for (const job of [npmJob, pythonJob]) {
+    assert.equal(job.permissions, undefined)
+    assert.ok([job, ...stepsOf(job)].every((node) => node.if === undefined))
+    for (const step of stepsOf(job).filter((step) => step.uses)) {
+      assert.match(step.uses, PINNED_ACTION)
+    }
+  }
+  // The npm half is unchanged: one command that fails on a high or critical notice.
+  assert.deepEqual(runCommands(npmJob), ["pnpm audit --prod --audit-level high"])
+  // The Python half audits each requirements file of a shipping service with the pinned tool.
+  assert.ok(pythonJob, "library-audit.yaml must have an audit-python job")
+  assert.deepEqual(runCommands(pythonJob), [
+    "python -m pip install --disable-pip-version-check --require-hashes --requirement .github/workflows/library-audit-python-requirements.txt",
+    [
+      "ignore_args=()",
+      "while IFS= read -r line; do",
+      "  case \"$line\" in ''|'#'*) continue ;; esac",
+      '  ignore_args+=(--ignore-vuln "${line%% *}")',
+      "done < .github/workflows/library-audit-python-exceptions.txt",
+      "index_args=()",
+      'if [ -n "${{ matrix.extra-index-url }}" ]; then',
+      '  index_args+=(--extra-index-url "${{ matrix.extra-index-url }}")',
+      "fi",
+      'python -m pip_audit --progress-spinner off --requirement "${{ matrix.file }}" "${index_args[@]}" "${ignore_args[@]}"',
+    ].join("\n"),
+  ])
+})
+
+test("the Python half of the weekly audit lists every requirements file of a shipping service", () => {
+  const { workflow } = readLibraryAudit()
+  const job = workflow.jobs["audit-python"]
+
+  assert.ok(job, "library-audit.yaml must have an audit-python job")
+  assert.equal(job.strategy["fail-fast"], false, "one flawed file must not cancel the others")
+  const audited = job.strategy.matrix.include.map((entry) => entry.file).toSorted()
+  assert.deepEqual(audited, shippedRequirementsFiles())
+})
+
+test("the Python audit tool is hash-pinned and its exceptions carry an id, a reason and a date", () => {
+  const toolLines = readFileSync(LIBRARY_AUDIT_TOOL_PATH, "utf8").split("\n")
+  const pins = toolLines.filter((line) => isPinLine(line))
+
+  assert.ok(
+    pins.some((line) => line.startsWith("pip-audit==")),
+    "pip-audit itself must be pinned",
+  )
+  for (const [index, pin] of pins.entries()) {
+    const next = pins[index + 1]
+    const block = toolLines.slice(
+      toolLines.indexOf(pin) + 1,
+      next === undefined ? undefined : toolLines.indexOf(next),
+    )
+    assert.ok(
+      block.some((line) => line.includes("--hash=sha256:")),
+      `${pin} must carry at least one --hash=sha256: line`,
+    )
+  }
+
+  const exceptions = readFileSync(LIBRARY_AUDIT_EXCEPTIONS_PATH, "utf8")
+  for (const line of exceptions.split("\n")) {
+    if (!line || line.startsWith("#")) {
+      continue
+    }
+    assert.match(
+      line,
+      /^(GHSA|CVE|PYSEC)-\S+ .+ \d{4}-\d{2}-\d{2}$/,
+      `an exception is one line with the advisory id, the reason and a date: ${line}`,
+    )
   }
 })

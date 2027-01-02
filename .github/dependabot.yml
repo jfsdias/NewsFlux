@@ -23,3 +23,166 @@ updates:
       day: friday
       time: "18:00"
       timezone: Asia/Shanghai
+
+  # The Python dependencies of every service that ships (a folder with a Dockerfile and a
+  # requirements file). Same cadence, cooldown and grouping as the npm part above.
+  - package-ecosystem: pip
+    directory: /services/article_intel_summary
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 1
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+
+  - package-ecosystem: pip
+    directory: /services/news_mcp
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 1
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+
+  - package-ecosystem: pip
+    directory: /services/story_ranker
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 1
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+
+  - package-ecosystem: pip
+    directory: /services/web_push
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 1
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+
+  # The base images of every service that ships (a folder with a Dockerfile).
+  - package-ecosystem: docker
+    directory: /services/article_intel_summary
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 1
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+
+  - package-ecosystem: docker
+    directory: /services/discover_headlines
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 1
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+
+  - package-ecosystem: docker
+    directory: /services/news_mcp
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 1
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+
+  - package-ecosystem: docker
+    directory: /services/reading_signals
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 1
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+
+  - package-ecosystem: docker
+    directory: /services/story_ranker
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 1
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+
+  - package-ecosystem: docker
+    directory: /services/web_push
+    schedule:
+      interval: weekly
+      day: friday
+      time: "18:00"
+      timezone: Asia/Shanghai
+    cooldown:
+      default-days: 1
+    groups:
+      patch-updates:
+        patterns:
+          - "*"
+        update-types:
+          - patch

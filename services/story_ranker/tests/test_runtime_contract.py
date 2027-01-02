@@ -343,12 +343,14 @@ class StoryRankerRuntimeContractTests(unittest.TestCase):
             self.assertEqual(max_rerank_delta, 0.0)
 
     def test_cpu_image_rebuild_reproducibility_contract(self):
-        """STATIC_RUNTIME_CONTRACT_GATE: static inspection of Dockerfile and requirements.txt
-        exact version pins (does not claim REAL_CONTAINER_REBUILD_REPRODUCIBILITY).
+        """STATIC_RUNTIME_CONTRACT_GATE: static inspection of Dockerfile, requirements.txt and
+        requirements.lock exact pins (does not claim REAL_CONTAINER_REBUILD_REPRODUCIBILITY).
         """
         service_dir = Path(__file__).resolve().parent.parent
         dockerfile_text = (service_dir / "Dockerfile").read_text(encoding="utf-8")
         requirements_text = (service_dir / "requirements.txt").read_text(encoding="utf-8")
+        lock_path = service_dir / "requirements.lock"
+        lock_text = lock_path.read_text(encoding="utf-8")
 
         # 1. Base image must be digest-pinned
         self.assertRegex(
@@ -368,32 +370,35 @@ class StoryRankerRuntimeContractTests(unittest.TestCase):
         ):
             self.assertIn(required_env, dockerfile_text)
 
-        # 3. Dockerfile must install torch==2.14.1+cpu from official PyTorch CPU index
-        #    before installing requirements.txt, without global --extra-index-url
-        self.assertNotIn("--extra-index-url", dockerfile_text)
-        torch_cpu_cmd = (
-            "pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 'torch==2.14.1+cpu'"
+        # 3. Dockerfile must install one hash-locked file that pins the CPU-only torch wheel
+        #    (torch==2.14.1+cpu comes from the PyTorch CPU index; --require-hashes keeps the
+        #    CUDA-linked PyPI wheels out even with the extra index enabled)
+        dockerfile_flat = dockerfile_text.replace("\\\n", " ").replace("\n", " ")
+        dockerfile_flat = " ".join(dockerfile_flat.split())
+        lock_install_cmd = (
+            "pip install --no-cache-dir --only-binary=:all: --require-hashes "
+            f"--extra-index-url {PYTORCH_CPU_INDEX_URL} "
+            "-r /tmp/story-ranker-requirements.lock"
         )
-        req_install_cmd = "pip install --no-cache-dir -r /tmp/story-ranker-requirements.txt"
-        self.assertIn(torch_cpu_cmd, dockerfile_text)
-        self.assertIn(req_install_cmd, dockerfile_text)
-        self.assertLess(
-            dockerfile_text.index(torch_cpu_cmd),
-            dockerfile_text.index(req_install_cmd),
+        self.assertIn(
+            "COPY services/story_ranker/requirements.lock /tmp/story-ranker-requirements.lock",
+            dockerfile_flat,
         )
+        self.assertIn(lock_install_cmd, dockerfile_flat)
+        self.assertNotIn("requirements.txt", dockerfile_text)
 
         # 4. Dockerfile must verify CPU-only torch & write/verify snapshot manifest at build time
         self.assertIn("verify_cpu_only_torch_runtime", dockerfile_text)
         self.assertIn("write_reranker_snapshot_manifest", dockerfile_text)
         self.assertIn("verify_offline_reranker_snapshot", dockerfile_text)
 
-        # 5. requirements.txt must NOT contain generic torch and must preserve exact == pins
+        # 5. requirements.txt must pin the direct dependencies exactly, torch included
         req_lines = [
             line.strip()
             for line in requirements_text.splitlines()
             if line.strip() and not line.strip().startswith("#")
         ]
-        self.assertEqual(len(req_lines), 8)
+        self.assertEqual(len(req_lines), 9)
         pinned_packages = {}
         for line in req_lines:
             self.assertNotIn(">=", line)
@@ -402,18 +407,36 @@ class StoryRankerRuntimeContractTests(unittest.TestCase):
             name, version = line.split("==", 1)
             pinned_packages[name.strip().lower()] = version.strip()
 
-        self.assertNotIn("torch", pinned_packages)
         expected_versions = {
-            "sentence-transformers": "5.4.1",
-            "transformers": "5.20.2",
+            "torch": CANONICAL_TORCH_CPU_VERSION,
+            "sentence-transformers": "5.6.0",
+            "transformers": "5.25.0",
             "tokenizers": "0.23.3",
-            "huggingface-hub": "2.3.0",
+            "huggingface-hub": "2.4.0",
             "safetensors": "0.8.0",
             "numpy": "2.5.4",
             "scipy": "1.18.1",
             "scikit-learn": "1.9.1",
         }
         self.assertEqual(pinned_packages, expected_versions)
+
+        # 6. requirements.lock must hash-lock every direct pin, torch's CPU wheel included
+        lock_pins = {}
+        current = None
+        for line in lock_text.splitlines():
+            if line.startswith("#") or not line.strip():
+                continue
+            if not line.startswith((" ", "\t")):
+                name, _, rest = line.partition("==")
+                current = name.strip().lower()
+                lock_pins[current] = {"version": rest.split("\\")[0].strip(), "hashes": 0}
+            elif "--hash=sha256:" in line and current is not None:
+                lock_pins[current]["hashes"] += 1
+        for name, version in expected_versions.items():
+            self.assertIn(name, lock_pins, f"{name} must be hash-locked")
+            self.assertEqual(lock_pins[name]["version"], version)
+            self.assertGreater(lock_pins[name]["hashes"], 0, f"{name} must carry hashes")
+        self.assertIn(CANONICAL_TORCH_CPU_VERSION, lock_pins["torch"]["version"])
 
 
 if __name__ == "__main__":
