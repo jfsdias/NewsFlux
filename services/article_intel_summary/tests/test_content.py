@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import unittest
+from pathlib import Path
 
+from services.article_intel_auth.auth import AuthorizedEntry
 from services.article_intel_summary.content import ContentSnapshotResolver
 
 from services.article_intel_summary.tests.support import ENTRY_ID, SHORT_HTML, SYNTHETIC_HTML, USER_ID, make_snapshot
+
+FIXTURE_PATH = Path(__file__).with_name("snapshot_paragraphs_fixture.json")
 
 
 class ContentSnapshotTests(unittest.TestCase):
@@ -55,6 +61,28 @@ class ContentSnapshotTests(unittest.TestCase):
 
         self.assertFalse(snapshot.is_sufficient)
         self.assertIn("limit", snapshot.reason)
+
+    def test_shared_paragraph_fixture_matches_paragraphs_and_fingerprints(self) -> None:
+        cases = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+        resolver = ContentSnapshotResolver()
+
+        self.assertGreaterEqual(len(cases), 10)
+        for case in cases:
+            with self.subTest(case=case["name"]):
+                entry = AuthorizedEntry(
+                    entry_id=case["entry_id"],
+                    feed_id=33,
+                    user_id=case["user_id"],
+                    title=case["title"],
+                    content_html=case["content_html"],
+                    content_sha256=hashlib.sha256(case["content_html"].encode("utf-8")).hexdigest(),
+                )
+                snapshot = resolver.resolve(entry)
+                self.assertEqual(
+                    [{"id": p.id, "text": p.text} for p in snapshot.paragraphs],
+                    case["paragraphs"],
+                )
+                self.assertEqual(snapshot.content_fingerprint, case["content_fingerprint"])
 
 
 if __name__ == "__main__":

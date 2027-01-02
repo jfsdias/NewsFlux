@@ -786,6 +786,7 @@
     "model_unavailable_error": "O modelo selecionado não está disponível ou não está autorizado agora. Escolha outro modelo em Ajustes → IA e resumos → Inteligência de textos. Nenhum outro modelo foi usado.",
     "provenance_line": "Escrito por %{model}, por meio do seu servidor",
     "provenance_line_unnamed": "Escrito por meio do seu servidor",
+    "jump_to_paragraph": "Ir para esta parte da notícia: %{point}",
     "section_facts": "Fatos e números",
     "section_implications": "Implicações",
     "section_limitations": "Limitações e questões em aberto",

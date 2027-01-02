@@ -1,10 +1,44 @@
-import { SECTION_RESPONSE_FIELDS } from "@/utils/article-intelligence-profile"
+import { IconRight } from "@arco-design/web-react/icon"
+import { useEffect, useState } from "react"
 
-const PointList = ({ points }) => (
+import { SECTION_RESPONSE_FIELDS } from "@/utils/article-intelligence-profile"
+import {
+  doesSummaryMatchStory,
+  findArticleParagraphElement,
+  loadStorySummarySnapshot,
+  peekCachedStorySummarySnapshot,
+} from "@/utils/summary-paragraphs"
+
+const PointList = ({ onJumpToParagraph, points, polyglot, resolveTarget }) => (
   <ul>
-    {points.map((point, index) => (
-      <li key={`${point.paragraph_ids.join("-")}-${index}`}>{point.text}</li>
-    ))}
+    {points.map((point, index) => {
+      const paragraphId = point?.paragraph_ids?.[0]
+      if (!onJumpToParagraph || !resolveTarget(paragraphId)) {
+        return <li key={`${point.paragraph_ids.join("-")}-${index}`}>{point.text}</li>
+      }
+      return (
+        <li key={`${point.paragraph_ids.join("-")}-${index}`}>
+          <span className="article-intelligence-summary__point">
+            <span className="article-intelligence-summary__point-text">{point.text}</span>
+            <button
+              className="article-intelligence-summary__jump"
+              type="button"
+              aria-label={polyglot.t("article_intelligence.jump_to_paragraph", {
+                point: point.text,
+              })}
+              onClick={() => {
+                const liveTarget = resolveTarget(paragraphId)
+                if (liveTarget) {
+                  onJumpToParagraph(liveTarget)
+                }
+              }}
+            >
+              <IconRight aria-hidden="true" />
+            </button>
+          </span>
+        </li>
+      )
+    })}
   </ul>
 )
 
@@ -53,7 +87,30 @@ const FallbackNotice = ({ accountFailure, provenance, modelLabels, polyglot }) =
   return null
 }
 
-const ArticleSummaryResult = ({ accountFailure, summary, modelLabel, modelLabels, polyglot }) => {
+/**
+ * @param {{
+ *   accountFailure?: string | null,
+ *   entry?: import("@/app-types").Entry | null,
+ *   getArticleBody?: (() => Element | null) | null,
+ *   modelLabel?: string | null,
+ *   modelLabels?: Record<string, string> | null,
+ *   onJumpToParagraph?: ((target: HTMLElement) => void) | null,
+ *   polyglot: import("@/app-types").Polyglot,
+ *   summary: Record<string, any>,
+ *   userId?: number | null,
+ * }} props
+ */
+const ArticleSummaryResult = ({
+  accountFailure,
+  entry,
+  getArticleBody,
+  modelLabel,
+  modelLabels,
+  onJumpToParagraph,
+  polyglot,
+  summary,
+  userId,
+}) => {
   const isV3 = summary.schema_version === "3"
   const isV2 = summary.schema_version === "2" || isV3
   const sections = isV2
@@ -64,6 +121,83 @@ const ArticleSummaryResult = ({ accountFailure, summary, modelLabel, modelLabels
     ? (modelLabels?.[provenance.effective_model_id] ?? provenance.effective_model_id ?? modelLabel)
     : (modelLabel ?? provenance.model_id ?? provenance.deployment_id)
 
+  const entryId =
+    onJumpToParagraph &&
+    getArticleBody &&
+    entry &&
+    Number.isSafeInteger(entry.id) &&
+    entry.id > 0 &&
+    typeof userId === "number" &&
+    Number.isSafeInteger(userId) &&
+    userId > 0 &&
+    typeof entry.content === "string"
+      ? entry.id
+      : 0
+  const hasValidInput = entryId > 0
+  const title = hasValidInput ? (entry?.title ?? "") : ""
+  const contentHtml = hasValidInput && typeof entry?.content === "string" ? entry.content : ""
+  const resolvedUserId = hasValidInput && typeof userId === "number" ? userId : 0
+  const cachedSnapshot = hasValidInput
+    ? peekCachedStorySummarySnapshot({ entryId, userId: resolvedUserId, title, contentHtml })
+    : undefined
+  const [resolvedState, setResolvedState] = useState(
+    /** @type {{ entryId: number, userId: number, title: string, contentHtml: string, snapshot: import("@/utils/summary-paragraphs").StorySummarySnapshot | null } | null} */ (
+      null
+    ),
+  )
+
+  useEffect(() => {
+    if (!hasValidInput || cachedSnapshot !== undefined) {
+      return
+    }
+    let active = true
+    const resolveSnapshot = async () => {
+      const loaded = await loadStorySummarySnapshot({
+        entryId,
+        userId: resolvedUserId,
+        title,
+        contentHtml,
+      })
+      if (active) {
+        setResolvedState({
+          entryId,
+          userId: resolvedUserId,
+          title,
+          contentHtml,
+          snapshot: loaded,
+        })
+      }
+    }
+    void resolveSnapshot()
+    return () => {
+      active = false
+    }
+  }, [cachedSnapshot, contentHtml, entryId, hasValidInput, resolvedUserId, title])
+
+  const snapshot =
+    cachedSnapshot === undefined
+      ? resolvedState &&
+        resolvedState.entryId === entryId &&
+        resolvedState.userId === resolvedUserId &&
+        resolvedState.title === title &&
+        resolvedState.contentHtml === contentHtml
+        ? resolvedState.snapshot
+        : null
+      : cachedSnapshot
+
+  const canResolveTargets = Boolean(
+    snapshot &&
+    onJumpToParagraph &&
+    getArticleBody &&
+    doesSummaryMatchStory(summary, snapshot.contentFingerprint),
+  )
+  const resolveTarget = (paragraphId) => {
+    if (!canResolveTargets || !getArticleBody || !snapshot) {
+      return null
+    }
+    return findArticleParagraphElement(getArticleBody(), snapshot.paragraphs, paragraphId)
+  }
+
   return (
     <div className="article-intelligence-summary__result">
       <p>{summary.summary}</p>
@@ -72,7 +206,12 @@ const ArticleSummaryResult = ({ accountFailure, summary, modelLabel, modelLabels
         return points.length > 0 ? (
           <div key={section}>
             <h3>{polyglot.t(SECTION_TITLES[section])}</h3>
-            <PointList points={points} />
+            <PointList
+              points={points}
+              polyglot={polyglot}
+              resolveTarget={resolveTarget}
+              onJumpToParagraph={onJumpToParagraph}
+            />
           </div>
         ) : null
       })}

@@ -62,7 +62,14 @@ const catalog = {
 const point = (text) => [{ text, paragraph_ids: ["p1"] }]
 
 // A grounded summary in the shape the Summary API answers (schema 1 or 2, as asked).
-const summaryAnswer = (path, request) => {
+const summaryAnswer = (
+  path,
+  request,
+  {
+    contentFingerprint = "a".repeat(64),
+    keyPoints = point("The first boat leaves before dawn."),
+  } = {},
+) => {
   const common = {
     request_id: request.request_id,
     entry_id: Number(path.match(/entries\/(\d+)/u)?.[1]),
@@ -70,7 +77,7 @@ const summaryAnswer = (path, request) => {
     content_scope: "full",
     summary: SUMMARY_TEXT,
     summary_paragraph_ids: ["p1"],
-    key_points: point("The first boat leaves before dawn."),
+    key_points: keyPoints,
     limitations: [],
   }
   if (request.schema_version === "2") {
@@ -84,7 +91,7 @@ const summaryAnswer = (path, request) => {
       profile: request.profile,
       provenance: {
         content_origin: "ORIGINAL_MINIFLUX",
-        content_fingerprint: "a".repeat(64),
+        content_fingerprint: contentFingerprint,
         provider_id: "litellm",
         model_id: request.model_id,
         effective_model_id: "synthetic-s5-free",
@@ -100,7 +107,7 @@ const summaryAnswer = (path, request) => {
     action_points: [],
     provenance: {
       content_origin: "miniflux",
-      content_fingerprint: "a".repeat(64),
+      content_fingerprint: contentFingerprint,
       provider_id: "litellm",
       deployment_id: "s5-free",
       effective_model_id: "synthetic-s5-free",
@@ -120,10 +127,15 @@ const openReader = async (
     answer = false,
     slow = false,
     noCredit = false,
+    entryContent = null,
+    contentFingerprint = null,
+    keyPoints = null,
+    fetchContent = null,
     settings = {},
   } = {},
 ) => {
   await mock.dataset("morning")
+  const entry501 = entryContent === null ? null : await mock.json("/v1/entries/501")
   const opened = await openApp({
     ...viewport,
     touch: true,
@@ -136,6 +148,34 @@ const openReader = async (
     },
   })
   const { page } = opened
+  if (entryContent !== null) {
+    await page.route("**/v1/entries/501", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...entry501, content: entryContent }),
+      }),
+    )
+    await page.route("**/v1/entries?*", async (route) => {
+      const response = await route.fetch()
+      const payload = await response.json()
+      if (Array.isArray(payload?.entries)) {
+        payload.entries = payload.entries.map((item) =>
+          item.id === 501 ? { ...item, content: entryContent } : item,
+        )
+      }
+      return route.fulfill({ response, json: payload })
+    })
+  }
+  if (fetchContent !== null) {
+    await page.route("**/v1/entries/501/fetch-content*", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ content: fetchContent }),
+      }),
+    )
+  }
   // Every AI request (model catalog or summary) is recorded. By default each is refused: the test
   // proves when one is sent, never what a model says. With `answer`, the catalog and a summary
   // answer, so the sheet can be seen showing it.
@@ -179,7 +219,12 @@ const openReader = async (
       return route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify(summaryAnswer(path, JSON.parse(route.request().postData()))),
+        body: JSON.stringify(
+          summaryAnswer(path, JSON.parse(route.request().postData()), {
+            contentFingerprint: contentFingerprint ?? "a".repeat(64),
+            ...(keyPoints ? { keyPoints } : {}),
+          }),
+        ),
       })
     }
     return route.fulfill({
@@ -420,10 +465,56 @@ test("READER-SUMMARIZE-5: one tap on the rail's Summarize sends and the sheet sh
   mock,
   openApp,
 }) => {
+  const longStory = Array.from({ length: 18 }, (_, index) => {
+    const number = index + 1
+    if (number === 8) {
+      return "<p>Eighth harbour paragraph: the lantern signal turns amber when the lock gate opens for the canal shift.</p>"
+    }
+    return `<p>Paragraph ${number} of the harbour shift report describes how the morning crews prepare the ropes, check the tide tables, and load supplies onto the canal boats before daylight reaches the pier.</p>`
+  }).join("")
+  const longPoints = [
+    {
+      text: "The first boat leaves before dawn with supplies, carrying early shift workers from the eastern pier across the canal.",
+      paragraph_ids: ["p1"],
+    },
+    {
+      text: "Crews inspect the ropes and mooring bollards along the eastern pier before loading cargo and checking the lanterns.",
+      paragraph_ids: ["p3"],
+    },
+    {
+      text: "Tide tables and harbourmaster dispatches decide the exact departure order for barges entering the main channel.",
+      paragraph_ids: ["p5"],
+    },
+    {
+      text: "The lantern signal turns amber when the lock gate opens.",
+      paragraph_ids: ["p8"],
+    },
+    {
+      text: "Later shifts take over after the mid-morning crossing once the passenger ferries clear the inner basin.",
+      paragraph_ids: ["p10"],
+    },
+    {
+      text: "Evening tallies and fuel logs are recorded at the harbourmaster desk after the final boats tie up for the night.",
+      paragraph_ids: ["p12"],
+    },
+  ]
+  const fetchedStory = `<p>Full text fetched later replaces the short story.</p>${Array.from(
+    { length: 17 },
+    (_, index) =>
+      `<p>Fetched paragraph ${index + 2} continues the harbour report with expanded details from the original page.</p>`,
+  ).join("")}`
+
+  // Python ContentSnapshotResolver fingerprint for entry 501 with `longStory`.
+  const longStoryFingerprint = "e827314d2dc1bc9978fa7ad65c40c169b3f8c4a09875f9765410bf12dd26427e"
+
   const { page, errors, summaryRequests } = await openReader(openApp, mock, WIDE, {
     theme: "dark",
     immersive: true,
     answer: true,
+    entryContent: longStory,
+    contentFingerprint: longStoryFingerprint,
+    keyPoints: longPoints,
+    fetchContent: fetchedStory,
   })
   await page.waitForTimeout(500)
   expect(summaryRequests).toEqual([])
@@ -444,22 +535,139 @@ test("READER-SUMMARIZE-5: one tap on the rail's Summarize sends and the sheet sh
   // One tap: the request goes out and the summary appears in the sheet, nothing else to tap.
   await expect(sheet(page)).toBeVisible()
   await expect(sheet(page)).toContainText(SUMMARY_TEXT)
-  await expect(sheet(page)).toContainText("The first boat leaves before dawn.")
+  await expect(sheet(page)).toContainText("The first boat leaves before dawn with supplies,")
   await expect(sheet(page).getByRole("button", { name: "Summarize with AI" })).toHaveCount(0)
   expect(summaryRequests.filter((path) => path.endsWith("/summary"))).toEqual([
     "/api/ai/v1/entries/501/summary",
   ])
   // The summary appears only in the sheet: nothing was added to the article itself.
   await expect(page.locator(".article-body").getByText(SUMMARY_TEXT)).toHaveCount(0)
+
+  // Every point with a matching paragraph ends with a 44x44 arrow button.
+  const jumpButtons = sheet(page).locator(".article-intelligence-summary__jump")
+  await expect(jumpButtons).toHaveCount(6)
+  for (const jumpButton of await jumpButtons.all()) {
+    await expectTarget(jumpButton)
+  }
   await shoot(page, "summary-sheet-rail-951-dark")
 
-  // Closing and tapping again shows the same summary at once, without a second request.
-  await page.keyboard.press("Escape")
+  // Scroll the summary sheet before jumping so reopening restores the same scroll place.
+  const sheetBody = sheet(page).locator(".summary-sheet__body")
+  const targetPointButton = sheet(page).getByRole("button", {
+    name: "Go to this part of the story: The lantern signal turns amber when the lock gate opens.",
+  })
+  await sheetBody.evaluate((node) => {
+    node.scrollTop = Math.max(0, node.scrollHeight - node.clientHeight)
+  })
+  const scrolledBeforeJump = await sheetBody.evaluate((node) => node.scrollTop)
+  expect(scrolledBeforeJump).toBeGreaterThan(0)
+
+  // Tapping the arrow closes the sheet, scrolls p8 to ~1/4 from the top, tints and focuses it.
+  await targetPointButton.click()
   await expect(sheet(page)).toBeHidden()
+  const targetParagraph = page
+    .locator(".article-body p")
+    .filter({ hasText: "Eighth harbour paragraph:" })
+  await expect(targetParagraph).toBeFocused()
+  await expect(targetParagraph).toHaveAttribute("data-summary-target", "true")
+  await expect
+    .poll(async () => {
+      const box = await targetParagraph.boundingBox()
+      return box?.y ?? -1
+    })
+    .toBeGreaterThan(WIDE.height * 0.15)
+  const jumpedBox = await targetParagraph.boundingBox()
+  expect(jumpedBox.y).toBeLessThan(WIDE.height * 0.4)
+
+  // The reading place is saved after the jump.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const stored = JSON.parse(localStorage.getItem("reading-continuity-v1") ?? "null")
+        return (
+          stored?.records?.find((record) => record.kind === "reader" && record.entryId === 501)
+            ?.offset ?? 0
+        )
+      }),
+    )
+    .toBeGreaterThan(0)
+
+  // Opening the summary again shows it at once, in the same scroll place.
   await button.click()
   await expect(sheet(page)).toContainText(SUMMARY_TEXT)
   expect(summaryRequests.filter((path) => path.endsWith("/summary"))).toHaveLength(1)
+  await expect
+    .poll(() =>
+      sheet(page)
+        .locator(".summary-sheet__body")
+        .evaluate((node) => node.scrollTop),
+    )
+    .toBeGreaterThan(scrolledBeforeJump - 4)
+
+  // Close the sheet, fetch full text so the story on screen changes, then reopen: no links.
+  await page.keyboard.press("Escape")
+  await expect(sheet(page)).toBeHidden()
+  const railFetch = page.getByTestId("reader-rail").locator('[data-action="fetch"]')
+  if ((await railFetch.count()) > 0) {
+    await railFetch.click()
+  } else {
+    await page.getByTestId("reader-rail").locator('[data-action="more"]').click()
+    await page
+      .getByRole("dialog", { name: "More", exact: true })
+      .getByRole("button", { name: /Get full text/i })
+      .click()
+  }
+  await expect(page.locator(".article-body")).toContainText("Full text fetched later")
+  await button.click()
+  await expect(sheet(page)).toContainText(SUMMARY_TEXT)
+  await expect(sheet(page).locator(".article-intelligence-summary__jump")).toHaveCount(0)
   expect(errors).toEqual([])
+
+  // A story with a repeated sentence inside an aside: no arrow on that point, others keep theirs.
+  const asideStory =
+    "<p>Intro paragraph for the aside check.</p>" +
+    "<aside><p>We will not stop.</p></aside>" +
+    "<p>Body paragraph between repeats.</p>" +
+    "<p>We will not stop.</p>"
+  // Python ContentSnapshotResolver fingerprint for entry 501 with `asideStory`.
+  const asideFingerprint = "7e841f1fbb6a2c4c1d4832920ae529fa9f1ce86c6e8bc785acfe7d85df663301"
+  const asidePoints = [
+    { text: "Intro point from the first paragraph.", paragraph_ids: ["p1"] },
+    { text: "Body point from the middle paragraph.", paragraph_ids: ["p2"] },
+    { text: "Repeated line that also appears in an aside.", paragraph_ids: ["p3"] },
+  ]
+  const asideReader = await openReader(openApp, mock, WIDE, {
+    theme: "dark",
+    immersive: true,
+    answer: true,
+    entryContent: asideStory,
+    contentFingerprint: asideFingerprint,
+    keyPoints: asidePoints,
+  })
+  await asideReader.page
+    .getByTestId("reader-rail")
+    .getByRole("button", { name: /Summarize$/u })
+    .click()
+  await expect(sheet(asideReader.page)).toContainText(SUMMARY_TEXT)
+  await expect(sheet(asideReader.page).locator(".article-intelligence-summary__jump")).toHaveCount(
+    2,
+  )
+  await expect(
+    sheet(asideReader.page).getByRole("button", {
+      name: "Go to this part of the story: Intro point from the first paragraph.",
+    }),
+  ).toBeVisible()
+  await expect(
+    sheet(asideReader.page).getByRole("button", {
+      name: "Go to this part of the story: Body point from the middle paragraph.",
+    }),
+  ).toBeVisible()
+  await expect(
+    sheet(asideReader.page).getByRole("button", {
+      name: /Repeated line that also appears in an aside\./u,
+    }),
+  ).toHaveCount(0)
+  expect(asideReader.errors).toEqual([])
 })
 
 test("READER-SUMMARIZE-6: a slow model says so and offers another try or another model", async ({

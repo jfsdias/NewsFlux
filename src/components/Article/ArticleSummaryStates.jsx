@@ -12,7 +12,14 @@ import "./ArticleSummaryStates.css"
  * result. Shared by the reader's summary section and the Morning Edition summary sheet, so both
  * say the same thing for the same state. `articleSummary` is the useArticleSummary result.
  */
-const ArticleSummaryStates = ({ articleSummary, polyglot }) => (
+const ArticleSummaryStates = ({
+  articleSummary,
+  entry,
+  getArticleBody,
+  onJumpToParagraph,
+  polyglot,
+  userId,
+}) => (
   <>
     {articleSummary.notice === "shortcut_not_apple" && (
       <p className="article-intelligence-summary__status" role="status">
@@ -94,10 +101,14 @@ const ArticleSummaryStates = ({ articleSummary, polyglot }) => (
         <>
           <ArticleSummaryResult
             accountFailure={articleSummary.accountFailure}
+            entry={entry}
+            getArticleBody={getArticleBody}
             modelLabel={articleSummary.modelLabel}
             modelLabels={articleSummary.modelLabels}
             polyglot={polyglot}
             summary={articleSummary.summary}
+            userId={userId}
+            onJumpToParagraph={onJumpToParagraph}
           />
           {articleSummary.fromShortVersion && (
             <AiShortVersionSource

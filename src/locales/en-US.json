@@ -786,6 +786,7 @@
     "model_unavailable_error": "The selected model is not available or not authorized right now. Choose another model in Settings → AI & summaries → Article intelligence. No other model was used.",
     "provenance_line": "Written by %{model}, through your server",
     "provenance_line_unnamed": "Written through your server",
+    "jump_to_paragraph": "Go to this part of the story: %{point}",
     "section_facts": "Facts and figures",
     "section_implications": "Implications",
     "section_limitations": "Limitations and open questions",

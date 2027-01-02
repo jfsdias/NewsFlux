@@ -1,0 +1,344 @@
+[
+  {
+    "name": "plain",
+    "entry_id": 101,
+    "user_id": 1,
+    "title": "Harbour Shift",
+    "content_html": "<p>The morning crew arrives before the light does.</p><p>Two early boats carry workers across the canal.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "The morning crew arrives before the light does."
+      },
+      {
+        "id": "p2",
+        "text": "Two early boats carry workers across the canal."
+      }
+    ],
+    "content_fingerprint": "e5a7055d9dcc1f17d4626b1ae6185fd128f844e1c7d027d57a5b8356a3ae1cb1"
+  },
+  {
+    "name": "nested_lists_and_quotes",
+    "entry_id": 102,
+    "user_id": 2,
+    "title": "Council Minutes",
+    "content_html": "<blockquote><p>We keep the night ferry running.</p><p>The dock stays lit until dawn.</p></blockquote><ul><li>First bullet <b>bold</b></li><li>Second bullet<ul><li>Sub item</li></ul></li></ul>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "We keep the night ferry running."
+      },
+      {
+        "id": "p2",
+        "text": "The dock stays lit until dawn."
+      },
+      {
+        "id": "p3",
+        "text": "First bullet bold"
+      },
+      {
+        "id": "p4",
+        "text": "Second bullet"
+      },
+      {
+        "id": "p5",
+        "text": "Sub item"
+      }
+    ],
+    "content_fingerprint": "a0d79380a8e655facdeab2fab945a5ed4e07709bbceb2d4ace0c1a2f7e188a1e"
+  },
+  {
+    "name": "p_left_open",
+    "entry_id": 103,
+    "user_id": 3,
+    "title": "Open Paragraphs",
+    "content_html": "<p>First open paragraph<p>Second open paragraph<p>Third <i>italic</i> paragraph",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "First open paragraph"
+      },
+      {
+        "id": "p2",
+        "text": "Second open paragraph"
+      },
+      {
+        "id": "p3",
+        "text": "Third italic paragraph"
+      }
+    ],
+    "content_fingerprint": "912d81396f0cbdc194327528f2765e8c908222dfe27aad0a307c7b8fd71b74b5"
+  },
+  {
+    "name": "entities",
+    "entry_id": 104,
+    "user_id": 4,
+    "title": "Entities & Quotes",
+    "content_html": "<p>A &amp; B &mdash; C &nbsp; D &#x201C;quoted&#x201D; &lt;tag&gt; &rsquo;s</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "A & B — C D “quoted” <tag> ’s"
+      }
+    ],
+    "content_fingerprint": "064b59f53ffab45c408dfbb7d51b49a0df4211ccd0c237fe405c00811f8e3b7f"
+  },
+  {
+    "name": "empty_paragraphs",
+    "entry_id": 105,
+    "user_id": 5,
+    "title": "Empty Blocks",
+    "content_html": "<p></p><p>   \n\t </p><p>&nbsp;</p><p><!-- comment --></p><p>Only real paragraph.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Only real paragraph."
+      }
+    ],
+    "content_fingerprint": "00eb527b376995a85303dbf199c751162991902d2cc60f151a3913742fac3797"
+  },
+  {
+    "name": "scripts_and_hidden",
+    "entry_id": 106,
+    "user_id": 6,
+    "title": "Scripts & Chrome",
+    "content_html": "<p>Before script.</p><script>alert(1); var x = \"<p>fake</p>\";</script><style>.a{color:red}</style><div class=\"sidebar\"><p>Sidebar</p></div><p aria-hidden=\"true\">Hidden</p><p hidden>Also hidden</p><p>After script.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Before script."
+      },
+      {
+        "id": "p2",
+        "text": "After script."
+      }
+    ],
+    "content_fingerprint": "3edd1a1655b97390372dd433ef3319aa0c06955219a4572bf7d9683f3e4b6226"
+  },
+  {
+    "name": "table",
+    "entry_id": 107,
+    "user_id": 7,
+    "title": "Ferry Counts",
+    "content_html": "<p>Intro line.</p><table><caption>Monthly totals</caption><thead><tr><th>Month</th><th>Count</th></tr></thead><tbody><tr><td>Jan</td><td>10</td></tr><tr><td>Feb</td><td>20</td></tr></tbody></table><p>Outro line.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Intro line."
+      },
+      {
+        "id": "p2",
+        "text": "Monthly totals Month Count Jan 10 Feb 20"
+      },
+      {
+        "id": "p3",
+        "text": "Outro line."
+      }
+    ],
+    "content_fingerprint": "4bbf49152a84b486c97a1f9f3ecede2cd9c683d19bda04946581847d30e4bd9e"
+  },
+  {
+    "name": "caption",
+    "entry_id": 108,
+    "user_id": 8,
+    "title": "Dawn Photo",
+    "content_html": "<p>Lead paragraph.</p><figure><img src=\"https://example.invalid/a.jpg\" alt=\"Photo\"><figcaption>Harbour at dawn.</figcaption></figure><p>Follow up paragraph.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Lead paragraph."
+      },
+      {
+        "id": "p2",
+        "text": "Harbour at dawn."
+      },
+      {
+        "id": "p3",
+        "text": "Follow up paragraph."
+      }
+    ],
+    "content_fingerprint": "9a2c3e6d0904d4d842474eed84c9e9b39f4ac6b0d2e480fb6f8a87d24653758d"
+  },
+  {
+    "name": "portuguese_accents",
+    "entry_id": 109,
+    "user_id": 9,
+    "title": "Crônica do Cais",
+    "content_html": "<p>Ação, coração, São Paulo, café, órgãos, pingüim, àquele.</p><p>Segunda parte com hífen e travessão — aqui.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Ação, coração, São Paulo, café, órgãos, pingüim, àquele."
+      },
+      {
+        "id": "p2",
+        "text": "Segunda parte com hífen e travessão — aqui."
+      }
+    ],
+    "content_fingerprint": "ebb05788f9ab5ed34e633b9bbee73df8ce2330091f7936d733c54e56fc65983e"
+  },
+  {
+    "name": "emoji",
+    "entry_id": 110,
+    "user_id": 10,
+    "title": "Boats & Waves",
+    "content_html": "<p>Boats ⛵️ and waves 🌊 in the harbour 👨‍👩‍👧‍👦.</p><p>Next line 🚢.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Boats ⛵️ and waves 🌊 in the harbour 👨‍👩‍👧‍👦."
+      },
+      {
+        "id": "p2",
+        "text": "Next line 🚢."
+      }
+    ],
+    "content_fingerprint": "ef87fb9dc8e6c886635d38bbb9854481ceb5fda1d7e66b75d155bcc3b8b1077b"
+  },
+  {
+    "name": "repeated_and_inline_links",
+    "entry_id": 111,
+    "user_id": 11,
+    "title": "Repeated Lines",
+    "content_html": "<p>Agreed.</p><p>See <a href=\"https://example.invalid/note\">the notice</a>.</p><p>Agreed.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Agreed."
+      },
+      {
+        "id": "p2",
+        "text": "See the notice ."
+      },
+      {
+        "id": "p3",
+        "text": "Agreed."
+      }
+    ],
+    "content_fingerprint": "0c3ef95ff0cb3e396b9d683a8a0138e2d09ea57138f454e0cb5e3460c84216ed"
+  },
+  {
+    "name": "jsonld_body",
+    "entry_id": 112,
+    "user_id": 12,
+    "title": "Structured Body",
+    "content_html": "<p>Short teaser.</p><script type=\"application/ld+json\">{\"@type\": \"NewsArticle\", \"articleBody\": \"Paragraph 1 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 2 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 3 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 4 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 5 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 6 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 7 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 8 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 9 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 10 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 11 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 12 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 13 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 14 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 15 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 16 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 17 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 18 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 19 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 20 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 21 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 22 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 23 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 24 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly.\"}</script>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Paragraph 1 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 2 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 3 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 4 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 5 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 6 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 7 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 8 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 9 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 10 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 11 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 12 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 13 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 14 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 15 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 16 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 17 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 18 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 19 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 20 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 21 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 22 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 23 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly. Paragraph 24 of the full structured story from metadata with enough words and sentences to cross every threshold cleanly."
+      }
+    ],
+    "content_fingerprint": "839ba5ebec8bbabecad58a3a020a7d5861aa515c8a4f8af99d65f7bb082f586d"
+  },
+  {
+    "name": "list_and_paragraphs_repeat",
+    "entry_id": 113,
+    "user_id": 13,
+    "title": "List and Paragraph Repeat",
+    "content_html": "<ul><li>Yes.</li></ul><p>Yes.</p><p>Other words.</p><p>Yes.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Yes."
+      },
+      {
+        "id": "p2",
+        "text": "Yes."
+      },
+      {
+        "id": "p3",
+        "text": "Other words."
+      },
+      {
+        "id": "p4",
+        "text": "Yes."
+      }
+    ],
+    "content_fingerprint": "fb6075fe1e7e47ae6f970a61028c280b38778f7e506a3cee5326b489a6217333"
+  },
+  {
+    "name": "aside_repeat",
+    "entry_id": 114,
+    "user_id": 14,
+    "title": "Aside Repeat",
+    "content_html": "<p>Intro.</p><aside><p>We will not stop.</p></aside><p>Body.</p><p>We will not stop.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Intro."
+      },
+      {
+        "id": "p2",
+        "text": "Body."
+      },
+      {
+        "id": "p3",
+        "text": "We will not stop."
+      }
+    ],
+    "content_fingerprint": "22d149a5c29a2ca00e20b9f80e91cf01983c7e35c7c26ac108d099c01a47d0a8"
+  },
+  {
+    "name": "self_closing_skipped",
+    "entry_id": 115,
+    "user_id": 15,
+    "title": "Self-Closing Skipped",
+    "content_html": "<iframe src=\"x\"/><p>After iframe.</p><div class=\"promo\"/><p>After promo.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "After iframe."
+      },
+      {
+        "id": "p2",
+        "text": "After promo."
+      }
+    ],
+    "content_fingerprint": "ad571965a2fa9b829030757c04b29e0cb016b28bc391a0778c506bd200611b46"
+  },
+  {
+    "name": "self_closing_blocks",
+    "entry_id": 116,
+    "user_id": 16,
+    "title": "Self-Closing Blocks",
+    "content_html": "<p/>First<br/>line.<div/>Second line.<p>One<p/>Two</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "First line."
+      },
+      {
+        "id": "p2",
+        "text": "Second line."
+      },
+      {
+        "id": "p3",
+        "text": "One"
+      },
+      {
+        "id": "p4",
+        "text": "Two"
+      }
+    ],
+    "content_fingerprint": "c3603d4612b7ba79e2977287ce44613a1431f9bd62d77b7d59b80641cf079511"
+  },
+  {
+    "name": "python_whitespace",
+    "entry_id": 117,
+    "user_id": 17,
+    "title": "Python Whitespace",
+    "content_html": "<p>\u0085Leading\u001c\u001d\u001e\u001fcontrols\u0085</p><p>\ufeffBOM stays\ufeff</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Leading controls"
+      },
+      {
+        "id": "p2",
+        "text": "\ufeffBOM stays\ufeff"
+      }
+    ],
+    "content_fingerprint": "a5cae8a2362d74fd223859fb9c04970806e87ee132f4b89bee98bbb36908c342"
+  }
+]

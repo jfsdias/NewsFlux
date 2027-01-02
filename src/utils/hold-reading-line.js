@@ -14,6 +14,24 @@ export const isReaderInteraction = (event) =>
   event.isTrusted && (event.type !== "pointermove" || event.buttons > 0)
 
 /**
+ * Scroll `scroller` so `target` sits `gap` pixels below the scroller's top edge.
+ *
+ * @param {HTMLElement} scroller
+ * @param {Element | Range} target
+ * @param {{ gap?: number, reducedMotion?: boolean }} [options]
+ */
+export const scrollReaderToTarget = (scroller, target, { gap = 0, reducedMotion = false } = {}) => {
+  if (!scroller || !target) {
+    return
+  }
+  const distance = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+  scroller.scrollTo({
+    top: Math.max(0, scroller.scrollTop + distance - gap),
+    behavior: reducedMotion ? "auto" : "smooth",
+  })
+}
+
+/**
  * Brings a line of the article to its distance from the top edge and keeps it there while the
  * article above it grows (photos take no room until they load), until the reader touches anything.
  *

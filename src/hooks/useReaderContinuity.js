@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef } from "react"
 
 import { choicesSyncState } from "@/store/choicesSyncState"
 import {
@@ -58,6 +58,7 @@ export default function useReaderContinuity({
   restore: wantsRestore = true,
 }) {
   const restoredArticleRef = useRef(null)
+  const jumpHandlerRef = useRef(() => {})
   useEffect(() => {
     const node = scrollRef.current?.getScrollElement()
     if (
@@ -171,6 +172,20 @@ export default function useReaderContinuity({
         restTimer = globalThis.setTimeout(save, SCROLL_REST_MS)
       }
     }
+    jumpHandlerRef.current = () => {
+      if (!active || !node.isConnected) {
+        return
+      }
+      interrupted = true
+      release?.()
+      release = null
+      const revision = getContinuityResetRevision()
+      gesture = { revision, at: Date.now() }
+      ready = true
+      unsaved = { revision, offset: node.scrollTop, at: Date.now() }
+      globalThis.clearTimeout(restTimer)
+      restTimer = globalThis.setTimeout(save, SCROLL_REST_MS)
+    }
     for (const event of READER_INTERACTIONS) {
       node.addEventListener(event, markInteraction, PASSIVE)
     }
@@ -235,6 +250,7 @@ export default function useReaderContinuity({
       .catch(() => {})
     return () => {
       active = false
+      jumpHandlerRef.current = () => {}
       // Back, or the next story, in the middle of a scroll: the article is gone and its lines can no
       // longer be measured, so only the distance is written. It still tells whether the story was
       // finished, with what the page has grown since it was measured.
@@ -271,4 +287,8 @@ export default function useReaderContinuity({
       globalThis.clearTimeout(restTimer)
     }
   }, [identityKey, entryId, content, pending, scrollRef, scrollMode, sessionRevision, wantsRestore])
+
+  return useCallback(() => {
+    jumpHandlerRef.current()
+  }, [])
 }

@@ -590,3 +590,45 @@
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
+
+/* Summary-point jump target: soft accent tint for 2s; focus goes to the paragraph. */
+.article-body :is(p, li, blockquote):focus {
+  outline: none;
+}
+
+.article-body :is(p, li, blockquote):focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--nf-focus-ring, rgb(var(--primary-6)));
+  outline-offset: 6px;
+}
+
+.article-body :is(p, li, blockquote)[data-summary-target="true"] {
+  border-radius: 6px;
+  background-color: var(--nf-accent-soft);
+  box-shadow: 0 0 0 6px var(--nf-accent-soft);
+  animation: nf-summary-target-tint 2s ease-out both;
+}
+
+@keyframes nf-summary-target-tint {
+  0% {
+    background-color: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+
+  12%,
+  75% {
+    background-color: var(--nf-accent-soft);
+    box-shadow: 0 0 0 6px var(--nf-accent-soft);
+  }
+
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .article-body :is(p, li, blockquote)[data-summary-target="true"] {
+    animation: none;
+  }
+}
