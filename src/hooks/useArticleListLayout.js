@@ -164,6 +164,8 @@ const HELD_SLACK = 8
 // After a fold the new rows and their photos are measured over some frames.
 const HOLD_FRAMES = 30
 const HOLD_RETRY = 6
+// The virtualizer mounts the rows some frames after the stories arrive.
+const ROWS_FRAMES = 30
 
 const groupEntriesIntoRows = (entries, columnCount) => {
   const rows = []
@@ -421,11 +423,16 @@ const useArticleListLayout = ({
       return
     }
 
-    captureFrameRef.current = requestFrame(() => {
-      captureFrameRef.current = null
+    let framesLeft = ROWS_FRAMES
+    const capture = () => {
       captureVisibleAnchor()
-    })
-  }, [captureVisibleAnchor])
+      // Until the first rows are there: the next reason to look may be the tap on one of them.
+      framesLeft -= 1
+      const isEmpty = framesLeft > 0 && !scrollRootRef.current?.querySelector("[data-entry-id]")
+      captureFrameRef.current = isEmpty ? requestFrame(capture) : null
+    }
+    captureFrameRef.current = requestFrame(capture)
+  }, [captureVisibleAnchor, scrollRootRef])
 
   useLayoutEffect(() => {
     const scrollRoot = scrollRootElementRef.current ?? scrollRootRef.current

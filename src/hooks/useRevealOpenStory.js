@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react"
 
 import { LIST_HEADER_INSET_PROPERTY } from "@/hooks/useListHeaderInset"
-import { announcePageScroll } from "@/utils/page-scroll"
+import { announcePageScroll, PAGE_SCROLL_EVENT } from "@/utils/page-scroll"
 
 /**
  * @param {HTMLElement | null} scroller
@@ -23,7 +23,11 @@ const reveal = (scroller, entryId) => {
   if (rowBox.top < scrollerBox.top + headerInset) {
     scroller.scrollTop += rowBox.top - scrollerBox.top - headerInset
   } else if (rowBox.bottom > scrollerBox.bottom) {
-    scroller.scrollTop += rowBox.bottom - scrollerBox.bottom
+    // A row taller than the page shows its start.
+    scroller.scrollTop += Math.min(
+      rowBox.bottom - scrollerBox.bottom,
+      rowBox.top - scrollerBox.top - headerInset,
+    )
   }
 }
 
@@ -41,7 +45,7 @@ const useRevealOpenStory = ({ entryId, getScroller, isReaderDocked, keepsOpened 
   const placedIdRef = useRef(/** @type {number | null | undefined} */ (undefined))
 
   useEffect(() => {
-    if (entryId === undefined) {
+    if (entryId === undefined || (!keepsOpened && !isReaderDocked)) {
       placedIdRef.current = undefined
       return
     }
@@ -52,17 +56,32 @@ const useRevealOpenStory = ({ entryId, getScroller, isReaderDocked, keepsOpened 
     if (!isReaderDocked || placedIdRef.current === entryId) {
       return
     }
-    if (!keepsOpened) {
+    if (!keepsOpened && placedIdRef.current !== undefined) {
+      placedIdRef.current = entryId
       reveal(getScroller(), entryId)
       return
     }
-    // When the phone turns, the page takes its new columns in more than one step; the next frame has
-    // them all.
-    const frame = requestAnimationFrame(() => {
-      placedIdRef.current = entryId
-      reveal(getScroller(), entryId)
+    // When the reader takes its half or the phone turns, the page takes its new columns in more than
+    // one step, and a row measured between them can be many times its height. Two frames have them
+    // all. A list that arranged itself around the story meanwhile has put it in its place already.
+    const scroller = getScroller()
+    let isPlaced = false
+    const notePlaced = () => {
+      isPlaced = true
+    }
+    scroller?.addEventListener(PAGE_SCROLL_EVENT, notePlaced)
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        placedIdRef.current = entryId
+        if (!isPlaced) {
+          reveal(getScroller(), entryId)
+        }
+      })
     })
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(frame)
+      scroller?.removeEventListener(PAGE_SCROLL_EVENT, notePlaced)
+    }
   }, [entryId, getScroller, isReaderDocked, keepsOpened])
 }
 

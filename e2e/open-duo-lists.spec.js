@@ -469,6 +469,46 @@ test("OPEN-DUO-DOCK-TOOLS: beside a story the list takes its whole page and its 
   expect(await places()).toEqual(pinned)
 })
 
+for (const layout of ["column", "editorial"]) {
+  test(`OPEN-DUO-QUICK-TAP-${layout}: a story tapped as soon as its list shows stays where it was tapped`, async ({
+    openApp,
+  }) => {
+    const page = await openDuo(openApp, { settings: { articleListLayout: layout } })
+    await expect(cards(page).first()).toBeVisible()
+    const { tapped, tops } = await page.evaluate(async () => {
+      /* eslint-disable unicorn/consistent-function-scoping -- they run in the page */
+      const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+      const findStory = (id = "") =>
+        document.querySelector(
+          `.entry-col a[data-entry-id][href^="/feed/2/entry/${CSS.escape(id)}"]`,
+        )
+      /* eslint-enable unicorn/consistent-function-scoping */
+      history.pushState(null, "", "/feed/2")
+      dispatchEvent(new PopStateEvent("popstate"))
+      while (!findStory()) {
+        await nextFrame()
+      }
+      await nextFrame()
+      const story = findStory()
+      const { entryId } = story.dataset
+      const { top } = story.getBoundingClientRect()
+      story.click()
+      // Where the story stands in every frame while the list takes its half of the phone.
+      const places = []
+      for (let frame = 0; frame < 45; frame += 1) {
+        await nextFrame()
+        places.push(findStory(entryId)?.getBoundingClientRect().top)
+      }
+      return { tapped: top, tops: places }
+    })
+    await expectSplit(page)
+    // The list may lift it a little, to show it whole; the bars above it take a few pixels too.
+    const moves = tops.filter((top) => top !== undefined).map((top) => Math.abs(top - tapped))
+    expect(moves.length).toBeGreaterThan(40)
+    expect(Math.max(...moves)).toBeLessThan(30)
+  })
+}
+
 test("OPEN-DUO-DOCK-FOCUS: closing the story takes the focus to the same button in the rail", async ({
   openApp,
 }) => {
