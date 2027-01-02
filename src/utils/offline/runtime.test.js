@@ -462,6 +462,50 @@ test("a refused batch sends each story and reverts only the one refused", async 
   assert.equal(server.entries.get(3).status, "read")
 })
 
+for (const status of [401, 403, 404, 429]) {
+  test(`after a ${status}, a newer choice made elsewhere still wins`, async () => {
+    const { runtime, server } = setup()
+    await runtime.sync()
+    await runtime.enqueueEntryUpdates([1, 2], { status: "read" })
+    const { put } = server
+    server.put = async () => {
+      throw requestError(status)
+    }
+    await runtime.replay()
+
+    // Nothing was taken, so this later time is another device's.
+    server.entries.set(1, { ...server.entries.get(1), changed_at: minute(300) })
+    server.put = put
+    assert.deepEqual(await runtime.replay(), {
+      sent: 1,
+      conflicts: 1,
+      refused: 0,
+      answered: true,
+    })
+    assert.equal(server.entries.get(1).status, "unread")
+    assert.equal(server.entries.get(2).status, "read")
+  })
+}
+
+for (const status of [408, 503]) {
+  test(`after a ${status}, the change may have been taken and is sent again`, async () => {
+    const { runtime, server } = setup()
+    await runtime.sync()
+    await runtime.enqueueEntryUpdates([1], { status: "read" })
+    await runtime.enqueueEntryUpdates([1], { starred: true })
+    const { put } = server
+    server.put = async (requestPath, body) => {
+      await put(requestPath, body)
+      throw requestError(status)
+    }
+    await runtime.replay()
+
+    server.put = put
+    assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, refused: 0, answered: true })
+    assert.equal(server.entries.get(1).starred, true)
+  })
+}
+
 for (const status of [403, 404, 408]) {
   test(`a ${status} from replay leaves the entire batch waiting`, async () => {
     const { runtime, server, published } = setup()
@@ -513,9 +557,10 @@ const setupLongChangedList = async () => {
   const app = setup({ entries })
   await app.runtime.sync()
   await app.runtime.enqueueEntryUpdates([1, 502], { status: "read" })
-  app.server.entries.set(1, makeEntry(1, { changed_at: minute(2) }))
+  // The oldest of the 501 changes, and the last one by ID.
+  app.server.entries.set(502, makeEntry(502, { changed_at: minute(510) }))
   for (let id = 2; id <= 501; id += 1) {
-    app.server.entries.set(id, makeEntry(id, { changed_at: minute(id + 2) }))
+    app.server.entries.set(id, makeEntry(id, { changed_at: minute(600) }))
   }
   app.server.gets.length = 0
   return app
@@ -526,9 +571,26 @@ test("a newer server choice on the second page wins", async () => {
 
   await runtime.replay()
 
-  assert.equal(server.entries.get(1).status, "unread")
-  assert.deepEqual(server.puts, [{ entry_ids: [502], status: "read" }])
+  assert.equal(server.entries.get(502).status, "unread")
+  assert.deepEqual(server.puts, [{ entry_ids: [1], status: "read" }])
   assert.equal(server.gets.length, 2)
+})
+
+test("a story that changes between two pages is still seen", async () => {
+  const { runtime, server } = await setupLongChangedList()
+  const { get } = server
+  server.get = async (...args) => {
+    const page = await get(...args)
+    // Another device touches it again as the first page leaves: it would move to the top of a list
+    // ordered by time.
+    server.entries.set(502, makeEntry(502, { changed_at: minute(700) }))
+    return page
+  }
+
+  await runtime.replay()
+
+  assert.equal(server.entries.get(502).status, "unread")
+  assert.deepEqual(server.puts, [{ entry_ids: [1], status: "read" }])
 })
 
 test("new stories outside the waiting IDs cost no page", async () => {
@@ -557,7 +619,7 @@ test("400 falls back only on the first scan page", async () => {
   const { runtime, server, published } = await setupLongChangedList()
   const { get } = server
   server.get = async (requestPath, options) => {
-    if (new URLSearchParams(requestPath.split("?", 2)[1]).get("offset") === "500") {
+    if (new URLSearchParams(requestPath.split("?", 2)[1]).get("after_entry_id") !== "0") {
       throw requestError(400)
     }
     return get(requestPath, options)
