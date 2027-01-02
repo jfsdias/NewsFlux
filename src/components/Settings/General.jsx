@@ -51,14 +51,16 @@ const General = () => {
     homePageSummaryLabel = polyglot.t(statusKey)
   }
 
-  const handleSettingsExport = () => {
+  const handleSettingsExport = async () => {
     try {
-      downloadFile(
+      const isSaved = await downloadFile(
         buildSettingsBackup(),
         formatSettingsBackupFilename(),
         "application/json;charset=utf-8",
       )
-      Message.success(polyglot.t("settings.settings_export_success"))
+      if (isSaved) {
+        Message.success(polyglot.t("settings.settings_export_success"))
+      }
     } catch {
       Message.error(polyglot.t("settings.settings_export_error"))
     }

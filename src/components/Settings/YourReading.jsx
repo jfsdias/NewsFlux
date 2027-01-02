@@ -200,8 +200,10 @@ const YourReading = () => {
       if (!cleaned) {
         throw new Error("Unexpected export")
       }
-      downloadFile(JSON.stringify(cleaned, null, 2), exportFilename(), "application/json")
-      Message.success(polyglot.t("settings.your_reading_export_done"))
+      const text = JSON.stringify(cleaned, null, 2)
+      if (await downloadFile(text, exportFilename(), "application/json")) {
+        Message.success(polyglot.t("settings.your_reading_export_done"))
+      }
     } catch {
       Message.error(polyglot.t("settings.your_reading_export_error"))
     } finally {

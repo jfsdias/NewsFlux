@@ -1,4 +1,4 @@
-import { callNative, nativeBridge } from "@/platform/bridge"
+import { nativeBridge } from "@/platform/bridge"
 
 export const readFileAsText = async (file) => {
   try {
@@ -9,11 +9,14 @@ export const readFileAsText = async (file) => {
   }
 }
 
-export const downloadFile = (content, filename, mimeType) => {
+// True once the file is saved or shared; false when the phone's sheet was closed without that. A
+// failure rejects.
+export const downloadFile = async (content, filename, mimeType) => {
   // A phone app has no downloads: the system asks where to save or send the file.
-  if (nativeBridge()) {
-    void callNative("saveFile", { name: filename, type: mimeType, text: content })
-    return
+  const phone = nativeBridge()
+  if (phone) {
+    const answer = await phone.saveFile({ name: filename, type: mimeType, text: content })
+    return Boolean(answer?.completed)
   }
   const blob = new Blob([content], { type: mimeType })
   const objectUrl = globalThis.URL.createObjectURL(blob)
@@ -25,4 +28,5 @@ export const downloadFile = (content, filename, mimeType) => {
   downloadLink.click()
   downloadLink.remove()
   globalThis.URL.revokeObjectURL(objectUrl)
+  return true
 }

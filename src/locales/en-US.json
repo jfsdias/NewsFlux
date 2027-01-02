@@ -1662,6 +1662,7 @@
     "not_on_screen": "Not in the text on screen",
     "see_all": "See all highlights",
     "export": "Export",
+    "export_error": "Could not export highlights.",
     "search": "Search highlights and notes",
     "no_match": "No highlight matches.",
     "open_original": "Open original",

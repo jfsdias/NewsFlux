@@ -3,6 +3,7 @@
  * src/platform/native.js connects it, so the web bundle never loads Capacitor. Every helper here is
  * safe to call on the web: it does nothing, or uses what the browser offers.
  */
+/** @type {Record<string, any> | null} The native plugin, none on the web. */
 let plugin = null
 
 export const connectBridge = (next) => {

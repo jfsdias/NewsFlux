@@ -70,10 +70,11 @@ const MoreOptionsDropdown = ({
   const handleExportOPML = async () => {
     try {
       const opmlContent = await exportOPML()
-      downloadFile(opmlContent, "feeds.opml", "text/xml")
-      Notification.success({
-        title: polyglot.t("sidebar.export_opml_success"),
-      })
+      if (await downloadFile(opmlContent, "feeds.opml", "text/xml")) {
+        Notification.success({
+          title: polyglot.t("sidebar.export_opml_success"),
+        })
+      }
     } catch {
       Notification.error({
         title: polyglot.t("sidebar.export_opml_error"),

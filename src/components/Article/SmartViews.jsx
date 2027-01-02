@@ -134,9 +134,9 @@ const SmartViews = ({
     onClose()
     navigate(targetPath)
   }
-  const exportViews = () => {
+  const exportViews = async () => {
     try {
-      downloadFile(
+      await downloadFile(
         JSON.stringify({ version: 1, views }, null, 2),
         "newsflux-smart-views.json",
         "application/json",

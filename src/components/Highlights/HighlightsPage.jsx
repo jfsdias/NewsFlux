@@ -1,4 +1,4 @@
-import { Button, Input } from "@arco-design/web-react"
+import { Button, Input, Message } from "@arco-design/web-react"
 import { IconDownload, IconEdit, IconHighlight, IconSearch } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
@@ -109,13 +109,17 @@ const HighlightsPage = () => {
   }, [])
 
   const groups = groupHighlightsByStory(filterHighlights(highlights, query))
-  const exportAll = () => {
+  const exportAll = async () => {
     const text = formatHighlightsAsMarkdown(groupHighlightsByStory(highlights), {
       heading: title,
       untitled: polyglot.t("article_card.untitled_article"),
     })
     const day = new Date().toISOString().slice(0, 10)
-    downloadFile(text, `newsflux-highlights-${day}.md`, "text/markdown;charset=utf-8")
+    try {
+      await downloadFile(text, `newsflux-highlights-${day}.md`, "text/markdown;charset=utf-8")
+    } catch {
+      Message.error(polyglot.t("highlights.export_error"))
+    }
   }
 
   return (
