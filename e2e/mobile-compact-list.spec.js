@@ -1,4 +1,5 @@
 import { cards } from "./support/app.js"
+import { fakeBridgeCalls, installFakeBridge } from "./support/fake-bridge.js"
 import { expect, test } from "./support/fixtures.js"
 import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 import { dispatchPull } from "./support/touch.js"
@@ -263,9 +264,10 @@ test("MOBILE-LIST-2: the header shows title, unread count, Unread | All, search 
 })
 
 test("MOBILE-LIST-3: the options menu holds list commands including Mark all", async ({
+  mock,
   openApp,
 }) => {
-  const { page } = await openPhone(openApp)
+  const { context, page } = await openPhone(openApp)
   await expect(cards(page).first()).toBeVisible()
   await openOptionsMenu(page)
 
@@ -293,6 +295,28 @@ test("MOBILE-LIST-3: the options menu holds list commands including Mark all", a
   // Every story in History is read already: nothing to mark.
   await openOptionsMenu(page)
   await expect(markAllItem(page)).toHaveCount(0)
+
+  // With a phone behind it, the same menu offers "Listen to this list": the unread stories on
+  // screen and loaded go to the player's queue, in the order of the list, at most 30. (The sort
+  // toggled above is put back, so the list order is the server's newest first.)
+  await installFakeBridge(context)
+  await page.evaluate(() => {
+    const settings = JSON.parse(localStorage.getItem("settings") ?? "{}")
+    localStorage.setItem("settings", JSON.stringify({ ...settings, orderDirection: "desc" }))
+  })
+  await page.goto("/all")
+  await expect(cards(page).first()).toBeVisible()
+  await openOptionsMenu(page)
+  await page.getByRole("menuitem", { name: "Listen to this list" }).click()
+  await expect(page.getByTestId("listen-bar")).toBeVisible()
+  const calls = await fakeBridgeCalls(page)
+  const queued = calls.filter(([method]) => method === "speechAdd").flatMap(([, ids]) => ids)
+  const allAnswer = await mock.json("/v1/entries?limit=1000&order=published_at&direction=desc")
+  const all = allAnswer.entries
+  const unreadOrder = all.filter((entry) => entry.status === "unread").map((entry) => entry.id)
+  expect(queued.length).toBeGreaterThan(0)
+  expect(queued.length).toBeLessThanOrEqual(30)
+  expect(unreadOrder.slice(0, queued.length)).toEqual(queued)
 })
 
 test("MOBILE-LIST-4: the Mark all menu item marks on the first tap and offers Undo, and is off when empty", async ({

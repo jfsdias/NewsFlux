@@ -1,3 +1,4 @@
+import { fakeBridgeCalls, fakeBridgeQueue, installFakeBridge } from "./support/fake-bridge.js"
 import { expect, test } from "./support/fixtures.js"
 import { savedHoldsAll } from "./support/saved-list.js"
 
@@ -101,7 +102,7 @@ test("SHARE-SELECTED-1-420: the stories tapped go to the share sheet in the orde
   openApp,
 }) => {
   await mock.inject(1, { title: "Already read", age: 0, status: "read" })
-  const { errors, page } = await openSelection(openApp, AIR)
+  const { context, errors, page } = await openSelection(openApp, AIR)
 
   // A tap anywhere on the row selects it and never opens the story.
   await rows(page).nth(2).tap()
@@ -134,6 +135,48 @@ test("SHARE-SELECTED-1-420: the stories tapped go to the share sheet in the orde
     .poll(() => mock.mutations())
     .toEqual([{ entryIds: [last.id], status: "read", outcome: "applied" }])
   await expect(bar(page)).toHaveCount(0)
+
+  // With a phone behind it, the selection also offers "Listen": the selected stories go to the
+  // player's queue in the order of the list, and the bar's title opens the queue's sheet, where
+  // the story being read is marked and another one can be removed.
+  await installFakeBridge(context)
+  await page.reload()
+  await expect(page.locator("[data-entry-id]").first()).toBeVisible()
+  const selectButton = page.getByRole("button", { name: "Select", exact: true })
+  if (await selectButton.count()) {
+    await selectButton.click()
+  } else {
+    await page.getByRole("button", { name: "More list options" }).click()
+    await page.getByRole("menuitem", { name: "Select", exact: true }).click()
+  }
+  await expect(rows(page).first()).toBeVisible()
+  const selected = [await storyAt(page, 0), await storyAt(page, 1)]
+  await rows(page).nth(0).tap()
+  await rows(page).nth(1).tap()
+  await bar(page).getByRole("button", { name: "Listen", exact: true }).tap()
+  await expect(page.getByTestId("listen-bar")).toBeVisible()
+  await expect(page.getByText("1 of 2")).toBeVisible()
+  const calls = await fakeBridgeCalls(page)
+  const addCalls = calls.filter(([method]) => method === "speechAdd")
+  expect(addCalls.map(([, ids]) => ids)).toEqual([[selected[0].id], [selected[1].id]])
+  // Reading began, so the bar is the answer: no passing message.
+  await expect(page.getByText("Added to listening")).toHaveCount(0)
+
+  await page.getByTestId("listen-bar-title").tap()
+  const queueSheet = page.getByTestId("listen-queue")
+  await expect(queueSheet).toBeVisible()
+  await expect(queueSheet.locator(".listen-queue-row")).toHaveCount(2)
+  await expect(queueSheet.locator(".listen-queue-row--current")).toHaveCount(1)
+  await expect(queueSheet.locator(".listen-queue-row--current")).toContainText(selected[0].title)
+  await expect(queueSheet.getByText("Now playing")).toBeVisible()
+  await queueSheet.getByTestId(`listen-queue-remove-${selected[1].id}`).tap()
+  await expect.poll(() => fakeBridgeCalls(page)).toContainEqual(["speechRemove", selected[1].id])
+  await expect(queueSheet.locator(".listen-queue-row")).toHaveCount(1)
+  const remaining = await fakeBridgeQueue(page)
+  expect(remaining.map(({ entryId, title }) => ({ entryId, title }))).toEqual([
+    { entryId: selected[0].id, title: selected[0].title },
+  ])
+  expect(remaining[0].source.length).toBeGreaterThan(0)
   expect(errors).toEqual([])
 })
 
