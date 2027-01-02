@@ -6,6 +6,7 @@ import io
 import json
 import logging
 import os
+import shutil
 import sqlite3
 import tempfile
 import time
@@ -334,6 +335,79 @@ class WorkerTests(TempDirCase):
             self.assertGreater(os.path.getsize(f"{path}-wal"), 0)
             store.checkpoint()
             self.assertEqual(os.path.getsize(f"{path}-wal"), 0)
+
+
+class RestoreTests(TempDirCase):
+    """A backup of each database restores into a fresh folder and reads back the rows of the backup moment."""
+
+    def fresh_restore(self, copy: Path, db_name: str, old_db: Path) -> tuple[Path, Path]:
+        """Puts `copy` as `db_name` in a new folder next to the old database's -wal/-shm leftovers.
+
+        Returns (restored, hazard): `hazard` still has the leftovers next to it (a leftover -wal is
+        replayed into the restored copy, so the README says to remove them); `restored` had them removed.
+        """
+        fresh = self.dir / "fresh"
+        fresh.mkdir()
+        shutil.copy(copy, fresh / db_name)
+        for suffix in ("-wal", "-shm"):
+            leftover = Path(f"{old_db}{suffix}")
+            self.assertTrue(leftover.exists(), f"no old {suffix} leftover to restore next to")
+            shutil.copy(leftover, fresh / f"{db_name}{suffix}")
+        hazard = self.dir / "hazard"
+        hazard.mkdir()
+        for item in fresh.iterdir():
+            shutil.copy(item, hazard / item.name)
+        for suffix in ("-wal", "-shm"):
+            (fresh / f"{db_name}{suffix}").unlink()  # the README's restore step
+        return fresh / db_name, hazard / db_name
+
+    def test_a_signals_backup_restores_into_a_fresh_folder_with_the_same_rows(self) -> None:
+        old = self.dir / "old"
+        old.mkdir()
+        path = old / "reading-signals.sqlite3"
+        store = SignalStore(path)
+        store.add(ACCOUNT, [counts(1, 40, 8), counts(2, 10, 1)])
+        at_backup = [(c.feed_id, c.day, c.impressions, c.opens, c.read_to_end, c.stars) for c in store.counts(ACCOUNT)]
+        copy = backup_database(path, old / "backups", now=datetime(2027, 1, 2, 3, 4, 5, tzinfo=timezone.utc))
+        # Write after the backup; a connection that holds the WAL open keeps it in the old -wal, as a
+        # service that was killed would leave it.
+        holder = sqlite3.connect(str(path))
+        self.addCleanup(holder.close)
+        holder.execute("SELECT count(*) FROM signals").fetchone()
+        store.add(ACCOUNT, [counts(3, 99, 9)])
+        restored_db, hazard_db = self.fresh_restore(copy, "reading-signals.sqlite3", path)
+        # With the leftovers next to it, the restored copy would read back the post-backup write.
+        leaked = SignalStore(hazard_db)
+        self.assertIn(3, [c.feed_id for c in leaked.counts(ACCOUNT)])
+        # Without them, as the README says, the rows are exactly those of the backup moment.
+        restored = SignalStore(restored_db)
+        self.assertEqual(
+            [(c.feed_id, c.day, c.impressions, c.opens, c.read_to_end, c.stars) for c in restored.counts(ACCOUNT)],
+            at_backup,
+        )
+
+    def test_a_choices_backup_restores_into_a_fresh_folder_with_the_same_rows(self) -> None:
+        old = self.dir / "old"
+        old.mkdir()
+        path = old / "reader-choices.sqlite3"
+        choices = ChoicesStore(path)
+        first = choices.sync(ACCOUNT, None, 0, [{"kind": "pin", "key": "1", "base": 0, "at": 1, "value": True}], 1000)
+        at_backup = choices.sync(ACCOUNT, first["epoch"], 0, [], 1000)["items"]
+        copy = choices.backup(old / "backups", keep=7, now=datetime(2027, 1, 2, 3, 4, 5, tzinfo=timezone.utc))
+        # Write after the backup; a connection that holds the WAL open keeps it in the old -wal.
+        holder = sqlite3.connect(str(path))
+        self.addCleanup(holder.close)
+        holder.execute("SELECT count(*) FROM choices").fetchone()
+        choices.sync(ACCOUNT, first["epoch"], first["cursor"],
+                     [{"kind": "mute", "key": "w", "base": 0, "at": 2, "value": "word"}], 2000)
+        restored_db, hazard_db = self.fresh_restore(copy, "reader-choices.sqlite3", path)
+        # With the leftovers next to it, the restored copy would read back the post-backup write.
+        leaked = ChoicesStore(hazard_db)
+        self.assertIn("mute", [item["kind"] for item in leaked.sync(ACCOUNT, None, 0, [], 3000)["items"]])
+        # Without them, as the README says, the items are exactly those of the backup moment (the epoch
+        # is new: a restored copy says so itself, and every device joins again).
+        restored = ChoicesStore(restored_db)
+        self.assertEqual(restored.sync(ACCOUNT, None, 0, [], 3000)["items"], at_backup)
 
 
 class CacheTests(TempDirCase):

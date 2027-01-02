@@ -1,7 +1,13 @@
 import json
+import os
+import shutil
+import sqlite3
 import tempfile
 import threading
+import time
 import unittest
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection
 from pathlib import Path
 from http.server import ThreadingHTTPServer
@@ -12,6 +18,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, utils
 
 from services.article_intel_auth.auth import MinifluxAuthService
 from services.article_intel_auth.config import AuthSettings
+from services.reading_signals.maintenance import list_backups
 from services.web_push import server as server_module
 from services.web_push.poller import Miniflux, Poller, notification
 from services.web_push.push import Sender, audience, compact, decode, encode, encrypt, subscription_keys
@@ -25,6 +32,23 @@ SUB = {"endpoint": ENDPOINT, "keys": {"p256dh": POINT, "auth": AUTH}}
 BASE = "https://rss.example.org"
 ORIGIN = "https://reader.example.org"
 OWNER = account_digest(BASE, 7)
+
+
+def run_main(root, **overrides):
+    """Runs server.main() against a synthetic environment in `root`; the HTTP server and the Poller are mocked."""
+    (root / "vapid").write_bytes(ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    (root / "token").write_text("synthetic")
+    env = {"WEB_PUSH_MINIFLUX_URL": BASE, "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS": ORIGIN,
+           "WEB_PUSH_TRUSTED_PROXY_IPS": "10.0.0.1", "WEB_PUSH_VAPID_PRIVATE_KEY_FILE": str(root / "vapid"),
+           "WEB_PUSH_VAPID_SUBJECT": "mailto:push@example.org", "WEB_PUSH_MINIFLUX_API_KEY_FILE": str(root / "token"),
+           "WEB_PUSH_DB_PATH": str(root / "db"), **overrides}
+    with patch.dict(server_module.os.environ, env, clear=True), \
+            patch.object(server_module.Miniflux, "get", return_value={"id": 7}), \
+            patch.object(server_module, "ThreadingHTTPServer", return_value=MagicMock()), \
+            patch.object(server_module, "Poller"), patch.object(server_module.logging, "basicConfig"):
+        server_module.main()
+    return env
 
 
 class Routes(unittest.TestCase):
@@ -89,7 +113,7 @@ class Fixture(unittest.TestCase):
 
 
 class Start(unittest.TestCase):
-    """The former addresses go from the deploy settings to the stored subscriptions."""
+    """Starting the service: the former addresses are adopted, and the daily backup starts on its own thread."""
 
     def test_compose_passes_the_former_addresses(self):
         compose = (Path(__file__).resolve().parents[3] / "ops/deploy/web-push/compose.yaml").read_text()
@@ -105,13 +129,196 @@ class Start(unittest.TestCase):
             env = {"WEB_PUSH_MINIFLUX_URL": BASE, "NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS": "https://former.example.org",
                    "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS": ORIGIN, "WEB_PUSH_TRUSTED_PROXY_IPS": "10.0.0.1",
                    "WEB_PUSH_VAPID_PRIVATE_KEY_FILE": str(root / "vapid"), "WEB_PUSH_VAPID_SUBJECT": "mailto:push@example.org",
-                   "WEB_PUSH_MINIFLUX_API_KEY_FILE": str(root / "token"), "WEB_PUSH_DB_PATH": str(root / "db")}
+                   "WEB_PUSH_MINIFLUX_API_KEY_FILE": str(root / "token"), "WEB_PUSH_DB_PATH": str(root / "db"),
+                   "WEB_PUSH_BACKUP_KEEP": "0"}  # about adoption only: the backup thread stays out of this folder
             with patch.dict(server_module.os.environ, env, clear=True), \
                     patch.object(server_module.Miniflux, "get", return_value={"id": 7}), \
                     patch.object(server_module, "ThreadingHTTPServer", return_value=MagicMock()), \
                     patch.object(server_module, "Poller"), patch.object(server_module.logging, "basicConfig"):
                 server_module.main()
             self.assertEqual([row[0] for row in Store(root / "db").subscriptions(OWNER)], [ENDPOINT])
+
+    def test_main_starts_the_daily_backup_on_its_own_thread(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            Store(str(root / "db")).put(OWNER, ENDPOINT, POINT, AUTH)
+            run_main(root)
+            found = []
+            for _ in range(100):  # the start does not wait for the backup: the daemon thread makes it
+                found = list_backups(root / "backups", "web-push")
+                if found:
+                    break
+                time.sleep(0.05)
+            self.assertEqual(len(found), 1)
+            self.assertTrue(found[0].name.startswith("web-push-"))
+            with closing(sqlite3.connect(found[0])) as conn:
+                self.assertEqual(conn.execute("PRAGMA quick_check").fetchone()[0], "ok")
+                self.assertEqual(conn.execute("SELECT endpoint FROM subscriptions").fetchall(), [(ENDPOINT,)])
+
+
+class BackupSettings(unittest.TestCase):
+    def test_keep_defaults_to_seven_and_zero_turns_the_backup_off(self):
+        self.assertEqual(server_module.backup_keep({}), 7)
+        self.assertEqual(server_module.backup_keep({"WEB_PUSH_BACKUP_KEEP": ""}), 7)
+        self.assertEqual(server_module.backup_keep({"WEB_PUSH_BACKUP_KEEP": "0"}), 0)
+        self.assertEqual(server_module.backup_keep({"WEB_PUSH_BACKUP_KEEP": "3"}), 3)
+
+    def test_an_invalid_keep_is_refused_with_a_clear_message(self):
+        for raw, message in (("x", "WEB_PUSH_BACKUP_KEEP must be a number"),
+                             ("-1", "WEB_PUSH_BACKUP_KEEP must be at least 0"),
+                             ("nan", "WEB_PUSH_BACKUP_KEEP must be at least 0")):
+            with self.subTest(raw=raw), self.assertRaises(ValueError) as raised:
+                server_module.backup_keep({"WEB_PUSH_BACKUP_KEEP": raw})
+            self.assertEqual(str(raised.exception), message)
+
+    def test_main_refuses_an_invalid_keep_before_binding(self):
+        with patch.dict(server_module.os.environ, {"WEB_PUSH_BACKUP_KEEP": "x"}, clear=True), \
+                patch.object(server_module, "ThreadingHTTPServer") as http, \
+                patch.object(server_module.logging, "basicConfig"):
+            with self.assertRaises(ValueError) as raised:
+                server_module.main()
+        self.assertEqual(str(raised.exception), "WEB_PUSH_BACKUP_KEEP must be a number")
+        http.assert_not_called()
+
+
+class BackupWorkerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        self.db = self.dir / "web-push.sqlite3"
+        Store(str(self.db)).put(OWNER, ENDPOINT, POINT, AUTH)
+        self.now = [datetime.now(timezone.utc)]
+
+    def worker(self, **kwargs):
+        return server_module.BackupWorker(str(self.db), now=lambda: self.now[0], **kwargs)
+
+    def backups(self):
+        return list_backups(self.dir / "backups", "web-push")
+
+    def test_backs_up_when_none_is_recent_and_skips_a_restart_right_after(self):
+        worker = self.worker(keep=7)
+        worker.run_once()
+        self.assertEqual(len(self.backups()), 1)
+        self.assertTrue(self.backups()[0].name.startswith("web-push-"))
+        worker.run_once()  # a start right after another one piles up no copies
+        self.assertEqual(len(self.backups()), 1)
+        self.now[0] += timedelta(hours=25)
+        worker.run_once()
+        self.assertEqual(len(self.backups()), 2)
+
+    def test_zero_keep_turns_the_backup_off(self):
+        self.worker(keep=0).run_once()
+        self.assertEqual(self.backups(), [])
+
+    def test_keep_prunes_the_oldest_backups(self):
+        worker = self.worker(keep=2)
+        for _ in range(3):
+            worker.run_once()
+            self.now[0] += timedelta(hours=25)
+        self.assertEqual(len(self.backups()), 2)
+
+    def test_a_failing_backup_is_logged_in_one_line_and_never_stops_the_next_attempt(self):
+        worker = self.worker(keep=7)
+        with patch.object(server_module, "backup_database", side_effect=OSError("disk full")) as mocked, \
+                self.assertLogs("newsflux.web_push", level="WARNING") as logs:
+            worker.run_once()
+            worker.run_once()
+        self.assertEqual(mocked.call_count, 2)
+        self.assertEqual(len(logs.output), 2)
+        for line in logs.output:
+            self.assertEqual(len(line.splitlines()), 1)
+            for secret in (str(self.db), ENDPOINT, "disk full"):
+                self.assertNotIn(secret, line)
+
+    def test_start_returns_without_waiting_and_the_thread_is_a_daemon(self):
+        entered = threading.Event()
+        release = threading.Event()
+        real = server_module.backup_database
+
+        def slow(*args, **kwargs):
+            entered.set()
+            release.wait(10)
+            return real(*args, **kwargs)
+
+        worker = self.worker(keep=7)
+        with patch.object(server_module, "backup_database", slow):
+            began = time.monotonic()
+            worker.start()
+            self.assertLess(time.monotonic() - began, 5)  # the backup holds for 10 s; the start did not wait
+            self.assertTrue(entered.wait(5))
+            self.assertTrue(worker._thread.daemon)
+            release.set()
+            worker.stop()
+        self.assertEqual(len(self.backups()), 1)
+
+
+class FileModes(unittest.TestCase):
+    def setUp(self):
+        self._umask = os.umask(0o022)
+        self.addCleanup(os.umask, self._umask)
+
+    def test_main_sets_the_umask_before_creating_anything(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            run_main(root, WEB_PUSH_BACKUP_KEEP="0")
+            # umask 022 was in force: only the umask main() sets can make a new database 0600
+            self.assertEqual(os.stat(root / "db").st_mode & 0o777, 0o600)
+            seen = os.umask(0o022)
+            os.umask(seen)
+            self.assertEqual(seen, 0o077)
+
+    def test_main_makes_an_existing_wider_database_file_private(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            db = root / "db"
+            Store(str(db)).put(OWNER, ENDPOINT, POINT, AUTH)
+            os.chmod(db, 0o644)  # an older release left it wider
+            run_main(root, WEB_PUSH_BACKUP_KEEP="0")
+            self.assertEqual(os.stat(db).st_mode & 0o777, 0o600)
+
+
+class Restore(unittest.TestCase):
+    def test_a_backup_restores_into_a_fresh_folder_with_the_same_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = root / "old"
+            old.mkdir()
+            db = old / "web-push.sqlite3"
+            store = Store(str(db))
+            store.put(OWNER, ENDPOINT, POINT, AUTH)
+            store.record(4, 5, None)
+            at_backup = (store.subscriptions(OWNER), store.state(4))
+            server_module.BackupWorker(str(db), keep=7).run_once()  # the service's own backup
+            (copy,) = list_backups(old / "backups", "web-push")
+            # Write after the backup; a connection that holds the WAL open keeps it in the old -wal,
+            # as a service that was killed would leave it.
+            holder = sqlite3.connect(str(db))
+            self.addCleanup(holder.close)
+            holder.execute("PRAGMA journal_mode=WAL")
+            holder.execute("SELECT count(*) FROM subscriptions").fetchone()
+            store.put(OWNER, ENDPOINT + "2", POINT, AUTH)
+            store.record(4, 6, 900)
+            for suffix in ("-wal", "-shm"):
+                self.assertTrue(Path(f"{db}{suffix}").exists())
+            # The restore, in a new folder: the backup as the database, the old leftovers next to it.
+            fresh = root / "fresh"
+            fresh.mkdir()
+            shutil.copy(copy, fresh / "web-push.sqlite3")
+            for suffix in ("-wal", "-shm"):
+                shutil.copy(f"{db}{suffix}", fresh / f"web-push.sqlite3{suffix}")
+            # With the leftovers in place the post-backup write would be read back, so the README says to remove them.
+            scratch = root / "scratch"
+            scratch.mkdir()
+            for item in fresh.iterdir():
+                shutil.copy(item, scratch / item.name)
+            leaked = Store(str(scratch / "web-push.sqlite3"))
+            self.assertIn(ENDPOINT + "2", [row[0] for row in leaked.subscriptions(OWNER)])
+            # Remove the leftovers as the README says, then open with the same store class.
+            for suffix in ("-wal", "-shm"):
+                (fresh / f"web-push.sqlite3{suffix}").unlink()
+            restored = Store(str(fresh / "web-push.sqlite3"))
+            self.assertEqual((restored.subscriptions(OWNER), restored.state(4)), at_backup)
 
 
 class Polling(Fixture):
