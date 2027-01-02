@@ -2058,7 +2058,18 @@
     "resume": "Continuar",
     "stop": "Parar de ouvir",
     "position": "%{current} de %{total}",
-    "speed": "Velocidade %{rate}. Mudar velocidade"
+    "speed": "Velocidade %{rate}. Mudar velocidade",
+    "add_to_queue": "Adicionar à escuta",
+    "listen_selected": "Ouvir",
+    "listen_list": "Ouvir esta lista",
+    "added": "Adicionada à escuta |||| Adicionadas %{smart_count} à escuta",
+    "added_queue_full": "Adicionada à escuta. A fila está cheia. |||| Adicionadas %{smart_count} à escuta. A fila está cheia.",
+    "already_queued": "Já está na fila",
+    "queue_full": "A fila está cheia: %{smart_count} notícias",
+    "nothing_readable": "Nada para ler em voz alta",
+    "queue_title": "Fila de escuta",
+    "now_playing": "Ouvindo agora",
+    "remove_story": "Remover %{title} da fila"
   },
   "phone": {
     "trouble": {

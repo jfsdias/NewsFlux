@@ -1,0 +1,65 @@
+/* The queue sheet of the Listen bar: one row per story, the one being read marked, the others
+   with a Remove button. Rows are at least 44px high, like every sheet row. */
+
+.listen-queue {
+  display: flex;
+  flex-direction: column;
+}
+
+.listen-queue-row {
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--nf-separator-subtle);
+}
+
+.listen-queue-row:first-child {
+  border-top: 0;
+}
+
+.listen-queue-row__main {
+  display: flex;
+  min-width: 0;
+  min-height: 56px;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-body);
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.listen-queue-row__title {
+  overflow-wrap: anywhere;
+}
+
+.listen-queue-row__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+}
+
+.listen-queue-row__now {
+  color: var(--nf-accent);
+}
+
+.listen-queue-row__remove {
+  display: flex;
+  width: 44px;
+  min-height: 56px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--nf-radius-control);
+  background: transparent;
+  color: var(--nf-text-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+}

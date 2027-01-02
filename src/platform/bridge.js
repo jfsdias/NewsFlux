@@ -6,6 +6,13 @@
 /** @type {Record<string, any> | null} The native plugin, none on the web. */
 let plugin = null
 
+// The scenarios of e2e/support/fake-bridge.js put a phone here (Capacitor's `Plugins` global);
+// the site has none, and the app connects its own plugin in native.js.
+const shippedPlugin = globalThis.Capacitor?.Plugins?.NewsFluxNative
+if (shippedPlugin) {
+  plugin = shippedPlugin
+}
+
 export const connectBridge = (next) => {
   plugin = next
 }

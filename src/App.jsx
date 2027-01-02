@@ -37,6 +37,8 @@ import {
   WINDOW_CLASSES,
 } from "./utils/window-class"
 
+import { canListenQueue } from "@/platform/listen-queue"
+
 const canReceiveFocus = (element) =>
   Boolean(
     element?.isConnected &&
@@ -235,7 +237,7 @@ const App = () => {
             <CompactNavigation />
             <OfflineStatus />
             <SourceLookSheet />
-            {isNative && <ListenBar />}
+            {(isNative || canListenQueue()) && <ListenBar />}
           </div>
         </DesktopSidebarContext.Provider>
       </ConfigProvider>

@@ -21,9 +21,12 @@ import io.github.jfsdias.newsflux.core.SourceAnswer
 import io.github.jfsdias.newsflux.core.SourceIcons
 import io.github.jfsdias.newsflux.core.SourceStories
 import io.github.jfsdias.newsflux.core.SpeechChunk
+import io.github.jfsdias.newsflux.core.SpeechDesk
 import io.github.jfsdias.newsflux.core.SpeechItem
 import io.github.jfsdias.newsflux.core.SpeechItems
 import io.github.jfsdias.newsflux.core.SpeechNav
+import io.github.jfsdias.newsflux.core.SpeechReader
+import io.github.jfsdias.newsflux.core.SpeechRequest
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.core.Story
 import io.github.jfsdias.newsflux.core.VoiceSearch
@@ -502,7 +505,7 @@ class SpeechNavTest {
         assertFalse(reportMissingEngine(TextToSpeech.SUCCESS, playing = false))
     }
 
-    private fun item(id: Long, blocks: List<Int>) = SpeechItem(
+    private fun item(id: Long, blocks: List<Int> = listOf(0)) = SpeechItem(
         id, "T$id", "", "", "en", blocks.map { SpeechChunk("text", it) },
     )
 
@@ -523,6 +526,173 @@ class SpeechNavTest {
         nav.skip(itemsCount = -5)
         assertEquals(1L, nav.item?.entryId)
         assertNull(SpeechNav(emptyList()).text)
+    }
+
+    @Test
+    fun addAppendsEachStoryOnceAndUpToTheLimit() {
+        var nav = SpeechNav(listOf(item(1), item(2)))
+        // Twice: the same story is not added twice.
+        assertEquals(1, nav.add(listOf(item(2), item(3), item(3))))
+        assertEquals(listOf(1L, 2L, 3L), nav.items.map { it.entryId })
+        // Full: at most 30 stories, the rest are refused.
+        var full = SpeechNav((1..30).map { item(it.toLong()) })
+        assertEquals(0, full.add(listOf(item(31), item(1))))
+        assertEquals(SpeechNav.MAX_ITEMS, full.items.size)
+        assertEquals(30, SpeechNav.MAX_ITEMS)
+    }
+
+    @Test
+    fun removeTheCurrentGivesWayToTheNext() {
+        val nav = SpeechNav(listOf(item(1), item(2, listOf(0, 1, 2)), item(3)), index = 1)
+        nav.skipBlocks(2)
+        assertEquals(2, nav.chunk)
+        assertTrue(nav.remove(2))
+        assertEquals(3L, nav.item?.entryId)
+        assertEquals(1, nav.index)
+        assertEquals(0, nav.chunk)
+    }
+
+    @Test
+    fun removeBeforeTheCurrentKeepsTheOneBeingRead() {
+        val nav = SpeechNav(listOf(item(1), item(2), item(3)), index = 2)
+        assertTrue(nav.remove(1))
+        assertEquals(3L, nav.item?.entryId)
+        assertEquals(1, nav.index)
+    }
+
+    @Test
+    fun removeTheLastLeavesAnIdleQueue() {
+        val nav = SpeechNav(listOf(item(1), item(2)), index = 1)
+        // The one being read, and the last: none after it, so the player stops (no current item).
+        assertTrue(nav.remove(2))
+        assertNull(nav.item)
+        assertEquals(1, nav.index)
+        assertTrue(nav.remove(1))
+        assertNull(nav.item)
+        assertEquals(0, nav.index)
+        // Idle: nothing there to take out.
+        assertFalse(nav.remove(1))
+    }
+
+    @Test
+    fun removeTheLastBehindTheCurrentKeepsTheOneBeingRead() {
+        val nav = SpeechNav(listOf(item(1), item(2), item(3)), index = 0)
+        assertTrue(nav.remove(3))
+        assertEquals(1L, nav.item?.entryId)
+        assertEquals(0, nav.index)
+    }
+
+    @Test
+    fun mergeDeduplicatesAndCapsLikeAdd() {
+        val merged = SpeechNav.merge((1..30).map { item(it.toLong()) }, listOf(item(31), item(1), item(32)))
+        assertEquals(30, merged.size)
+        assertEquals(30L, merged.last().entryId)
+    }
+}
+
+class SpeechDeskTest {
+
+    private fun item(id: Long) = SpeechItem(id, "T$id", "", "", "", listOf(SpeechChunk("text", 0)))
+
+    private class Reader(val nav: SpeechNav) : SpeechReader {
+        var ended = false
+        override val hasQueue get() = !ended && nav.item != null
+        override fun navItems() = nav.items
+        override fun addItems(items: List<SpeechItem>) = nav.add(items)
+        override fun removeItem(entryId: Long) = nav.remove(entryId)
+        override fun end() { ended = true }
+    }
+
+    private val desk = SpeechDesk()
+    private var starts = 0
+
+    /** What Listen does: the service is asked for, and takes the request when it is up. */
+    private fun begin(request: SpeechRequest): Boolean {
+        starts += 1
+        desk.wait(request)
+        return true
+    }
+
+    private fun add(id: Long, run: Int? = null) = desk.add(listOf(item(id)), run, ::begin)
+    private val queued get() = desk.items.map { it.entryId }
+
+    @Test
+    fun storiesAddedWhileTheServiceStartsGoToTheSameQueue() {
+        val run = desk.run
+        assertEquals(SpeechDesk.Added(1, 1, run), add(1, run))
+        assertEquals(SpeechDesk.Added(1, 2, run), add(2, run))
+        assertEquals(1, starts)
+        assertTrue(desk.remove(1))
+        assertEquals(listOf(2L), queued)
+        desk.reader = Reader(desk.take()!!.nav)
+        assertEquals(SpeechDesk.Added(1, 2, run), add(3, run))
+        assertEquals(listOf(2L, 3L), queued)
+        assertEquals(1, starts)
+    }
+
+    @Test
+    fun aStopWhileTheServiceStartsIsNotUndone() {
+        val run = desk.run
+        add(1, run)
+        desk.stop()
+        // The service comes up with nothing to read, and the rest of that tap starts nothing.
+        assertNull(desk.take())
+        assertEquals(SpeechDesk.Added(0, 0, run + 1), add(2, run))
+        assertEquals(1, starts)
+        // A new tap does.
+        assertEquals(1, add(3, desk.run).added)
+        assertEquals(2, starts)
+    }
+
+    @Test
+    fun aStopWhileReadingRefusesTheRest() {
+        val run = desk.run
+        add(1, run)
+        val reader = Reader(desk.take()!!.nav)
+        desk.reader = reader
+        desk.stop()
+        assertTrue(reader.ended)
+        assertEquals(0, add(2, run).added)
+        assertEquals(1, starts)
+    }
+
+    @Test
+    fun aReplacedQueueTakesNothingMeantForTheOldOne() {
+        val run = desk.run
+        add(1, run)
+        desk.cut()
+        desk.reader = Reader(SpeechNav(listOf(item(9))))
+        assertEquals(SpeechDesk.Added(0, 1, run + 1), add(2, run))
+        assertEquals(listOf(9L), queued)
+        // Without a number it goes to whatever is being read.
+        assertEquals(1, add(3).added)
+    }
+
+    @Test
+    fun aStoryReadyAfterTheLastOneEndedGoesOnFromThere() {
+        val run = desk.run
+        add(1, run)
+        desk.take()
+        // The player read it to the end: no queue, the same number.
+        desk.reader = null
+        assertEquals(SpeechDesk.Added(1, 1, run), add(2, run))
+        assertEquals(2, starts)
+    }
+
+    @Test
+    fun nothingIsQueuedWhenTheSystemRefusesTheStart() {
+        val run = desk.run
+        assertEquals(SpeechDesk.Added(0, 0, run), desk.add(listOf(item(1)), run) { false })
+        assertEquals(SpeechDesk.Added(0, 0, run), desk.add(emptyList(), run, ::begin))
+        assertEquals(0, starts)
+    }
+
+    @Test
+    fun takingOutTheOnlyStoryBeforeTheServiceIsUpLeavesNothing() {
+        add(1)
+        assertTrue(desk.remove(1))
+        assertNull(desk.take())
+        assertFalse(desk.remove(1))
     }
 }
 

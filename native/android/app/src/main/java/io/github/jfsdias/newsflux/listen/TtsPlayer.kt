@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
@@ -23,6 +24,8 @@ import com.google.common.util.concurrent.ListenableFuture
 import io.github.jfsdias.newsflux.R
 import io.github.jfsdias.newsflux.core.SpeechItem
 import io.github.jfsdias.newsflux.core.SpeechNav
+import io.github.jfsdias.newsflux.core.SpeechReader
+import io.github.jfsdias.newsflux.core.SpeechRequest
 import io.github.jfsdias.newsflux.core.SpeechState
 import io.github.jfsdias.newsflux.ml.MlKit
 import kotlinx.coroutines.CoroutineScope
@@ -46,7 +49,9 @@ class TtsPlayer(
     /** Finds the stories behind media ids chosen in the car or by the system. */
     private val resolve: (List<MediaItem>, Int) -> SpeechNav?,
     private val onChange: (SpeechState) -> Unit,
-) : SimpleBasePlayer(Looper.getMainLooper()) {
+    /** The queue did not reach its end: it was replaced, stopped or failed ([SpeechDesk.cut]). */
+    private val onCut: () -> Unit,
+) : SimpleBasePlayer(Looper.getMainLooper()), SpeechReader {
 
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -63,14 +68,47 @@ class TtsPlayer(
     private var failures = 0
     private val languages = HashMap<Long, String>()
     private var spokenIn: Locale? = null
+    /** When the voice began the current sentences: a story added meanwhile must not set the progress back. */
+    private var spokenSince = 0L
 
     private val silence = Silence(ATTRIBUTES)
     private var focus: AudioFocusRequest? = null
     private var pausedByFocus = false
 
-    val hasQueue: Boolean get() = nav.item != null
+    override val hasQueue: Boolean get() = nav.item != null
 
-    internal fun load(request: Listen.Request) {
+    /** The queued stories, for speechQueue. */
+    override fun navItems(): List<SpeechItem> = nav.items
+
+    /** Puts stories at the end of the queue without touching the one being read. Returns how many were appended. */
+    override fun addItems(items: List<SpeechItem>): Int {
+        if (!hasQueue) return 0
+        val added = nav.add(items)
+        if (added > 0) changed()
+        return added
+    }
+
+    /** Takes one story out; the one being read gives way to the next, and with none after it the player stops. */
+    override fun removeItem(entryId: Long): Boolean {
+        if (!hasQueue) return false
+        val wasCurrent = nav.item?.entryId == entryId
+        val wasLast = nav.index == nav.items.size - 1
+        if (!nav.remove(entryId)) return false
+        failures = 0
+        if ((wasCurrent && wasLast) || nav.item == null) {
+            finish()
+        } else if (wasCurrent) {
+            quiet()
+            if (playing) speak() else changed()
+        } else {
+            changed()
+        }
+        return true
+    }
+
+    override fun end() = stop()
+
+    fun load(request: SpeechRequest) {
         quiet()
         request.rate?.let { rate = it.coerceIn(MIN_RATE, MAX_RATE) }
         nav = request.nav
@@ -99,7 +137,8 @@ class TtsPlayer(
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build())
             .setPlaybackState(if (hasQueue) Player.STATE_READY else Player.STATE_IDLE)
         if (hasQueue) {
-            val elapsed = nav.elapsedMs
+            val heard = if (playing) ((SystemClock.elapsedRealtime() - spokenSince) * rate).toLong() else 0L
+            val elapsed = nav.elapsedMs + minOf(heard, nav.chunkMs)
             state.setPlaylist(nav.items.mapIndexed { index, item -> entry(index, item) })
                 .setCurrentMediaItemIndex(nav.index)
                 .setContentPositionMs(
@@ -133,6 +172,7 @@ class TtsPlayer(
     override fun handlePrepare(): ListenableFuture<*> = DONE
 
     override fun handleStop(): ListenableFuture<*> {
+        onCut()
         finish()
         return DONE
     }
@@ -154,7 +194,10 @@ class TtsPlayer(
     }
 
     override fun handleSetMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
-        resolve(mediaItems, maxOf(startIndex, 0))?.let { load(Listen.Request(it, null)) }
+        resolve(mediaItems, maxOf(startIndex, 0))?.let {
+            onCut()
+            load(SpeechRequest(it, null))
+        }
         return DONE
     }
 
@@ -209,6 +252,7 @@ class TtsPlayer(
 
     private fun speak() {
         quiet()
+        spokenSince = SystemClock.elapsedRealtime()
         changed()
         val item = nav.item ?: return finish()
         val text = nav.text ?: return finish()
@@ -235,6 +279,7 @@ class TtsPlayer(
     private fun ended(utterance: String?, failed: Boolean) {
         if (utterance != turn.toString() || !playing) return
         failures = if (failed) failures + 1 else 0
+        if (failures >= MAX_FAILURES) onCut()
         if (failures < MAX_FAILURES && nav.advance()) speak() else finish()
     }
 
@@ -252,6 +297,7 @@ class TtsPlayer(
         if (status != TextToSpeech.SUCCESS) {
             engine.shutdown()
             this.engine = null
+            onCut()
             finish()
             return
         }

@@ -69,6 +69,7 @@ const SearchAndSortBar = ({
   onEnterSelectionMode,
   onCancelSelection,
   markAllAction,
+  onListenSelected,
   onMarkOlderRead,
   onMarkSelectedRead,
   onRefresh,
@@ -318,6 +319,7 @@ const SearchAndSortBar = ({
         toggleOrderDirection={toggleOrderDirection}
         onCancelSelection={onCancelSelection}
         onEnterSelectionMode={onEnterSelectionMode}
+        onListenSelected={onListenSelected}
         onMarkOlderRead={onMarkOlderRead}
         onMarkSelectedRead={onMarkSelectedRead}
         onRefresh={onRefresh}
@@ -371,6 +373,7 @@ const SearchAndSortBar = ({
         toggleOrderDirection={toggleOrderDirection}
         onCancelSelection={onCancelSelection}
         onEnterSelectionMode={onEnterSelectionMode}
+        onListenSelected={onListenSelected}
         onMarkOlderRead={onMarkOlderRead}
         onMarkSelectedRead={onMarkSelectedRead}
         onRefresh={onRefresh}
@@ -420,6 +423,7 @@ const SearchAndSortBar = ({
           selectedUnreadCount={selectedUnreadCount}
           onCancel={onCancelSelection}
           onEnter={onEnterSelectionMode}
+          onListen={onListenSelected}
           onMarkAsRead={onMarkSelectedRead}
           onSetKind={onSetSelectedKind}
           onShare={onShareSelected}

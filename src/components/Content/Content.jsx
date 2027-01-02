@@ -40,8 +40,14 @@ import useShareSelected from "@/hooks/useShareSelected"
 import useSidewaysTouchClaim from "@/hooks/useSidewaysTouchClaim"
 import useArticleTabPlace, { useTabTop } from "@/hooks/useTabPlace"
 import useWindowClass from "@/hooks/useWindowClass"
+import { queueStories } from "@/platform/listen-queue"
 import bookFoldState from "@/store/bookFoldState"
-import { contentState, setActiveContent, setIsArticleLoading } from "@/store/contentState"
+import {
+  contentState,
+  displayedEntriesState,
+  setActiveContent,
+  setIsArticleLoading,
+} from "@/store/contentState"
 import { dataState, getDataSessionRevision } from "@/store/dataState"
 import { setAsideOpen } from "@/store/notNewsState"
 import {
@@ -52,6 +58,7 @@ import {
 import { activeSmartViewState } from "@/store/smartViewsState"
 import { openCardIdState } from "@/store/storyCopiesState"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
+import { getSelectedArticles } from "@/utils/article-selection"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import prepareEntry from "@/utils/entry-presentation"
 import { isRailWindowClass } from "@/utils/list-views"
@@ -225,6 +232,18 @@ const Content = ({
   const { isBusy: isMarkingSelectedRead, markSelectedRead } = useMarkSelectedRead(selection)
   const setSelectedKind = useSetSelectedKind(selection)
   const shareSelected = useShareSelected(selection)
+  // The selected stories go to the phone's listening queue, in the order of the list; like
+  // "Mark as read", a successful Listen ends the selection mode.
+  const listenSelected = useCallback(async () => {
+    const result = await queueStories(
+      getSelectedArticles(selection.selectedIds, displayedEntriesState.get()),
+    )
+    if (result.accepted > 0) {
+      selection.exitSelectionMode({
+        restoreFocus: !contentState.get().activeContent,
+      })
+    }
+  }, [selection])
 
   useEffect(
     () => () => {
@@ -452,6 +471,7 @@ const Content = ({
         selectionTriggerRef={selection.selectionTriggerRef}
         onCancelSelection={selection.exitSelectionMode}
         onEnterSelectionMode={selection.enterSelectionMode}
+        onListenSelected={listenSelected}
         onMarkOlderRead={setAgePresetDays}
         onMarkSelectedRead={markSelectedRead}
         onRefresh={fetchArticleListWithRelatedData}
@@ -536,6 +556,7 @@ const Content = ({
                     selectionTriggerRef={selection.selectionTriggerRef}
                     onCancelSelection={selection.exitSelectionMode}
                     onEnterSelectionMode={selection.enterSelectionMode}
+                    onListenSelected={listenSelected}
                     onMarkOlderRead={setAgePresetDays}
                     onMarkSelectedRead={markSelectedRead}
                     onRefresh={fetchArticleListWithRelatedData}

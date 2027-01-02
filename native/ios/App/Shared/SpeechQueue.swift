@@ -4,8 +4,10 @@ import Foundation
 struct SpeechQueue {
     /// A calm reading speed, only to draw the progress bar.
     static let charactersPerSecond = 14.0
+    /// The queue of stories to listen to never holds more than this many.
+    static let maxItems = 30
 
-    let items: [SpeechItem]
+    private(set) var items: [SpeechItem]
     private(set) var index: Int
     var chunk: Int
 
@@ -26,6 +28,39 @@ struct SpeechQueue {
     var endsBlock: Bool {
         guard let chunks = item?.chunks, chunk + 1 < chunks.count else { return true }
         return chunks[chunk + 1].block != block
+    }
+
+    /// Puts stories at the end of the queue: the same story is not added twice and the limit holds.
+    /// Returns how many were appended.
+    @discardableResult
+    mutating func append(_ added: [SpeechItem]) -> Int {
+        var count = 0
+        for item in added where !item.chunks.isEmpty
+            && !items.contains(where: { $0.entryId == item.entryId }) && items.count < Self.maxItems
+        {
+            items.append(item)
+            count += 1
+        }
+        return count
+    }
+
+    /// Takes one story out. The one being read gives way to the next: the index stays on what
+    /// follows the removed one, from its beginning. With none after it, the index is left past
+    /// the end and the player stops.
+    @discardableResult
+    mutating func remove(entryId: Int) -> Bool {
+        guard let position = items.firstIndex(where: { $0.entryId == entryId }) else { return false }
+        items.remove(at: position)
+        if position < index {
+            index -= 1
+        } else if position == index {
+            chunk = 0
+        }
+        if items.isEmpty {
+            index = 0
+            chunk = 0
+        }
+        return true
     }
 
     mutating func advance() -> Bool {
@@ -57,6 +92,7 @@ struct SpeechQueue {
 
     func seconds(rate: Double) -> Double { length(item?.chunks[...] ?? [], rate) }
     func elapsed(rate: Double) -> Double { length(item?.chunks[..<chunk] ?? [], rate) }
+    func chunkSeconds(rate: Double) -> Double { length(item?.chunks[chunk...chunk] ?? [], rate) }
 
     private func length(_ chunks: ArraySlice<SpeechItem.Chunk>, _ rate: Double) -> Double {
         Double(chunks.reduce(0) { $0 + $1.text.count }) / (Self.charactersPerSecond * rate)

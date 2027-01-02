@@ -11,6 +11,7 @@ import {
   IconRefresh,
   IconSearch,
   IconSettings,
+  IconSound,
 } from "@arco-design/web-react/icon"
 import classNames from "classnames"
 import { useEffect, useId, useRef, useState } from "react"
@@ -19,6 +20,12 @@ import { UpdatedLabel } from "./ListHeaderControls.jsx"
 
 import RailActionCell from "@/components/ui/RailActionCell"
 import useModalToggle, { openSettingsTab } from "@/hooks/useModalToggle"
+import {
+  canListenQueue,
+  hasDisplayedEntries,
+  listQueueEntries,
+  queueStories,
+} from "@/platform/listen-queue"
 import { openSourceLook } from "@/store/sourceLookState"
 import { AGE_BASED_READ_PRESETS } from "@/utils/age-based-mark-read"
 import { spokenName } from "@/utils/rail-cell"
@@ -140,6 +147,12 @@ const ListOptionsMenu = ({
 
         break
       }
+      case "listen-list": {
+        // The unread stories on screen, or the stories on screen where none is unread.
+        void queueStories(listQueueEntries())
+
+        break
+      }
       case "date": {
         onOpenDate()
 
@@ -182,7 +195,7 @@ const ListOptionsMenu = ({
   // The item groups keep the phone menu's dividers; a group with no item leaves no divider behind.
   const itemGroups = [
     ["search"],
-    ["refresh", "mark-all", "select"],
+    ["refresh", "mark-all", "select", "listen-list"],
     ["date", "sort", "older"],
     ["look", "history", "settings", "choose-buttons"],
   ]
@@ -190,6 +203,7 @@ const ListOptionsMenu = ({
     "refresh",
     "mark-all",
     "select",
+    "listen-list",
     "date",
     "sort",
     "older",
@@ -244,6 +258,22 @@ const ListOptionsMenu = ({
               <ListMenuItem
                 icon={<IconCheckSquare aria-hidden="true" />}
                 label={polyglot.t("article_selection.select_articles")}
+              />
+            </Menu.Item>
+          )
+        )
+      }
+      case "listen-list": {
+        return (
+          canListenQueue() && (
+            <Menu.Item
+              key="listen-list"
+              data-testid="listen-list"
+              disabled={disabled || !hasDisplayedEntries()}
+            >
+              <ListMenuItem
+                icon={<IconSound aria-hidden="true" />}
+                label={polyglot.t("listen.listen_list")}
               />
             </Menu.Item>
           )

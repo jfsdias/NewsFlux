@@ -854,3 +854,76 @@ private final class Site: URLProtocol {
     }
     override func stopLoading() {}
 }
+
+final class SpeechQueueTests: XCTestCase {
+    private func item(_ id: Int, blocks: [Int] = [0]) -> SpeechItem {
+        SpeechItem(
+            entryId: id, title: "Story \(id)", source: "Feed", image: "", lang: "en",
+            chunks: blocks.map { SpeechItem.Chunk(text: "text \(id)", block: $0) })
+    }
+
+    func testAppendAddsEachStoryOnceAndUpToTheLimit() {
+        var queue = SpeechQueue(items: [item(1), item(2)])
+        // Twice: the same story is not added twice.
+        XCTAssertEqual(queue.append([item(2), item(3), item(3)]), 1)
+        XCTAssertEqual(queue.items.map(\.entryId), [1, 2, 3])
+        // Full: at most 30 stories, the rest are refused.
+        var full = SpeechQueue(items: (1...30).map { item($0) })
+        XCTAssertEqual(full.append([item(31), item(1)]), 0)
+        XCTAssertEqual(full.items.count, SpeechQueue.maxItems)
+        XCTAssertEqual(SpeechQueue.maxItems, 30)
+    }
+
+    /// The reader queues stories without their language: the voice follows what the text says.
+    func testAQueuedStoryGetsTheLanguageOfItsText() {
+        func story(_ texts: [String], lang: String = "") -> SpeechItem {
+            SpeechItem(
+                entryId: 1, title: texts[0], source: "", image: "", lang: lang,
+                chunks: texts.enumerated().map { .init(text: $1, block: $0) })
+        }
+        let portuguese = story(["O governo anunciou novas medidas", "A decisão foi publicada nesta terça-feira em Brasília."])
+        XCTAssertEqual(SpeechBuilder.spoken(portuguese).lang, "pt")
+        XCTAssertEqual(SpeechBuilder.spoken(portuguese).chunks, portuguese.chunks)
+        let english = story(["The government announced new measures", "The decision was published on Tuesday in London."])
+        XCTAssertEqual(SpeechBuilder.spoken(english).lang, "en")
+        // A language already given is kept; a text that says nothing leaves it to the phone.
+        XCTAssertEqual(SpeechBuilder.spoken(story(["The decision was published on Tuesday."], lang: "pt-BR")).lang, "pt-BR")
+        XCTAssertEqual(SpeechBuilder.spoken(story(["123"])).lang, "")
+    }
+
+    func testRemoveTheCurrentGivesWayToTheNext() {
+        var queue = SpeechQueue(items: [item(1), item(2, blocks: [0, 1, 2]), item(3)], index: 1)
+        queue.chunk = 2
+        XCTAssertTrue(queue.remove(entryId: 2))
+        XCTAssertEqual(queue.item?.entryId, 3)
+        XCTAssertEqual(queue.index, 1)
+        XCTAssertEqual(queue.chunk, 0)
+    }
+
+    func testRemoveBeforeTheCurrentKeepsTheOneBeingRead() {
+        var queue = SpeechQueue(items: [item(1), item(2), item(3)], index: 2)
+        XCTAssertTrue(queue.remove(entryId: 1))
+        XCTAssertEqual(queue.item?.entryId, 3)
+        XCTAssertEqual(queue.index, 1)
+    }
+
+    func testRemoveTheLastLeavesAnIdleQueue() {
+        var queue = SpeechQueue(items: [item(1), item(2)], index: 1)
+        // The one being read, and the last: none after it, so the player stops (no current item).
+        XCTAssertTrue(queue.remove(entryId: 2))
+        XCTAssertNil(queue.item)
+        XCTAssertEqual(queue.index, 1)
+        XCTAssertTrue(queue.remove(entryId: 1))
+        XCTAssertNil(queue.item)
+        XCTAssertEqual(queue.index, 0)
+        // Idle: nothing there to take out.
+        XCTAssertFalse(queue.remove(entryId: 1))
+    }
+
+    func testRemoveTheLastBehindTheCurrentKeepsTheOneBeingRead() {
+        var queue = SpeechQueue(items: [item(1), item(2), item(3)], index: 0)
+        XCTAssertTrue(queue.remove(entryId: 3))
+        XCTAssertEqual(queue.item?.entryId, 1)
+        XCTAssertEqual(queue.index, 0)
+    }
+}

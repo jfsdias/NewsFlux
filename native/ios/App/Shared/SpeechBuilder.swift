@@ -30,6 +30,15 @@ enum SpeechBuilder {
             lang: language(story.title + ". " + story.excerpt), chunks: chunks)
     }
 
+    /// The story with its language: what the reader queues does not say it, and the voice follows it.
+    /// Unsure, it stays empty and the phone's own language is used.
+    static func spoken(_ item: SpeechItem) -> SpeechItem {
+        guard item.lang.isEmpty else { return item }
+        var known = item
+        known.lang = language(item.chunks.prefix(12).map(\.text).joined(separator: " "))
+        return known
+    }
+
     static func sentences(_ text: String) -> [String] {
         let tokenizer = NLTokenizer(unit: .sentence)
         tokenizer.string = text

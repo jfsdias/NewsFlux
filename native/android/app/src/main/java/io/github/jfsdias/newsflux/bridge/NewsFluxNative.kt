@@ -545,6 +545,40 @@ class NewsFluxNative : Plugin() {
     }
 
     @PluginMethod
+    fun speechAdd(call: PluginCall) {
+        val arr = call.getArray("items") ?: JSArray()
+        if (arr.length() == 0 || arr.length() > 100) {
+            call.reject("INVALID_ARGUMENT: items empty or more than 100", "INVALID_ARGUMENT")
+            return
+        }
+        val items = List(arr.length()) { i -> SpeechItem.fromJson(arr.getJSONObject(i)) }
+        Listen.add(requireContext(), items, call.getInt("run")) { answer ->
+            call.resolve(JSObject().put("added", answer.added).put("queue", answer.queue).put("run", answer.run))
+        }
+    }
+
+    @PluginMethod
+    fun speechRemove(call: PluginCall) {
+        val entryId = call.getLong("entryId")
+        if (entryId == null || entryId <= 0) {
+            call.reject("INVALID_ARGUMENT: entryId missing", "INVALID_ARGUMENT")
+            return
+        }
+        Listen.remove(entryId) { removed -> call.resolve(JSObject().put("removed", removed)) }
+    }
+
+    @PluginMethod
+    fun speechQueue(call: PluginCall) {
+        Listen.queue { queue, run ->
+            val arr = JSArray()
+            for (item in queue) {
+                arr.put(JSObject().put("entryId", item.entryId).put("title", item.title).put("source", item.source))
+            }
+            call.resolve(JSObject().put("queue", arr).put("run", run))
+        }
+    }
+
+    @PluginMethod
     fun speechPause(call: PluginCall) {
         Listen.pause()
         call.resolve()

@@ -1,4 +1,5 @@
 import { cards, horizontalOverflow } from "./support/app.js"
+import { fakeBridgeCalls, installFakeBridge } from "./support/fake-bridge.js"
 import { expect, test } from "./support/fixtures.js"
 import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
@@ -137,7 +138,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
     openApp,
     mock,
   }) => {
-    const { page } = await openApp({
+    const { context, page } = await openApp({
       path: "/all",
       width: 466,
       height: 614,
@@ -203,6 +204,22 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
     )
     await expect.poll(() => mock.readIds()).toContain(entryId)
     await expect(page).toHaveURL(/\/all$/)
+
+    // With a phone behind it, the story's menu also offers "Add to listening": the story goes to
+    // the player's queue and the bar appears, without a message (reading began).
+    await installFakeBridge(context)
+    await page.reload()
+    await expect(cards(page).first()).toBeVisible()
+    const queuedId = Number(await cards(page).first().getAttribute("data-entry-id"))
+    await revealCardActions(page)
+    await cardActions(page).tap()
+    await expect(actionMenu(page)).toBeVisible()
+    await page.getByRole("menuitem", { name: "Add to listening" }).tap()
+    await expect(page.getByTestId("listen-bar")).toBeVisible()
+    const calls = await fakeBridgeCalls(page)
+    const addCalls = calls.filter(([method]) => method === "speechAdd")
+    expect(addCalls).toEqual([["speechAdd", [queuedId], 1]])
+    await expect(page.getByText("Added to listening")).toHaveCount(0)
   })
 
   test("CARD-QUICK-ACTIONS-01-10: touch mark-as-unread mutates only the synthetic entry", async ({
