@@ -19,7 +19,18 @@ from urllib.parse import urlsplit
 from services.news_mcp.gatekeeper import HttpsTransport
 from services.news_mcp.tests.test_gatekeeper import _generate_localhost_cert
 from services.reading_signals.choices import ChoicesEnvelopeError, ChoicesError, ChoicesStore, parse_sync_request
-from services.reading_signals.tests.test_choices import ACCOUNT, NOW, http_request, start_server, sync_body, change
+from services.reading_signals.server import account_digest
+from services.reading_signals.store import DailyCounts
+from services.reading_signals.tests.test_choices import (
+    ACCOUNT,
+    FORMER_BASE,
+    NOW,
+    TODAY,
+    change,
+    http_request,
+    start_server,
+    sync_body,
+)
 
 
 def _dump(path: Path) -> dict:
@@ -121,6 +132,38 @@ class HandlerTests(unittest.TestCase):
                 self.assertEqual(answer["epoch"], made["epoch"])
                 self.assertEqual(len(answer["items"]), 1)
                 self.assertEqual(_dump(db), before)  # the read-only request changed no row
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
+class FormerAddressTests(unittest.TestCase):
+    def test_a_read_only_request_moves_no_row_of_a_former_address(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            server, base, signals, choices, _clock = start_server(
+                Path(tmp), former_miniflux_base_urls=frozenset({FORMER_BASE})
+            )
+            try:
+                former = account_digest(FORMER_BASE, 1)
+                choices.sync(former, None, 0, [change()], NOW)
+                signals.add(former, [DailyCounts(1, TODAY, 5, 2, 1, 0)])
+                db = Path(tmp) / "reader-choices.sqlite3"
+                before, counts = _dump(db), signals.counts(former)
+                read_only = {**sync_body(None, 0, []), "read_only": True}
+
+                status, answer, _ = http_request(base, "POST", "/v1/choices/sync", body=read_only)
+                self.assertEqual((status, answer["epoch"], answer["items"]), (200, None, []))  # the current account
+                status, _, _ = http_request(base, "POST", "/v1/choices/sync", body={**read_only, "changes": [change()]})
+                self.assertEqual(status, 400)  # refused, and still nothing moves
+                self.assertEqual(_dump(db), before)
+                self.assertEqual(signals.counts(former), counts)
+
+                # a request that may write still moves them, as before
+                status, answer, _ = http_request(
+                    base, "POST", "/v1/choices/sync", body={**sync_body(None, 0, []), "read_only": False}
+                )
+                self.assertEqual((status, [item["key"] for item in answer["items"]]), (200, ["42"]))
+                self.assertEqual(signals.counts(former), [])
             finally:
                 server.shutdown()
                 server.server_close()
