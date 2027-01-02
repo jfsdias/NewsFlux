@@ -51,7 +51,6 @@
   "src/hooks/useListContinuity.js",
   "src/hooks/useLoadMore.js",
   "src/hooks/useLongPressContextMenu.js",
-  "src/hooks/useMarkIdsRead.js",
   "src/hooks/useProminence.js",
   "src/hooks/useReadOnScroll.js",
   "src/hooks/useReaderContinuity.js",
