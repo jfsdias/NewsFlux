@@ -10,7 +10,7 @@ import { createUndoNoticeStore } from "./undo-notice-store"
  * it never shows twice). `{ id, message, detail, reveal, atRest, onUndo }`.
  */
 export const undoNoticeState = atom(
-  /** @type {{ id: string, message: string, detail?: string, reveal?: Boolean, atRest?: boolean, onUndo?: () => void } | null} */ (
+  /** @type {{ id: string, message: string, detail?: string, reveal?: boolean, atRest?: boolean, onUndo?: () => void } | null} */ (
     null
   ),
 )

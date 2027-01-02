@@ -17,7 +17,7 @@ import { spokenName } from "@/utils/rail-cell"
  * @param {string} [props.className]
  * @param {string} [props.controls]
  * @param {boolean} [props.expanded]
- * @param {"dialog" | "grid" | "listbox" | "menu" | "tree" | boolean} [props.hasPopup]
+ * @param {"dialog" | "grid" | "listbox" | "menu" | "tree" | boolean | null} [props.hasPopup] null: it opens nothing
  * @param {import("react").ReactNode} [props.icon]
  * @param {boolean} [props.plain]
  * @param {string | null} [props.railWord]
@@ -48,7 +48,7 @@ export const ActiveButton = ({
           aria-controls={controls}
           aria-disabled={unavailable || undefined}
           aria-expanded={expanded}
-          aria-haspopup={hasPopup}
+          aria-haspopup={hasPopup ?? undefined}
           aria-label={spokenName(tooltip, railWord)}
           icon={icon}
           shape="circle"

@@ -47,6 +47,16 @@ export function resolveScrollElement(scrollContainerRef, fallbackRef) {
 }
 
 /**
+ * The scroll state the hook keeps between scroll events. getInitialChromeVisibility names the
+ * visibility field `isVisible`, while the hook reads and writes `isCurrentlyVisible` (which
+ * calculateChromeVisibility defaults to true), so both names appear while the initial snapshot is
+ * in place.
+ *
+ * @typedef {{ state: string, isVisible?: boolean, isCurrentlyVisible?: boolean,
+ *   accumulatedDelta: number, lastScrollTop: number }} ChromeScrollState
+ */
+
+/**
  * Hook to manage interaction-aware reader chrome auto-hide and immediate return.
  *
  * @param {object} params
@@ -56,15 +66,6 @@ export function resolveScrollElement(scrollContainerRef, fallbackRef) {
  * @param {boolean} [params.isForcedVisible=false] - Whether menus, dropdowns, or lightbox force visibility.
  * @param {import("react").RefObject} [params.scrollContainerRef] - Ref to AdaptiveScrollArea.
  * @returns {{ isVisible: boolean, visibilityState: string }}
- */
-/**
- * The scroll state the hook keeps between scroll events. getInitialChromeVisibility names the
- * visibility field `isVisible`, while the hook reads and writes `isCurrentlyVisible` (which
- * calculateChromeVisibility defaults to true), so both names appear while the initial snapshot is
- * in place.
- *
- * @typedef {{ state: string, isVisible?: boolean, isCurrentlyVisible?: boolean,
- *   accumulatedDelta: number, lastScrollTop: number }} ChromeScrollState
  */
 export default function useReaderChromeVisibility({
   actionButtonsRef,

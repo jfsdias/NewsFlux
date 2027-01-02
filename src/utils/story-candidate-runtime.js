@@ -69,7 +69,7 @@ const isHomeSnapshotReady = (content) =>
 
 /**
  * @param {{ contentStore: Object, identityKey: string, sessionRevision: number, pageSize: number,
- *   profile?: Object | null, getCandidates?: Function, onPending?: (state: Object) => void,
+ *   profile?: string | null, getCandidates?: Function, onPending?: (state: Object) => void,
  *   onReady?: (state: Object) => void, onFailed?: (state: Object) => void,
  *   onDispose?: () => void, onReturn?: (listener: () => void) => () => void }} options
  */
