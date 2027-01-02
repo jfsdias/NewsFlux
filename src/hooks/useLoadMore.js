@@ -13,8 +13,8 @@ import {
   setLoadMoreVisible,
   setTemporalPaginationState,
 } from "@/store/contentState"
-import { getDataSessionRevision } from "@/store/dataState"
-import { settingsState } from "@/store/settingsState"
+import { dataState, getDataSessionRevision } from "@/store/dataState"
+import { articleListRequestSettingsState } from "@/store/settingsState"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
 import {
   getEntryMutationSnapshot,
@@ -27,7 +27,6 @@ import {
   getHomePaginationBoundary,
   inspectHomeTieDrainPage,
 } from "@/utils/home-editorial-session"
-import createSetter from "@/utils/nanostores"
 import { buildPaginationCursorParams } from "@/utils/pagination-cursor"
 import { getSafeRequestErrorDetails } from "@/utils/safe-request-error"
 import {
@@ -39,28 +38,55 @@ import {
   sortEntriesByTemporal,
 } from "@/utils/temporal-tie-drain"
 
-const loadingMoreState = atom(false)
-const setLoadingMore = createSetter(loadingMoreState)
+const getPaginationScope = (content, settings, sessionRevision) => {
+  const requestKey = createArticleListRequestKey({ content, settings, sessionRevision })
+  const snapshotRevision = content.articleListSnapshotRevision
+  return {
+    requestKey,
+    sessionRevision,
+    snapshotRevision,
+    scopeKey: JSON.stringify([requestKey, sessionRevision, snapshotRevision]),
+  }
+}
+
+const loadingMoreState = atom(/** @type {ReturnType<typeof getPaginationScope> | null} */ (null))
+
+const getCurrentPaginationScope = () =>
+  getPaginationScope(
+    contentState.get(),
+    articleListRequestSettingsState.get(),
+    getDataSessionRevision(),
+  )
 
 const haveSameIds = (left, right) =>
   left.size === right.size && [...left].every((entryId) => right.has(entryId))
 
 const useLoadMore = () => {
-  const { filterString, infoFrom, loadMoreError } = useStore(contentState, {
-    keys: ["filterString", "infoFrom", "loadMoreError"],
+  const content = useStore(contentState, {
+    keys: [
+      "articleListRevision",
+      "articleListSnapshotRevision",
+      "filterDate",
+      "filterString",
+      "infoFrom",
+      "infoId",
+      "loadMoreError",
+      "searchStatus",
+    ],
   })
+  const { filterString, infoFrom, loadMoreError } = content
   const { polyglot } = useStore(polyglotState)
-  const { pageSize, orderBy, orderDirection } = useStore(settingsState, {
-    keys: ["pageSize", "orderBy", "orderDirection"],
-  })
+  const settings = useStore(articleListRequestSettingsState)
+  const { pageSize, orderBy, orderDirection } = settings
   // The next page is asked with the status of the list now: a search has one of its own.
   const showStatus = useStore(listStatusState)
-  const loadingMore = useStore(loadingMoreState)
+  const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
+  const { scopeKey } = getPaginationScope(content, settings, sessionRevision)
+  const loadingMore = useStore(loadingMoreState)?.scopeKey === scopeKey
   const paginationProgressRef = useRef({
     committedEntryIds: new Set(),
-    requestKey: null,
+    scopeKey: null,
     seenResponseEntryIds: new Set(),
-    snapshotRevision: -1,
   })
 
   const updateEntries = (newEntries) => {
@@ -124,25 +150,19 @@ const useLoadMore = () => {
     infoFrom === "home" ? "published_at" : getArticleListTemporalSortProperty(infoFrom, orderBy)
   const cursorDirection = infoFrom === "home" ? "desc" : orderDirection
 
-  const getCurrentArticleListRequestKey = () =>
-    createArticleListRequestKey({
-      content: contentState.get(),
-      settings: settingsState.get(),
-      sessionRevision: getDataSessionRevision(),
-    })
-
   const handleLoadMore = async (getEntries) => {
-    if (loadingMoreState.get()) {
+    const request = getCurrentPaginationScope()
+    if (request.scopeKey !== scopeKey || loadingMoreState.get()?.scopeKey === scopeKey) {
       return
     }
 
-    const requestKey = getCurrentArticleListRequestKey()
-    const requestSessionRevision = getDataSessionRevision()
-    const requestSnapshotRevision = contentState.get().articleListSnapshotRevision
+    const {
+      requestKey,
+      sessionRevision: requestSessionRevision,
+      snapshotRevision: requestSnapshotRevision,
+    } = request
     const isCurrentRequest = () =>
-      requestKey === getCurrentArticleListRequestKey() &&
-      requestSessionRevision === getDataSessionRevision() &&
-      requestSnapshotRevision === contentState.get().articleListSnapshotRevision
+      loadingMoreState.get() === request && getCurrentPaginationScope().scopeKey === scopeKey
     const synchronizePaginationProgress = () => {
       const content = contentState.get()
       const { temporalPaginationState } = content
@@ -160,21 +180,19 @@ const useLoadMore = () => {
       )
       const paginationProgress = paginationProgressRef.current
       if (
-        paginationProgress.requestKey !== requestKey ||
-        paginationProgress.snapshotRevision !== requestSnapshotRevision ||
+        paginationProgress.scopeKey !== scopeKey ||
         !haveSameIds(paginationProgress.committedEntryIds, currentEntryIds)
       ) {
         paginationProgressRef.current = {
           committedEntryIds: currentEntryIds,
-          requestKey,
+          scopeKey,
           seenResponseEntryIds: new Set(currentEntryIds),
-          snapshotRevision: requestSnapshotRevision,
         }
       }
     }
 
+    loadingMoreState.set(request)
     setLoadMoreError(false)
-    setLoadingMore(true)
 
     try {
       let response
@@ -524,11 +542,13 @@ const useLoadMore = () => {
       setLoadMoreError(true)
       Message.error(polyglot.t("article_list.load_more_error"))
     } finally {
-      setLoadingMore(false)
+      if (loadingMoreState.get() === request) {
+        loadingMoreState.set(null)
+      }
     }
   }
 
-  return { handleLoadMore, loadMoreError, loadingMore }
+  return { handleLoadMore, loadMoreError, loadingMore, scopeKey }
 }
 
 export default useLoadMore

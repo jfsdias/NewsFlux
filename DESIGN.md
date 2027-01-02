@@ -406,7 +406,8 @@ No red cross and no red tone for reading a story: it is not a destructive action
 - **On scroll** the bottom bar shrinks to a compact pill after about 24 px of downward scroll and
   comes back on upward scroll or a tap [owner, 2026-12-20].
 - **A list never stops to load.** The next page is asked for two screens before the end, so a flick does not land on
-  "Loading more" [lead] (`MOBILE-LIST-20`). Opening a list still costs one page.
+  "Loading more" [lead] (`MOBILE-LIST-20`). Opening a list still costs one page. A pending page belongs to the list that asked for it, so switching lists leaves the new list free to ask for its
+  next page.
 - **The app opens at once.** From the second visit on, the frame (bars, title, the places of the
   stories) shows before the server answers anything; no ring stands in front of it [lead]
   (`OPEN-AT-ONCE-*`). After 1 s without any answer a small notice says "Connecting to your server…";

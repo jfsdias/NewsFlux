@@ -34,7 +34,7 @@ const LoadMoreSentinel = ({ getEntries, screensAhead = 0, scrollRootRef }) => {
   const { isArticleListReady, loadMoreVisible } = useStore(contentState, {
     keys: ["isArticleListReady", "loadMoreVisible"],
   })
-  const { handleLoadMore, loadMoreError, loadingMore } = useLoadMore()
+  const { handleLoadMore, loadMoreError, loadingMore, scopeKey } = useLoadMore()
   const { polyglot } = useStore(polyglotState)
   // The margin only counts on the element that scrolls. That is a parent, whose ref is set after the
   // refs in here: it is read once everything is in the page.
@@ -43,7 +43,7 @@ const LoadMoreSentinel = ({ getEntries, screensAhead = 0, scrollRootRef }) => {
     root: scrollRoot,
     rootMargin: `0px 0px ${screensAhead * 100}% 0px`,
   })
-  const autoLoadArmedRef = useRef(true)
+  const autoLoadRequestRef = useRef(/** @type {{ scopeKey: string } | null} */ (null))
   const loadMoreElementRef = useRef(null)
   const [autoLoadRevision, setAutoLoadRevision] = useState(0)
   const setLoadMoreRef = useCallback(
@@ -57,25 +57,29 @@ const LoadMoreSentinel = ({ getEntries, screensAhead = 0, scrollRootRef }) => {
     setScrollRoot(scrollRootRef.current)
   }, [scrollRootRef])
   const requestLoadMore = useCallback(() => {
-    autoLoadArmedRef.current = false
+    const request = { scopeKey }
+    autoLoadRequestRef.current = request
     return handleLoadMore(getEntries).finally(() => {
       requestAnimationFrame(() => {
-        if (isElementNearRoot(loadMoreElementRef.current, scrollRootRef.current, screensAhead)) {
-          autoLoadArmedRef.current = true
+        if (
+          autoLoadRequestRef.current === request &&
+          isElementNearRoot(loadMoreElementRef.current, scrollRootRef.current, screensAhead)
+        ) {
+          autoLoadRequestRef.current = null
           setAutoLoadRevision((revision) => revision + 1)
         }
       })
     })
-  }, [getEntries, handleLoadMore, screensAhead, scrollRootRef])
+  }, [getEntries, handleLoadMore, scopeKey, screensAhead, scrollRootRef])
 
   useEffect(() => {
     if (!inView) {
-      autoLoadArmedRef.current = true
+      autoLoadRequestRef.current = null
       return
     }
 
     if (
-      autoLoadArmedRef.current &&
+      autoLoadRequestRef.current?.scopeKey !== scopeKey &&
       loadMoreVisible &&
       isArticleListReady &&
       !loadMoreError &&
@@ -91,6 +95,7 @@ const LoadMoreSentinel = ({ getEntries, screensAhead = 0, scrollRootRef }) => {
     loadingMore,
     loadMoreVisible,
     requestLoadMore,
+    scopeKey,
   ])
 
   return (
