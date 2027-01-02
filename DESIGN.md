@@ -483,7 +483,12 @@ empty groups or accordions. Up to 819 px (phones, the Fold upright) the list of 
 page at a time inside the full-window sheet. From 820 px up (medium touch windows, the Fold on its
 side, and the desktop dialog) the grouped list stays beside the open page as a two-pane navigation
 (with `aria-current="page"` on the active page), and on an open book each pane sits in its own page
-clear of the crease. The selected category shows by its fill and its weight.
+clear of the crease. The selected category shows by its fill and its weight. Where the page was not
+chosen by a press on its row, the list scrolls that row into view.
+
+The search also answers to a group's name and to "General". A result puts the focus on its own
+control. One still loading is waited for, up to 3 s, with the focus on the page's title, and anything
+the reader does ends the wait.
 
 A row follows the width of its page, not of the window: up to 640 px the title and its text take the
 whole line and the control goes under them; a switch stays at the end of the row, and so does one

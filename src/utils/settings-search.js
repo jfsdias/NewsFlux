@@ -1,5 +1,9 @@
 // Node's direct tests require explicit sibling extensions.
-import { getVisibleSettingsTabs } from "./settings-navigation.js" // eslint-disable-line import/extensions
+import {
+  getVisibleSettingsTabs,
+  groupSettingsTabs,
+  SETTINGS_TAB_KEYS,
+} from "./settings-navigation.js" // eslint-disable-line import/extensions
 import SETTINGS_SEARCH_CATALOG from "./settings-search-catalog.js" // eslint-disable-line import/extensions
 
 const normalizeSearchText = (value) =>
@@ -8,6 +12,9 @@ const normalizeSearchText = (value) =>
     .replaceAll(/\p{Diacritic}/gu, "")
     .toLowerCase()
     .trim()
+
+// Names a page had before, still typed by readers who remember them.
+const OLD_PAGE_NAMES = { [SETTINGS_TAB_KEYS.GENERAL]: "general geral" }
 
 const tokenize = (query) => normalizeSearchText(query).split(/\s+/u).filter(Boolean)
 
@@ -37,16 +44,18 @@ export const searchSettingsCatalog = ({
   }
 
   // Entries of a hidden tab (e.g. the ai-* entries when AI & Summaries is unavailable) never match.
-  const visibleTabLabels = new Map(
-    getVisibleSettingsTabs(isBelowMedium, discoverBuild, aiSummariesAvailable).map(
-      ({ key, labelKey }) => [key, labelKey],
+  const visibleTabs = new Map(
+    groupSettingsTabs(
+      getVisibleSettingsTabs(isBelowMedium, discoverBuild, aiSummariesAvailable),
+    ).flatMap((group) =>
+      group.tabs.map(({ key, labelKey }) => [key, { groupKey: group.labelKey, labelKey }]),
     ),
   )
 
   const scored = []
   for (const item of SETTINGS_SEARCH_CATALOG) {
-    const labelKey = visibleTabLabels.get(item.tabKey)
-    if (!labelKey) {
+    const tab = visibleTabs.get(item.tabKey)
+    if (!tab) {
       continue
     }
     if (item.desktopOnly && isBelowMedium) {
@@ -70,16 +79,19 @@ export const searchSettingsCatalog = ({
     const title = polyglot.t(item.titleKey, titleArgs)
     const description = item.descriptionKey ? polyglot.t(item.descriptionKey, descriptionArgs) : ""
     const sectionTitle = polyglot.t(item.sectionKey)
-    const tabLabel = polyglot.t(labelKey)
+    const tabLabel = polyglot.t(tab.labelKey)
 
     const normTitle = normalizeSearchText(title)
     const normDescription = normalizeSearchText(description)
     const normSection = normalizeSearchText(sectionTitle)
     const normTab = normalizeSearchText(tabLabel)
     const normKeywords = normalizeSearchText((item.keywords ?? []).join(" "))
-    const haystack = `${normTitle} ${normDescription} ${normSection} ${normTab} ${normKeywords}`
+    const ownText = `${normTitle} ${normDescription} ${normSection} ${normTab} ${normKeywords}`
+    const groupText = normalizeSearchText(
+      `${polyglot.t(tab.groupKey)} ${OLD_PAGE_NAMES[item.tabKey] ?? ""}`,
+    )
 
-    if (!tokens.every((token) => haystack.includes(token))) {
+    if (!tokens.every((token) => `${ownText} ${groupText}`.includes(token))) {
       continue
     }
 
@@ -97,6 +109,10 @@ export const searchSettingsCatalog = ({
     }
     if (tokens.some((token) => normDescription.includes(token))) {
       score += 5
+    }
+    // Found by its group or an old page name only: after what names the words itself ("sync").
+    if (!tokens.every((token) => ownText.includes(token))) {
+      score = -1
     }
 
     scored.push({
@@ -119,7 +135,7 @@ const FOCUSABLE_CONTROL_SELECTOR = [
   "input:not(:disabled)",
   "select:not(:disabled)",
   "textarea:not(:disabled)",
-  "[role='switch']:not([aria-disabled='true'])",
+  "[role='switch']:not(:disabled, [aria-disabled='true'])",
   "[role='combobox']",
   "[role='slider']",
   "[role='spinbutton']",
@@ -127,37 +143,23 @@ const FOCUSABLE_CONTROL_SELECTOR = [
   "a[href]",
 ].join(", ")
 
-/**
- * Scrolls to and focuses the matching setting row inside an opened settings panel.
- */
-export const focusSettingTarget = (panelRoot, { title, sectionTitle }) => {
-  if (!panelRoot) {
-    return false
-  }
-
-  const rows = [...panelRoot.querySelectorAll(".setting-row")]
-  let target =
-    rows.find((row) => {
-      const heading = row.querySelector(
-        ".setting-row-header h6, .setting-row-header .arco-typography",
-      )
-      return heading?.textContent?.trim() === title
-    }) ??
-    [...panelRoot.querySelectorAll(".data-action button, .add-category-button")].find((button) =>
-      button.textContent?.trim().startsWith(title),
+const ownControl = (panelRoot, { title }) =>
+  [...panelRoot.querySelectorAll(".setting-row")].find((row) => {
+    const heading = row.querySelector(
+      ".setting-row-header h6, .setting-row-header .arco-typography",
     )
+    return heading?.textContent?.trim() === title
+  }) ??
+  [...panelRoot.querySelectorAll(".data-action, .add-category-button")].find((button) =>
+    button.textContent?.trim().startsWith(title),
+  )
 
-  if (!target && sectionTitle) {
-    target =
-      [...panelRoot.querySelectorAll(".setting-section-title, h2, h5")].find(
-        (heading) => heading.textContent?.trim() === sectionTitle,
-      ) ?? null
-  }
+const headingOf = (panelRoot, text) =>
+  [...panelRoot.querySelectorAll(".setting-section-title, h2, h5")].find(
+    (heading) => heading.textContent?.trim() === text,
+  )
 
-  if (!target) {
-    return false
-  }
-
+const focusElement = (target) => {
   target.scrollIntoView?.({ block: "center" })
   const focusable = target.matches?.(FOCUSABLE_CONTROL_SELECTOR)
     ? target
@@ -167,9 +169,76 @@ export const focusSettingTarget = (panelRoot, { title, sectionTitle }) => {
 
   if (focusable) {
     focusable.focus({ preventScroll: true })
-  } else {
-    target.setAttribute("tabindex", "-1")
-    target.focus({ preventScroll: true })
+    return
   }
+  // A disabled button takes no focus: its words do.
+  const holder = target.disabled ? target.firstElementChild : target
+  holder.setAttribute("tabindex", "-1")
+  holder.focus({ preventScroll: true })
+}
+
+/**
+ * Scrolls to and focuses the matching setting inside an opened settings panel: its row or button,
+ * else the heading of that very title; with `orSection`, else the heading of its section.
+ */
+export const focusSettingTarget = (panelRoot, result, { orSection = true } = {}) => {
+  if (!panelRoot) {
+    return false
+  }
+
+  const target =
+    ownControl(panelRoot, result) ??
+    headingOf(panelRoot, result.title) ??
+    (orSection && result.sectionTitle ? headingOf(panelRoot, result.sectionTitle) : undefined)
+
+  if (!target) {
+    return false
+  }
+
+  focusElement(target)
   return true
+}
+
+const TARGET_WAIT_MS = 3000
+const READER_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart"]
+
+/**
+ * Like focusSettingTarget, for a control that may still be loading: focus waits on the page's title
+ * and the panel is watched. Anything the reader does ends the wait and leaves the focus where it
+ * is; time running out moves it to the section's heading, if the page has one.
+ *
+ * @returns {() => void} ends the wait, for a page that changes.
+ */
+export const waitForSettingTarget = (panelRoot, result, title) => {
+  if (focusSettingTarget(panelRoot, result, { orSection: false })) {
+    return () => {}
+  }
+  title?.focus({ preventScroll: true })
+  if (!panelRoot) {
+    return () => {}
+  }
+
+  let timer = null
+  let observer = null
+  const stop = () => {
+    observer.disconnect()
+    globalThis.clearTimeout(timer)
+    for (const type of READER_EVENTS) {
+      globalThis.removeEventListener(type, stop, true)
+    }
+  }
+  observer = new MutationObserver(() => {
+    if (focusSettingTarget(panelRoot, result, { orSection: false })) {
+      stop()
+    }
+  })
+  observer.observe(panelRoot, { characterData: true, childList: true, subtree: true })
+  timer = globalThis.setTimeout(() => {
+    stop()
+    focusSettingTarget(panelRoot, result)
+  }, TARGET_WAIT_MS)
+  for (const type of READER_EVENTS) {
+    globalThis.addEventListener(type, stop, { capture: true, passive: true })
+  }
+  return stop
 }

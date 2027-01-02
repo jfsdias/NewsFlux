@@ -394,3 +394,23 @@ test("Settings search finds General › Logout under log out, sign out, and sair
     assert.equal(matches[0]?.tabKey, "general")
   }
 })
+
+const portuguese = new Polyglot({
+  locale: "pt-BR",
+  phrases: JSON.parse(readFileSync(new URL("../locales/pt-BR.json", import.meta.url), "utf8")),
+})
+
+for (const [query, language, pages] of [
+  ["Appearance", polyglot, ["appearance", "lists"]],
+  ["Aparência", portuguese, ["appearance", "lists"]],
+  ["General", polyglot, ["general"]],
+  ["Geral", portuguese, ["general"]],
+]) {
+  test(`searching ${query}, a group's or an old page's name, finds its settings`, () => {
+    const results = searchSettingsCatalog({ query, polyglot: language, isBelowMedium: false })
+    const found = new Set(results.map(({ tabKey }) => tabKey))
+    for (const page of pages) {
+      assert.ok(found.has(page), `${query} finds nothing on ${page}`)
+    }
+  })
+}

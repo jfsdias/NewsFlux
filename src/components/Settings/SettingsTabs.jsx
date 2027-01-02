@@ -24,7 +24,7 @@ import {
   SETTINGS_TAB_KEYS,
 } from "@/utils/settings-navigation"
 import { ARTICLE_LIST_LAYOUT_OPTIONS, THEME_MODE_OPTIONS } from "@/utils/settings-options"
-import { focusSettingTarget, searchSettingsCatalog } from "@/utils/settings-search"
+import { searchSettingsCatalog, waitForSettingTarget } from "@/utils/settings-search"
 
 import "./SettingsTabs.css"
 
@@ -49,6 +49,16 @@ const useCategoryValues = (polyglot) => {
     [SETTINGS_TAB_KEYS.APPEARANCE]: optionLabel(THEME_MODE_OPTIONS, themeMode, polyglot),
     [SETTINGS_TAB_KEYS.CATEGORIES]: String(categories.length),
   }
+}
+
+/** "nearest", in the list's own scroller only: scrollIntoView would move the dialog and page too. */
+const bringRowIntoView = (row) => {
+  const scroller = row.closest(".settings-compact-scroll")
+  const box = scroller.getBoundingClientRect()
+  // The dialog may still be growing as it opens.
+  const scale = box.height / scroller.offsetHeight || 1
+  const { top, bottom } = row.getBoundingClientRect()
+  scroller.scrollTop += (top < box.top ? top - box.top : Math.max(0, bottom - box.bottom)) / scale
 }
 
 // Settings: one drawing at every width. In one pane the list opens one page at a time; in two
@@ -85,6 +95,8 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
   const pendingTargetRef = useRef(
     /** @type {{ tabKey: string, title: string, sectionTitle: string } | null} */ (null),
   )
+  const stopWaitingRef = useRef(/** @type {() => void} */ (() => {}))
+  const pressedRowRef = useRef(/** @type {string | null} */ (null))
 
   const page = isControlled ? compactPage : localPage
   const categories = getVisibleSettingsTabs(
@@ -148,12 +160,17 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
   const focusPendingTarget = () => {
     const pendingTarget = pendingTargetRef.current
     pendingTargetRef.current = null
-    return globalThis.requestAnimationFrame(() => {
-      if (!pendingTarget || !focusSettingTarget(panelRef.current, pendingTarget)) {
-        titleRef.current?.focus({ preventScroll: true })
-      }
+    const frameId = globalThis.requestAnimationFrame(() => {
+      stopWaitingRef.current = waitForSettingTarget(
+        panelRef.current,
+        pendingTarget,
+        titleRef.current,
+      )
     })
+    stopWaitingRef.current = () => globalThis.cancelAnimationFrame(frameId)
   }
+
+  useEffect(() => () => stopWaitingRef.current(), [])
 
   // Navigation moves focus: into a page it goes to the title (or matched setting from search), back
   // to the list it returns to the row that opened the page. In two panes the list stays, and so does
@@ -164,10 +181,11 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
     if (previous === resolvedPage) {
       return
     }
+    stopWaitingRef.current()
     scrollRef.current?.scrollTo({ top: 0 })
     if (resolvedPage && pendingTargetRef.current?.tabKey === resolvedPage) {
-      const frameId = focusPendingTarget()
-      return () => globalThis.cancelAnimationFrame(frameId)
+      focusPendingTarget()
+      return
     }
     if (isTwoPane) {
       return
@@ -177,6 +195,16 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
       : ((previous ? rowRefs.current.get(previous) : null) ?? titleRef.current)
     target?.focus({ preventScroll: true })
   }, [isTwoPane, resolvedPage])
+
+  // The chosen row is in sight when the page was not chosen on it: Settings opened on that page, or
+  // a search result led there.
+  useLayoutEffect(() => {
+    const row = rowRefs.current.get(shownPage)
+    if (isTwoPane && row && pressedRowRef.current !== shownPage) {
+      bringRowIntoView(row)
+    }
+    pressedRowRef.current = null
+  }, [hasSearchQuery, isTwoPane, shownPage])
 
   // The setting at the top of what is being read, to find it again after a turn: how far below the
   // top it starts or, when it starts above, how much of it has gone by (its height changes with the
@@ -240,6 +268,7 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
       setSearchQuery("")
     }
     if (result.tabKey === resolvedPage) {
+      stopWaitingRef.current()
       focusPendingTarget()
     } else {
       handlePageChange(result.tabKey)
@@ -336,11 +365,7 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
           {groups.map((group, groupIndex) => {
             const headingId = `${navId}-group-${groupIndex}`
             return (
-              <section
-                key={group.labelKey}
-                aria-labelledby={headingId}
-                className="settings-compact-group"
-              >
+              <div key={group.labelKey} className="settings-compact-group">
                 <h2 className="settings-compact-group-title" id={headingId}>
                   {polyglot.t(group.labelKey)}
                 </h2>
@@ -363,7 +388,10 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
                           className="settings-compact-nav-row"
                           data-settings-tab-key={key}
                           type="button"
-                          onClick={() => handlePageChange(key)}
+                          onClick={() => {
+                            pressedRowRef.current = key === shownPage ? null : key
+                            handlePageChange(key)
+                          }}
                         >
                           <span aria-hidden="true" className="settings-compact-nav-icon">
                             <Icon />
@@ -381,7 +409,7 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
                     )
                   })}
                 </ul>
-              </section>
+              </div>
             )
           })}
         </nav>
