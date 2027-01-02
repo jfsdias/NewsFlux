@@ -50,6 +50,9 @@ from services.news_mcp.text import (
 DEFAULT_SOCKET_PATH = "/gatekeeper/gatekeeper.sock"
 DEFAULT_MINIFLUX_KEY_FILE = "/run/secrets/miniflux_api_key"
 QUESTION_DEADLINE_SECONDS = 25.0
+MIN_RUN_SECONDS = 5.0  # a question waits for a worker only while this much of its deadline remains
+MAX_WAITING_QUESTIONS = 12  # more than the workers plus these at once: busy right away
+BUSY_ANSWER_SECONDS = 1.0
 PER_REQUEST_TIMEOUT_SECONDS = 10.0
 CACHE_TTL_SECONDS = 300.0
 MAX_CACHED_STORIES = 3000
@@ -109,6 +112,7 @@ class UpstreamError(OSError):
 
 
 _READ_FAILED = object()  # sentinel for a /ler story whose fetch failed
+_question = threading.local()  # .ends: when the question of this server thread must be over (time.monotonic)
 
 
 def validate_https_base_url(raw_url: str, *, required: bool = True) -> str:
@@ -486,7 +490,11 @@ class GatekeeperService:
         self._folder_avg_cache: dict[tuple[int, int], tuple[float, int]] = {}
 
     def _new_deadline(self) -> float:
-        return self._monotonic() + self._deadline_seconds
+        seconds = self._deadline_seconds
+        ends = getattr(_question, "ends", None)
+        if ends is not None:  # the clock started when the connection was accepted
+            seconds = min(seconds, ends - time.monotonic())
+        return self._monotonic() + seconds
 
     def _store_story(self, story: ReducedStory, now_mono: float, *, learn_last: bool = False) -> None:
         with self._lock:
@@ -756,7 +764,8 @@ class GatekeeperService:
         now_ts = int(self._clock())
         published_after = now_ts - horas * 3600
         statuses = ("unread",) if unread_only else ("read", "unread")
-        page_deadline = deadline - GROUPING_RESERVE_SECONDS
+        # A question that waited for its worker has less left: the pages still get at least half.
+        page_deadline = deadline - min(GROUPING_RESERVE_SECONDS, (deadline - self._monotonic()) / 2)
         collected: list[ReducedStory] = []
         seen_ids: set[int] = set()
         offset = 0
@@ -896,7 +905,12 @@ class GatekeeperService:
         if len(groups) > limite:
             header.append(f"Mostrando os {len(shown_groups)} principais grupos de {len(groups)}.")
         if not shown_groups:
-            if so_nao_lidas:
+            if so_nao_lidas and muted_count:
+                if not complete or total_in_miniflux > len(stories):
+                    header.append(f"As não lidas entre as {_fmt_count(len(stories))} examinadas estão silenciadas.")
+                else:
+                    header.append("As histórias não lidas deste período estão silenciadas.")
+            elif so_nao_lidas:
                 header.append("Nenhuma história não lida neste período.")
             elif unread_visible > 0 or muted_count > 0:
                 header.append("Nenhuma história visível com os filtros atuais.")
@@ -1051,18 +1065,25 @@ class GatekeeperService:
         limite: int,
         globally_visible: bool,
         feeds_by_id: dict[int, tuple[str, str]],
+        mutes: list[MuteRule],
+        now_ms: float,
     ) -> tuple[list[ReducedStory], int, int, bool, bool]:
-        """One search target (everything, one folder or one source) page by page.
+        """One search target (everything, one folder or one source), page by page until `limite`
+        visible stories are in hand, the list ends, 300 were examined or the deadline came.
 
         Returns (stories, total in Miniflux, scanned, answered, complete); `answered` is False
-        when not even the first page came.
+        when not even the first page came, `complete` when the look stopped short of both the
+        `limite` visible stories and the end of the list.
         """
         collected: list[ReducedStory] = []
+        visible = 0
         scanned = 0
         total = 0
         offset = 0
-        complete = True
-        while len(collected) < limite * 2 and scanned < MAX_SEARCH_SCAN:
+        failed_page = False
+        while visible < limite and scanned < MAX_SEARCH_SCAN:
+            if offset > 0 and self._monotonic() >= deadline:
+                break
             try:
                 page = self._transport.get_entries(
                     deadline,
@@ -1080,7 +1101,7 @@ class GatekeeperService:
             except (UpstreamError, TimeoutError):
                 if offset == 0:
                     return [], 0, scanned, False, False  # this target did not answer
-                complete = False  # pages after the first: answer with what was read
+                failed_page = True  # pages after the first: answer with what was read
                 break
             if offset == 0:
                 raw_total = page.get("total")
@@ -1089,19 +1110,26 @@ class GatekeeperService:
             if not entries:
                 break
             scanned += len(entries)
-            now_page = self._monotonic()
-            for raw in entries:
-                reduced = reduce_entry(raw, feeds_by_id)
-                if reduced is None:
-                    continue
-                self._store_story(reduced, now_page)
-                collected.append(reduced)
+            stories = self._reduce_page(entries, feeds_by_id)
+            collected.extend(stories)
+            visible += len(filter_muted_stories(stories, mutes, now_ms=now_ms)[0])
             if len(entries) < PAGE_SIZE:
                 break
             offset += len(entries)
         if total < len(collected):
             total = len(collected)
+        complete = not failed_page and (visible >= limite or scanned >= total)
         return collected, total, scanned, True, complete
+
+    def _reduce_page(self, entries: list, feeds_by_id: dict[int, tuple[str, str]]) -> list[ReducedStory]:
+        now_page = self._monotonic()
+        stories: list[ReducedStory] = []
+        for raw in entries:
+            reduced = reduce_entry(raw, feeds_by_id)
+            if reduced is not None:
+                self._store_story(reduced, now_page)
+                stories.append(reduced)
+        return stories
 
     def buscar(
         self,
@@ -1166,6 +1194,8 @@ class GatekeeperService:
                         limite=limite,
                         globally_visible=globally_visible,
                         feeds_by_id=feeds_by_id,
+                        mutes=mutes,
+                        now_ms=now_ts * 1000.0,
                     )
                     for fid in matched
                 }
@@ -1193,6 +1223,8 @@ class GatekeeperService:
                 limite=limite,
                 globally_visible=globally_visible,
                 feeds_by_id=feeds_by_id,
+                mutes=mutes,
+                now_ms=now_ts * 1000.0,
             )
             if not answered:
                 raise UpstreamError("the first search page did not come")  # the question fails
@@ -1201,7 +1233,7 @@ class GatekeeperService:
         shown = visible[:limite]
         unread_count = sum(1 for s in visible if not s.read)
 
-        partial = not complete or failed > 0
+        partial = not complete or failed > 0 or scanned < total_known
         notes = []
         if not mutes_applied:
             notes.append("filtros de silêncio indisponíveis — não aplicados")
@@ -1232,7 +1264,14 @@ class GatekeeperService:
             f"Busca por {quote_third_party(clean_inline_text(texto))} (últimos {dias}d): {_fmt_count(len(shown))} mostradas de {found} ({', '.join(notes)})."
         ]
         if not shown:
-            header.append("Nenhuma história visível encontrada para esta busca.")
+            if scanned < total_known:
+                header.append(
+                    f"Nenhuma história visível entre as {_fmt_count(scanned)} examinadas, de {_fmt_count(total_known)}; peça um termo mais específico."
+                )
+            elif failed:
+                header.append("Nenhuma história visível nas fontes que responderam.")
+            else:
+                header.append("Nenhuma história visível encontrada para esta busca.")
             return "\n".join(header)
 
         blocks = [format_story_block(idx, story, now_ts=now_ts) for idx, story in enumerate(shown, start=1)]
@@ -1459,12 +1498,15 @@ class GatekeeperService:
         mutes, mutes_applied, mutes_shared = self._load_mutes(deadline)
 
         collected: list[ReducedStory] = []
+        visible_count = 0
         total_saved = 0
         offset = 0
         scanned = 0
-        complete = True
+        failed_page = False
 
-        while len(collected) < limite * 2 and scanned < MAX_SAVED_SCAN:
+        while visible_count < limite and scanned < MAX_SAVED_SCAN:
+            if offset > 0 and self._monotonic() >= deadline:
+                break
             try:
                 page = self._transport.get_entries(
                     deadline,
@@ -1478,7 +1520,7 @@ class GatekeeperService:
             except (UpstreamError, TimeoutError):
                 if offset == 0:
                     raise  # not even the first page came: the question fails
-                complete = False  # pages after the first: answer with what was read
+                failed_page = True  # pages after the first: answer with what was read
                 break
             if offset == 0:
                 raw_total = page.get("total")
@@ -1487,13 +1529,9 @@ class GatekeeperService:
             if not entries:
                 break
             scanned += len(entries)
-            now_page = self._monotonic()
-            for raw in entries:
-                reduced = reduce_entry(raw, feeds_by_id)
-                if reduced is None:
-                    continue
-                self._store_story(reduced, now_page)
-                collected.append(reduced)
+            stories = self._reduce_page(entries, feeds_by_id)
+            collected.extend(stories)
+            visible_count += len(filter_muted_stories(stories, mutes, now_ms=now_ts * 1000.0)[0])
             if len(entries) < PAGE_SIZE:
                 break
             offset += len(entries)
@@ -1501,7 +1539,8 @@ class GatekeeperService:
         visible, muted_count = filter_muted_stories(collected, mutes, now_ms=now_ts * 1000.0)
         shown = visible[:limite]
         unread_count = sum(1 for s in visible if not s.read)
-        partial = not complete
+        complete = not failed_page and (visible_count >= limite or scanned >= total_saved)
+        partial = not complete or scanned < total_saved
         if not mutes_applied:
             muted_note = "filtros de silêncio indisponíveis — não aplicados"
         elif not mutes_shared:
@@ -1519,7 +1558,12 @@ class GatekeeperService:
             notes.append(f"leitura parcial: {_fmt_count(scanned)} de {_fmt_count(total_saved)} examinadas")
         header = [f"Histórias salvas: {_fmt_count(len(shown))} mostradas de {_fmt_count(total_saved)} salvas ({', '.join(notes)})."]
         if not shown:
-            header.append("Nenhuma história salva visível.")
+            if scanned < total_saved:
+                header.append(
+                    f"Nenhuma história salva visível entre as {_fmt_count(scanned)} examinadas, de {_fmt_count(total_saved)}."
+                )
+            else:
+                header.append("Nenhuma história salva visível.")
             return "\n".join(header)
 
         blocks = [format_story_block(idx, story, now_ts=now_ts) for idx, story in enumerate(shown, start=1)]
@@ -1664,19 +1708,48 @@ def make_handler(service: GatekeeperService) -> type[BaseHTTPRequestHandler]:
 class GatekeeperServer(ThreadingMixIn, UnixStreamServer):
     daemon_threads = True
     request_queue_size = 32
+    question_seconds = QUESTION_DEADLINE_SECONDS  # counted from the moment the connection is accepted
+    min_run_seconds = MIN_RUN_SECONDS
+    max_waiting = MAX_WAITING_QUESTIONS
 
-    def __init__(self, server_address, RequestHandlerClass, *, max_workers: int = 6, slot_wait_seconds: float = QUESTION_DEADLINE_SECONDS):
+    def __init__(self, server_address, RequestHandlerClass, *, max_workers: int = 6):
+        self._workers = max_workers
         self._slots = threading.BoundedSemaphore(max_workers)
-        # The wait for a free slot counts inside the 25 s of a question: when it runs out, the
-        # answer is the busy one, not a hang.
-        self._slot_wait_seconds = slot_wait_seconds
+        self._inside = 0  # questions running or waiting for a worker
+        self._inside_lock = threading.Lock()
         super().__init__(server_address, RequestHandlerClass)
 
     def process_request(self, request, client_address):
-        if not self._slots.acquire(timeout=self._slot_wait_seconds):
-            self._answer_busy(request)
-            return
-        super().process_request(request, client_address)
+        # The accept loop never waits: every connection goes to a thread at once.
+        ends = time.monotonic() + self.question_seconds
+        with self._inside_lock:
+            room = self._inside < self._workers + self.max_waiting
+            self._inside += room
+        target, args = (self._serve, (request, client_address, ends)) if room else (self._answer_busy, (request,))
+        try:
+            threading.Thread(target=target, args=args, daemon=True).start()
+        except RuntimeError:  # no thread to be had: socketserver closes the connection
+            if room:
+                self._leave()
+            raise
+
+    def _leave(self) -> None:
+        with self._inside_lock:
+            self._inside -= 1
+
+    def _serve(self, request, client_address, ends: float) -> None:
+        try:
+            wait = ends - self.min_run_seconds - time.monotonic()
+            if not self._slots.acquire(timeout=max(0.0, wait)):
+                self._answer_busy(request)
+                return
+            try:
+                _question.ends = ends
+                self.process_request_thread(request, client_address)
+            finally:
+                self._slots.release()
+        finally:
+            self._leave()
 
     @staticmethod
     def _answer_busy(request) -> None:
@@ -1684,9 +1757,10 @@ class GatekeeperServer(ThreadingMixIn, UnixStreamServer):
         try:
             # Read the question first: on Linux, closing with bytes unread resets the connection and
             # the answer is lost.
-            request.settimeout(1)
+            until = time.monotonic() + BUSY_ANSWER_SECONDS  # for the whole question, however it trickles
             asked = b""
             while b"\r\n\r\n" not in asked and len(asked) < 65536:
+                request.settimeout(max(0.001, until - time.monotonic()))
                 piece = request.recv(4096)
                 if not piece:
                     break
@@ -1705,12 +1779,6 @@ class GatekeeperServer(ThreadingMixIn, UnixStreamServer):
                 request.close()
             except OSError:
                 pass
-
-    def process_request_thread(self, request, client_address):
-        try:
-            super().process_request_thread(request, client_address)
-        finally:
-            self._slots.release()
 
     def handle_error(self, request, client_address):
         print(time.strftime("%F %T"), "connection failed:", type(sys.exc_info()[1]).__name__, flush=True)

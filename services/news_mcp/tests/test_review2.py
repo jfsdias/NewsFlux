@@ -309,7 +309,7 @@ class BuscarFanoutTests(unittest.TestCase):
 
     def test_salvas_partial_counts_say_what_was_examined(self) -> None:
         svc = GatekeeperService(SalvasFailTransport(), clock=lambda: NOW, monotonic=lambda: 100.0)
-        out = svc.salvas()
+        out = svc.salvas(limite=50)
         header = out.splitlines()[0]
         self.assertIn("0 silenciadas entre as 100 examinadas", header)
         self.assertIn("30 não lidas entre as 100 examinadas", header)
@@ -460,7 +460,8 @@ class SmallFixesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             sock_path = os.path.join(tmp, "gk.sock")
             svc = GatekeeperService(SlowTransport(), clock=lambda: NOW, monotonic=lambda: 100.0)
-            server = GatekeeperServer(sock_path, make_handler(svc), max_workers=2, slot_wait_seconds=0.3)
+            server = GatekeeperServer(sock_path, make_handler(svc), max_workers=2)
+            server.question_seconds = server.min_run_seconds + 0.3  # a question waits 0.3 s for a worker
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
 

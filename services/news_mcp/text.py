@@ -18,6 +18,11 @@ EXCERPT_MAX_CHARS = 200
 COMPLETE_BODY_MIN_CHARS = 800
 READ_BODY_MAX_CHARS = 6000
 MAX_RESPONSE_BYTES = 40 * 1024
+# One story must fit many times over in an answer: titles, names and links have a length.
+RAW_FIELD_MAX_CHARS = 1000  # cut before cleaning
+TITLE_MAX_CHARS = 300
+NAME_MAX_CHARS = 120  # source and folder
+LINK_MAX_CHARS = 4096
 MUTE_MAX_COUNT = 200
 MUTE_MAX_TERM_LEN = 80
 MUTE_CONTENT_SNIPPET_LEN = 600
@@ -27,8 +32,14 @@ SAME_STORY_MIN_COSINE = 0.75
 SAME_STORY_MAX_NEAR = 10
 SAME_STORY_WINDOW_SECONDS = 24 * 3600
 
-_SCRIPT_STYLE_RE = re.compile(r"<(?:script|style|noscript)\b[^>]*>.*?</(?:script|style|noscript)>", re.IGNORECASE | re.DOTALL)
-_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+# Opening and closing marks are searched one after the other (_drop_blocks): one pattern for the
+# whole block would rescan the text from every opening mark that is never closed.
+_SCRIPT_OPEN_RE = re.compile(r"<(?:script|style|noscript)\b", re.IGNORECASE)
+_SCRIPT_CLOSE_RE = re.compile(r"</(?:script|style|noscript)>", re.IGNORECASE)
+_COMMENT_OPEN_RE = re.compile(r"<!--")
+_COMMENT_CLOSE_RE = re.compile(r"-->")
+# html.unescape raises on a decimal reference with thousands of digits.
+_LONG_CHARREF_RE = re.compile(r"&#([0-9]{8,});?")
 _BLOCK_TAG_RE = re.compile(r"</?(?:p|div|br|li|ul|ol|h[1-6]|blockquote|pre|tr|td|th|section|article|header|footer|hr)\b[^>]*>", re.IGNORECASE)
 # A tag starts with "<" followed by a letter, "/" or "!"; anything else is text ("Ações < R$ 10 e > R$ 5").
 _ANY_TAG_RE = re.compile(r"<[A-Za-z/!][^>]*>")
@@ -113,6 +124,40 @@ def _strip_invisible_and_control(text: str, *, keep_newlines: bool = False) -> s
     return _LINE_SEP_RE.sub(" ", cleaned)
 
 
+def _drop_blocks(text: str, open_re: re.Pattern[str], close_re: re.Pattern[str], *, open_end: str = "") -> str:
+    """Replace each block from an opening mark to its closing mark by a space, in linear time.
+    `open_end` is what still ends the opening mark (the ">" of a tag)."""
+    out: list[str] = []
+    pos = 0
+    while opening := open_re.search(text, pos):
+        inside = opening.end()
+        if open_end:
+            found = text.find(open_end, inside)
+            if found < 0:
+                break
+            inside = found + len(open_end)
+        closing = close_re.search(text, inside)
+        if closing is None:
+            break  # a later opening mark could not be closed either
+        out.append(text[pos : opening.start()])
+        out.append(" ")
+        pos = closing.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
+def _sub_tags(pattern: re.Pattern[str], repl: str, text: str) -> str:
+    """Apply a tag pattern only up to the last ">": after it nothing can match, and every "<a" there
+    would scan to the end of the text."""
+    end = text.rfind(">") + 1
+    return pattern.sub(repl, text[:end]) + text[end:]
+
+
+def _short_charref(match: re.Match[str]) -> str:
+    digits = match.group(1).lstrip("0")
+    return "\ufffd" if len(digits) > 7 else f"&#{digits or 0};"
+
+
 def html_to_plain_text(raw_html: str, *, keep_paragraphs: bool = False) -> str:
     """Convert third-party HTML into clean text without control or invisible characters."""
     if not isinstance(raw_html, str) or not raw_html:
@@ -120,15 +165,15 @@ def html_to_plain_text(raw_html: str, *, keep_paragraphs: bool = False) -> str:
     text = raw_html
     lower = text.lower() if "<" in text else ""
     if "<script" in lower or "<style" in lower or "<noscript" in lower:
-        text = _SCRIPT_STYLE_RE.sub(" ", text)
+        text = _drop_blocks(text, _SCRIPT_OPEN_RE, _SCRIPT_CLOSE_RE, open_end=">")
     if "<!--" in text:
-        text = _COMMENT_RE.sub(" ", text)
+        text = _drop_blocks(text, _COMMENT_OPEN_RE, _COMMENT_CLOSE_RE)
     if "<" in text:
         if keep_paragraphs:
-            text = _BLOCK_TAG_RE.sub("\n", text)
-        text = _ANY_TAG_RE.sub(" ", text)
+            text = _sub_tags(_BLOCK_TAG_RE, "\n", text)
+        text = _sub_tags(_ANY_TAG_RE, " ", text)
     if "&" in text:
-        text = html.unescape(text)
+        text = html.unescape(_LONG_CHARREF_RE.sub(_short_charref, text))
     cleaned = _strip_invisible_and_control(text, keep_newlines=keep_paragraphs)
     if not keep_paragraphs:
         return _INLINE_WS_RE.sub(" ", cleaned).strip()
@@ -142,10 +187,16 @@ def clean_inline_text(raw_text: str) -> str:
     return html_to_plain_text(raw_text, keep_paragraphs=False)
 
 
+def clean_title_text(raw_text: str) -> str:
+    """A title, cleaned and cut: one endless title must not take the whole answer."""
+    return truncate_chars(clean_inline_text(raw_text[:RAW_FIELD_MAX_CHARS]), TITLE_MAX_CHARS)[0]
+
+
 def clean_name_text(raw_text: str) -> str:
-    """Clean a source or folder name like a title, and turn · « » into '-' so a name cannot
+    """Clean and cut a source or folder name, and turn · « » into '-' so a name cannot
     imitate one of our own separators ("· id 7")."""
-    return clean_inline_text(raw_text).translate(_NAME_DASH_CHARS)
+    cleaned = clean_inline_text(raw_text[:RAW_FIELD_MAX_CHARS]).translate(_NAME_DASH_CHARS)
+    return truncate_chars(cleaned, NAME_MAX_CHARS)[0]
 
 
 def quote_body_lines(body: str) -> str:
@@ -205,7 +256,9 @@ def sanitize_http_url(raw_url: object) -> str:
         return ""
     if parts.username is not None or parts.password is not None:
         return ""
-    return _percent_encode_link(candidate)
+    encoded = _percent_encode_link(candidate)
+    # A cut link would be another address, so a link too long for an answer is left out.
+    return encoded if len(encoded) <= LINK_MAX_CHARS else ""
 
 
 def parse_timestamp(raw_ts: object) -> float:
@@ -407,8 +460,8 @@ def reduce_entry(entry: dict, feeds_by_id: dict[int, tuple[str, str]] | None = N
     if isinstance(feed_id, bool) or not isinstance(feed_id, int) or feed_id <= 0:
         return None
 
-    raw_title = entry.get("title") if isinstance(entry.get("title"), str) else ""
-    title = clean_inline_text(raw_title) or "(sem título)"
+    raw_title = entry.get("title")[:RAW_FIELD_MAX_CHARS] if isinstance(entry.get("title"), str) else ""
+    title = clean_title_text(raw_title) or "(sem título)"
 
     source_raw = feed.get("title") if isinstance(feed.get("title"), str) else ""
     cat = feed.get("category") if isinstance(feed.get("category"), dict) else {}

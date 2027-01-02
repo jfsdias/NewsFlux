@@ -231,7 +231,7 @@ class PartialAnswersTests(unittest.TestCase):
     def test_salvas_partial_when_a_later_page_fails(self) -> None:
         transport = SalvasFailTransport()
         svc = GatekeeperService(transport, clock=lambda: NOW, monotonic=lambda: 100.0)
-        out = svc.salvas()
+        out = svc.salvas(limite=50)
         header = out.splitlines()[0]
         self.assertIn("leitura parcial: 100 de 100 examinadas", header)
         self.assertIn("Salva válida", out)

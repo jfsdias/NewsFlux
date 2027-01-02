@@ -61,6 +61,7 @@ class _ForeignRecordFilter(logging.Filter):
             record.args = ()
             record.exc_info = None
             record.exc_text = None
+            record.stack_info = None
         return True
 
 
@@ -234,7 +235,8 @@ def main(argv: list[str] | None = None) -> int:
 
     import uvicorn
 
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s", stream=sys.stdout)
+    # force: FastMCP set up logging at import, and without it this call does nothing.
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s", stream=sys.stdout, force=True)
     install_log_redaction()  # after basicConfig, so its handler is covered too
     for name in ("mcp", "httpx", "uvicorn.access"):
         logging.getLogger(name).setLevel(logging.WARNING)
@@ -250,6 +252,7 @@ def main(argv: list[str] | None = None) -> int:
         **listen,
         access_log=False,
         log_level="warning",
+        log_config=None,  # uvicorn's records go through our handler, redacted like any other library's
         proxy_headers=False,
         server_header=False,
         limit_concurrency=200,
