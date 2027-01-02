@@ -88,7 +88,6 @@
   "src/components/Settings/SimilarityProfileSetting.jsx",
   "src/components/Settings/SummaryEngineSetting.jsx",
   "src/components/Sidebar/MoreOptionsDropdown.jsx",
-  "src/components/Sidebar/Profile.jsx",
   "src/components/Sidebar/SavedViewsNav.jsx",
   "src/components/Sidebar/Sidebar.jsx",
   "src/components/Sidebar/SourceActionModals.jsx",

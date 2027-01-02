@@ -2,11 +2,13 @@ import { Button, Message, Modal, Switch, Tooltip } from "@arco-design/web-react"
 import {
   IconDownload,
   IconInfoCircleFill,
+  IconPoweroff,
   IconRight,
   IconUpload,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useRef, useState } from "react"
+import { useNavigate } from "react-router"
 
 import HomePagePicker from "./HomePagePicker"
 import Notifications from "./Notifications"
@@ -18,12 +20,14 @@ import TroubleRecord from "./TroubleRecord"
 import SharedChoicesWarning from "@/components/ui/SharedChoicesWarning"
 import useHomePage from "@/hooks/useHomePage"
 import { polyglotState } from "@/hooks/useLanguage"
+import useModalToggle from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import { isNative } from "@/platform/runtime"
 import { ensureCurrentHomePage } from "@/store/homePageState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { confirmDialogProps, destructiveConfirmButtonProps } from "@/utils/confirm-dialog"
 import { downloadFile, readFileAsText } from "@/utils/file"
+import { confirmLogout } from "@/utils/logout"
 import {
   applySettingsBackup,
   buildSettingsBackup,
@@ -34,6 +38,8 @@ import {
 } from "@/utils/settings-transfer"
 
 const General = () => {
+  const navigate = useNavigate()
+  const { setSettingsModalVisible } = useModalToggle()
   const { checkForUpdates } = useStore(settingsState, {
     keys: ["checkForUpdates"],
   })
@@ -203,6 +209,25 @@ const General = () => {
               onChange={handleSettingsImport}
             />
           </div>
+        </SettingItem>
+
+        <SettingItem
+          description={polyglot.t("settings.logout_description")}
+          title={polyglot.t("sidebar.logout")}
+        >
+          <Button
+            icon={<IconPoweroff aria-hidden="true" />}
+            status="danger"
+            onClick={() =>
+              confirmLogout({
+                navigate,
+                onBeforeNavigate: () => setSettingsModalVisible(false),
+                polyglot,
+              })
+            }
+          >
+            {polyglot.t("sidebar.logout")}
+          </Button>
         </SettingItem>
       </SettingSection>
       {isNative && <TroubleRecord polyglot={polyglot} />}

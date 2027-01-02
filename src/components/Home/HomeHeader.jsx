@@ -1,12 +1,12 @@
-import { IconBook, IconCompass, IconUser } from "@arco-design/web-react/icon"
+import { IconBook, IconCompass } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useRef } from "react"
 import { Link } from "react-router"
 
+import Profile from "@/components/Sidebar/Profile"
 import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import useHomeHeaderFit from "@/hooks/useHomeHeaderFit"
 import { polyglotState } from "@/hooks/useLanguage"
-import useModalToggle from "@/hooks/useModalToggle"
 import useWindowClass from "@/hooks/useWindowClass"
 import { currentDayState } from "@/store/clockState"
 import { setActiveContent } from "@/store/contentState"
@@ -18,13 +18,12 @@ import "./HomeHeader.css"
  * Home header for compact and medium widths: the date as a small label above the page's only h1
  * ("Home", the same name as the navigation tab; "Today" is a different list) with the time of its
  * last update beside it (`refresh`, passed in), then the search control (passed in, it owns the
- * search dialog) and an account button that opens Settings. The existing
- * Settings entry points (drawer profile menu, desktop sidebar) are unchanged. On phones, where the
+ * search dialog) and an account button that opens the user menu. The existing
+ * menu entry points (Sources page, desktop sidebar) share that component. On phones, where the
  * tab bar shows the destinations picked in Settings (up to 4), Discover (when available) is the
  * compass beside search.
  */
 const HomeHeader = ({ polyglot, refresh, search }) => {
-  const { setSettingsModalVisible } = useModalToggle()
   const discoverAvailable = useDiscoverAvailable()
   const { isCompact } = useWindowClass()
   // The language actually loaded, so the date matches the interface after an en-US fallback.
@@ -65,17 +64,7 @@ const HomeHeader = ({ polyglot, refresh, search }) => {
             <IconCompass aria-hidden="true" />
           </Link>
         )}
-        <button
-          aria-haspopup="dialog"
-          aria-label={polyglot.t("home_page.account_settings")}
-          className="home-header-avatar"
-          type="button"
-          onClick={() => setSettingsModalVisible(true)}
-        >
-          <span>
-            <IconUser aria-hidden="true" />
-          </span>
-        </button>
+        <Profile variant="home" />
       </div>
     </header>
   )

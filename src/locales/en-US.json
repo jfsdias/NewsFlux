@@ -1468,6 +1468,7 @@
     "settings_import_file_too_large": "The settings backup file is too large",
     "settings_export_success": "Settings backup exported",
     "settings_export_error": "Failed to export settings backup",
+    "logout_description": "Sign out of this account on this device.",
     "your_reading_recent": "%{opened} of %{seen} recent",
     "your_reading_learning_progress": "%{seen} of %{min} stories seen so far",
     "your_reading_still_learning": "Still learning",

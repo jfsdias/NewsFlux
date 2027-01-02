@@ -20,7 +20,7 @@ import {
   getHomeTargetPath,
   isHomeTargetInCatalog,
 } from "@/utils/home-page"
-import { logoutSession } from "@/utils/session"
+import { performLogout } from "@/utils/logout"
 
 const HomePageManager = () => {
   const identity = useStore(homeIdentityState)
@@ -88,10 +88,15 @@ const HomePageManager = () => {
       {isHomeRoute && (
         <Button
           size="small"
-          onClick={async () => {
-            await logoutSession()
-            navigate("/login", { replace: true, state: { from: location.pathname } })
-          }}
+          onClick={() =>
+            performLogout({
+              navigate,
+              notify: false,
+              polyglot,
+              replace: true,
+              state: { from: location.pathname },
+            })
+          }
         >
           {polyglot.t("sidebar.logout")}
         </Button>

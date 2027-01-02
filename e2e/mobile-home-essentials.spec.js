@@ -405,15 +405,56 @@ test("HOME-ESS-4: 'Show Essentials' is on by default, remembered, and preference
   expect(errors).toEqual([])
 })
 
-test("HOME-ESS-5: the account button opens Settings and Escape returns focus", async ({
+test("HOME-ESS-5: the account button opens the menu and Settings › General offers Logout", async ({
   openApp,
 }) => {
   const { page } = await openHome(openApp)
   const avatar = page.getByRole("button", { name: "Account and settings" })
   await avatar.click()
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible()
+  const menu = page.getByRole("menu")
+  await expect(menu).toBeVisible()
+  for (const label of ["Settings", "Miniflux settings", "Report an issue", "About", "Logout"]) {
+    await expect(menu.getByRole("menuitem", { name: label, exact: true })).toBeVisible()
+  }
+  await menu.getByRole("menuitem", { name: "Settings", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Settings" })
+  await expect(dialog).toBeVisible()
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeHidden()
+  await expect(dialog).toBeHidden()
+
+  // Reopen via the menu, open General, verify Logout is the last row and searchable.
+  await avatar.click()
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-settings-tab-key="general"]').click()
+  const lastRowTitle = dialog.locator(".setting-row .setting-row-header h6").last()
+  await expect(lastRowTitle).toHaveText("Logout")
+
+  // Escape steps back from General to the settings index before searching or closing.
+  const searchBox = dialog.getByRole("searchbox").first()
+  if (!(await searchBox.isVisible())) {
+    await page.keyboard.press("Escape")
+  }
+  const searchResult = dialog.locator(".settings-compact-search-row", { hasText: "Logout" }).first()
+  for (const query of ["log out", "sign out", "sair"]) {
+    await searchBox.fill(query)
+    await expect(searchResult).toBeVisible()
+  }
+  await searchResult.click()
+  const logoutButton = dialog.getByRole("button", { name: "Logout" })
+  await expect(logoutButton).toBeVisible()
+  await expect(logoutButton).toBeFocused()
+  await logoutButton.click()
+  const confirm = page.getByRole("dialog", { name: "Confirm logout" })
+  await expect(confirm).toBeVisible()
+  await confirm.getByRole("button", { name: "Cancel" }).click()
+  await expect(confirm).toBeHidden()
+  await logoutButton.click()
+  await page
+    .getByRole("dialog", { name: "Confirm logout" })
+    .getByRole("button", { name: "Logout" })
+    .click()
+  await expect(page).toHaveURL(/\/login$/)
 })
 
 test("HOME-ESS-6: loading, error and empty states for Essentials", async ({ openApp, mock }) => {

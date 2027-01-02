@@ -1468,6 +1468,7 @@
     "settings_import_file_too_large": "O arquivo de backup de ajustes é grande demais",
     "settings_export_success": "Backup de ajustes exportado",
     "settings_export_error": "Falha ao exportar o backup de ajustes",
+    "logout_description": "Encerrar a sessão desta conta neste dispositivo.",
     "your_reading_recent": "%{opened} de %{seen} recentes",
     "your_reading_learning_progress": "%{seen} de %{min} notícias vistas até agora",
     "your_reading_still_learning": "Ainda aprendendo",
