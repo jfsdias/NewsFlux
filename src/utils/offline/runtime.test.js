@@ -1716,6 +1716,74 @@ test("lists asked for before another tab's change do not replace it in the copy"
   assert.equal(server.entries.get(1).status, "read")
 })
 
+// Runs `act` while the server answers the next request that `matches`.
+const during = (server, method, matches, act) => {
+  const original = server[method]
+  server[method] = async (...request) => {
+    if (!matches(...request)) {
+      return original(...request)
+    }
+    server[method] = original
+    const answer = await original(...request)
+    await act()
+    return answer
+  }
+}
+const asksWhatChanged = (requestPath) => requestPath.includes("changed_after")
+
+test("what another tab takes back before it is sent is not sent", async () => {
+  const first = setup()
+  await first.runtime.sync()
+  const { server, store } = first
+  const second = setup({ server, store })
+  await first.runtime.enqueueEntryUpdates([1, 2], { status: "read" })
+  during(server, "get", asksWhatChanged, () =>
+    second.runtime.enqueueEntryUpdates([1], { status: "unread" }),
+  )
+  const result = await first.runtime.replay()
+  assert.equal(result.sent, 1)
+  assert.deepEqual(server.puts, [{ entry_ids: [2], status: "read" }])
+  assert.equal(first.published.pending.size, 0)
+
+  // The same once the copy is gone: another tab signed out.
+  await first.runtime.enqueueEntryUpdates([3], { status: "read" })
+  during(server, "get", asksWhatChanged, () => second.runtime.clear())
+  await first.runtime.replay()
+  assert.equal(server.puts.length, 1)
+})
+
+test("a newer choice made elsewhere does not undo what another tab has just changed", async () => {
+  const first = setup()
+  await first.runtime.sync()
+  const { server, store } = first
+  const second = setup({ server, store })
+  await first.runtime.enqueueEntryUpdates([1], { status: "read" })
+  server.entries.set(1, { ...server.entries.get(1), changed_at: minute(300) })
+  during(server, "get", asksWhatChanged, () =>
+    second.runtime.enqueueEntryUpdates([1], { starred: true }),
+  )
+  const result = await first.runtime.replay()
+  assert.equal(result.conflicts, 0)
+  const entry = await second.runtime.readEntry(1)
+  assert.deepEqual([entry.status, entry.starred], ["read", true])
+})
+
+test("a sync under way does not bring back a copy that another tab removed", async () => {
+  const first = setup()
+  await first.runtime.sync()
+  const { server, store } = first
+  const second = setup({ server, store })
+  during(
+    server,
+    "get",
+    (requestPath) => requestPath.startsWith("/v1/entries?"),
+    () => second.runtime.clear(),
+  )
+  assert.deepEqual(await first.runtime.sync(), { status: "skipped" })
+  assert.deepEqual(await store.getAll("entries"), [])
+  assert.equal(await store.get("meta", "account"), undefined)
+})
+
 test("after a sync, what another device changes since wins again", async () => {
   const app = setup()
   await app.runtime.sync()

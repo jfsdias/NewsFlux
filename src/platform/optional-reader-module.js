@@ -39,6 +39,11 @@ export const createReaderModuleLoader = ({ mustCheckFiles, hasFiles }) => {
  */
 export const createFileCheck = ({ base, fetch, caches }) => {
   let manifest = /** @type {Record<string, string[]> | null} */ (null)
+  // An answer that is not the list says nothing of the files: the import does.
+  const readManifest = async () => {
+    const response = await fetch(`${base}reader-assets.json`)
+    return response.json().catch(() => ({}))
+  }
   /** @param {string} file */
   const bring = async (file) => {
     const url = `${base}${file}`
@@ -50,7 +55,7 @@ export const createFileCheck = ({ base, fetch, caches }) => {
   /** @param {string} feature */
   return async (feature) => {
     try {
-      manifest ??= await fetch(`${base}reader-assets.json`).then((response) => response.json())
+      manifest ??= await readManifest()
       await Promise.all((manifest?.[feature] ?? []).map((file) => bring(file)))
       return true
     } catch {

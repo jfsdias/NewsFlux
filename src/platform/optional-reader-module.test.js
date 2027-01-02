@@ -67,3 +67,11 @@ test("a feature's files count as here only when cached or answered by the networ
   assert.equal(await hasFiles("far"), true)
   assert.deepEqual(asked, ["/reader-assets.json", "/assets/far.js", "/assets/far.js"])
 })
+
+test("without the list of files, the import is the one to answer", async () => {
+  const hasFiles = createFileCheck({
+    base: "/",
+    fetch: async () => new Response("<!doctype html>"),
+  })
+  assert.equal(await hasFiles("player"), true)
+})

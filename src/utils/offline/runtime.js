@@ -187,6 +187,9 @@ const createOfflineRuntime = ({
     return record?.value
   }
 
+  // Whose copy is stored now: another tab may have removed it, or begun one of another account.
+  const readOwner = () => readMeta("account").then((meta) => meta?.key)
+
   const isAvailable = async () => {
     const meta = await activate()
     return Boolean(meta?.syncedAt)
@@ -470,6 +473,7 @@ const createOfflineRuntime = ({
   const { interrupt, send } = createReplay({
     api,
     readStored,
+    readWaiting: loadRecords,
     settleWaiting,
     writeEntries,
     writeRecords,
@@ -516,12 +520,12 @@ const createOfflineRuntime = ({
         ...(typeof starred === "boolean" && { starred }),
       })
     }
-    return { isCurrent, limit, sent, signal: listRequests.signal }
+    return { isCurrent, limit, sent, owner: await readOwner(), signal: listRequests.signal }
   }
 
-  const keepLists = async ({ isCurrent, signal }, { snapshots, unread, starred }) => {
+  const keepLists = async ({ isCurrent, owner, signal }, { snapshots, unread, starred }) => {
     await activate()
-    if (!account || signal.aborted || !isCurrent()) {
+    if (!account || signal.aborted || !isCurrent() || (await readOwner()) !== owner) {
       return null
     }
     const store = await getStore()
