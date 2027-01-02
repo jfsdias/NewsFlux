@@ -28,6 +28,12 @@
   touch-action: manipulation;
 }
 
+/* On/off items (a checkbox in the menu) show their state in words, at the end of the row. */
+.reader-action-sheet__state {
+  margin-inline-start: auto;
+  color: var(--nf-text-secondary);
+}
+
 .reader-action-sheet__item .arco-icon {
   flex: 0 0 auto;
   font-size: 20px;

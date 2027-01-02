@@ -30,6 +30,7 @@ import useReaderChromeVisibility from "@/hooks/useReaderChromeVisibility"
 import useReaderCommands from "@/hooks/useReaderCommands"
 import useReaderFullScreen from "@/hooks/useReaderFullScreen"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import useSourceFullText from "@/hooks/useSourceFullText"
 import useWindowClass from "@/hooks/useWindowClass"
 import { canShareLinks, shareLink } from "@/platform/bridge"
 import {
@@ -145,6 +146,17 @@ const ActionButtons = ({
   const { windowClass } = useWindowClass()
   const showActionBar = shouldShowReaderActionBar(windowClass)
 
+  const sourceFullText = useSourceFullText(activeContent.feed?.id)
+  const handleToggleSourceFullText = async () => {
+    const turnOn = !sourceFullText.enabled
+    const saved = await sourceFullText.setEnabled(turnOn)
+    // Turning it on brings the story on screen in full too, as "Get full text" does.
+    if (saved && turnOn && !isOriginalContentFetched) {
+      void handleFetchContent()
+    }
+  }
+  const fullTextItem = { ...sourceFullText, onToggle: handleToggleSourceFullText }
+
   const isUnread = activeContent.status === "unread"
   const isStarred = activeContent.starred
   const isBrowsingRightToLeft = isRightToLeftBrowsing(contentBrowsingDirection)
@@ -152,6 +164,12 @@ const ActionButtons = ({
     articleActions: polyglot.t("reader_chrome.article_actions"),
     back: polyglot.t("article_card.back_to_list_tooltip"),
     fetch: polyglot.t("article_card.fetch_original_tooltip"),
+    fullText: polyglot.t("reader_chrome.full_text_always"),
+    fullTextState: polyglot.t(
+      sourceFullText.enabled
+        ? "reader_chrome.full_text_state_on"
+        : "reader_chrome.full_text_state_off",
+    ),
     more: polyglot.t("article_card.more_actions_tooltip"),
     next: polyglot.t("article_card.next_tooltip"),
     previous: polyglot.t("article_card.previous_tooltip"),
@@ -252,6 +270,7 @@ const ActionButtons = ({
     polyglot,
     setIsMoreSheetVisible,
     setIsTocVisible,
+    sourceFullText: fullTextItem,
     speech,
     summary,
     textAction,
@@ -496,6 +515,7 @@ const ActionButtons = ({
         setIsTextSheetVisible={setIsTextSheetVisible}
         setIsTocVisible={setIsTocVisible}
         showActionBar={showActionBar}
+        sourceFullText={fullTextItem}
         speech={speech}
         summary={summary}
         tocMenuItemRef={tocMenuItemRef}

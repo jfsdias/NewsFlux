@@ -16,7 +16,7 @@ import "./ReaderActionSheet.css"
  *   closeLabel: string,
  *   fallbackFocusSelector?: string,
  *   listPane?: boolean,
- *   groups?: Array<{ key: string, label: string, items: Array<{ key: string, label: string, Icon: import("react").ElementType, disabled?: boolean, busy?: boolean, keepOpen?: boolean, onClick: () => void }> }>,
+ *   groups?: Array<{ key: string, label: string, items: Array<{ key: string, label: string, Icon: import("react").ElementType, disabled?: boolean, busy?: boolean, keepOpen?: boolean, checked?: boolean, stateLabel?: string, onClick: () => void }> }>,
  *   label: string,
  *   onClose: () => void,
  *   title: string,
@@ -66,13 +66,25 @@ const ReaderActionSheet = ({
               <section key={key} aria-label={groupLabel} className="reader-action-sheet__group">
                 <h3 className="reader-action-sheet__heading">{groupLabel}</h3>
                 {items.map(
-                  ({ busy, disabled, Icon, key: itemKey, keepOpen, label: itemLabel, onClick }) => (
+                  ({
+                    busy,
+                    checked,
+                    disabled,
+                    Icon,
+                    key: itemKey,
+                    keepOpen,
+                    label: itemLabel,
+                    onClick,
+                    stateLabel,
+                  }) => (
                     <button
                       key={itemKey}
                       aria-busy={busy || undefined}
+                      aria-checked={checked}
                       className="reader-action-sheet__item"
                       data-action={itemKey}
                       disabled={disabled}
+                      role={checked === undefined ? undefined : "menuitemcheckbox"}
                       type="button"
                       onClick={() => {
                         if (!keepOpen) {
@@ -83,6 +95,9 @@ const ReaderActionSheet = ({
                     >
                       <Icon aria-hidden="true" />
                       <span>{itemLabel}</span>
+                      {stateLabel && (
+                        <span className="reader-action-sheet__state">{stateLabel}</span>
+                      )}
                     </button>
                   ),
                 )}

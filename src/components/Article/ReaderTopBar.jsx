@@ -73,6 +73,7 @@ const ReaderTopBar = ({
   isOriginalContentFetchDisabled,
   isOriginalContentLoading,
   isResolving,
+  sourceFullText,
   isStarred,
   isTextSheetVisible,
   isTocVisible,
@@ -303,6 +304,22 @@ const ReaderTopBar = ({
               >
                 {menuItem(actionLabels.fetch, IconCloudDownload)}
               </Menu.Item>
+
+              {sourceFullText.available && (
+                <Menu.Item
+                  key="full_text_source"
+                  aria-busy={sourceFullText.saving || undefined}
+                  aria-checked={sourceFullText.enabled}
+                  disabled={sourceFullText.saving}
+                  role="menuitemcheckbox"
+                  onClick={sourceFullText.onToggle}
+                >
+                  <div className="settings-menu-item">
+                    <span>{actionLabels.fullText}</span>
+                    <span className="reader-action-sheet__state">{actionLabels.fullTextState}</span>
+                  </div>
+                </Menu.Item>
+              )}
 
               {translation.available && (
                 <Menu.Item key="translate" onClick={translation.onToggle}>
