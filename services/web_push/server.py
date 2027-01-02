@@ -144,7 +144,7 @@ def _private_database_file(path) -> None:
     except FileNotFoundError:
         return
     if mode & 0o077:
-        with suppress(PermissionError):  # a file of another user: no reason to keep the service down
+        with suppress(OSError):  # such as a file of another user: no reason to keep the service down
             os.chmod(path, 0o600)
 
 
@@ -170,15 +170,10 @@ class BackupWorker:
         """One tick: back up only when there is no backup or the newest is older than the interval."""
         if self._keep <= 0:
             return
-        existing = list_backups(self._directory, BACKUP_PREFIX)
-        if existing:
-            try:
-                age = self._now().timestamp() - existing[-1].stat().st_mtime
-            except OSError:
-                age = self._interval
-            if age < self._interval:
-                return
         try:
+            existing = list_backups(self._directory, BACKUP_PREFIX)
+            if existing and self._now().timestamp() - existing[-1].stat().st_mtime < self._interval:
+                return
             backup_database(
                 self._database_path, self._directory, prefix=BACKUP_PREFIX, keep=self._keep, now=self._now()
             )

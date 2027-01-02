@@ -249,6 +249,12 @@ class BackupWorkerTests(unittest.TestCase):
         self.assertEqual(waits, [3600] * 3)
         self.assertEqual(len(self.backups()), 2)
 
+    def test_a_folder_that_cannot_be_read_does_not_end_the_worker(self):
+        with patch.object(server_module, "list_backups", side_effect=OSError("no folder")), \
+                self.assertLogs("newsflux.web_push", level="WARNING") as logs:
+            self.worker(keep=7).run_once()
+        self.assertEqual(len(logs.output), 1)
+
     def test_start_returns_without_waiting_and_the_thread_is_a_daemon(self):
         entered = threading.Event()
         release = threading.Event()
@@ -301,7 +307,7 @@ class FileModes(unittest.TestCase):
             db = root / "db"
             Store(str(db)).put(OWNER, ENDPOINT, POINT, AUTH)
             os.chmod(db, 0o644)
-            with patch.object(server_module.os, "chmod", side_effect=PermissionError) as chmod:
+            with patch.object(server_module.os, "chmod", side_effect=OSError("read-only")) as chmod:
                 run_main(root, WEB_PUSH_BACKUP_KEEP="0")
             chmod.assert_called_once()
 
@@ -319,34 +325,25 @@ class Restore(unittest.TestCase):
             at_backup = (store.subscriptions(OWNER), store.state(4))
             server_module.BackupWorker(str(db), keep=7).run_once()  # the service's own backup
             (copy,) = list_backups(old / "backups", "web-push")
-            # Write after the backup; a connection that holds the WAL open keeps it in the old -wal,
-            # as a service that was killed would leave it.
-            holder = sqlite3.connect(str(db))
-            self.addCleanup(holder.close)
-            holder.execute("PRAGMA journal_mode=WAL")
-            holder.execute("SELECT count(*) FROM subscriptions").fetchone()
             store.put(OWNER, ENDPOINT + "2", POINT, AUTH)
             store.record(4, 6, 900)
-            for suffix in ("-wal", "-shm"):
-                self.assertTrue(Path(f"{db}{suffix}").exists())
-            # The restore, in a new folder: the backup as the database, the old leftovers next to it.
-            fresh = root / "fresh"
-            fresh.mkdir()
-            shutil.copy(copy, fresh / "web-push.sqlite3")
-            for suffix in ("-wal", "-shm"):
-                shutil.copy(f"{db}{suffix}", fresh / f"web-push.sqlite3{suffix}")
-            # With the leftovers in place the post-backup write would be read back, so the README says to remove them.
-            scratch = root / "scratch"
-            scratch.mkdir()
-            for item in fresh.iterdir():
-                shutil.copy(item, scratch / item.name)
-            leaked = Store(str(scratch / "web-push.sqlite3"))
-            self.assertIn(ENDPOINT + "2", [row[0] for row in leaked.subscriptions(OWNER)])
-            # Remove the leftovers as the README says, then open with the same store class.
-            for suffix in ("-wal", "-shm"):
-                (fresh / f"web-push.sqlite3{suffix}").unlink()
-            restored = Store(str(fresh / "web-push.sqlite3"))
-            self.assertEqual((restored.subscriptions(OWNER), restored.state(4)), at_backup)
+            # The service is killed in the middle of a write: its journal stays next to the database.
+            with closing(sqlite3.connect(db, isolation_level=None)) as killed:
+                killed.execute("PRAGMA cache_size=1")  # the pages and the journal reach the disk at once
+                killed.execute("BEGIN IMMEDIATE")
+                for _ in range(20):
+                    killed.execute("UPDATE subscriptions SET auth = auth || ?", ("x" * 3000,))
+                leftover = Path(f"{db}-journal").read_bytes()
+            # The backup takes the database's place in a new folder.
+            (root / "kept").mkdir()
+            (root / "restored").mkdir()
+            kept = shutil.copy(copy, root / "kept" / db.name)
+            restored = shutil.copy(copy, root / "restored" / db.name)
+            # With the old journal next to it, the later write comes back: the README says to remove it.
+            Path(f"{kept}-journal").write_bytes(leftover)
+            self.assertIn(ENDPOINT + "2", [row[0] for row in Store(str(kept)).subscriptions(OWNER)])
+            again = Store(str(restored))
+            self.assertEqual((again.subscriptions(OWNER), again.state(4)), at_backup)
 
 
 class Polling(Fixture):

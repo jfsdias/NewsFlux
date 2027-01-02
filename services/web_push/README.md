@@ -46,11 +46,11 @@ with `PRAGMA quick_check`, self-contained (journal mode DELETE) and mode 0600; t
 in one line (no path, no endpoint) and tried again an hour later; it never stops the service.
 
 **Restore.** Stop the service, replace the database file with the chosen backup, delete the
-`-wal` and `-shm` files next to it, and start the service. A leftover `-wal` of the old database
-would be replayed into the restored copy and bring back data written after the backup, so
-removing it is part of the restore, not an optional cleanup. Data written after the backup is
-lost; devices that subscribed later subscribe again. The restore test in `tests/test_web_push.py`
-proves a backup restores into a fresh folder with the same rows.
+`-journal` file next to it if there is one (and `-wal` or `-shm`), and start the service. A killed
+service can leave a `-journal`: SQLite would apply it to the restored copy and bring back data
+written after the backup, so removing it is part of the restore, not an optional cleanup. Data
+written after the backup is lost; devices that subscribed later subscribe again. The restore test
+in `tests/test_web_push.py` proves both.
 
 ## Operator preparation for a separately authorized rollout
 
