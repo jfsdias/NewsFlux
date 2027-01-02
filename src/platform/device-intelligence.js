@@ -51,7 +51,10 @@ export const summarizeOnDevice = async (
   signal.addEventListener("abort", cancel, { once: true })
   const title = entry.title ?? ""
   try {
-    const result = await nativeBridge().summarize({
+    // Only the phone reaches these calls: both callers gate on deviceIntelligenceState, which no
+    // web session ever sets (applyDeviceIntelligence only runs on a native answer), so the bridge
+    // is connected here.
+    const result = await /** @type {Record<string, any>} */ (nativeBridge()).summarize({
       requestId,
       title,
       text: plainStoryText(entry) || title,
@@ -98,7 +101,7 @@ export const translateOnDevice = async (entry, target) => {
   if (translatable.length === 0) {
     return null
   }
-  const { texts } = await nativeBridge().translate({
+  const { texts } = await /** @type {Record<string, any>} */ (nativeBridge()).translate({
     texts: translatable.map((block) => block.text),
     source: "",
     target,

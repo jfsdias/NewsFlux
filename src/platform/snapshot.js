@@ -25,7 +25,10 @@ const httpsUrl = (value) => {
 
 const webUrl = (value) => (/^https?:\/\//iu.test(value ?? "") ? value : "")
 
-/** @param {{ toText?: (html: string) => string }} [options] turns feed HTML into plain text */
+/**
+ * @param {Object} entry
+ * @param {{ toText?: (html: string) => string }} [options] turns feed HTML into plain text
+ */
 const toStory = (entry, { toText = () => "" } = {}) => ({
   id: Number(entry.id),
   title: clean(entry.title).slice(0, MAX_TITLE),
