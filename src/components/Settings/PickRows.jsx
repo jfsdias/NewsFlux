@@ -9,6 +9,17 @@ import { polyglotState } from "@/hooks/useLanguage"
  * from BottomBarPicker.jsx so both pickers render the same rows; each picker passes its own test
  * id prefix and its own lock rule.
  */
+/**
+ * @param {Object} props
+ * @param {(key: string, checked: boolean) => boolean} [props.disabledRow]
+ * @param {string} props.groupLabel
+ * @param {string} props.groupTestId
+ * @param {string} [props.hintId]
+ * @param {(key: string) => void} props.onToggle
+ * @param {Array<{ key: string, Icon: import("react").ComponentType<{ className?: string, "aria-hidden"?: boolean | string }>, labelKey: string }>} props.rows
+ * @param {string[]} props.selected
+ * @param {string} props.testIdPrefix
+ */
 const PickRows = ({
   disabledRow,
   groupLabel,

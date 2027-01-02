@@ -3,9 +3,12 @@ import { useId, useLayoutEffect, useRef } from "react"
 
 import "./SettingItem.css"
 
+/**
+ * @param {{ title: import("react").ReactNode, description?: import("react").ReactNode, children?: import("react").ReactNode }} props
+ */
 const SettingItem = ({ title, description, children }) => {
   const generatedId = useId()
-  const controlRef = useRef(null)
+  const controlRef = useRef(/** @type {HTMLElement | null} */ (null))
   const titleId = `${generatedId}-title`
   const descriptionId = `${generatedId}-description`
 

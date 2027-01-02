@@ -20,7 +20,7 @@ const SettingSection = ({ title, footer = null, children }) => {
       {settingItems.length > 0 && (
         <div className="setting-section-items">
           {settingItems.map((settingItem, index) => (
-            <Fragment key={settingItem.key ?? index}>
+            <Fragment key={/** @type {import("react").ReactElement} */ (settingItem).key ?? index}>
               {index > 0 && <Divider />}
               {settingItem}
             </Fragment>
