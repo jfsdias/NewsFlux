@@ -256,7 +256,7 @@ endpoint only) is unchanged and stays off by default.
 
 ## D1 successor mode: LiteLLM key and cost authority (default off)
 
-Contract: `docs/ops/NEWSFLUX_D1_LITELLM_AUTHORITY_CONTRACT.md` (#273). Not enabled anywhere.
+Contract: `docs/ops/NEWSFLUX_D1_LITELLM_AUTHORITY_CONTRACT.md` (#273). Implemented and tested in the summary service: `NEWSFLUX_AI_MODEL_AUTHORITY="litellm_key"` (`services/article_intel_summary/catalog.py`, `KEY_AUTHORITY`).
 
 | Variable                                             | Meaning                                                                                                                                                              |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

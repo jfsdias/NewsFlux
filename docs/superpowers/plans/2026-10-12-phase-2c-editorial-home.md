@@ -10,6 +10,8 @@
 
 **Spec:** docs/superpowers/specs/2026-10-12-phase-2c-editorial-home-design.md
 
+> Record of 2026-10-12. Today: this plan's hardcoded Portuguese UI strings ("Tudo em dia", "Destaques", "Mais recentes", "Tentar novamente") were never shipped; the app uses the `en-US`/`pt-BR` locales and the WORDS-01 vocabulary — see [DESIGN.md](../../../DESIGN.md).
+
 ## Global Constraints
 
 - Follow the approved specification without changing its product semantics.

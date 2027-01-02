@@ -23,11 +23,11 @@ Before this change `pnpm knip` exited 1 with 56 unused files, 38 unused exports 
 | Unused exports                    | 38     | 34    | accepted baseline, can only shrink |
 | Duplicate exports (named+default) | 9      | 10    | accepted baseline, can only shrink |
 
-Status update (#445, 2026-12-18): knip-baseline.json now records "accepted": []. The counts above are the S01-3A snapshot and no longer apply; every knip finding blocks.
+Status update (#445, 2026-12-18 and later): knip-baseline.json records 2 accepted exports (`prominenceForPage` in `src/hooks/useProminence.js`, `reloadHighlights` in `src/store/highlightsState.js`). The counts above are the S01-3A snapshot and no longer apply; every other knip finding blocks.
 
 (\*) The `/src/` unresolved import only appeared after the harness files became entries.
 
-The accepted findings are recorded in [`knip-baseline.json`](../../knip-baseline.json) (none at the latest update, see [Current status](#current-status-wave-2-burn-down)). `pnpm knip:check` (`scripts/check-knip-baseline.js`) fails when:
+The accepted findings are recorded in [`knip-baseline.json`](../../knip-baseline.json) (2 entries at the latest update: `prominenceForPage`, `reloadHighlights`; see [Current status](#current-status-wave-2-burn-down)). `pnpm knip:check` (`scripts/check-knip-baseline.js`) fails when:
 
 1. any **blocking** finding appears (unused file, dependency, unlisted dependency, unresolved import, binary...);
 2. a **new** unused or duplicate export appears that is not in the baseline;
@@ -46,7 +46,7 @@ Each entry is a **candidate for a later, separately authorized cleanup**, not a 
 
 ## Current status (Wave 2 burn-down)
 
-The accepted baseline is empty (`knip-baseline.json` holds `"accepted": []`). The 24 entries open when Wave 2 started were burned down by removing the export, not by accepting it:
+The accepted baseline holds 2 entries (`knip-baseline.json`: `prominenceForPage`, `reloadHighlights`). The 24 entries open when Wave 2 started were burned down by removing the export, not by accepting it:
 
 - named exports nothing imported: `isDarkMode`, `extractCardDeck`, `extractImageCandidates`, the `WINDOW_CLASSES` re-export in `windowClassState.js`, and the `detectCodeLanguage` re-export in `highlighter.js`. `extractSemanticPreview` had no caller at all, so the function was deleted;
 - default exports nothing imported: the story-identity modules, `near-viewport-activation.js` and the story harness. `highlighter.js` also lost a duplicate language table (`CodeBlock` uses `code-languages.js`);

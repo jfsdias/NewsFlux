@@ -1,12 +1,13 @@
 # NewsFlux Project State
 
 - **Purpose:** concise operational state for PM handoffs and future sessions. The roadmap remains the source for sequencing and product/architecture detail.
-- **Last reconciled:** 2026-11-26 against local `main` `664e404197e1eb9d9aeb52f921690a95b6559190`, after PR #321.
-- **Current snapshot:** `main` at `664e404197e1eb9d9aeb52f921690a95b6559190` (2026-11-26). Production is OPERATOR_REPORTED at this SHA for the Reader deploy; live parity is NOT_VERIFIED. The post-PR #193 and earlier snapshots below remain historical.
-- **Previous snapshots (historical):** post-PR #193 on 2026-11-08; post-PR #183 on 2026-11-06; post-PR #177 on 2026-11-04; post-PR #129 on 2026-10-25; older snapshots remain preserved below.
+- **Status (2027-01-02):** `main` is at PR #663 and the phone apps are built at version 1.5.23; the batches of the audit of 2027-01-01 are under way. The current part starts at the newest dated entry below — no commit number is kept here, it would be old tomorrow.
+- **Last reconciled:** 2026-11-26 (post-PR #321); the addenda and wave sections below carry the newer state. Earlier snapshots remain historical records.
 - **Related planning documents:** [`PWA_ARCHITECTURE.md`](./PWA_ARCHITECTURE.md) and [`DESIGN_REFERENCES.md`](./DESIGN_REFERENCES.md) (planning only; no implementation authorized).
 
 ## Current canonical state (verified 2026-11-26; post-PR #321)
+
+> Record of 2026-11-26. Today: `main` is at PR #663 and the apps are built at 1.5.23; see the newest entry below for the current part.
 
 **2026-12-20 addendum:** main is d716d80f (#474). Production (OPERATOR_REPORTED): reader, Caddy and web-push sidecar at 8467d43e (reader first promoted at 0f44e78d for #462–#465, then at 8467d43e with #468–#473; #456 triage routes via #472). Current status is in the "Wave close (2026-12-20)", "Items 1–2 close" and "Item 4 delivery" sections of the roadmap; the field values above are historical.
 
@@ -101,6 +102,8 @@ The open PR inventory also contains Story research PRs #134–#140, all Draft an
 
 ## Historical snapshot (audited GitHub main `fbbd2357caaa2d9d4a0a6b4cf3ed1bc2e8f71063`, post-PR #183, 2026-11-06)
 
+> Record of 2026-11-06. Today: the draggable floating Mark All control was removed in PR #501 (Mark All is in the list's More menu on phones), and the interface ships in `en-US` and `pt-BR` (#477/#482), following the browser or device language until changed — see [DESIGN.md](../../DESIGN.md) WORDS-01.
+
 **Historical record:** reconciled 2026-11-06 against `fbbd2357caaa2d9d4a0a6b4cf3ed1bc2e8f71063` as the post-PR #183 snapshot. The statements below describe that date only; the current operational state is above. Earlier snapshots below this section are also historical.
 
 ### What this reconciliation does and does not claim
@@ -180,7 +183,7 @@ Earlier history (PRs #1 to #129) is summarized in the historical sections below.
 ### Engineering and QA state (post-QA stabilization and bug fixes)
 
 - **Tests:** 624 source tests + 206 script tests = 830 total pass on Node 22 and Node 24 (pnpm test). The 206 figure is the script-suite subtotal, not the full total. Tests use node:test.
-- **CI:** `.github/workflows/quality.yaml`, `.github/workflows/e2e.yaml`, and `.github/workflows/linter.yaml` are active and passing. The deploy workflows still contain an `electh/ReactFlux` repository guard and do not run in this fork.
+- **CI:** `.github/workflows/quality.yaml`, `.github/workflows/e2e.yaml`, and `.github/workflows/linter.yaml` are active and passing. The deploy and maintenance workflows that were gated on the upstream repository's name never ran in this fork and were removed on 2027-01-02.
 - **knip:** pnpm knip:check passes with 44 accepted findings, 0 new and 0 stale.
 - **Upstream review:** current/reviewed upstream head `6ceca12bd4221ad811b469d1cd7179c408f646d9`; integrated frontier remains `3b2b08fb6036ef94f92a757ac6f3df889be8515c`. The 20-commit audit classifies 3 INTEGRATE, 1 ADAPT, 2 SKIP and 14 HOLD; no sync PR is required now. Dependency maintenance is not considered complete or authorized as a batch.
 - **Current order:** visual evolution was priority 1 and its closing pass is done (`DESIGN-CLOSE-00` to `-02`, 2026-12-23; results in the roadmap), except the physical validation (`DESIGN-CLOSE-03`); selective upstream integration is priority 2; deferred roadmap tracks are priority 3.
@@ -369,11 +372,11 @@ DEPLOY_AUTHORIZED=NO
 
 ### PR #118–#120 disposition
 
-| PR   | Status                    | Merge SHA                                  | Scope and runtime consequence                                                                                                                                                  |
-| ---- | ------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| #118 | Merged documentation      | `27ace63bf524304fe28b9fffb61e3da049c5a6a8` | Canonical documentation reconciliation only; no application runtime change.                                                                                                    |
-| #119 | Merged upstream INTEGRATE | `aed1459f2546fd987718723ab11293793a7afa13` | `.github/workflows/font-update-auto-merge.yml`; uses `GITHUB_REPOSITORY` in the failure-report comment path; no deployment required.                                           |
-| #120 | Merged upstream ADAPT     | `4c91f25f0ac92c9806f31ea7b766d28d22eb0d28` | `.github/workflows/deploy-docker.yml`; preserves cache reads, narrows authorized cache exports and preserves fatal build/push failures and provenance; no deployment required. |
+| PR   | Status                    | Merge SHA                                  | Scope and runtime consequence                                                                                                                                                                                 |
+| ---- | ------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #118 | Merged documentation      | `27ace63bf524304fe28b9fffb61e3da049c5a6a8` | Canonical documentation reconciliation only; no application runtime change.                                                                                                                                   |
+| #119 | Merged upstream INTEGRATE | `aed1459f2546fd987718723ab11293793a7afa13` | a workflow file since removed on 2027-01-02 (never ran in this fork); uses `GITHUB_REPOSITORY` in the failure-report comment path; no deployment required.                                                    |
+| #120 | Merged upstream ADAPT     | `4c91f25f0ac92c9806f31ea7b766d28d22eb0d28` | a workflow file since removed on 2027-01-02 (never ran in this fork); preserves cache reads, narrows authorized cache exports and preserves fatal build/push failures and provenance; no deployment required. |
 
 The deployed application remains at PR #114's exact SHA. Main is ahead only through the documentation and GitHub workflow merges listed above; this is a literal SHA mismatch, not an application runtime delta. A deployment to “catch up” with #118, #119 or #120 is not required and was not performed.
 
@@ -401,7 +404,7 @@ The formal audit reviewed 13 commits from `3b2b08fb6036ef94f92a757ac6f3df889be85
 
 ### Separate Docker publishing identity finding
 
-`DOCKER_PUBLISHING_IDENTITY_01` is `BACKLOG_HOLD` / `HOLD_ARCHITECTURE_AUDIT_REQUIRED`. Ten files in `.github/workflows/` contain eleven `github.repository == 'electh/ReactFlux'` guards (`deploy-docker.yml` and `dockerhub-description.yml` target `electh/reactflux`, and `docker-compose.yml` sets `image: electh/reactflux`), so publishing remains disabled for `jfsdias/NewsFlux`. A future bounded architecture audit must decide whether a GitHub/Docker Hub publishing pipeline is wanted given production's self-hosted exact-SHA local-image model. Do not enable publishing, change repository guards or destination, add credentials, or alter release topology without that decision.
+`DOCKER_PUBLISHING_IDENTITY_01` is `BACKLOG_HOLD` / `HOLD_ARCHITECTURE_AUDIT_REQUIRED`. Nine workflows gated on the upstream repository's name never ran in this fork and were removed on 2027-01-02, together with the root compose file that started the upstream image; `dependabot-auto-merge.yml` keeps its guard because `.github/scripts/retry-dependabot-release-age.sh` retries its runs, so publishing remains disabled for `jfsdias/NewsFlux`. A future bounded architecture audit must decide whether a GitHub/Docker Hub publishing pipeline is wanted given production's self-hosted exact-SHA local-image model. Do not enable publishing, change repository guards or destination, add credentials, or alter release topology without that decision.
 
 #### Historical next-track decision matrix (post-PR #129)
 
@@ -424,6 +427,8 @@ The audit itself and the two selected workflow actions are complete. The next ca
 At the live pre-edit check, there were no open PRs. PR #118, #119 and #120 are closed by merge as recorded above. The Draft PR created for this documentation reconciliation will be the only new PR from this task.
 
 ## Historical snapshot: post-PR #114 (2026-10-24; superseded by the current post-PR #120 state above)
+
+> Record of 2026-10-24. Today: PWA-01A is merged and deployed (#114), the `Caddyfile` security headers and CSP shipped, API-key login works (#112), and sidebar width and unread grouping are settled (#116/#128); see the current sections above.
 
 GitHub merge facts and production runtime state are verified live from the repository and read-only SSH container inspection. PR #114 is merged into `main` and promoted to production at SHA `bf1f911f0e2d405dbf84a04414a04cc0bc6530c9`. The production container `newsflux` is running `newsflux-local:bf1f911f0e2d` with OCI revision `bf1f911f0e2d405dbf84a04414a04cc0bc6530c9`, image ID `sha256:368310dd4e8080571eb8ab72500cce4b6ac27524f4c04e891bc7d45295b8ba2f`, compose configuration SHA `8cac8c8c2a9ceecdbd5f9cad4a3b026b3e65bb6024fc88123e41843b4549a8f4`, 0 restarts, internal HTTP 200, public root HTTP 200 (at `https://reader.example.com/`), public `/all` SPA fallback HTTP 200, PWA webmanifest HTTP 200, and static 404 canary returning true 404. Story ranker port 8000 is absent and no story containers exist. Main and production have full parity (`MAIN_PRODUCTION_PARITY=YES`). Prior to this reconciliation PR (#118, currently Draft), there were zero open pull requests on GitHub (`OPEN_PRS_BEFORE_RECONCILIATION=NONE`, `OPEN_OTHER_PRS=NONE`). PR #118 is expected to close upon merge, restoring a clean queue.
 
@@ -542,6 +547,8 @@ PRODUCTION_MUTATIONS=NO
 | F         | PWA-02 / PWA-03A Follow-ups           | PLANNED | PWA-01A merged & deployed (PR #114)                                  | PM prioritization of update-safety / service-worker lifecycle (PWA-03A) or device defect adaptation (PWA-02)                                              | NO                    | PWA-01A installability is complete; residual findings (`CHROME_ANDROID_3_BUTTON_NAV_BAR`, `OLED_SYSTEM_BAR_CANVAS_SEAM`) are non-blocking.    |
 
 ## Historical state (post-PR #108, 2026-10-24; superseded by post-PR #114 section above)
+
+> Record of 2026-10-24. Today: PWA-01A is merged and deployed (#114), the `Caddyfile` security headers and CSP shipped, API-key login works (#112), and sidebar width and unread grouping are settled (#116/#128); see the current sections above.
 
 GitHub merge facts and production runtime state are verified live from the repository and read-only SSH container inspection. PR #108 is merged into `main` and promoted to production at SHA `bc9f175a3447a67b06d7deee12c6e19374bb7664`. The production container `newsflux` is running `newsflux-local:bc9f175a3447` with OCI revision `bc9f175a3447a67b06d7deee12c6e19374bb7664`, 0 restarts, internal HTTP 200, public root HTTP 200, public `/all` SPA fallback HTTP 200, and static 404 canary returning true 404. Main and production have full parity. PR #106 remains an open parallel draft track and is incomplete.
 
@@ -1114,7 +1121,7 @@ PR #73 records the post-PR72 snapshot distinction: documentation-only merges can
 - **PR #67 / INPUT-PARITY-TOUCH-TARGET-01:** compact interaction targets corrected while preserving inert gaps; feature head `ec15233215043d6a054cb6fb5eb43eebe8b1442e`, merge `7b6e474fcd50bb891e429a632849da371e126590`.
 - **PR #68 / harness maintenance:** stale provider and button assumptions corrected in browser harnesses; feature head `104671b51f99d0ad7c33d3514f8d4b2ad3558aee`, merge `b6b814c77160c2e61dedc7c10958f0712f59d728`.
 - **PR #69 / NAV-VISUAL PR0:** window-class foundation; feature head `b550634066ed129e4bb0e9b3ca18842469cb493e`, merge `cf37807a4d3b9da39d3c438861fac358d936fdaa`.
-- **PR #70 / READER-MEDIA-01A:** open draft at head `0cda102f4e57e2beddfec8d4517fd9b8b4893fb2`, on stale base `cf37807a4d3b9da39d3c438861fac358d936fdaa`; next active functional candidate, refresh required.
+- **PR #70 / READER-MEDIA-01A:** merged (`PR70_STATUS=MERGED`, `2a858ede…`; see the reconciliation note further below). Recorded here as an open draft at the time of this list.
 - **PR #71 / NAV-VISUAL PR1:** compact navigation renderer plus Reader/Drawer focus and resize hardening; feature head `4712b3e49c94f560c0e83ce7c8519eb6bda9cba0`, merge and exact product/production promotion `d01e34fc2eb76da39467d1de9799b12194faec9c`.
 - **PR #72 / documentation:** post-PR71 canonical reconciliation; docs-only merge `32244fa07b57c8bb3f5682f27b4d94917384ce63`; no production deployment was required.
 - **PR #74 / NAV-PR1-ROUTE-FOCUS-01:** restores meaningful focus after drawer navigation; merge `b6b7246642aa5ff15f3f8e7015d2efbd83a47be5`.
@@ -1166,7 +1173,7 @@ PR #73 records the post-PR72 snapshot distinction: documentation-only merges can
 - Miniflux 2.3.3 clears its recorded feed error when a feed is updated. NewsFlux accepts that provider behavior and discloses it when filter rules are dirty; a successful rule save does not mean the feed is healthy. `FEED_ERROR_RESET_DECISION=ACCEPT_PROVIDER_BEHAVIOR_WITH_EXPLICIT_DISCLOSURE`.
 - Validation: API tests 5/5; FILTER-RULES-01 browser harness 21/21; full Node 276/276; Feed Health unit regression 4/4. FEED-HEALTH-01A base/head parity: 16/16 each at 1280×720, 390×844 and 884×1104. FEED-HEALTH-01B base/head results matched: desktop 42/42; mobile/tablet 41/41 plus a native-input-only focus gate. `PR55_REGRESSION_EVIDENCE=NO`.
 - Live Miniflux writes were 0; a live non-empty rule round-trip canary was not executed. `FILTER_RULES_NATIVE_MOBILE_FOCUS_RETURN=NOT_PHYSICALLY_VALIDATED`; no physical gate is claimed. `MUTATION_OBSERVER_INITIAL_FAILURE=NOT_REPRODUCED`. `REACT_19_ELEMENT_REF_WARNING=PREEXISTING_NON_BLOCKING`.
-- **Open, non-blocking finding — `FEED_EDIT_ERROR_RESET_DISCLOSURE`:** ordinary feed edits can also clear provider-recorded errors; FILTER-RULES-01 discloses this only on its own surface. Track a separate maintenance/UX decision. This is not a confirmed FILTER-RULES-01 defect and does not reopen FEED-HEALTH-01.
+- **Closed by PR #55 — `FEED_EDIT_ERROR_RESET_DISCLOSURE`:** ordinary feed edits now disclose that the provider clears its recorded error ([`EditFeedModal.jsx`](../src/components/ui/EditFeedModal.jsx) and the locales); FILTER-RULES-01 keeps disclosing it on its own surface. Not a FILTER-RULES-01 defect and does not reopen FEED-HEALTH-01.
 
 ## A11Y-01 closure
 
@@ -1247,6 +1254,8 @@ Not authorized by package completion:
 - **MARK-ALL-UNDO-JUMP-01 — HOLD.** Current-base reproduction passed at 1280, 390 and 884; no current defect was proven. Reopen only with real reproduction evidence including runtime SHA, viewport/device, originating scope, setting, sequence, expected and actual behavior.
 
 ## Historical planned functional tracks (2026-10-22; superseded by current queue above)
+
+> Record of 2026-10-22. Today: PR #70 / READER-MEDIA-01A is merged (`PR70_STATUS=MERGED`, `2a858ede…`); see the current sections above.
 
 - BULK-01C — scoped Undo copy.
 - INPUT-PARITY-TOUCH-TARGET-01 — completed in PR #67.
@@ -1333,13 +1342,15 @@ The specialized upstream monitor must live-check the current upstream head befor
 
 ## Historical findings register (2026-10-22 snapshot; current dispositions are above)
 
-- **Workflow repository guard finding:** existing `github.repository == 'electh/ReactFlux'` guards remain an open, non-blocking finding. Track a separate maintenance decision; do not change them as part of upstream reconciliation.
+- **Workflow repository guard finding:** the `github.repository` guards on the upstream repository's name were an open, non-blocking finding at that snapshot; the nine never-run gated workflows and the root compose file was removed on 2027-01-02. Track any remaining publishing decision separately; do not change it as part of upstream reconciliation.
 - `HARNESS-UNDO-ID-01` was resolved by PR #36; the nine stale fixed-ID assertions were repaired and the focused list gate passed 29/29.
 - `HARNESS-CODEBLOCK-SSR-01` is not open on the current runtime baseline; PR #38 reports `CODEBLOCK_SSR_GATE=PASS` in the full Node suite on both main and candidate.
 - **Historical `ARTICLE_CODE_BLOCK_CONTROLS` diagnostic (baseline `d7c0fc8e…`; not revalidated on current main):** the focused `scripts/article-code-block-controls.test.js` passed 3/3 and `node --test scripts/*.test.js` passed 48/48 in the latest backend diagnostic on that baseline. A prior cloud-container run (Node v22.22.0, pnpm 11.21.0) failed on pristine `16311d0d…` and `d7c0fc8e…` with a Vite SSR error resolving the named export `Select` from `@arco-design/web-react` inside `CodeBlock.jsx`. The 46-vs-48 counts differ because a file that fails to load counts as one failure instead of its three tests (45 + 3 = 48). Environment/toolchain sensitivity remains possible; the cause is not established.
 - The React 19 `element.ref` warning remains an incidental harness warning and non-blocking backlog. No fix is claimed here.
 
 ## Historical open findings / residual risks (2026-10-22; reconcile current disposition with the snapshot above)
+
+> Record of 2026-10-22. Today: PR #70 / READER-MEDIA-01A is merged (`PR70_STATUS=MERGED`); opening Search focuses the input directly ([`ListSearch.jsx`](../src/components/Article/ListSearch.jsx), `handleAfterOpen`); `TABLET-HEADER-WIDTH-01`, `DOCS-LINT-01` and `HOME-HARNESS-STABILITY-01` are closed (#76, #75, and the 2026-12-24 page retirement).
 
 - **READER-MEASURE-01 real-device gate:** not executed; nonblocking. A physical `884×1104` Fold/tablet and a phone remain recommended for long-form comfort and OLED review.
 - **Reader header/body alignment:** completed by READER-VISUAL-02A2 / PR #49 using the real `.article-header-column` production element; edge alignment passed within 0.02 px across 390×844, 768×1024, 884×1104, 1024×768, 1280×800 and 1440×900 in both themes.
