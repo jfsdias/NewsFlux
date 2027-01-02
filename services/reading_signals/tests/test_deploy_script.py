@@ -5,6 +5,7 @@ path is used.
 """
 from __future__ import annotations
 
+import re
 import os
 import stat
 import subprocess
@@ -34,6 +35,10 @@ FAKE_DOCKER = textwrap.dedent(r'''
         echo /data/backups/reading-signals-20261128T000000Z.sqlite3
         echo /data/backups/reader-choices-20261128T000000Z.sqlite3; exit 0 ;;
       image) [[ "$3" == "${FAKE_MISSING_IMAGE:-}" ]] && exit 1; exit 0 ;;
+      logs)
+        [[ -n "${FAKE_LOGS_FAIL:-}" ]] && exit 1
+        printf 'startup ok\nSENTINEL_CONTAINER_LOG\n'
+        exit 0 ;;
       compose)
         env_file=""; prev=""
         for arg in "$@"; do [[ "$prev" == "--env-file" ]] && env_file="$arg"; prev="$arg"; done
@@ -55,8 +60,23 @@ FAKE_DOCKER = textwrap.dedent(r'''
         [[ "$*" == *"newsflux-reading-signals"* ]] || exit 1
         [[ -f "$FAKE_RUNNING" ]] || exit 1
         if [[ "$*" == *"com.docker.compose.project"* ]]; then echo newsflux-reading-signals/reading-signals; exit 0; fi
-        if [[ "$*" == *"State.Health"* ]]; then printf '%s\n' "${FAKE_HEALTH:-healthy}"; exit 0; fi
-        if [[ "$*" == *"{{.Image}}"* ]]; then cat "$FAKE_RUNNING"; exit 0; fi
+        if [[ "$*" == *"State.Health"* ]]; then
+          img="$(cat "$FAKE_RUNNING" 2>/dev/null || true)"
+          if [[ -n "${FAKE_UNHEALTHY_IMAGE:-}" ]]; then
+            [[ "$img" == "$FAKE_UNHEALTHY_IMAGE" ]] && echo unhealthy || echo healthy
+          else
+            printf '%s\n' "${FAKE_HEALTH:-healthy}"
+          fi
+          exit 0
+        fi
+        if [[ "$*" == *"{{.Image}}"* ]]; then
+          if [[ -n "${FAKE_RUNNING_IMAGE_MISMATCH:-}" && "$(cat "$FAKE_RUNNING")" == "$FAKE_IMAGE" ]]; then
+            echo "sha256:badbad"
+          else
+            cat "$FAKE_RUNNING"
+          fi
+          exit 0
+        fi
         exit 0 ;;
     esac
     exit 1
@@ -266,6 +286,107 @@ class DeployScriptTests(SidecarIPCases, unittest.TestCase):
         code, out = self.run_script("rollback")
         self.assertNotEqual(code, 0)
         self.assertIn("CODE=RELEASE_NOT_APPLIED", out)
+
+    def test_compose_sets_resource_and_log_limits_for_apply_and_rollback(self):
+        compose_text = (REPO / "ops/deploy/reading-signals/compose.yaml").read_text()
+        for expected in (
+            "    mem_limit: 256m",
+            "    memswap_limit: 256m",
+            "    cpus: 1.0",
+            "    pids_limit: 128",
+            "    logging:",
+            "      driver: json-file",
+            '        max-size: "2m"',
+            '        max-file: "3"',
+        ):
+            self.assertIn(expected, compose_text)
+        old_image = "sha256:" + "cd" * 32
+        Path(self.env["FAKE_RUNNING"]).write_text(old_image + "\n")
+        self.assertEqual(self.run_script("apply")[0], 0)
+        self.log.unlink()
+        self.assertEqual(self.run_script("rollback")[0], 0)
+        up = next(c for c in self.docker_calls() if c.startswith("compose ") and " up " in c)
+        self.assertIn("ops/deploy/reading-signals/compose.yaml", up)
+        self.assertFalse((self.state / "CURRENT").exists())
+
+    def test_unhealthy_new_version_auto_rolls_back_to_former_image(self):
+        old_image = "sha256:" + "cd" * 32
+        Path(self.env["FAKE_RUNNING"]).write_text(old_image + "\n")
+        self.state.mkdir(parents=True)
+        (self.state / "CURRENT").write_text("0" * 40 + "\n")
+        code, out = self.run_script("apply", FAKE_UNHEALTHY_IMAGE=IMAGE)
+        self.assertEqual(code, 1, out)
+        self.assertIn("AUTO_ROLLBACK=PASS\n", out)
+        self.assertIn("GATE=BLOCKED STEP=APPLY CODE=HEALTH_unhealthy\n", out)
+        self.assertLess(out.index("AUTO_ROLLBACK=PASS"), out.index("GATE=BLOCKED"))
+        self.assertIsNone(re.search(r"^ROLLBACK=", out, re.M), out)
+        self.assertEqual(Path(self.env["FAKE_RUNNING"]).read_text().strip(), old_image)
+        self.assertFalse((self.state / "CURRENT").exists())
+        log_file = self.release / "failed-container.log"
+        self.assertEqual(stat.S_IMODE(log_file.stat().st_mode), 0o600)
+        self.assertIn("SENTINEL_CONTAINER_LOG", log_file.read_text())
+        self.assertNotIn("SENTINEL_CONTAINER_LOG", out)
+
+    def test_post_health_failure_auto_rolls_back_even_when_logs_fail(self):
+        old_image = "sha256:" + "cd" * 32
+        Path(self.env["FAKE_RUNNING"]).write_text(old_image + "\n")
+        code, out = self.run_script("apply", FAKE_RUNNING_IMAGE_MISMATCH="1", FAKE_LOGS_FAIL="1")
+        self.assertEqual(code, 1, out)
+        self.assertIn("AUTO_ROLLBACK=PASS\n", out)
+        self.assertIn("GATE=BLOCKED STEP=APPLY CODE=RUNNING_IMAGE_MISMATCH\n", out)
+        self.assertEqual(Path(self.env["FAKE_RUNNING"]).read_text().strip(), old_image)
+        self.assertIsNone(re.search(r"^ROLLBACK=", out, re.M), out)
+
+    def test_failed_auto_rollback_prints_manual_rollback_hint(self):
+        old_image = "sha256:" + "cd" * 32
+        Path(self.env["FAKE_RUNNING"]).write_text(old_image + "\n")
+        code, out = self.run_script("apply", FAKE_UNHEALTHY_IMAGE=IMAGE, FAKE_MISSING_IMAGE=old_image)
+        self.assertEqual(code, 1, out)
+        self.assertIn("AUTO_ROLLBACK=FAILED\n", out)
+        self.assertIsNotNone(re.search(r"^ROLLBACK=sudo -E APPROVED_SHA=", out, re.M), out)
+        self.assertIn("GATE=BLOCKED STEP=APPLY CODE=HEALTH_unhealthy\n", out)
+        self.assertLess(out.index("AUTO_ROLLBACK=FAILED"), out.index("GATE=BLOCKED"))
+
+    def test_failure_before_swap_never_runs_compose_or_auto_rollback(self):
+        old_image = "sha256:" + "cd" * 32
+        Path(self.env["FAKE_RUNNING"]).write_text(old_image + "\n")
+        code, out = self.run_script("apply", FAKE_OLD_COMPOSE="1")
+        self.assertEqual(code, 1, out)
+        self.assertIn("CODE=COMPOSE_READER_ENDPOINT_MISMATCH", out)
+        self.assertNotIn("AUTO_ROLLBACK=", out)
+        self.assertFalse((self.release / "failed-container.log").exists())
+        self.assertEqual(Path(self.env["FAKE_RUNNING"]).read_text().strip(), old_image)
+        self.assertFalse(any(" up " in c or " down" in c for c in self.docker_calls()))
+
+    def test_auto_rollback_zero_leaves_failed_container_for_inspection(self):
+        old_image = "sha256:" + "cd" * 32
+        Path(self.env["FAKE_RUNNING"]).write_text(old_image + "\n")
+        code, out = self.run_script("apply", FAKE_UNHEALTHY_IMAGE=IMAGE, AUTO_ROLLBACK="0")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("AUTO_ROLLBACK=PASS", out)
+        self.assertNotIn("AUTO_ROLLBACK=FAILED", out)
+        self.assertIsNotNone(re.search(r"^ROLLBACK=sudo -E APPROVED_SHA=", out, re.M), out)
+        self.assertIn("GATE=BLOCKED STEP=APPLY CODE=HEALTH_unhealthy\n", out)
+        self.assertEqual(Path(self.env["FAKE_RUNNING"]).read_text().strip(), IMAGE)
+        self.assertTrue((self.release / "failed-container.log").exists())
+
+    def test_reapplying_same_image_that_fails_leaves_it_running(self):
+        self.assertEqual(self.run_script("apply")[0], 0)
+        code, out = self.run_script("apply", FAKE_HEALTH="unhealthy")
+        self.assertEqual(code, 1, out)
+        self.assertIn("AUTO_ROLLBACK=NOT_POSSIBLE\n", out)
+        self.assertIn("GATE=BLOCKED STEP=APPLY CODE=HEALTH_unhealthy\n", out)
+        self.assertIsNone(re.search(r"^ROLLBACK=", out, re.M), out)
+        self.assertEqual(Path(self.env["FAKE_RUNNING"]).read_text().strip(), IMAGE)
+
+    def test_unhealthy_first_apply_removes_container_and_clears_current(self):
+        code, out = self.run_script("apply", FAKE_HEALTH="unhealthy")
+        self.assertEqual(code, 1, out)
+        self.assertIn("AUTO_ROLLBACK=PASS\n", out)
+        self.assertIn("GATE=BLOCKED STEP=APPLY CODE=HEALTH_unhealthy\n", out)
+        self.assertIsNone(re.search(r"^ROLLBACK=", out, re.M), out)
+        self.assertFalse(Path(self.env["FAKE_RUNNING"]).exists())
+        self.assertFalse((self.state / "CURRENT").exists())
 
 
 if __name__ == "__main__":

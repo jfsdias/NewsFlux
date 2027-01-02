@@ -19,6 +19,15 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1.0
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "3"
     tmpfs:
       - "/tmp:rw,noexec,nosuid,size=8m"
     volumes:

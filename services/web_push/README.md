@@ -100,6 +100,7 @@ secrets:
 ```
 
 Stop the service to suspend delivery. Preserve the volume and both secrets for rollback.
+`ops/deploy/web-push/deploy.sh deploy` saves the former image and fixed IP; if the container fails after replacement, it writes the last 200 log lines to `<release dir>/failed-container.log` (0600) and rolls back automatically (leaving a re-applied same image running; `AUTO_ROLLBACK=0` keeps the failed container for inspection), while manual `rollback` reads the service settings from the caller's environment. `/healthz` checks only this sidecar's own state and never calls Miniflux or push providers, so another host being unreachable cannot undo a good version through an automatic rollback.
 
 ## Offline tests
 

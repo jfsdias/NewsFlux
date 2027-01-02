@@ -82,15 +82,145 @@ fi
 
 APPROVED_SHA="${APPROVED_SHA:-}"
 [[ "$COMMAND" == preflight || "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]] || die PREFLIGHT APPROVED_SHA_INVALID
-if [[ "$COMMAND" == rollback || "$COMMAND" == smoke ]]; then
+
+RELEASE_DIR="$STATE_ROOT/${APPROVED_SHA:0:12}"
+SRC="$RELEASE_DIR/source"
+compose() {
+  docker compose -p "$PROJECT" -f "$SRC/ops/deploy/web-push/compose.yaml" \
+    --env-file /dev/null --profile web-push "$@" 2>/dev/null
+}
+check_sidecar_ip() {
+  PREVIOUS_IP="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/../sidecar_ip.py" \
+    "$READER_NETWORK" "$CONTAINER" "$SIDECAR_IP" "$1")" || die "$1" "${PREVIOUS_IP:-SIDECAR_IP_CHECK_FAILED}"
+}
+# Validate the rendered config, since an older checkout can silently ignore the IP.
+check_compose_ip() {
+  compose config --format json | python3 -I -c '
+import json, sys
+config = json.load(sys.stdin)
+endpoint = config["services"]["web-push"]["networks"]["reader_private"]
+sys.exit(not (config["networks"]["reader_private"]["name"] == sys.argv[1]
+              and endpoint.get("ipv4_address", "") == sys.argv[2]
+              and "web-push" in endpoint["aliases"]))
+' "$READER_NETWORK" "$SIDECAR_IP" 2>/dev/null || die "$1" COMPOSE_READER_ENDPOINT_MISMATCH
+}
+wait_healthy() {
+  local deadline=$((SECONDS + HEALTH_TIMEOUT))
+  health=""
+  while (( SECONDS < deadline )); do
+    health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$CONTAINER" 2>/dev/null || true)"
+    [[ "$health" == healthy || "$health" == unhealthy ]] && break
+    sleep 2
+  done
+}
+validate_settings() {
+  local step="$1"
+  READER_NETWORK="${READING_SIGNALS_READER_NETWORK:-}"
+  EGRESS_NETWORK="${READING_SIGNALS_EGRESS_NETWORK:-}"
+  MINIFLUX_URL="${READING_SIGNALS_MINIFLUX_BASE_URL:-}"
+  FORMER_URLS="${READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS:-}"
+  ORIGINS="${READING_SIGNALS_ALLOWED_WEB_ORIGINS:-}"
+  NETWORK_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'
+  HTTPS_HOST_RE='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$'
+  [[ "$READER_NETWORK" =~ $NETWORK_RE ]] || die "$step" READER_NETWORK_INVALID
+  [[ "$EGRESS_NETWORK" =~ $NETWORK_RE ]] || die "$step" EGRESS_NETWORK_INVALID
+  [[ "$READER_NETWORK" != "$EGRESS_NETWORK" ]] || die "$step" NETWORKS_MUST_DIFFER
+  [[ "${MINIFLUX_URL%/}" =~ $HTTPS_HOST_RE ]] || die "$step" MINIFLUX_URL_INVALID
+  IFS=',' read -r -a former_list <<<"$FORMER_URLS"
+  for former in ${former_list[@]+"${former_list[@]}"}; do
+    [[ "$former" =~ $HTTPS_HOST_RE ]] || die "$step" FORMER_MINIFLUX_URLS_INVALID
+  done
+  IFS=',' read -r -a origin_list <<<"$ORIGINS"
+  (( ${#origin_list[@]} > 0 )) || die "$step" ORIGINS_INVALID
+  for origin in "${origin_list[@]}"; do
+    [[ "$origin" =~ $HTTPS_HOST_RE ]] || die "$step" ORIGINS_INVALID
+  done
+  docker network inspect "$READER_NETWORK" >/dev/null 2>&1 || die "$step" READER_NETWORK_MISSING
+  docker network inspect "$EGRESS_NETWORK" >/dev/null 2>&1 || die "$step" EGRESS_NETWORK_MISSING
+  # The Reader Caddy is the only peer allowed to assert HTTPS. Its address must be fixed (IPAM-configured),
+  # or a Reader release could hand the trusted IP to another container.
+  TRUSTED_IP="$(docker inspect -f "{{with index .NetworkSettings.Networks \"$READER_NETWORK\"}}{{if .IPAMConfig}}{{.IPAMConfig.IPv4Address}}{{end}}{{end}}" "$READER_CONTAINER" 2>/dev/null || true)"
+  [[ "$TRUSTED_IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || die "$step" READER_IP_NOT_FIXED
+  if docker inspect "$CONTAINER" >/dev/null 2>&1; then check_owner; fi
+  [[ "${WEB_PUSH_VAPID_SUBJECT:-}" =~ ^(mailto:[^@[:space:]]+@[^@[:space:]]+|https://[^[:space:]]+)$ ]] || die "$step" SUBJECT_INVALID
+  for name in vapid_private_key.pem miniflux_api_key; do
+    cmp -s "$SECRET_DIR/$name" "$SECRET_DIR/runtime/$name" || die "$step" RUN_SECRETS
+  done
+}
+do_rollback() {
+  local mode="${1:-manual}" var
+  PREVIOUS_IMAGE="none"
+  [[ -f "$RELEASE_DIR/previous-image" ]] && PREVIOUS_IMAGE="$(head -n 1 "$RELEASE_DIR/previous-image")"
+  if [[ "$PREVIOUS_IMAGE" == none || -z "$PREVIOUS_IMAGE" ]]; then
+    if [[ "$mode" == manual ]] || docker inspect "$CONTAINER" >/dev/null 2>&1; then
+      check_owner
+      [[ "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$CONTAINER")" == "$APPROVED_SHA" ]] || die PREFLIGHT REVISION_MISMATCH
+      docker stop "$CONTAINER" >/dev/null || die ROLLBACK STOP_FAILED
+      docker rm "$CONTAINER" >/dev/null || die ROLLBACK REMOVE_FAILED
+    fi
+    rm -f "$STATE_ROOT/CURRENT"
+    gate ROLLBACK_WEB_PUSH PASS
+    return 0
+  fi
+  [[ -d "$SRC" ]] || die ROLLBACK RELEASE_NOT_APPLIED
+  [[ "$PREVIOUS_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]] || die ROLLBACK PREVIOUS_IMAGE_INVALID
+  docker image inspect "$PREVIOUS_IMAGE" >/dev/null 2>&1 || die ROLLBACK PREVIOUS_IMAGE_MISSING
+  for var in READING_SIGNALS_READER_NETWORK READING_SIGNALS_EGRESS_NETWORK \
+    READING_SIGNALS_MINIFLUX_BASE_URL READING_SIGNALS_ALLOWED_WEB_ORIGINS WEB_PUSH_VAPID_SUBJECT; do
+    [[ -n "${!var:-}" ]] || die ROLLBACK "MISSING_${var}"
+  done
+  validate_settings ROLLBACK
+  SIDECAR_IP="$(head -n 1 "$RELEASE_DIR/previous-ip")" || die ROLLBACK PREVIOUS_IP_MISSING
+  [[ -n "$SIDECAR_IP" ]] || die ROLLBACK PREVIOUS_IP_MISSING
+  if [[ "$SIDECAR_IP" == dynamic ]]; then SIDECAR_IP="${WEB_PUSH_READER_IP:-10.254.254.27}"; fi
+  check_sidecar_ip ROLLBACK
+  export WEB_PUSH_IMAGE="$PREVIOUS_IMAGE" WEB_PUSH_READER_IP="$SIDECAR_IP" WEB_PUSH_TRUSTED_PROXY_IPS="$TRUSTED_IP"
+  export READING_SIGNALS_MINIFLUX_BASE_URL="${MINIFLUX_URL%/}" READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS="$FORMER_URLS"
+  check_compose_ip ROLLBACK
+  compose up -d --no-build web-push >/dev/null || die ROLLBACK COMPOSE_UP_FAILED
+  wait_healthy
+  [[ "$health" == healthy ]] || die ROLLBACK "HEALTH_${health:-TIMEOUT}"
+  [[ "$(docker inspect -f '{{.Image}}' "$CONTAINER")" == "$PREVIOUS_IMAGE" ]] || die ROLLBACK RUNNING_IMAGE_MISMATCH
+  rm -f "$STATE_ROOT/CURRENT"
+  gate ROLLBACK_WEB_PUSH PASS
+  gate IMAGE "$PREVIOUS_IMAGE"
+  gate DATA_VOLUME KEPT
+}
+fail_after_touch() {
+  local step="$1" code="$2" rollback_rc=0
+  local log_file="$RELEASE_DIR/failed-container.log"
+  docker logs --tail 200 "$CONTAINER" >"$log_file" 2>&1 || true
+  chmod 0600 "$log_file" 2>/dev/null || true
+  if [[ "${AUTO_ROLLBACK:-1}" == 0 ]]; then
+    rm -f "$STATE_ROOT/CURRENT"
+    echo "$ROLLBACK_HINT"
+    die "$step" "$code"
+  fi
+  if [[ "$PREVIOUS_IMAGE" == "$IMAGE_ID" || ( "$RUNNING_BEFORE" == "$IMAGE_ID" && ( "$PREVIOUS_IMAGE" == none || -z "$PREVIOUS_IMAGE" ) ) ]]; then
+    gate AUTO_ROLLBACK NOT_POSSIBLE
+    die "$step" "$code"
+  fi
+  set +e
+  ( set -e; do_rollback auto ) >/dev/null 2>&1
+  rollback_rc=$?
+  set -e
+  if [[ "$rollback_rc" -eq 0 ]]; then
+    gate AUTO_ROLLBACK PASS
+  else
+    rm -f "$STATE_ROOT/CURRENT"
+    gate AUTO_ROLLBACK FAILED
+    echo "$ROLLBACK_HINT"
+  fi
+  die "$step" "$code"
+}
+
+if [[ "$COMMAND" == rollback ]]; then
+  do_rollback manual
+  exit 0
+fi
+if [[ "$COMMAND" == smoke ]]; then
   check_owner
   [[ "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$CONTAINER")" == "$APPROVED_SHA" ]] || die PREFLIGHT REVISION_MISMATCH
-  if [[ "$COMMAND" == rollback ]]; then
-    docker stop "$CONTAINER" >/dev/null || die ROLLBACK STOP_FAILED
-    docker rm "$CONTAINER" >/dev/null || die ROLLBACK REMOVE_FAILED
-    gate ROLLBACK_WEB_PUSH PASS
-    exit 0
-  fi
   # Share Caddy's network namespace for trusted HTTPS. Mount only
   # the read-only Miniflux token, never passing credentials in argv or stdout.
   image="$(docker inspect -f '{{.Image}}' "$CONTAINER")"
@@ -127,70 +257,7 @@ sys.exit(probe("PUT", "/v1/subscription", {}).status not in (401, 403))
   exit 0
 fi
 
-check_sidecar_ip() {
-  local result
-  result="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/../sidecar_ip.py" \
-    "$READER_NETWORK" "$CONTAINER" "$SIDECAR_IP" "$1")" || die "$1" "${result:-SIDECAR_IP_CHECK_FAILED}"
-}
-
-RELEASE_DIR="$STATE_ROOT/${APPROVED_SHA:0:12}"
-SRC="$RELEASE_DIR/source"
-compose() {
-  docker compose -p "$PROJECT" -f "$SRC/ops/deploy/web-push/compose.yaml" \
-    --env-file /dev/null --profile web-push "$@" 2>/dev/null
-}
-# Validate the rendered config, since an older checkout can silently ignore the IP.
-check_compose_ip() {
-  compose config --format json | python3 -I -c '
-import json, sys
-config = json.load(sys.stdin)
-endpoint = config["services"]["web-push"]["networks"]["reader_private"]
-sys.exit(not (config["networks"]["reader_private"]["name"] == sys.argv[1]
-              and endpoint.get("ipv4_address", "") == sys.argv[2]
-              and "web-push" in endpoint["aliases"]))
-' "$READER_NETWORK" "$SIDECAR_IP" 2>/dev/null || die "$1" COMPOSE_READER_ENDPOINT_MISMATCH
-}
-wait_healthy() {
-  local deadline=$((SECONDS + HEALTH_TIMEOUT))
-  health=""
-  while (( SECONDS < deadline )); do
-    health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$CONTAINER" 2>/dev/null || true)"
-    [[ "$health" == healthy || "$health" == unhealthy ]] && break
-    sleep 2
-  done
-}
-
-READER_NETWORK="${READING_SIGNALS_READER_NETWORK:-}"
-EGRESS_NETWORK="${READING_SIGNALS_EGRESS_NETWORK:-}"
-MINIFLUX_URL="${READING_SIGNALS_MINIFLUX_BASE_URL:-}"
-FORMER_URLS="${READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS:-}"
-ORIGINS="${READING_SIGNALS_ALLOWED_WEB_ORIGINS:-}"
-NETWORK_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'
-HTTPS_HOST_RE='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$'
-[[ "$READER_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT READER_NETWORK_INVALID
-[[ "$EGRESS_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT EGRESS_NETWORK_INVALID
-[[ "$READER_NETWORK" != "$EGRESS_NETWORK" ]] || die PREFLIGHT NETWORKS_MUST_DIFFER
-[[ "${MINIFLUX_URL%/}" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT MINIFLUX_URL_INVALID
-IFS=',' read -r -a former_list <<<"$FORMER_URLS"
-for former in ${former_list[@]+"${former_list[@]}"}; do
-  [[ "$former" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT FORMER_MINIFLUX_URLS_INVALID
-done
-IFS=',' read -r -a origin_list <<<"$ORIGINS"
-(( ${#origin_list[@]} > 0 )) || die PREFLIGHT ORIGINS_INVALID
-for origin in "${origin_list[@]}"; do
-  [[ "$origin" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT ORIGINS_INVALID
-done
-docker network inspect "$READER_NETWORK" >/dev/null 2>&1 || die PREFLIGHT READER_NETWORK_MISSING
-docker network inspect "$EGRESS_NETWORK" >/dev/null 2>&1 || die PREFLIGHT EGRESS_NETWORK_MISSING
-# The Reader Caddy is the only peer allowed to assert HTTPS. Its address must be fixed (IPAM-configured),
-# or a Reader release could hand the trusted IP to another container.
-TRUSTED_IP="$(docker inspect -f "{{with index .NetworkSettings.Networks \"$READER_NETWORK\"}}{{if .IPAMConfig}}{{.IPAMConfig.IPv4Address}}{{end}}{{end}}" "$READER_CONTAINER" 2>/dev/null || true)"
-[[ "$TRUSTED_IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || die PREFLIGHT READER_IP_NOT_FIXED
-if docker inspect "$CONTAINER" >/dev/null 2>&1; then check_owner; fi
-[[ "${WEB_PUSH_VAPID_SUBJECT:-}" =~ ^(mailto:[^@[:space:]]+@[^@[:space:]]+|https://[^[:space:]]+)$ ]] || die PREFLIGHT SUBJECT_INVALID
-for name in vapid_private_key.pem miniflux_api_key; do
-  cmp -s "$SECRET_DIR/$name" "$SECRET_DIR/runtime/$name" || die PREFLIGHT RUN_SECRETS
-done
+validate_settings PREFLIGHT
 check_sidecar_ip PREFLIGHT
 gate SIDECAR_IP "$SIDECAR_IP"
 gate PREFLIGHT PASS
@@ -220,10 +287,21 @@ gate IMAGE "$IMAGE_ID"
 export WEB_PUSH_IMAGE="$IMAGE_ID" WEB_PUSH_READER_IP="$SIDECAR_IP" WEB_PUSH_TRUSTED_PROXY_IPS="$TRUSTED_IP"
 export READING_SIGNALS_MINIFLUX_BASE_URL="${MINIFLUX_URL%/}" READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS="$FORMER_URLS"
 check_sidecar_ip DEPLOY
+RUNNING_BEFORE="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
+PREVIOUS_IMAGE="$RUNNING_BEFORE"
+if [[ "$PREVIOUS_IMAGE" == "$IMAGE_ID" && -s "$RELEASE_DIR/previous-image" ]]; then
+  PREVIOUS_IMAGE="$(head -n 1 "$RELEASE_DIR/previous-image")"
+  gate REAPPLY ROLLBACK_TARGET_KEPT
+else
+  printf '%s\n' "$PREVIOUS_IP" >"$RELEASE_DIR/previous-ip"
+fi
+printf '%s\n' "${PREVIOUS_IMAGE:-none}" >"$RELEASE_DIR/previous-image"
+ROLLBACK_HINT="ROLLBACK=sudo -E APPROVED_SHA=$APPROVED_SHA bash $SRC/ops/deploy/web-push/deploy.sh rollback"
+
 check_compose_ip DEPLOY
-compose up -d --no-build web-push >/dev/null || die DEPLOY COMPOSE_UP_FAILED
+compose up -d --no-build web-push >/dev/null || fail_after_touch DEPLOY COMPOSE_UP_FAILED
 wait_healthy
-[[ "$health" == healthy ]] || die DEPLOY HEALTH_FAILED
-[[ "$(docker inspect -f '{{.Image}}' "$CONTAINER")" == "$IMAGE_ID" ]] || die DEPLOY RUNNING_IMAGE_MISMATCH
+[[ "$health" == healthy ]] || fail_after_touch DEPLOY HEALTH_FAILED
+[[ "$(docker inspect -f '{{.Image}}' "$CONTAINER")" == "$IMAGE_ID" ]] || fail_after_touch DEPLOY RUNNING_IMAGE_MISMATCH
 printf '%s\n' "$APPROVED_SHA" >"$STATE_ROOT/CURRENT"
 gate DEPLOY_WEB_PUSH PASS

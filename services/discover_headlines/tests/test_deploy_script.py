@@ -6,6 +6,7 @@ or host path is used.
 from __future__ import annotations
 
 import os
+import re
 import stat
 import subprocess
 import tempfile
@@ -38,6 +39,10 @@ FAKE_DOCKER = textwrap.dedent(r'''
       start) mv "$FAKE_CREATED" "$FAKE_RUNNING"; exit 0 ;;
       rm) rm -f "$FAKE_RUNNING"; exit 0 ;;
       image) [[ "$last" == "${FAKE_MISSING_IMAGE:-}" ]] && exit 1; exit 0 ;;
+      logs)
+        [[ -n "${FAKE_LOGS_FAIL:-}" ]] && exit 1
+        printf 'startup ok\nSENTINEL_CONTAINER_LOG\n'
+        exit 0 ;;
       exec)
         if [[ "$2" == newsflux ]]; then
           [[ -n "${FAKE_READER_CANNOT_REACH:-}" ]] && exit 1
@@ -50,14 +55,28 @@ FAKE_DOCKER = textwrap.dedent(r'''
           newsflux)
             if [[ "$args" == *"NetworkSettings.Networks"* ]]; then printf '%s\n' "${FAKE_READER_IP:-}"; exit 0; fi
             echo sha256:reader; exit 0 ;;
-          miniflux|miniflux-db) echo "id-$last img-$last 2026-12-01T00:00:00Z"; exit 0 ;;
+          miniflux|miniflux-db)
+            if [[ -n "${FAKE_PROTECTED_CHANGED:-}" ]] && grep -q '^exec newsflux ' "$FAKE_LOG"; then
+              echo "id-$last changed-$last 2026-12-01T00:00:00Z"
+            else
+              echo "id-$last img-$last 2026-12-01T00:00:00Z"
+            fi
+            exit 0 ;;
           newsflux-discover-headlines)
             state="$FAKE_RUNNING"
             [[ -f "$state" ]] || state="$FAKE_CREATED"
             [[ -f "$state" ]] || exit 1
             if [[ "$args" == *"managed-by"* ]]; then printf '%s\n' "${FAKE_LABEL-discover-deploy}"; exit 0; fi
             if [[ "$args" == *"NetworkSettings.Networks"* ]]; then echo; exit 0; fi
-            if [[ "$args" == *"State.Health"* ]]; then printf '%s\n' "${FAKE_HEALTH:-healthy}"; exit 0; fi
+            if [[ "$args" == *"State.Health"* ]]; then
+              img="$(cat "$state" 2>/dev/null || true)"
+              if [[ -n "${FAKE_UNHEALTHY_IMAGE:-}" ]]; then
+                [[ "$img" == "$FAKE_UNHEALTHY_IMAGE" ]] && echo unhealthy || echo healthy
+              else
+                printf '%s\n' "${FAKE_HEALTH:-healthy}"
+              fi
+              exit 0
+            fi
             if [[ "$args" == *"{{.Image}}"* ]]; then cat "$state"; exit 0; fi
             exit 0 ;;
         esac
@@ -273,6 +292,98 @@ class DiscoverDeployScriptTests(SidecarIPCases, unittest.TestCase):
         self.assertEqual((code, out), (0, "STATE=absent\n"))
         code, out = self.run_script("nonsense")
         self.assertIn("CODE=COMMAND_REQUIRED", out)
+
+    def test_limits_and_log_options_are_passed_on_apply_and_rollback(self):
+        self.running.write_text(OLD_IMAGE + "\n")
+        self.assertEqual(self.run_script("apply")[0], 0)
+        self.log.unlink()
+        self.assertEqual(self.run_script("rollback")[0], 0)
+        create = next(c for c in self.docker_calls() if c.startswith("create "))
+        for part in ("--cpus 0.5", "--memory 256m", "--memory-swap 256m", "--pids-limit 64",
+                     "--log-driver json-file", "--log-opt max-size=2m", "--log-opt max-file=3"):
+            self.assertIn(part, create)
+
+    def test_unhealthy_new_version_auto_rolls_back_to_former_image(self):
+        self.running.write_text(OLD_IMAGE + "\n")
+        self.state.mkdir(parents=True)
+        (self.state / "CURRENT").write_text("0" * 40 + "\n")
+        code, out = self.run_script("apply", FAKE_UNHEALTHY_IMAGE=IMAGE)
+        self.assertEqual(code, 1, out)
+        self.assertIn("AUTO_ROLLBACK=PASS\n", out)
+        self.assertIn("APPLY=BLOCKED\nCODE=HEALTH_unhealthy\n", out)
+        self.assertLess(out.index("AUTO_ROLLBACK=PASS"), out.index("APPLY=BLOCKED"))
+        self.assertIsNone(re.search(r"^ROLLBACK=", out, re.M), out)
+        self.assertEqual(self.running.read_text().strip(), OLD_IMAGE)
+        self.assertFalse((self.state / "CURRENT").exists())
+        log_file = self.release / "failed-container.log"
+        self.assertEqual(stat.S_IMODE(log_file.stat().st_mode), 0o600)
+        self.assertIn("SENTINEL_CONTAINER_LOG", log_file.read_text())
+        self.assertNotIn("SENTINEL_CONTAINER_LOG", out)
+
+    def test_post_health_failure_auto_rolls_back_even_when_logs_fail(self):
+        self.running.write_text(OLD_IMAGE + "\n")
+        code, out = self.run_script("apply", FAKE_UPSTREAM_DOWN="1", FAKE_LOGS_FAIL="1")
+        self.assertEqual(code, 1, out)
+        self.assertIn("AUTO_ROLLBACK=PASS\n", out)
+        self.assertIn("APPLY=BLOCKED\nCODE=NEWS_UPSTREAM_NOT_REACHABLE_FROM_SIDECAR\n", out)
+        self.assertEqual(self.running.read_text().strip(), OLD_IMAGE)
+        self.assertIsNone(re.search(r"^ROLLBACK=", out, re.M), out)
+
+    def test_protected_container_changed_does_not_auto_rollback(self):
+        self.running.write_text(OLD_IMAGE + "\n")
+        code, out = self.run_script("apply", FAKE_PROTECTED_CHANGED="1")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("AUTO_ROLLBACK=", out)
+        self.assertIsNotNone(re.search(r"^ROLLBACK=", out, re.M), out)
+        self.assertIn("APPLY=BLOCKED\nCODE=PROTECTED_CONTAINER_CHANGED\n", out)
+        self.assertEqual(self.running.read_text().strip(), IMAGE)
+
+    def test_failed_auto_rollback_prints_manual_rollback_hint(self):
+        self.running.write_text(OLD_IMAGE + "\n")
+        code, out = self.run_script("apply", FAKE_UNHEALTHY_IMAGE=IMAGE, FAKE_MISSING_IMAGE=OLD_IMAGE)
+        self.assertEqual(code, 1, out)
+        self.assertIn("AUTO_ROLLBACK=FAILED\n", out)
+        self.assertIsNotNone(re.search(r"^ROLLBACK=sudo -E APPROVED_SHA=", out, re.M), out)
+        self.assertIn("APPLY=BLOCKED\nCODE=HEALTH_unhealthy\n", out)
+        self.assertLess(out.index("AUTO_ROLLBACK=FAILED"), out.index("APPLY=BLOCKED"))
+
+    def test_failure_before_swap_never_touches_container_or_rolls_back(self):
+        self.running.write_text(OLD_IMAGE + "\n")
+        code, out = self.run_script("apply", DISCOVER_MEMORY="lots")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("AUTO_ROLLBACK=", out)
+        self.assertFalse((self.release / "failed-container.log").exists())
+        self.assertEqual(self.running.read_text().strip(), OLD_IMAGE)
+        self.assertEqual(self.writes(), [])
+
+    def test_auto_rollback_zero_leaves_failed_container_for_inspection(self):
+        self.running.write_text(OLD_IMAGE + "\n")
+        code, out = self.run_script("apply", FAKE_UNHEALTHY_IMAGE=IMAGE, AUTO_ROLLBACK="0")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("AUTO_ROLLBACK=PASS", out)
+        self.assertNotIn("AUTO_ROLLBACK=FAILED", out)
+        self.assertIsNotNone(re.search(r"^ROLLBACK=sudo -E APPROVED_SHA=", out, re.M), out)
+        self.assertIn("APPLY=BLOCKED\nCODE=HEALTH_unhealthy\n", out)
+        self.assertEqual(self.running.read_text().strip(), IMAGE)
+        self.assertTrue((self.release / "failed-container.log").exists())
+
+    def test_reapplying_same_image_that_fails_leaves_it_running(self):
+        self.assertEqual(self.run_script("apply")[0], 0)
+        code, out = self.run_script("apply", FAKE_UPSTREAM_DOWN="1")
+        self.assertEqual(code, 1, out)
+        self.assertIn("AUTO_ROLLBACK=NOT_POSSIBLE\n", out)
+        self.assertIn("APPLY=BLOCKED\nCODE=NEWS_UPSTREAM_NOT_REACHABLE_FROM_SIDECAR\n", out)
+        self.assertIsNone(re.search(r"^ROLLBACK=", out, re.M), out)
+        self.assertEqual(self.running.read_text().strip(), IMAGE)
+
+    def test_unhealthy_first_apply_removes_container_and_clears_current(self):
+        code, out = self.run_script("apply", FAKE_HEALTH="unhealthy")
+        self.assertEqual(code, 1, out)
+        self.assertIn("AUTO_ROLLBACK=PASS\n", out)
+        self.assertIn("APPLY=BLOCKED\nCODE=HEALTH_unhealthy\n", out)
+        self.assertIsNone(re.search(r"^ROLLBACK=", out, re.M), out)
+        self.assertFalse(self.running.exists())
+        self.assertFalse((self.state / "CURRENT").exists())
 
 
 if __name__ == "__main__":
