@@ -92,3 +92,32 @@ export const createQueueRunner = ({ addItem, prepare }) => {
   }
   return { enqueue }
 }
+
+/**
+ * When a queue run ends, as a pure rule. It ends when the answer of the last add says the queue
+ * is empty (`queue: 0`: the system refused to start the player, or the player stopped), or when
+ * the player's state is `idle` after a state other than `idle` was seen since the run began (or
+ * the player was not idle when it began), or when the session ended (sign-out, another account).
+ * The state alone is not enough: while the phone's service is still starting, `speechState` says
+ * `idle` although the queue is filling up.
+ *
+ * @param {{ wasIdle: boolean, getStatus: () => string, isSessionEnded: () => boolean }} options
+ * @returns {(addAnswer: { queue?: number } | null) => boolean} called with the answer of the
+ *   last add (null before the first one)
+ */
+export const createRunEnd = ({ wasIdle, getStatus, isSessionEnded }) => {
+  let heard = !wasIdle
+  return (addAnswer) => {
+    if (addAnswer != null && Number(addAnswer.queue) === 0) {
+      return true
+    }
+    if (isSessionEnded()) {
+      return true
+    }
+    const idle = getStatus() === "idle"
+    if (!idle) {
+      heard = true
+    }
+    return idle && heard
+  }
+}

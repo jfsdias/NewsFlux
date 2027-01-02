@@ -477,6 +477,64 @@ test("a stored text of 120 words or more is read as it is even when the source a
   assert.deepEqual(globalThis.__fetches, [2])
 })
 
+test("a phone whose speechState keeps idle while the service starts still gets the whole list", async () => {
+  // Android: speechAdd answers at once, the service comes up later; speechState says idle for
+  // the first two asks. The run must not end after the first story.
+  const realState = phone.speechState
+  let asks = 0
+  phone.speechState = async () => {
+    phone.events.push("state")
+    asks += 1
+    return asks <= 2 ? { ...IDLE } : { ...phone.state }
+  }
+  const result = await mod.queueStories([entry(1), entry(2), entry(3), entry(4), entry(5)])
+  phone.speechState = realState
+  assert.deepEqual(result, { added: 5, started: true })
+  assert.equal(phone.queue.length, 5)
+  assert.deepEqual(
+    phone.events.filter((event) => event.startsWith("add:")),
+    ["add:1", "add:2", "add:3", "add:4", "add:5"],
+  )
+})
+
+test("a phone that refuses the start (queue 0) is asked once", async () => {
+  const realAdd = phone.speechAdd
+  phone.speechAdd = async ({ items }) => {
+    phone.events.push(`add:${items.map((item) => item.entryId).join(",")}`)
+    return { added: 0, queue: 0 }
+  }
+  const result = await mod.queueStories([entry(1), entry(2), entry(3)])
+  phone.speechAdd = realAdd
+  assert.deepEqual(result, { added: 0, started: false })
+  // One add, not one per story.
+  assert.deepEqual(
+    phone.events.filter((event) => event.startsWith("add:")),
+    ["add:1"],
+  )
+  assert.deepEqual(globalThis.__messages, ["listen.nothing_readable:{}"])
+})
+
+test("when the limit cut the choice, the message after adding says the queue is full", async () => {
+  // 28 stories in the queue already: 2 places left, 5 offered.
+  phone.queue = Array.from({ length: 28 }, (_, index) => ({
+    entryId: index + 1,
+    title: `Story ${index + 1}`,
+    source: "Feed",
+    chunks: [{ text: "text", block: 0 }],
+  }))
+  Object.assign(phone.state, { status: "playing", entryId: 1, itemCount: 28 })
+  globalThis.__speechAtom.set({ ...phone.state })
+  const result = await mod.queueStories([
+    entry(100),
+    entry(101),
+    entry(102),
+    entry(103),
+    entry(104),
+  ])
+  assert.deepEqual(result, { added: 2, started: false })
+  assert.deepEqual(globalThis.__messages, ['listen.added_queue_full:{"smart_count":2}'])
+})
+
 test("removeFromListenQueue takes the story out and asks the player's state once", async () => {
   await mod.queueStories([entry(1), entry(2)])
   phone.events.length = 0

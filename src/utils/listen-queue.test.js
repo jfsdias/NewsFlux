@@ -4,6 +4,7 @@ import test from "node:test"
 
 import {
   createQueueRunner,
+  createRunEnd,
   GUESSED_TEASER_WORDS,
   MAX_QUEUE_STORIES,
   selectQueueEntries,
@@ -135,4 +136,42 @@ test("a run that throws does not end the next one", async () => {
   // The second run still ran, although the first one threw.
   assert.deepEqual(events, ["prepare:2", "add:2"])
   assert.equal(second.added, 1)
+})
+
+test("the run-end rule: idle alone does not end a run that began idle (the service is still starting)", () => {
+  let status = "idle"
+  const end = createRunEnd({ wasIdle: true, getStatus: () => status, isSessionEnded: () => false })
+  // speechAdd answers {added: 1, queue: n} while speechState keeps idle: all five go in.
+  for (let index = 1; index <= 5; index += 1) {
+    assert.equal(end({ added: 1, queue: index }), false, `add ${index} while idle`)
+  }
+  // Once a state other than idle was seen, idle ends the run (the player stopped).
+  status = "playing"
+  assert.equal(end({ added: 1, queue: 5 }), false)
+  status = "idle"
+  assert.equal(end({ added: 1, queue: 5 }), true)
+})
+
+test("the run-end rule: an add whose answer says the queue is empty ends the run at once", () => {
+  const end = createRunEnd({ wasIdle: true, getStatus: () => "idle", isSessionEnded: () => false })
+  assert.equal(end(null), false)
+  // The system refused to start, or the player stopped: asked once, not per story.
+  assert.equal(end({ added: 0, queue: 0 }), true)
+})
+
+test("the run-end rule: a player that was not idle when the run began ends on idle; the session ends it too", () => {
+  let status = "playing"
+  let sessionEnded = false
+  const end = createRunEnd({
+    wasIdle: false,
+    getStatus: () => status,
+    isSessionEnded: () => sessionEnded,
+  })
+  assert.equal(end({ added: 1, queue: 3 }), false) // playing: the run goes on
+  status = "idle" // the player stopped after it was heard
+  assert.equal(end({ added: 1, queue: 3 }), true)
+
+  status = "playing"
+  sessionEnded = true // sign-out or another account
+  assert.equal(end({ added: 1, queue: 3 }), true)
 })

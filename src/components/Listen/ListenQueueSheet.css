@@ -47,7 +47,7 @@
 }
 
 .listen-queue-row__now {
-  color: var(--nf-status-unread, var(--nf-accent));
+  color: var(--nf-accent);
 }
 
 .listen-queue-row__remove {

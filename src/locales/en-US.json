@@ -2063,6 +2063,7 @@
     "listen_selected": "Listen",
     "listen_list": "Listen to this list",
     "added": "Added to listening |||| Added %{smart_count} to listening",
+    "added_queue_full": "Added to listening. The queue is full. |||| Added %{smart_count} to listening. The queue is full.",
     "already_queued": "Already in the queue",
     "queue_full": "The queue is full: %{smart_count} stories",
     "nothing_readable": "Nothing to read aloud",

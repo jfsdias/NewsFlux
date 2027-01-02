@@ -9,6 +9,7 @@ import { nativeSpeechState } from "@/store/nativeAppState"
 import { getEntryMutationSessionRevision } from "@/utils/entry-mutation-state"
 import {
   createQueueRunner,
+  createRunEnd,
   GUESSED_TEASER_WORDS,
   MAX_QUEUE_STORIES,
   selectQueueEntries,
@@ -80,8 +81,12 @@ const prepareEntry = async (entry) => {
   return item.chunks.length > 0 ? item : null
 }
 
+/** The answer of the last speechAdd of the run in progress (runs never overlap: they chain). */
+let lastAddAnswer = null
+
 const addItem = async (item) => {
   const result = await callNative("speechAdd", { items: [item] })
+  lastAddAnswer = result
   // The state event is followed by sync.js in the app; here it is asked once, so a stop right
   // after the add is seen at once.
   await syncSpeechState()
@@ -105,10 +110,8 @@ export const queueStories = async (entries) => {
   }
   const queueAnswer = await callNative("speechQueue")
   const known = new Set((queueAnswer?.queue ?? []).map((row) => Number(row?.entryId)))
-  const selected = selectQueueEntries(entries, {
-    knownEntryIds: known,
-    limit: Math.max(MAX_QUEUE_STORIES - known.size, 0),
-  })
+  const limit = Math.max(MAX_QUEUE_STORIES - known.size, 0)
+  const selected = selectQueueEntries(entries, { knownEntryIds: known, limit })
   if (selected.length === 0) {
     // No tap without an answer: everything offered is in the queue already, or it is full.
     Message.info(
@@ -118,20 +121,30 @@ export const queueStories = async (entries) => {
     )
     return { added: 0, started: false }
   }
+  // Were stories left out because the limit cut the choice?
+  const cutByLimit =
+    selectQueueEntries(entries, { knownEntryIds: known, limit: Number.MAX_SAFE_INTEGER }).length >
+    selected.length
   const wasIdle = nativeSpeechState.get().status === "idle"
   const sessionRevision = getEntryMutationSessionRevision()
-  const run = runner.enqueue(selected, (added) => {
-    if (getEntryMutationSessionRevision() !== sessionRevision) {
-      return true // sign-out or another account: the run ends with the session
-    }
-    const idle = nativeSpeechState.get().status === "idle"
-    return (added > 0 || !wasIdle) && idle // the player stopped or was closed by the system
+  const endRule = createRunEnd({
+    wasIdle,
+    getStatus: () => nativeSpeechState.get().status,
+    isSessionEnded: () => getEntryMutationSessionRevision() !== sessionRevision,
   })
+  lastAddAnswer = null
+  const run = runner.enqueue(selected, () => endRule(lastAddAnswer))
   await run.done
-  const started = wasIdle && run.added > 0 && nativeSpeechState.get().status !== "idle"
+  // Reading began when the player was idle and at least one story was added; the state is not
+  // looked at for it (while the phone's service starts, it still says idle).
+  const started = wasIdle && run.added > 0
   if (run.added > 0) {
     if (!started) {
-      Message.success(polyglot.t("listen.added", { smart_count: run.added }))
+      Message.success(
+        polyglot.t(cutByLimit ? "listen.added_queue_full" : "listen.added", {
+          smart_count: run.added,
+        }),
+      )
     }
   } else {
     // Nothing could be read aloud (the system refused to start, or no story had text).

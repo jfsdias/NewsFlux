@@ -38,6 +38,8 @@ const shared = (page) => page.evaluate(() => globalThis.shared)
 const copied = (page) => page.evaluate(() => globalThis.copied)
 const bar = (page) => page.locator(".article-selection-controls").filter({ visible: true })
 const rows = (page) => page.locator(".article-entry-shell-selection-mode > a")
+const cardActions = (page, index = 0) =>
+  page.getByRole("button", { name: /^(?:Card actions|More actions for )/ }).nth(index)
 
 const LABELS = {
   "en-US": {
@@ -171,6 +173,17 @@ test("SHARE-SELECTED-1-420: the stories tapped go to the share sheet in the orde
   await expect(queueSheet.locator(".listen-queue-row--current")).toHaveCount(1)
   await expect(queueSheet.locator(".listen-queue-row--current")).toContainText(selected[0].title)
   await expect(queueSheet.getByText("Now playing")).toBeVisible()
+
+  // A tap on the story being read opens that story, like the title of the bar with one story,
+  // and closes the sheet; a tap on another row only goes on to it.
+  await queueSheet.getByTestId(`listen-queue-row-${selected[0].id}`).tap()
+  await expect(page).toHaveURL(new RegExp(`/entry/${selected[0].id}`))
+  await expect(queueSheet).toHaveCount(0)
+  await page.goBack()
+  await expect(page.getByTestId("listen-bar")).toBeVisible()
+  await page.getByTestId("listen-bar-title").tap()
+  await expect(queueSheet.locator(".listen-queue-row")).toHaveCount(2)
+
   await queueSheet.getByTestId(`listen-queue-remove-${selected[1].id}`).tap()
   await expect.poll(() => fakeBridgeCalls(page)).toContainEqual(["speechRemove", selected[1].id])
   await expect(queueSheet.locator(".listen-queue-row")).toHaveCount(1)
@@ -179,6 +192,22 @@ test("SHARE-SELECTED-1-420: the stories tapped go to the share sheet in the orde
     { entryId: selected[0].id, title: selected[0].title },
   ])
   expect(remaining[0].source.length).toBeGreaterThan(0)
+
+  // The sheet does not come back by itself: with the sheet open, the phone stops the player (the
+  // last story ended, the lock screen), and when a queue starts again later the bar is there
+  // and the sheet is not.
+  await cardActions(page, 2).tap()
+  await page.getByRole("menuitem", { name: "Add to listening" }).tap()
+  await expect(page.getByTestId("listen-bar")).toBeVisible()
+  await page.getByTestId("listen-bar-title").tap()
+  await expect(queueSheet.locator(".listen-queue-row")).toHaveCount(2)
+  await page.evaluate(() => globalThis.__fakeBridge.plugin.speechStop())
+  await expect(page.getByTestId("listen-bar")).toHaveCount(0)
+  await expect(page.getByTestId("listen-queue")).toHaveCount(0)
+  await cardActions(page, 3).tap()
+  await page.getByRole("menuitem", { name: "Add to listening" }).tap()
+  await expect(page.getByTestId("listen-bar")).toBeVisible()
+  await expect(page.getByTestId("listen-queue")).toHaveCount(0)
   expect(errors).toEqual([])
 })
 

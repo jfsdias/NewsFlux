@@ -29,13 +29,19 @@ const RATES = [1, 1.25, 1.5, 2, 0.75]
  * own player, and the story's title opens it. The phone's lock screen has the same controls.
  */
 const ListenBar = () => {
-  const { polyglot } = useStore(polyglotState)
   const state = useStore(nativeSpeechState)
   const { activeContent } = useStore(contentState, { keys: ["activeContent"] })
-  const [queueOpen, setQueueOpen] = useState(false)
   if (state.status === "idle" || state.entryId === null || state.entryId === activeContent?.id) {
     return null
   }
+  // The body is mounted only while the bar shows: the queue sheet's open state lives in it, so
+  // the sheet does not come back by itself when the bar appears again later.
+  return <ListenBarBody activeContent={activeContent} state={state} />
+}
+
+const ListenBarBody = ({ activeContent, state }) => {
+  const { polyglot } = useStore(polyglotState)
+  const [queueOpen, setQueueOpen] = useState(false)
   // With more than one story in the queue, the title opens the queue; with one, it goes to the
   // story, as it does today.
   const titleOpensQueue = state.itemCount > 1 && canListenQueue()

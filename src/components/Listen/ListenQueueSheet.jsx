@@ -1,6 +1,7 @@
 import { IconClose } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useCallback, useEffect, useState } from "react"
+import { useNavigate } from "react-router"
 
 import ReaderActionSheet from "@/components/Article/ReaderActionSheet"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -12,12 +13,14 @@ import "./ListenQueueSheet.css"
 
 /**
  * The player's queue, opened from the title of the Listen bar: the story being read is marked,
- * each of the others has "Remove", and a tap on a row goes to that story. It opens in the pane
- * of the bar that called it (listPane).
+ * each of the others has "Remove". A tap on the story being read opens that story, like the
+ * title of the bar with one story; a tap on another row goes on to it. It opens in the pane of
+ * the bar that called it (listPane).
  */
 const ListenQueueSheet = ({ onClose }) => {
   const { polyglot } = useStore(polyglotState)
   const state = useStore(nativeSpeechState)
+  const navigate = useNavigate()
   const [rows, setRows] = useState(
     /** @type {Array<{ entryId: number, title: string, source: string }>} */ ([]),
   )
@@ -31,7 +34,13 @@ const ListenQueueSheet = ({ onClose }) => {
     refresh()
   }, [refresh, state.itemCount, state.entryId])
   const t = (key, options) => polyglot.t(`listen.${key}`, options)
-  const goTo = (index) => {
+  const goTo = (row, index) => {
+    if (Number(row.entryId) === state.entryId) {
+      // The story being read: open it, like the title of the bar with one story.
+      onClose()
+      navigate(`/entry/${row.entryId}`)
+      return
+    }
     if (index !== state.itemIndex) {
       void callNative("speechSkip", { items: index - state.itemIndex })
     }
@@ -59,7 +68,7 @@ const ListenQueueSheet = ({ onClose }) => {
                 className="listen-queue-row__main"
                 data-testid={`listen-queue-row-${row.entryId}`}
                 type="button"
-                onClick={() => goTo(index)}
+                onClick={() => goTo(row, index)}
               >
                 <span className="listen-queue-row__title">{row.title}</span>
                 <span className="listen-queue-row__meta">

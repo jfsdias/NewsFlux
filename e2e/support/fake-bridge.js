@@ -84,24 +84,25 @@ export const installFakeBridge = (context) =>
         if (position === -1) {
           return { removed: false }
         }
+        const wasCurrent = position === fake.state.itemIndex
+        const wasLast = position === fake.queue.length - 1
         fake.queue.splice(position, 1)
         fake.calls.push(["speechRemove", entryId])
-        if (position < fake.state.itemIndex) {
-          fake.state.itemIndex -= 1
-        } else if (position === fake.state.itemIndex) {
-          fake.state.chunk = 0
-        }
-        if (fake.queue.length === 0) {
+        if ((wasCurrent && wasLast) || fake.queue.length === 0) {
+          // The one being read, and the last: with none after it the player stops, as on the phones.
           Object.assign(fake.state, {
             status: "idle",
             entryId: null,
             title: "",
             itemIndex: 0,
             itemCount: 0,
+            chunk: 0,
           })
         } else {
-          if (fake.state.itemIndex >= fake.queue.length) {
-            fake.state.itemIndex = fake.queue.length - 1
+          if (position < fake.state.itemIndex) {
+            fake.state.itemIndex -= 1
+          } else if (position === fake.state.itemIndex) {
+            fake.state.chunk = 0
           }
           applyCurrent()
         }
