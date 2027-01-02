@@ -6,7 +6,7 @@ import { htmlToText } from "@/utils/speech-items"
 
 const unread = (entries) => entries.filter((entry) => entry.status === "unread")
 
-let snapshot = null
+let snapshot = /** @type {ReturnType<typeof buildSnapshot> | null} */ (null)
 let essentialEntries = []
 let latestEntries = []
 

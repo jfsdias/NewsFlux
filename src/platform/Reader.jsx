@@ -11,4 +11,6 @@ import router from "@/routes"
 import "@/theme.css"
 import "@/liquid-glass.css"
 
-ReactDOM.createRoot(document.querySelector("#root")).render(<RouterProvider router={router} />)
+ReactDOM.createRoot(/** @type {Element} */ (document.querySelector("#root"))).render(
+  <RouterProvider router={router} />,
+)
