@@ -437,6 +437,18 @@ const checkOwnTab = async ({ mock, openApp }, { device, surface, label }) => {
     await tapTab(page, surface, "sources")
     await expect(page).toHaveURL(/\/sources$/)
   }
+  if (surface === "sidebar") {
+    // Home is the name of the app at the top.
+    const home = page.locator(".home-brand")
+    await home.click()
+    await showStories(page, HOME_SCROLLER)
+    await readHome(page)
+    expect(await scrollOf(page, HOME_SCROLLER)).toBeGreaterThan(100)
+    const atHome = await visit()
+    await home.click()
+    expect(await scrollOf(page, HOME_SCROLLER)).toBe(0)
+    expect(await visit()).toEqual(atHome)
+  }
   expect(errors).toEqual([])
   await context.close()
 }

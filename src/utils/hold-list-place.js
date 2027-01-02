@@ -10,6 +10,8 @@ import { announcePageScroll, SCROLL_INPUTS } from "./page-scroll.js"
 const HOLD_FRAMES = 30
 const HOLD_RETRY = 6
 const PLACED_FRAMES = 2
+// On a slow phone the frames are long: nobody waits for the last of them.
+const PLACED_MS = 400
 
 export const requestFrame = (callback) =>
   typeof globalThis.requestAnimationFrame === "function"
@@ -24,7 +26,10 @@ export const cancelFrame = (frameId) => {
   }
 }
 
-/** Returns what ends the hold. `onPlaced` is told once the headline stays put, and at the end. */
+/**
+ * Returns what ends the hold. `onPlaced` is told once the headline stays put, or after a moment at
+ * most, and at the end.
+ */
 export const holdListPlace = (place, { getScroller, showEntry, onPlaced }) => {
   const hold = new AbortController()
   const { signal } = hold
@@ -38,6 +43,7 @@ export const holdListPlace = (place, { getScroller, showEntry, onPlaced }) => {
   let frame
   let frames = 0
   let still = 0
+  const startedAt = performance.now()
   signal.addEventListener("abort", () => {
     cancelFrame(frame)
     place.isMoving = false
@@ -49,6 +55,9 @@ export const holdListPlace = (place, { getScroller, showEntry, onPlaced }) => {
     if (frames === HOLD_FRAMES) {
       hold.abort()
       return
+    }
+    if (performance.now() - startedAt > PLACED_MS) {
+      onPlaced?.()
     }
     // The rows can be laid out again after the jump to the story (a page's height changed).
     const from = scroller.scrollTop

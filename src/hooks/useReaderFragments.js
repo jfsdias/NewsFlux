@@ -14,19 +14,18 @@ const findTarget = (article, hash) => {
   return article?.querySelector(`#${CSS.escape(id)}, a[name="${CSS.escape(id)}"]`)
 }
 
+const showTarget = (scroller, target) => {
+  scroller.scrollTop += target.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+}
+
 const useReaderFragments = ({ articleRef, pending, scrollRef }) => {
   const location = useLocation()
   const navigate = useNavigate()
+  // Where each step of the history left the story, by its key.
   const positions = useRef(new Map())
-  const lastPath = useRef(/** @type {string | null} */ (null))
   const lastKey = useRef(/** @type {string | null} */ (null))
 
   useLayoutEffect(() => {
-    if (lastPath.current !== location.pathname) {
-      positions.current.clear()
-      lastPath.current = location.pathname
-      lastKey.current = null
-    }
     const scroller = scrollRef.current?.getScrollElement()
     if (pending || !scroller || lastKey.current === location.key) {
       return
@@ -39,11 +38,10 @@ const useReaderFragments = ({ articleRef, pending, scrollRef }) => {
     } else if (location.hash) {
       const target = findTarget(articleRef.current, location.hash)
       if (target) {
-        scroller.scrollTop +=
-          target.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+        showTarget(scroller, target)
       }
     }
-  }, [articleRef, location.hash, location.key, location.pathname, pending, scrollRef])
+  }, [articleRef, location.hash, location.key, pending, scrollRef])
 
   return useCallback(
     (event) => {
@@ -61,7 +59,9 @@ const useReaderFragments = ({ articleRef, pending, scrollRef }) => {
       }
       event.preventDefault()
       const scroller = scrollRef.current?.getScrollElement()
-      if (!scroller) {
+      const target = findTarget(articleRef.current, hash)
+      // A note the publisher left out: no step that Back would have to undo.
+      if (!scroller || (hash !== "#" && !target)) {
         return
       }
       positions.current.set(location.key, scroller.scrollTop)
@@ -69,11 +69,7 @@ const useReaderFragments = ({ articleRef, pending, scrollRef }) => {
         scroller.scrollTop = 0
       }
       if (hash === location.hash) {
-        const target = findTarget(articleRef.current, hash)
-        if (target) {
-          scroller.scrollTop +=
-            target.getBoundingClientRect().top - scroller.getBoundingClientRect().top
-        }
+        showTarget(scroller, target)
         return
       }
       navigate(

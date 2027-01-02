@@ -603,14 +603,27 @@ const useArticleListLayout = ({
   useLayoutEffect(() => {
     const place = tabReady ? tabVisit.get("place") : null
     const scroller = scrollRootElementRef.current
-    if (!place || !scroller || !entries.some(({ id }) => Number(id) === place.entryId)) {
+    if (!place || !scroller) {
       return
     }
     tabVisit.set({ place: null })
-    scroller.style.visibility = "hidden"
+    const isListed =
+      entries.some(({ id }) => Number(id) === place.entryId) && !hiddenIds?.has(place.entryId)
+    if (isListed) {
+      scroller.style.visibility = "hidden"
+    }
     // The virtualizer takes its scroller in a microtask of its own (see above).
     queueMicrotask(() => {
+      if (!scroller.isConnected) {
+        return
+      }
       announcePageScroll(scroller)
+      if (!isListed) {
+        // Muted or folded into another meanwhile: as far down as the reader was.
+        virtualizerRef.current?.scrollTo(place.top)
+        scheduleAnchorCapture()
+        return
+      }
       showEntryRef.current?.(place.entryId)
       holdPlace({ ...place, scopeKey }, () => {
         scroller.style.visibility = ""

@@ -1,5 +1,6 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { settle } from "./support/list-place.js"
 import { EVERY_LIST_TOOL } from "./support/list-tools.js"
 
 /*
@@ -17,7 +18,7 @@ const historyIndex = (page) => page.evaluate(() => history.state?.idx)
 const withFootnotes = async (context) => {
   const paragraphs =
     "<p>The report describes the shoreline and the wildlife of the bay.</p>".repeat(60)
-  const content = `<p><a href="#shore-note">See the note</a></p>${paragraphs}
+  const content = `<p><a href="#shore-note">See the note</a> <a href="#lost">A lost note</a></p>${paragraphs}
     <p id="shore-note">The shoreline note</p>${paragraphs}`
   await context.route(
     /\/v1\/(?:(?:feeds|categories)\/\d+\/)?entries(?:\/\d+)?(?:\?|$)/,
@@ -121,6 +122,12 @@ const checkFootnote = async (page, { story, index }) => {
     await expect.poll(scrollTop).toBe(top)
     await expectNoReload()
   }
+
+  // A note that is not in the story is no step.
+  await page.getByRole("link", { name: "A lost note" }).tap()
+  await settle(page)
+  expect(await historyIndex(page)).toBe(index)
+  await expectStory()
 
   // Back returns to where the link was.
   await followNote()
