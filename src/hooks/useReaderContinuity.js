@@ -1,10 +1,12 @@
 import { useEffect, useRef } from "react"
 
+import { choicesSyncState } from "@/store/choicesSyncState"
 import {
   getContinuityResetRevision,
   readingContinuityState,
   saveReadingContinuity,
 } from "@/store/readingContinuityState"
+import { getSharedPlaces, setSharedPlaces } from "@/store/sharedPlacesState"
 import { continuityFingerprint } from "@/utils/continuity-fingerprint"
 import holdReadingLine, {
   isReaderInteraction,
@@ -14,7 +16,10 @@ import {
   canCaptureReaderScroll,
   clampReaderPosition,
   findReaderPosition,
+  pickReaderPosition,
 } from "@/utils/reader-position"
+import { readArticleMetrics } from "@/utils/reading-progress"
+import { judgePlace } from "@/utils/shared-places"
 import { findReadingLine } from "@/utils/text-position"
 
 // Leaving before the scroll rests, while the article is still on screen: a tap on a control, or the
@@ -25,8 +30,20 @@ const PASSIVE = { passive: true }
 // The position is written once the scroll rests: finding the line and storing it must not land on
 // scroll frames.
 const SCROLL_REST_MS = 120
+// While the reader goes on, the other devices hear where they are this often.
+const SHARE_EVERY_MS = 60_000
 
 const getArticleBody = (node) => node.querySelector(".article-body")
+
+/** Puts a story's place in the list that passes between devices, or takes it out: `line` null. */
+const sharePlace = (identityKey, { at, entryId, line, scope }) => {
+  const others = getSharedPlaces(identityKey).filter((place) => place.entryId !== entryId)
+  if (line) {
+    setSharedPlaces(identityKey, [{ entryId, scope, line, at }, ...others])
+  } else if (others.length < getSharedPlaces(identityKey).length) {
+    setSharedPlaces(identityKey, others)
+  }
+}
 
 // Reader content is hashed locally; only the digest and the bounded place in the text are persisted.
 export default function useReaderContinuity({
@@ -65,6 +82,44 @@ export default function useReaderContinuity({
     let frame
     let timer
     let restTimer
+    // What the other devices have yet to hear of this story, and when they will.
+    /** @type {{ revision: number, at: number, entryId: number, scope: string, line: object | null } | null} */
+    let unshared = null
+    let shareTimer
+    // The article's place on the page when it was last measured, and the height of the page then.
+    let measured = null
+    const measure = (body) => {
+      measured = { ...readArticleMetrics(node, body), height: node.scrollHeight }
+      return measured
+    }
+    const share = () => {
+      globalThis.clearTimeout(shareTimer)
+      shareTimer = undefined
+      if (unshared?.revision === getContinuityResetRevision() && choicesSyncState.get().isOn) {
+        sharePlace(identityKey, unshared)
+      }
+      unshared = null
+    }
+    const noteShared = (revision, at, line) => {
+      const body = getArticleBody(node)
+      if (!body || !choicesSyncState.get().isOn) {
+        return
+      }
+      const isListed = getSharedPlaces(identityKey).some((place) => place.entryId === entryId)
+      const fate = judgePlace(measure(body), isListed)
+      // On a block of code there is no line to name: the last one stands, and an end left behind
+      // does not.
+      if (fate === "keep" && !line) {
+        unshared = unshared?.line ? unshared : null
+        return
+      }
+      if (fate === "none") {
+        unshared = null
+        return
+      }
+      unshared = { revision, at, entryId, scope, line: fate === "keep" ? line : null }
+      shareTimer ??= globalThis.setTimeout(share, SHARE_EVERY_MS)
+    }
     const markInteraction = (event) => {
       if (!isReaderInteraction(event)) {
         return
@@ -72,7 +127,7 @@ export default function useReaderContinuity({
       interrupted = true
       gesture = { revision: getContinuityResetRevision(), at: Date.now() }
     }
-    const store = ({ revision }, offset, line) => {
+    const store = ({ at, revision }, offset, line) => {
       unsaved = null
       globalThis.clearTimeout(restTimer)
       // Clearing the reading positions meanwhile also drops the one waiting to be written.
@@ -83,19 +138,35 @@ export default function useReaderContinuity({
           scope,
           kind: "reader",
           line,
+          at,
           offset: Math.max(0, Math.min(10_000_000, offset)),
         })
       }
     }
     const save = () => {
       if (unsaved && node.isConnected) {
-        store(unsaved, node.scrollTop, findReadingLine(node, getArticleBody(node)))
+        const { at, revision } = unsaved
+        const line = findReadingLine(node, getArticleBody(node))
+        store(unsaved, node.scrollTop, line)
+        noteShared(revision, at, line)
+      }
+    }
+    const handleLeaving = ({ type }) => {
+      save()
+      // Gone to the background: the other phone may be picked up next.
+      if (type === "pagehide" || (type !== "click" && document.visibilityState === "hidden")) {
+        share()
       }
     }
     const handleScroll = () => {
       const revision = getContinuityResetRevision()
       if (ready && canCaptureReaderScroll(gesture, revision, Date.now())) {
-        unsaved = { revision, offset: node.scrollTop }
+        unsaved = {
+          revision,
+          offset: node.scrollTop,
+          height: node.scrollHeight,
+          at: Date.now(),
+        }
         globalThis.clearTimeout(restTimer)
         restTimer = globalThis.setTimeout(save, SCROLL_REST_MS)
       }
@@ -105,7 +176,7 @@ export default function useReaderContinuity({
     }
     node.addEventListener("scroll", handleScroll, PASSIVE)
     for (const event of LEAVING) {
-      globalThis.addEventListener(event, save, true)
+      globalThis.addEventListener(event, handleLeaving, true)
     }
     void Promise.all([continuityFingerprint(identityKey), continuityFingerprint(content)])
       .then(([accountHash, contentHash]) => {
@@ -122,7 +193,12 @@ export default function useReaderContinuity({
             return
           }
           const position = shouldRestore
-            ? findReaderPosition(readingContinuityState.get().records, account, entryId, scope)
+            ? pickReaderPosition(
+                findReaderPosition(readingContinuityState.get().records, account, entryId, scope),
+                getSharedPlaces(identityKey).find(
+                  (place) => place.entryId === entryId && place.scope === scope,
+                ),
+              )
             : null
           if (!interrupted && position !== null) {
             release = position.line && holdReadingLine(node, getArticleBody(node), position.line)
@@ -138,6 +214,10 @@ export default function useReaderContinuity({
           timer = globalThis.setTimeout(() => {
             if (active) {
               ready = true
+              const body = getArticleBody(node)
+              if (body && choicesSyncState.get().isOn) {
+                measure(body)
+              }
             }
           }, 0)
         }
@@ -156,17 +236,33 @@ export default function useReaderContinuity({
     return () => {
       active = false
       // Back, or the next story, in the middle of a scroll: the article is gone and its lines can no
-      // longer be measured, so only the distance is written.
+      // longer be measured, so only the distance is written. It still tells whether the story was
+      // finished, with what the page has grown since it was measured.
       if (unsaved) {
-        store(unsaved, unsaved.offset, null)
+        const { at, height, offset, revision } = unsaved
+        if (
+          measured &&
+          judgePlace(
+            {
+              ...measured,
+              bodyHeight: measured.bodyHeight + height - measured.height,
+              scrollTop: offset,
+            },
+            true,
+          ) === "drop"
+        ) {
+          unshared = { revision, at, entryId, scope, line: null }
+        }
+        store(unsaved, offset, null)
       }
+      share()
       release?.()
       node.removeEventListener("scroll", handleScroll)
       for (const event of READER_INTERACTIONS) {
         node.removeEventListener(event, markInteraction)
       }
       for (const event of LEAVING) {
-        globalThis.removeEventListener(event, save, true)
+        globalThis.removeEventListener(event, handleLeaving, true)
       }
       if (frame !== undefined) {
         globalThis.cancelAnimationFrame(frame)

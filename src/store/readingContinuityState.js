@@ -2,6 +2,7 @@ import { persistentAtom } from "@nanostores/persistent"
 
 import {
   clearContinuityAccount,
+  forgetReaderPlaces,
   sanitizeContinuityStorage,
   upsertContinuity,
 } from "@/utils/reading-continuity"
@@ -24,6 +25,11 @@ export const getContinuityResetRevision = () => resetRevision
 export const clearReadingContinuity = (account) => {
   resetRevision += 1
   readingContinuityState.set(clearContinuityAccount(readingContinuityState.get(), account))
+}
+export const forgetDroppedPlaces = (places) => {
+  if (places.length > 0) {
+    readingContinuityState.set(forgetReaderPlaces(readingContinuityState.get(), places))
+  }
 }
 // Sign-out: no reading position of any account stays on the device.
 export const clearAllReadingContinuity = () => {

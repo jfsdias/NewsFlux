@@ -21,9 +21,14 @@ export const findReaderPosition = (records, account, entryId, contentFingerprint
     Number.isFinite(record.offset) &&
     record.offset >= 0 &&
     record.offset <= 10_000_000
-    ? { line: record.line ?? null, offset: record.offset }
+    ? { line: record.line ?? null, offset: record.offset, ...(record.at && { at: record.at }) }
     : null
 }
+
+// The place saved here or the one another device shared, whichever is later. Only the line of the
+// shared one means the same on this screen.
+export const pickReaderPosition = (local, shared) =>
+  shared && shared.at > (local?.at ?? 0) ? { line: shared.line, offset: local?.offset ?? 0 } : local
 
 export const clampReaderPosition = (offset, scrollHeight, clientHeight) =>
   Math.min(offset, Math.max(0, scrollHeight - clientHeight))

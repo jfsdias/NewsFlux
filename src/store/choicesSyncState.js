@@ -14,7 +14,17 @@ import {
   saveCurrentHomePreferences,
 } from "@/store/homePreferencesState"
 import { muteState, replaceMutes } from "@/store/muteState"
+import { forgetDroppedPlaces } from "@/store/readingContinuityState"
 import { pinnedSourcesState, sourceTintsState, updateSettings } from "@/store/settingsState"
+import {
+  getAgreedPlaces,
+  getSharedPlaces,
+  removeSharedPlaces,
+  setAgreedPlaces,
+  setSharedPlaces,
+  SHARED_PLACES_KEY,
+  sharedPlacesState,
+} from "@/store/sharedPlacesState"
 import { smartViewsState, updateSmartViews } from "@/store/smartViewsState"
 import { hasProvisionedApiKey } from "@/utils/auth"
 import { createChoiceKinds } from "@/utils/choice-kinds"
@@ -28,6 +38,7 @@ import { syncChoices } from "@/utils/choices-sync"
 import { getHighlightAccount } from "@/utils/highlights"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import { getBackoffMs } from "@/utils/reading-signals-flush"
+import { findDroppedPlaces } from "@/utils/shared-places"
 import { getSmartViews } from "@/utils/smart-views"
 import { hasStoredRecord } from "@/utils/stored-record"
 
@@ -76,6 +87,14 @@ const createSettingStore = (name, state) => ({
 })
 const hasAccounts = ({ accounts }) => Array.isArray(accounts)
 
+// What the other devices sent. A story that left the list there is forgotten here too.
+const takePlaces = (places) =>
+  attempt(() => {
+    const before = getSharedPlaces(getScope())
+    setSharedPlaces(getScope(), places)
+    forgetDroppedPlaces(findDroppedPlaces(before, places))
+  })
+
 const KINDS = createChoiceKinds({
   getHighlightAccount: () => getHighlightAccount(dataState.get().currentUser),
   getScope,
@@ -96,6 +115,13 @@ const KINDS = createChoiceKinds({
     isLost: () => !hasStoredRecord("mutes-v1", Array.isArray),
   },
   pins: createSettingStore("pinnedSources", pinnedSourcesState),
+  places: {
+    get: () => getSharedPlaces(getScope()),
+    set: takePlaces,
+    isLost: () => !hasStoredRecord(SHARED_PLACES_KEY, (record) => record.account === getScope()),
+    getAgreed: () => getAgreedPlaces(getScope()),
+    setAgreed: (places) => attempt(() => setAgreedPlaces(getScope(), places)),
+  },
   tints: createSettingStore("sourceTints", sourceTintsState),
   views: {
     get: () => getSmartViews(smartViewsState.get(), getScope()),
@@ -166,6 +192,7 @@ const startSession = () => {
 const forget = (changes = {}) => {
   startSession()
   localStorage.removeItem(STORAGE_KEY)
+  removeSharedPlaces()
   choicesSyncState.set({ ...OFF, ...changes })
 }
 
@@ -336,6 +363,7 @@ export const startChoicesSync = () => {
     sourceTintsState.listen(handleChange),
     currentHomePreferencesState.listen(handleChange),
     highlightsState.listen(handleChange),
+    sharedPlacesState.listen(handleChange),
   ]
   document.addEventListener("visibilitychange", handleVisibility)
   globalThis.addEventListener("online", handleOnline)
@@ -387,6 +415,9 @@ export const turnOnChoicesSync = async () => {
     return error?.isMissing ? "missing" : "unreachable"
   } finally {
     own.draft = null
+    if (own === session && !choicesSyncState.get().isOn) {
+      removeSharedPlaces() // what joining took before it failed
+    }
   }
 }
 

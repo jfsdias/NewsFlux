@@ -1,7 +1,11 @@
 import { memo, useEffect, useRef } from "react"
 
 import useScreenWidth from "@/hooks/useScreenWidth"
-import { computeReadingProgress, isShortArticle } from "@/utils/reading-progress"
+import {
+  computeReadingProgress,
+  isShortArticle,
+  readArticleMetrics,
+} from "@/utils/reading-progress"
 import "./ReadingProgress.css"
 
 /**
@@ -28,23 +32,12 @@ const ReadingProgress = memo(({ articleId, pending, scrollRef }) => {
     }
 
     const update = () => {
-      const viewportHeight = scrollElement.clientHeight
-      const bodyHeight = body.offsetHeight
-      if (isShortArticle({ bodyHeight, viewportHeight })) {
+      const metrics = readArticleMetrics(scrollElement, body)
+      if (isShortArticle(metrics)) {
         bar.dataset.active = "false"
         return
       }
-      const bodyTop =
-        body.getBoundingClientRect().top -
-        scrollElement.getBoundingClientRect().top +
-        scrollElement.scrollTop
-      const progress = computeReadingProgress({
-        bodyHeight,
-        bodyTop,
-        scrollTop: scrollElement.scrollTop,
-        viewportHeight,
-      })
-      fill.style.transform = `scaleX(${progress})`
+      fill.style.transform = `scaleX(${computeReadingProgress(metrics)})`
       bar.dataset.active = "true"
     }
 

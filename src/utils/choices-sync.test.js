@@ -50,22 +50,35 @@ const createStore = (initial) => {
   return store
 }
 
+const createPlaceStore = (initial) => {
+  const store = createStore(initial)
+  let agreed = []
+  store.getAgreed = () => agreed
+  store.setAgreed = (places) => {
+    agreed = places
+  }
+  return store
+}
+
 /** One phone: its stores, its record, and what it does when the app is opened. */
-const createDevice = (server, clock, initial = {}) => {
+const createDevice = (server, clock, initial = {}, { isOlderApp = false } = {}) => {
   const stores = {
     highlights: createStore(initial.highlights ?? []),
     home: createStore(initial.home ?? { sources: {}, categories: {} }),
     mutes: createStore(initial.mutes ?? []),
     pins: createStore(initial.pins ?? []),
+    places: createPlaceStore(initial.places ?? []),
     tints: createStore(initial.tints ?? {}),
     views: createStore(initial.views ?? []),
   }
-  const kinds = createChoiceKinds({
+  const all = createChoiceKinds({
     ...stores,
     getHighlightAccount: () => "1:reader",
     getScope: () => ACCOUNT,
     now: clock.now,
   })
+  // An app from before the places in stories passed has one kind less.
+  const kinds = isOlderApp ? all.filter(({ kind }) => kind !== "place") : all
   const device = {
     ...stores,
     record: createChoicesRecord(ACCOUNT),
@@ -477,12 +490,64 @@ test("a kind or a value this version does not know is skipped, and stays on the 
       { kind: "playlist", key: "1", base: 0, at: 1, value: {} },
       { kind: "tint", key: "1", base: 0, at: 1, value: "ultraviolet" },
       { kind: "mute", key: "word:x", base: 0, at: 1, value: { kind: "regex", id: "1" } },
+      { kind: "place", key: "recent", base: 0, at: 1, value: { a: "later shape" } },
     ],
   })
   const phone = createDevice(server, clock, { tints: { 2: "red" } })
   assert.equal(await phone.sync(), "done")
   assert.deepEqual(phone.tints.get(), { 2: "red" })
   assert.equal(server.values["tint|1"], "ultraviolet")
+  assert.deepEqual(server.values["place|recent"], { a: "later shape" })
+  assert.deepEqual(phone.places.get(), [])
+})
+
+const place = (entryId, at) => ({
+  entryId,
+  scope: "a".repeat(64),
+  line: { text: entryId * 100, gap: 4 },
+  at,
+})
+const stories = (device) => device.places.get().map(({ entryId }) => entryId)
+
+test("where the reader stopped reaches the other device; finished there, it is forgotten", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { places: [place(1, START)] })
+  const tablet = createDevice(server, clock)
+  await syncAll(phone, tablet)
+  assert.deepEqual(tablet.places.get(), [place(1, START)])
+  tablet.places.set([])
+  await syncAll(tablet, phone)
+  assert.deepEqual(phone.places.get(), [])
+  assert.equal(server.values["place|recent"], undefined)
+})
+
+test("two lists changed apart are put together, and a finished story stays finished", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { places: [place(1, START), place(2, START - 1)] })
+  const tablet = createDevice(server, clock)
+  await syncAll(phone, tablet)
+  clock.pass(DAY)
+  // The tablet finishes the first story while the phone, not having heard, reads a third.
+  tablet.places.set([place(2, START - 1)])
+  phone.places.set([place(3, clock.now()), ...phone.places.get()])
+  await syncAll(tablet, phone, tablet)
+  assert.deepEqual(stories(phone), [3, 2])
+  assert.deepEqual(stories(tablet), [3, 2])
+})
+
+test("an app from before the places passed leaves them on the server", async () => {
+  const clock = createClock()
+  const server = createChoicesServer({ now: clock.now })
+  const phone = createDevice(server, clock, { places: [place(1, START)], pins: [5] })
+  const older = createDevice(server, clock, {}, { isOlderApp: true })
+  await syncAll(phone, older)
+  older.pins.set([5, 6])
+  await syncAll(older, phone)
+  assert.deepEqual(older.places.get(), [])
+  assert.deepEqual(server.values["place|recent"], [place(1, START)])
+  assert.deepEqual(phone.pins.get(), [5, 6])
 })
 
 const paintFirst = (device, clock) => {

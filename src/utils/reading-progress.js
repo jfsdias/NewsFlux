@@ -37,3 +37,17 @@ export const computeReadingProgress = ({ bodyHeight, bodyTop, scrollTop, viewpor
   const range = bodyTop + bodyHeight - viewportHeight
   return range > 0 ? clamp01(scrollTop / range) : 1
 }
+
+/**
+ * The metrics of the two functions above, measured on the page.
+ *
+ * @param {Element} scroller
+ * @param {HTMLElement} body
+ */
+export const readArticleMetrics = (scroller, body) => ({
+  bodyHeight: body.offsetHeight,
+  bodyTop:
+    body.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop,
+  scrollTop: scroller.scrollTop,
+  viewportHeight: scroller.clientHeight,
+})

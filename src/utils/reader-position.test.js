@@ -7,6 +7,7 @@ import {
   canCaptureReaderScroll,
   clampReaderPosition,
   findReaderPosition,
+  pickReaderPosition,
 } from "./reader-position.js"
 
 test("restores only the matching account, article and content version", () => {
@@ -36,4 +37,17 @@ test("gesture permits momentum briefly and reset immediately invalidates capture
   assert.equal(canCaptureReaderScroll(gesture, 7, 2501), false)
   assert.equal(canCaptureReaderScroll(gesture, 8, 1100), false)
   assert.equal(canCaptureReaderScroll(null, 7, 1100), false)
+})
+
+test("of the place here and the shared one, the later wins", () => {
+  const local = { line: { text: 100, gap: 0 }, offset: 800, at: 50 }
+  const shared = { entryId: 1, scope: "digest", line: { text: 900, gap: 4 }, at: 60 }
+  assert.deepEqual(pickReaderPosition(local, shared), { line: shared.line, offset: 800 })
+  assert.equal(pickReaderPosition(local, { ...shared, at: 50 }), local)
+  assert.equal(pickReaderPosition(local), local)
+  assert.equal(pickReaderPosition(null), null)
+  assert.deepEqual(pickReaderPosition(null, shared), { line: shared.line, offset: 0 })
+  // Saved before the time was recorded: older than any shared place.
+  const undated = { line: null, offset: 800 }
+  assert.deepEqual(pickReaderPosition(undated, shared), { line: shared.line, offset: 800 })
 })

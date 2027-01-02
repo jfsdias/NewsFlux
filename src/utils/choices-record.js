@@ -15,6 +15,7 @@
 //   isBeyond(shown, theirs)  what this device shows after taking the server's value holds something
 //                     the server's lacks, and is sent in its turn
 //   twinOf(local, theirs)  the key of the same thing made here under another name
+//   heard(theirs)   told what the server holds of an item, once it was put together with what is here
 
 /**
  * @typedef {string | number | boolean | object} ChoiceValue
@@ -29,6 +30,7 @@
  *   expiresAt?: (value: any) => number | null,
  *   isBeyond?: (shown: any, theirs: any) => boolean,
  *   twinOf?: (local: Map<string, any>, theirs: any) => string | undefined,
+ *   heard?: (theirs: any) => void,
  * }} ChoiceKind
  * @typedef {[rev: number, print: string, expiresAt?: number]} SeenRow
  * @typedef {[at: number, print: string, expiresAt?: number]} Edit when the reader left the item as

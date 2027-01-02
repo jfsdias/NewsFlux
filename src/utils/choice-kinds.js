@@ -6,6 +6,7 @@ import { fingerprint } from "./choices-record.js"
 import { MAX_NOTE_LENGTH, sanitizeHighlights } from "./highlights.js"
 import { withHomePreference } from "./home-preferences.js"
 import { getActiveMutes, MAX_MUTES, MUTE_KINDS, sanitizeMutes } from "./mutes.js"
+import { mergePlaces, sanitizePlaces } from "./shared-places.js"
 import { sanitizeSmartView } from "./smart-views.js"
 import { sanitizeSourceTints } from "./source-tint.js"
 /* eslint-enable import/extensions */
@@ -13,6 +14,7 @@ import { sanitizeSourceTints } from "./source-tint.js"
 /**
  * @typedef {import("./choices-record.js").ChoiceKind} ChoiceKind
  * @typedef {{ get: () => any, set: (value: any) => boolean, isLost: () => boolean }} ChoiceStore
+ * @typedef {ChoiceStore & { getAgreed: () => any, setAgreed: (value: any) => void }} PlaceStore
  */
 
 const VALID_ID = /^[1-9]\d{0,15}$/u
@@ -231,11 +233,37 @@ const createHighlightKind = ({ getHighlightAccount, highlights }) => {
   }
 }
 
+const PLACES_KEY = "recent"
+
+// Where the reader stopped in their last stories, as one item: the server remembers a deleted item
+// for more than a year, and an item for each story would fill the account.
+/** @returns {ChoiceKind} */
+const createPlaceKind = ({ places }) => ({
+  kind: "place",
+  isLost: places.isLost,
+  read: () => {
+    const list = places.get()
+    return new Map(list.length > 0 ? [[PLACES_KEY, list]] : [])
+  },
+  clean: (value, key) => {
+    const list = key === PLACES_KEY ? sanitizePlaces(value) : []
+    return list.length > 0 ? list : undefined
+  },
+  write: (upserts, removed) => places.set(removed.has(PLACES_KEY) ? [] : upserts.get(PLACES_KEY)),
+  // On joining nothing is taken away.
+  merge: ({ isJoining, mine = [], theirs = [] }) => {
+    const merged = mergePlaces(isJoining ? [] : places.getAgreed(), mine, theirs)
+    return merged.length > 0 ? merged : undefined
+  },
+  heard: (theirs = []) => places.setAgreed(theirs),
+  dateOf: ([newest]) => newest.at,
+})
+
 /**
  * @param {{
  *   getHighlightAccount: () => string | null, getScope: () => string, now: () => number,
  *   highlights: ChoiceStore, home: ChoiceStore, mutes: ChoiceStore, pins: ChoiceStore,
- *   tints: ChoiceStore, views: ChoiceStore,
+ *   places: PlaceStore, tints: ChoiceStore, views: ChoiceStore,
  * }} stores
  * @returns {ChoiceKind[]}
  */
@@ -258,4 +286,5 @@ export const createChoiceKinds = (stores) => [
   createTintKind(stores),
   createHomeKind(stores),
   createHighlightKind(stores),
+  createPlaceKind(stores),
 ]

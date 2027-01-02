@@ -6,6 +6,8 @@ import { READING_SIGNALS_BASE_PATH } from "@/utils/reading-signals"
 
 // The reader's choices on their server (ADR 0006), in the service that keeps the reading signals.
 const TIMEOUT_MS = 20_000
+// The browser lets a page that is going away send this much at most (64 KiB).
+const MAX_KEEPALIVE_BYTES = 60 * 1024
 const REFUSALS = new Set(["erased", "resync"])
 
 /** `isMissing`: the server answered, and it does not offer this. */
@@ -27,11 +29,16 @@ const withTimeout = (signal) => {
 
 const post = async (path, body, signal) => {
   const { headers, sessionKey } = authenticatedHeaders()
+  const payload = JSON.stringify(body)
   const response = await fetch(`${READING_SIGNALS_BASE_PATH}${path}`, {
     ...baseRequest,
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: payload,
+    // Leaving for another app: the request outlives the page, which the other device relies on.
+    keepalive:
+      globalThis.document?.visibilityState === "hidden" &&
+      new TextEncoder().encode(payload).length <= MAX_KEEPALIVE_BYTES,
     signal: withTimeout(signal),
   })
   if (getAuthSessionKey(authState.get()) !== sessionKey) {

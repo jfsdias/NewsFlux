@@ -15,6 +15,7 @@ import { homeIdentityState } from "@/store/homePageState"
 import { offlineState } from "@/store/offlineState"
 import { clearReadingContinuity } from "@/store/readingContinuityState"
 import { learnFromReadingState, resetReadingSignals } from "@/store/readingSignalsState"
+import { setSharedPlaces } from "@/store/sharedPlacesState"
 import { confirmDialogProps, destructiveConfirmButtonProps } from "@/utils/confirm-dialog"
 import { continuityFingerprint } from "@/utils/continuity-fingerprint"
 import { getHomeIdentityKey } from "@/utils/home-page"
@@ -118,13 +119,21 @@ const DataSettings = () => {
     Modal.confirm({
       ...confirmDialogProps,
       title: polyglot.t("settings.clear_positions_title"),
-      content: <p>{polyglot.t("settings.clear_positions_content")}</p>,
+      content: (
+        <>
+          <p>{polyglot.t("settings.clear_positions_content")}</p>
+          <SharedChoicesWarning phrase="choices.positions_also" />
+        </>
+      ),
       okText: polyglot.t("settings.clear_positions_confirm"),
       cancelText: polyglot.t("search.cancel"),
       onOk: async () => {
         const account = await continuityFingerprint(identityKey)
         if (account) {
           clearReadingContinuity(account)
+        }
+        if (choicesSyncState.get().isOn) {
+          setSharedPlaces(identityKey, [])
         }
       },
     })
