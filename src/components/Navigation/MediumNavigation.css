@@ -27,15 +27,15 @@
 .medium-navigation-item {
   position: relative;
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 64px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
   width: 64px;
   min-width: 48px;
-  height: 64px;
   min-height: 48px;
+  max-height: 64px;
   border: 1px solid transparent;
   border-radius: var(--nf-radius-control, 8px);
   padding: 6px 4px;
@@ -184,6 +184,10 @@
   }
 }
 
-.app:not([data-book-fold]):has(.offline-status--mark) .medium-navigation-items {
-  padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px));
+.medium-navigation-settings:has(+ .offline-mark) {
+  margin-bottom: 0;
+}
+
+.medium-navigation-rail .offline-mark {
+  margin-bottom: 8px;
 }

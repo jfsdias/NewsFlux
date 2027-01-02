@@ -14,6 +14,7 @@ import classNames from "classnames"
 import { memo, useCallback, useMemo } from "react"
 import { Link, useLocation } from "react-router"
 
+import OfflineMark from "@/components/ui/OfflineMark"
 import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
@@ -23,6 +24,7 @@ import { dataState, unreadTotalState } from "@/store/dataState"
 import { showCountsState } from "@/store/settingsState"
 import { narrowBookState, readerDockedState } from "@/store/splitViewState"
 import { COMPACT_NAV_DESTINATIONS, resolveCompactNavActiveKey } from "@/utils/compact-navigation"
+import { OFFLINE_MARK_BARS } from "@/utils/offline-status"
 import {
   formatNavigationCountLabel,
   navigationIndicator,
@@ -206,6 +208,7 @@ const MediumNavigation = () => {
           </span>
           <span className="medium-navigation-label">{polyglot.t("sidebar.settings")}</span>
         </button>
+        <OfflineMark bar={OFFLINE_MARK_BARS.MEDIUM_NAV} />
       </div>
     </nav>
   )

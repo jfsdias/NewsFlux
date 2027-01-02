@@ -116,13 +116,20 @@ body:has(.reader-action-bar) .article-end {
   }
 }
 
-/* Share the remaining room after measuring the labels when all seven actions are present. */
-.reader-action-bar .reader-action-bar__items:has(> :nth-child(7)) {
-  gap: 0;
+/* Share the remaining room after measuring the labels when all seven actions are present,
+   or while the offline mark shares the bar. */
+.reader-action-bar .reader-action-bar__items:has(> .reader-action-bar__item:nth-of-type(7)),
+.reader-action-bar .reader-action-bar__items:has(> .offline-mark) {
+  gap: 2px;
   padding-inline: 4px;
 }
 
-.reader-action-bar__items:has(> :nth-child(7)) .reader-action-bar__item {
+.reader-action-bar .reader-action-bar__items:has(> .reader-action-bar__item:nth-of-type(7)) {
+  gap: 0;
+}
+
+.reader-action-bar__items:has(> .reader-action-bar__item:nth-of-type(7)) .reader-action-bar__item,
+.reader-action-bar__items:has(> .offline-mark) .reader-action-bar__item {
   flex-basis: auto;
   min-width: 44px;
 }
@@ -131,6 +138,11 @@ body:has(.reader-action-bar) .article-end {
   flex-shrink: 0;
 }
 
-body:has(.offline-status--mark) .reader-action-bar .reader-action-bar__items {
-  padding-inline-end: 38px;
+.reader-action-bar__items .offline-mark {
+  color: var(--nf-text-primary, var(--color-text-1));
+}
+
+.reader-action-bar--hidden:not(:focus-within) .offline-mark {
+  visibility: hidden;
+  transition: visibility 0s linear 160ms;
 }

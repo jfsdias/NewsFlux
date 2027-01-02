@@ -2,7 +2,9 @@ import classNames from "classnames"
 import { memo } from "react"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
+import OfflineMark from "@/components/ui/OfflineMark"
 import RailActionCell from "@/components/ui/RailActionCell"
+import { OFFLINE_MARK_BARS } from "@/utils/offline-status"
 import { spokenName } from "@/utils/rail-cell"
 import "./ReaderRail.css"
 
@@ -15,9 +17,10 @@ import "./ReaderRail.css"
  * With `words` (the side rail, where they fit: fitWordedRail) each button has its `word` under it,
  * and its accessible name is `spoken`, or the name led by the word where it does not say it.
  *
- * @param {{ words?: { gap: number } | null, ref?: import("react").Ref<HTMLElement>, isVisible: boolean, items: Array<{ word?: string, spoken?: string, key: string, label: string, icon: import("react").ReactNode, text?: string, otherText?: string, tone?: "later" | "summarize", busy?: boolean, disabled?: boolean, pressed?: boolean, popup?: string, expanded?: boolean, triggerAttr?: Record<string, string | boolean>, onClick: () => void }>, label: string, visibilityState: string }} props
+ * @param {{ isBarLayout?: boolean, words?: { gap: number } | null, ref?: import("react").Ref<HTMLElement>, isVisible: boolean, items: Array<{ word?: string, spoken?: string, key: string, label: string, icon: import("react").ReactNode, text?: string, otherText?: string, tone?: "later" | "summarize", busy?: boolean, disabled?: boolean, pressed?: boolean, popup?: string, expanded?: boolean, triggerAttr?: Record<string, string | boolean>, onClick: () => void }>, label: string, visibilityState: string }} props
  */
 const ReaderRail = ({
+  isBarLayout = false,
   isVisible,
   items,
   label,
@@ -35,6 +38,7 @@ const ReaderRail = ({
     data-rail-words={words ? true : undefined}
     data-testid="reader-rail"
   >
+    {!isBarLayout && <OfflineMark bar={OFFLINE_MARK_BARS.READER_RAIL} />}
     {items.map(
       ({
         busy,
@@ -103,6 +107,7 @@ const ReaderRail = ({
         )
       },
     )}
+    {isBarLayout && <OfflineMark bar={OFFLINE_MARK_BARS.READER_BAR} />}
   </nav>
 )
 

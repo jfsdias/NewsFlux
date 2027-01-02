@@ -13,38 +13,35 @@
 
 /* On an open book with the crease down the middle it belongs to the right page, as every passing
    message does. */
-.app[data-book-fold] .offline-status-region:not(.offline-status-region--mark) {
+.app[data-book-fold] .offline-status-region {
   left: calc((var(--nf-fold-right) + 100vw - env(safe-area-inset-right, 0px)) / 2);
   max-width: calc(100vw - env(safe-area-inset-right, 0px) - var(--nf-fold-right) - 32px);
 }
 
 /* Above the phone tab bar, and level with the floating "Mark all as read" control beside it. */
-.app[data-window-class="COMPACT"][data-reader-active="false"]
-  .offline-status-region:not(.offline-status-region--mark) {
+.app[data-window-class="COMPACT"][data-reader-active="false"] .offline-status-region {
   bottom: calc(var(--nf-floating-bar-clearance) + 20px);
 }
 
 /* With an article open on a compact window the glass reader bar takes the tab bar's slot. */
-.app[data-window-class="COMPACT"][data-reader-active="true"]
-  .offline-status-region:not(.offline-status-region--mark) {
+.app[data-window-class="COMPACT"][data-reader-active="true"] .offline-status-region {
   bottom: calc(var(--nf-floating-bar-clearance) + 8px);
 }
 
-/* Medium and expanded windows dock the list footer (8px + 48px + 8px, with the mark-all control). */
-.app:is([data-window-class="MEDIUM"], [data-window-class="EXPANDED"])
-  .offline-status-region:not(.offline-status-region--mark) {
+/* Medium and desktop windows dock the list footer (8px + 48px + 8px, with the mark-all control). */
+.app:is([data-window-class="MEDIUM"], [data-window-class="DESKTOP"]) .offline-status-region {
   bottom: calc(env(safe-area-inset-bottom, 0px) + 64px + 12px);
 }
 
 /* While the full notice shows, the end of a story keeps its height free, so it covers no button
-   there. Once it shrinks to a mark on the bar, that height goes. */
-.app:has(.offline-status:not(.offline-status--mark)) .article-end::after {
+   there. Once it shrinks to the bar mark, that height goes. */
+.app:has(.offline-status:not(.a11y-visually-hidden)) .article-end::after {
   display: block;
   height: calc(env(safe-area-inset-bottom, 0px) + 112px);
   content: "";
 }
 
-.app[data-window-class="COMPACT"]:has(.offline-status:not(.offline-status--mark))
+.app[data-window-class="COMPACT"]:has(.offline-status:not(.a11y-visually-hidden))
   .article-end::after {
   height: calc(var(--nf-floating-bar-clearance) + 44px);
 }
@@ -70,7 +67,7 @@
   animation: offline-status-in var(--nf-motion-fast, 0.15s) ease-out;
 }
 
-.offline-status span:not(.a11y-visually-hidden) {
+.offline-status span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -81,94 +78,25 @@
   font-size: 16px;
 }
 
-/* Shrunk mark: stands ON the window's active bar above its glass surface (z-index 501). */
-.offline-status-region--mark {
-  z-index: 501;
-  width: auto;
-  max-width: none;
-}
-
-.offline-status-region--mark[data-bar-anchored] {
-  top: var(--offline-mark-y);
-  right: auto;
-  bottom: auto;
-  left: var(--offline-mark-x);
-  transform: translate(-50%, -50%);
-}
-
-/* Open Duo without a right-page bar (Home or Sources): keep on the right page, clear of crease. */
-.app[data-book-fold] .offline-status-region--mark:not([data-bar-anchored]),
-.offline-status-region--mark:not([data-bar-anchored]) {
-  right: calc(env(safe-area-inset-right, 0px) + 12px);
-  bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + 8px));
-  left: auto;
-  transform: none;
-}
-
-.offline-status--mark {
+/* 26px circle drawn directly inside whichever bar currently owns the mark. */
+.offline-mark {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   width: 26px;
-  min-width: 26px;
   height: 26px;
-  min-height: 26px;
-  padding: 0;
   border-radius: 50%;
-  animation: none;
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+  color: var(--nf-text-secondary, var(--color-text-2));
+  pointer-events: none;
 }
 
-.offline-status-region--mark:is(
-    [data-bar-anchored="compact-nav"],
-    [data-bar-anchored="reader-bar"],
-    [data-bar-anchored="docked-footer"]
-  )
-  .offline-status--mark {
-  border-color: transparent;
-  background-color: color-mix(in srgb, var(--nf-text-primary, var(--color-text-1)) 8%, transparent);
-  box-shadow: none;
-}
-
-.offline-status-region--mark[data-bar-anchored="reader-bar"][data-reader-theme="light"]
-  .offline-status--mark,
-.offline-status-region--mark[data-bar-anchored="reader-bar"][data-reader-theme="sepia"]
-  .offline-status--mark {
-  background-color: rgb(31 27 22 / 8%);
-  color: #1f1b16;
-}
-
-.offline-status-region--mark[data-bar-anchored="reader-bar"][data-reader-theme="light"]
-  .offline-status--mark
-  .offline-status-icon,
-.offline-status-region--mark[data-bar-anchored="reader-bar"][data-reader-theme="sepia"]
-  .offline-status--mark
-  .offline-status-icon {
-  color: #1f1b16;
-}
-
-.offline-status-region--mark[data-bar-anchored="reader-bar"][data-reader-theme="dark"]
-  .offline-status--mark,
-.offline-status-region--mark[data-bar-anchored="reader-bar"][data-reader-theme="black"]
-  .offline-status--mark,
-.offline-status-region--mark[data-bar-anchored="reader-bar"][data-reader-theme="warm-night"]
-  .offline-status--mark {
-  background-color: rgb(245 241 234 / 12%);
-  color: #f5f1ea;
-}
-
-.offline-status-region--mark[data-bar-anchored="reader-bar"][data-reader-theme="dark"]
-  .offline-status--mark
-  .offline-status-icon,
-.offline-status-region--mark[data-bar-anchored="reader-bar"][data-reader-theme="black"]
-  .offline-status--mark
-  .offline-status-icon,
-.offline-status-region--mark[data-bar-anchored="reader-bar"][data-reader-theme="warm-night"]
-  .offline-status--mark
-  .offline-status-icon {
-  color: #f5f1ea;
-}
-
-.offline-status--mark.offline-status--bar-hidden {
-  visibility: hidden;
-  opacity: 0;
+.offline-mark .offline-status-icon {
+  color: inherit;
+  font-size: 16px;
 }
 
 @keyframes offline-status-in {

@@ -4,9 +4,13 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  getOfflineMarkReserve,
   getOfflineNoticeStatus,
+  OFFLINE_MARK_BARS,
+  OFFLINE_MARK_SIZE,
   OFFLINE_NOTICE_FULL_MS,
   shouldExpandOfflineNotice,
+  shouldShowOfflineMark,
 } from "./offline-status.js"
 
 test("OFFLINE_NOTICE_FULL_MS is 5 seconds", () => {
@@ -66,4 +70,102 @@ test("expands for 5s when offline begins, on the first waiting change, and on re
   // Transient states never use the expand/shrink lifecycle.
   assert.equal(shouldExpandOfflineNotice(null, connecting), false)
   assert.equal(shouldExpandOfflineNotice(connecting, connecting, { returnedToScreen: true }), false)
+})
+
+test("getOfflineMarkReserve combines OFFLINE_MARK_SIZE with the rail or bar gap", () => {
+  assert.equal(OFFLINE_MARK_SIZE, 26)
+  assert.equal(getOfflineMarkReserve(2), 28)
+  assert.equal(getOfflineMarkReserve(8), 34)
+  assert.equal(getOfflineMarkReserve(10), 36)
+})
+
+test("shouldShowOfflineMark assigns the mark to the story bar when reading, or the window nav otherwise", () => {
+  const hidden = {
+    hasActiveContent: false,
+    offlineMarkShown: false,
+    sidebarCollapsed: false,
+    windowClass: "COMPACT",
+  }
+  assert.equal(shouldShowOfflineMark({ bar: OFFLINE_MARK_BARS.COMPACT_NAV, ...hidden }), false)
+
+  // Story open: only reader-bar / reader-rail carry it; window navigation bars stay clear.
+  for (const windowClass of ["COMPACT", "MEDIUM", "DESKTOP"]) {
+    assert.equal(
+      shouldShowOfflineMark({
+        bar: OFFLINE_MARK_BARS.READER_BAR,
+        windowClass,
+        hasActiveContent: true,
+        offlineMarkShown: true,
+      }),
+      true,
+    )
+    assert.equal(
+      shouldShowOfflineMark({
+        bar: OFFLINE_MARK_BARS.READER_RAIL,
+        windowClass,
+        hasActiveContent: true,
+        offlineMarkShown: true,
+      }),
+      true,
+    )
+    for (const navBar of [
+      OFFLINE_MARK_BARS.COMPACT_NAV,
+      OFFLINE_MARK_BARS.MEDIUM_NAV,
+      OFFLINE_MARK_BARS.SIDEBAR,
+    ]) {
+      assert.equal(
+        shouldShowOfflineMark({
+          bar: navBar,
+          windowClass,
+          hasActiveContent: true,
+          offlineMarkShown: true,
+        }),
+        false,
+      )
+    }
+  }
+
+  // No story open: COMPACT -> CompactNavigation, MEDIUM -> MediumNavigation, DESKTOP -> Sidebar.
+  assert.equal(
+    shouldShowOfflineMark({
+      bar: OFFLINE_MARK_BARS.COMPACT_NAV,
+      windowClass: "COMPACT",
+      offlineMarkShown: true,
+    }),
+    true,
+  )
+  assert.equal(
+    shouldShowOfflineMark({
+      bar: OFFLINE_MARK_BARS.MEDIUM_NAV,
+      windowClass: "COMPACT",
+      offlineMarkShown: true,
+    }),
+    false,
+  )
+  assert.equal(
+    shouldShowOfflineMark({
+      bar: OFFLINE_MARK_BARS.MEDIUM_NAV,
+      windowClass: "MEDIUM",
+      offlineMarkShown: true,
+    }),
+    true,
+  )
+  assert.equal(
+    shouldShowOfflineMark({
+      bar: OFFLINE_MARK_BARS.SIDEBAR,
+      windowClass: "DESKTOP",
+      offlineMarkShown: true,
+      sidebarCollapsed: false,
+    }),
+    true,
+  )
+  assert.equal(
+    shouldShowOfflineMark({
+      bar: OFFLINE_MARK_BARS.SIDEBAR,
+      windowClass: "DESKTOP",
+      offlineMarkShown: true,
+      sidebarCollapsed: true,
+    }),
+    false,
+  )
 })
