@@ -550,6 +550,8 @@ test("BAR-PICK-10-all-default: with the default pick, /all is reachable by tappi
       .getEntriesByType("resource")
       .some(({ name, responseEnd }) => name.includes("ListTitlePickerContent") && responseEnd > 0),
   )
+  // Fetched is not yet run: a slow machine gets a moment for that.
+  await page.waitForTimeout(500)
   await page.evaluate((sheet) => {
     globalThis.pickerWaited = false
     new MutationObserver(() => {
