@@ -3,11 +3,11 @@ import { isNative } from "./runtime.js" // eslint-disable-line import/extensions
 export class ReaderConnectionRequired extends Error {}
 
 /**
- * Avoid a failed dynamic import while offline. Browsers can remember that failure for the life
- * of the page, which would keep the feature broken even after reconnecting.
- * @param {{ mustCheckCache: () => boolean, hasCachedFiles: (feature: string) => Promise<boolean> }} options
+ * Avoid a failed dynamic import without a connection. Browsers can remember that failure for the
+ * life of the page, which would keep the feature broken even after reconnecting.
+ * @param {{ mustCheckFiles: () => boolean, hasFiles: (feature: string) => Promise<boolean> }} options
  */
-export const createReaderModuleLoader = ({ mustCheckCache, hasCachedFiles }) => {
+export const createReaderModuleLoader = ({ mustCheckFiles, hasFiles }) => {
   const modules = new Map()
   /**
    * @template T
@@ -20,7 +20,7 @@ export const createReaderModuleLoader = ({ mustCheckCache, hasCachedFiles }) => 
       return modules.get(feature)
     }
     const attempt = (async () => {
-      if (mustCheckCache() && !(await hasCachedFiles(feature))) {
+      if (mustCheckFiles() && !(await hasFiles(feature))) {
         throw new ReaderConnectionRequired()
       }
       return load()
@@ -31,25 +31,43 @@ export const createReaderModuleLoader = ({ mustCheckCache, hasCachedFiles }) => 
   }
 }
 
-let manifest = /** @type {Record<string, string[]> | null} */ (null)
-const hasCachedFiles = async (feature) => {
-  const base = import.meta.env.BASE_URL
-  try {
-    manifest ??= await globalThis
-      .fetch(`${base}reader-assets.json`)
-      .then((response) => response.json())
-    const files = manifest?.[feature]
-    if (!Array.isArray(files)) {
+/**
+ * Whether the files of a feature are here: cached, or brought by the network now. The browser may
+ * say it is online with no way to the server, so only the answer counts. Any answer will do: the
+ * import then explains a file that the server no longer has.
+ * @param {{ base: string, fetch: typeof globalThis.fetch, caches?: CacheStorage }} options
+ */
+export const createFileCheck = ({ base, fetch, caches }) => {
+  let manifest = /** @type {Record<string, string[]> | null} */ (null)
+  /** @param {string} file */
+  const bring = async (file) => {
+    const url = `${base}${file}`
+    if (!(await caches?.match(url))) {
+      const response = await fetch(url)
+      await response.blob()
+    }
+  }
+  /** @param {string} feature */
+  return async (feature) => {
+    try {
+      manifest ??= await fetch(`${base}reader-assets.json`).then((response) => response.json())
+      await Promise.all((manifest?.[feature] ?? []).map((file) => bring(file)))
+      return true
+    } catch {
       return false
     }
-    const hits = await Promise.all(files.map((file) => globalThis.caches.match(`${base}${file}`)))
-    return hits.every(Boolean)
-  } catch {
-    return false
   }
 }
 
+let hasFiles = /** @type {((feature: string) => Promise<boolean>) | null} */ (null)
 export const loadOptionalReaderModule = createReaderModuleLoader({
-  mustCheckCache: () => !isNative && import.meta.env.PROD && !navigator.onLine,
-  hasCachedFiles,
+  mustCheckFiles: () => !isNative && import.meta.env.PROD,
+  hasFiles: (feature) => {
+    hasFiles ??= createFileCheck({
+      base: import.meta.env.BASE_URL,
+      fetch: (input, init) => globalThis.fetch(input, init),
+      caches: globalThis.caches,
+    })
+    return hasFiles(feature)
+  },
 })

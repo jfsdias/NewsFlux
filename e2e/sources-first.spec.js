@@ -138,7 +138,8 @@ for (const [id, device] of [
         globalThis.rowsOnTheWayDown = new Promise((resolve) => {
           const count = () => resolve(document.querySelectorAll(".list-title-picker-expand").length)
           const waitOneFrame = () => requestAnimationFrame(count)
-          addEventListener("keydown", () => requestAnimationFrame(waitOneFrame), { once: true })
+          const options = { capture: true, once: true }
+          addEventListener("keydown", () => requestAnimationFrame(waitOneFrame), options)
         })
       })
       await page.keyboard.press("Escape")

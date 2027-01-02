@@ -84,10 +84,13 @@ test.describe("F05 Full content", () => {
     await expect(page.getByRole("heading", { name: "Subtítulo" })).toBeVisible()
     expect(await bodyTextLength(page)).toBeGreaterThan(500)
 
+    // The browser says it is online, and the files of the code colours do not come.
     const { context, page: firstOffline } = await openApp({ path: null })
-    await context.addInitScript(() => {
-      Object.defineProperty(navigator, "onLine", { configurable: true, value: false })
-    })
+    const assets = await firstOffline.request.get("/reader-assets.json")
+    const { detect, highlight } = await assets.json()
+    const late = new Set([...detect, ...highlight].map((file) => `/${file}`))
+    const isLate = ({ pathname }) => late.has(pathname)
+    await context.route(isLate, (route) => route.abort())
     await firstOffline.goto("/all/entry/9")
     await firstOffline.locator(".article-body pre").scrollIntoViewIfNeeded()
     await expect(
@@ -95,10 +98,8 @@ test.describe("F05 Full content", () => {
     ).toBeVisible()
     await expect(firstOffline.locator("pre.code-block-plain code")).not.toBeEmpty()
 
-    await firstOffline.evaluate(() => {
-      Object.defineProperty(navigator, "onLine", { configurable: true, value: true })
-      globalThis.dispatchEvent(new Event("online"))
-    })
+    await context.unroute(isLate)
+    await firstOffline.evaluate(() => globalThis.dispatchEvent(new Event("online")))
     await expect(firstOffline.getByText("Connect to see code colours")).toHaveCount(0)
     await expect(
       firstOffline.locator(".code-block-container pre:not(.code-block-plain)"),

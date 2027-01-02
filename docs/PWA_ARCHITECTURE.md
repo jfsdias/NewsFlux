@@ -85,8 +85,10 @@ The repository already ships a partial PWA. **PWA-01 is therefore an audit-and-h
 
 The web app installs the reading shell and its routes. The video player, HLS and code colouring
 are cached after use. A story opened offline shows an in-place connection message for a missing
-player or highlighter and keeps the plain code readable. The native build includes the same modules
-on disk and has no service worker.
+player or highlighter and keeps the plain code readable. Their files are asked for before the
+import, because the browser may say it is online with no way to the server, and may remember a
+failed import for the life of the page. The native build includes the same modules on disk and has
+no service worker.
 
 | Area                  | Finding                                                                                                                                                                                                                                                                                                                                                          | Evidence                                                           |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |

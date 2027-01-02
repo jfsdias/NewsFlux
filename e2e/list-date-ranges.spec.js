@@ -297,13 +297,17 @@ test("LIST-DATE-6-884: a hint whose mouse left before it was drawn does not stay
   await page.waitForTimeout(700)
   await expect(hint).toBeHidden({ timeout: 1 })
 
-  // The same button before, during and after its calendar: the focus is still on it.
+  // The calendar opens and closes around the button, which stays the same one and keeps the focus.
   const periods = page.getByRole("group", { name: "Period" })
+  await button.evaluate((element) => {
+    element.dataset.kept = "yes"
+  })
   await button.click()
   await expect(periods).toBeVisible()
-  await button.click()
-  await expect(periods).toBeHidden()
   await expect(button).toBeFocused()
+  await periods.getByRole("button", { name: "Today" }).click()
+  await expect(periods).toBeHidden()
+  await expect(button).toHaveAttribute("data-kept", "yes")
 })
 
 test("LIST-DATE-7-884: a hint never holds the button it covers", async ({ openApp }) => {
