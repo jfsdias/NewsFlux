@@ -96,7 +96,7 @@ wait_healthy() {
   done
 }
 
-if [[ "$COMMAND" == rollback ]]; then
+do_rollback() {
   [[ -f "$ENV_FILE" && -d "$SRC" ]] || die ROLLBACK RELEASE_NOT_APPLIED
   PREVIOUS_IMAGE="none"
   [[ -f "$RELEASE_DIR/previous-image" ]] && PREVIOUS_IMAGE="$(head -n 1 "$RELEASE_DIR/previous-image")"
@@ -104,9 +104,10 @@ if [[ "$COMMAND" == rollback ]]; then
     # Nothing ran before this release: stop the sidecar. The data volume is kept.
     compose down --remove-orphans >/dev/null || die ROLLBACK COMPOSE_DOWN_FAILED
     docker inspect "$CONTAINER" >/dev/null 2>&1 && die ROLLBACK CONTAINER_STILL_PRESENT
+    rm -f "$STATE_ROOT/CURRENT"
     gate ROLLBACK PASS
     gate DATA_VOLUME KEPT
-    exit 0
+    return 0
   fi
   [[ "$PREVIOUS_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]] || die ROLLBACK PREVIOUS_IMAGE_INVALID
   docker image inspect "$PREVIOUS_IMAGE" >/dev/null 2>&1 || die ROLLBACK PREVIOUS_IMAGE_MISSING
@@ -128,9 +129,46 @@ if [[ "$COMMAND" == rollback ]]; then
   wait_healthy
   [[ "$health" == healthy ]] || die ROLLBACK "HEALTH_${health:-TIMEOUT}"
   [[ "$(docker inspect -f '{{.Image}}' "$CONTAINER")" == "$PREVIOUS_IMAGE" ]] || die ROLLBACK RUNNING_IMAGE_MISMATCH
+  rm -f "$STATE_ROOT/CURRENT"
   gate ROLLBACK PASS
   gate IMAGE "$PREVIOUS_IMAGE"
   gate DATA_VOLUME KEPT
+}
+
+fail_after_touch() {
+  local step="$1" code="$2" rollback_rc=0 rollback_output=""
+  local log_file="$RELEASE_DIR/failed-container.log"
+  docker logs --tail 200 "$CONTAINER" >"$log_file" 2>&1 || true
+  chmod 0600 "$log_file" 2>/dev/null || true
+  if [[ "${AUTO_ROLLBACK:-1}" == 0 ]]; then
+    rm -f "$STATE_ROOT/CURRENT"
+    echo "$ROLLBACK_HINT"
+    die "$step" "$code"
+  fi
+  if [[ "$RUNNING_BEFORE" == "$IMAGE_ID" ]]; then
+    # This very version was running: it stays, and going further back is for the owner to decide.
+    gate AUTO_ROLLBACK NOT_POSSIBLE
+    [[ "${PREVIOUS_IMAGE:-none}" == none || "$PREVIOUS_IMAGE" == "$IMAGE_ID" ]] || echo "$ROLLBACK_HINT"
+    die "$step" "$code"
+  fi
+  gate AUTO_ROLLBACK RUNNING # it can take minutes: nobody should interrupt it
+  set +e
+  rollback_output="$(set -e; do_rollback 2>&1)"
+  rollback_rc=$?
+  set -e
+  if [[ "$rollback_rc" -eq 0 ]]; then
+    gate AUTO_ROLLBACK PASS
+  else
+    rm -f "$STATE_ROOT/CURRENT"
+    gate AUTO_ROLLBACK FAILED
+    gate AUTO_ROLLBACK_CODE "$(sed -n 's/^\(.* \)\{0,1\}CODE=\([A-Za-z0-9_]*\)$/\2/p' <<<"$rollback_output" | tail -n 1)"
+    echo "$ROLLBACK_HINT"
+  fi
+  die "$step" "$code"
+}
+
+if [[ "$COMMAND" == rollback ]]; then
+  do_rollback
   exit 0
 fi
 
@@ -193,7 +231,8 @@ gate IMAGE "$IMAGE_ID"
 # --- env file (no secrets: URLs, origins, network names, the image id and the trusted IP) ----------------
 # Recheck after the build, before replacing the running sidecar.
 check_sidecar_ip APPLY
-PREVIOUS_IMAGE="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
+RUNNING_BEFORE="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
+PREVIOUS_IMAGE="$RUNNING_BEFORE"
 # Re-applying the release that is already running must not make it its own rollback target.
 if [[ "$PREVIOUS_IMAGE" == "$IMAGE_ID" && -s "$RELEASE_DIR/previous-image" ]]; then
   PREVIOUS_IMAGE="$(head -n 1 "$RELEASE_DIR/previous-image")"
@@ -214,17 +253,15 @@ fi
 } >"$ENV_FILE"
 chmod 0600 "$ENV_FILE"
 printf '%s\n' "${PREVIOUS_IMAGE:-none}" >"$RELEASE_DIR/previous-image"
+ROLLBACK_HINT="ROLLBACK=sudo -E APPROVED_SHA=$APPROVED_SHA bash $SRC/ops/deploy/reading-signals/deploy.sh rollback"
 
 # --- start and wait for health ---------------------------------------------------------------------------
 check_compose_ip APPLY
-compose up -d --no-build >/dev/null || die APPLY COMPOSE_UP_FAILED
+compose up -d --no-build >/dev/null || fail_after_touch APPLY COMPOSE_UP_FAILED
 wait_healthy
-[[ "$health" == healthy ]] || {
-  echo "ROLLBACK=sudo -E APPROVED_SHA=$APPROVED_SHA bash $SRC/ops/deploy/reading-signals/deploy.sh rollback"
-  die APPLY "HEALTH_${health:-TIMEOUT}"
-}
-[[ "$(docker inspect -f '{{.Image}}' "$CONTAINER")" == "$IMAGE_ID" ]] || die APPLY RUNNING_IMAGE_MISMATCH
+[[ "$health" == healthy ]] || fail_after_touch APPLY "HEALTH_${health:-TIMEOUT}"
+[[ "$(docker inspect -f '{{.Image}}' "$CONTAINER")" == "$IMAGE_ID" ]] || fail_after_touch APPLY RUNNING_IMAGE_MISMATCH
 printf '%s\n' "$APPROVED_SHA" >"$STATE_ROOT/CURRENT"
 gate APPLY PASS
 gate PREVIOUS_IMAGE "${PREVIOUS_IMAGE:-none}"
-echo "ROLLBACK=sudo -E APPROVED_SHA=$APPROVED_SHA bash $SRC/ops/deploy/reading-signals/deploy.sh rollback"
+echo "$ROLLBACK_HINT"

@@ -101,6 +101,10 @@ secrets:
 
 Stop the service to suspend delivery. Preserve the volume and both secrets for rollback.
 
+If `ops/deploy/web-push/deploy.sh deploy` fails once the container was replaced, the former version comes back by itself (`AUTO_ROLLBACK=PASS`) and the deploy still ends in failure; the last 200 log lines of the failed container stay in `<release dir>/failed-container.log`. The version that was already running is never removed (`AUTO_ROLLBACK=NOT_POSSIBLE`), and `AUTO_ROLLBACK=0` keeps the failed container. `rollback` does the same by hand; there is no env file, so it needs the same variables as `deploy` and names the one that is missing.
+
+The container's health check only asks whether this sidecar answers, never Miniflux or the push providers. Keep it so: a failed health check undoes the deploy.
+
 ## Offline tests
 
 From repository root in a Python 3.12+ virtual environment:

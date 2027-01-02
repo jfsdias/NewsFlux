@@ -160,42 +160,48 @@ wait_healthy() {
 
 remove_sidecar() { # only ever the managed sidecar
   container_exists || return 0
-  [[ "$(container_label)" == "${MANAGED_LABEL#*=}" ]] || die "$1" CONTAINER_NAME_TAKEN_BY_UNMANAGED_CONTAINER
-  docker rm -f "$CONTAINER" >/dev/null || die "$1" REMOVE_FAILED
+  if [[ "$(container_label)" != "${MANAGED_LABEL#*=}" ]]; then
+    FAIL_CODE=CONTAINER_NAME_TAKEN_BY_UNMANAGED_CONTAINER
+    return 2
+  fi
+  docker rm -f "$CONTAINER" >/dev/null || { FAIL_CODE=REMOVE_FAILED; return 1; }
 }
 
 start_sidecar() { # gate image -> the sidecar runs that image with this release's settings
   local network
   local -a ip_args=()
   [[ "$SIDECAR_IP" == dynamic ]] || ip_args=(--ip "$SIDECAR_IP")
-  remove_sidecar "$1"
+  remove_sidecar || return $?
   docker create --name "$CONTAINER" --label "$MANAGED_LABEL" \
     --network "$(setting READER_NETWORK)" --network-alias "$ALIAS" ${ip_args[@]+"${ip_args[@]}"} \
     --user 10001:10001 --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m \
     --cap-drop ALL --security-opt no-new-privileges:true \
     --cpus "$(setting CPUS)" --memory "$(setting MEMORY)" --memory-swap "$(setting MEMORY)" --pids-limit "$(setting PIDS)" \
-    --restart unless-stopped --env-file "$CONTAINER_ENV" "$2" >/dev/null || die "$1" CREATE_FAILED
+    --log-driver json-file --log-opt max-size=2m --log-opt max-file=3 \
+    --restart unless-stopped --env-file "$CONTAINER_ENV" "$2" >/dev/null || { FAIL_CODE=CREATE_FAILED; return 1; }
   local -a networks=("$(setting EGRESS_NETWORK)")
   [[ "$(setting NEWS_NETWORK)" != "$(setting EGRESS_NETWORK)" ]] && networks+=("$(setting NEWS_NETWORK)")
   for network in "${networks[@]}"; do
     [[ "$network" == "$(setting READER_NETWORK)" ]] && continue
     docker inspect -f "{{if index .NetworkSettings.Networks \"$network\"}}yes{{end}}" "$CONTAINER" | grep -x yes >/dev/null && continue
-    docker network connect "$network" "$CONTAINER" || die "$1" NETWORK_CONNECT_FAILED
+    docker network connect "$network" "$CONTAINER" || { FAIL_CODE=NETWORK_CONNECT_FAILED; return 1; }
   done
-  docker start "$CONTAINER" >/dev/null || die "$1" START_FAILED
+  docker start "$CONTAINER" >/dev/null || { FAIL_CODE=START_FAILED; return 1; }
   wait_healthy
-  [[ "$health" == healthy ]] || die "$1" "HEALTH_${health:-TIMEOUT}"
-  [[ "$(docker inspect -f '{{.Image}}' "$CONTAINER")" == "$2" ]] || die "$1" RUNNING_IMAGE_MISMATCH
+  [[ "$health" == healthy ]] || { FAIL_CODE="HEALTH_${health:-TIMEOUT}"; return 1; }
+  [[ "$(docker inspect -f '{{.Image}}' "$CONTAINER")" == "$2" ]] || { FAIL_CODE=RUNNING_IMAGE_MISMATCH; return 1; }
 }
 
-if [[ "$COMMAND" == rollback ]]; then
+do_rollback() {
+  local rc=0
   [[ -f "$SETTINGS" && -f "$CONTAINER_ENV" ]] || die ROLLBACK RELEASE_NOT_APPLIED
   protected_before="$(protected_identity)"
   PREVIOUS_IMAGE="none"
   [[ -f "$RELEASE_DIR/previous-image" ]] && PREVIOUS_IMAGE="$(head -n 1 "$RELEASE_DIR/previous-image")"
   if [[ "$PREVIOUS_IMAGE" == none || -z "$PREVIOUS_IMAGE" ]]; then
     # Nothing ran before this release: remove the sidecar. It has no volume.
-    remove_sidecar ROLLBACK
+    set +e; remove_sidecar; rc=$?; set -e
+    [[ "$rc" -eq 0 ]] || die ROLLBACK "$FAIL_CODE"
     container_exists && die ROLLBACK CONTAINER_STILL_PRESENT
     gate SIDECAR absent
   else
@@ -204,13 +210,50 @@ if [[ "$COMMAND" == rollback ]]; then
     READER_NETWORK="$(setting READER_NETWORK)"
     SIDECAR_IP="$(head -n 1 "$RELEASE_DIR/previous-ip")" || die ROLLBACK PREVIOUS_IP_MISSING
     check_sidecar_ip ROLLBACK
-    start_sidecar ROLLBACK "$PREVIOUS_IMAGE"
+    set +e; start_sidecar ROLLBACK "$PREVIOUS_IMAGE"; rc=$?; set -e
+    [[ "$rc" -eq 0 ]] || die ROLLBACK "$FAIL_CODE"
     gate IMAGE "$PREVIOUS_IMAGE"
   fi
   [[ "$(protected_identity)" == "$protected_before" ]] || die ROLLBACK PROTECTED_CONTAINER_CHANGED
   rm -f "$STATE_ROOT/CURRENT"
   gate ROLLBACK PASS
   echo "NEXT=a Reader with READER_DISCOVER=1 now shows Discover as unavailable; to hide it, release the Reader with READER_SET_DISCOVER=0 or roll the Reader back."
+}
+
+fail_after_touch() {
+  local step="$1" code="$2" rollback_rc=0 rollback_output=""
+  local log_file="$RELEASE_DIR/failed-container.log"
+  docker logs --tail 200 "$CONTAINER" >"$log_file" 2>&1 || true
+  chmod 0600 "$log_file" 2>/dev/null || true
+  if [[ "${AUTO_ROLLBACK:-1}" == 0 ]]; then
+    rm -f "$STATE_ROOT/CURRENT"
+    echo "$ROLLBACK_HINT"
+    die "$step" "$code"
+  fi
+  if [[ "$RUNNING_BEFORE" == "$IMAGE_ID" ]]; then
+    # This very version was running: it stays, and going further back is for the owner to decide.
+    gate AUTO_ROLLBACK NOT_POSSIBLE
+    [[ "${PREVIOUS_IMAGE:-none}" == none || "$PREVIOUS_IMAGE" == "$IMAGE_ID" ]] || echo "$ROLLBACK_HINT"
+    die "$step" "$code"
+  fi
+  gate AUTO_ROLLBACK RUNNING # it can take minutes: nobody should interrupt it
+  set +e
+  rollback_output="$(set -e; do_rollback 2>&1)"
+  rollback_rc=$?
+  set -e
+  if [[ "$rollback_rc" -eq 0 ]]; then
+    gate AUTO_ROLLBACK PASS
+  else
+    rm -f "$STATE_ROOT/CURRENT"
+    gate AUTO_ROLLBACK FAILED
+    gate AUTO_ROLLBACK_CODE "$(sed -n 's/^\(.* \)\{0,1\}CODE=\([A-Za-z0-9_]*\)$/\2/p' <<<"$rollback_output" | tail -n 1)"
+    echo "$ROLLBACK_HINT"
+  fi
+  die "$step" "$code"
+}
+
+if [[ "$COMMAND" == rollback ]]; then
+  do_rollback
   exit 0
 fi
 
@@ -239,7 +282,8 @@ gate IMAGE "$IMAGE_ID"
 
 # Recheck after the build, before replacing the running sidecar.
 check_sidecar_ip APPLY
-PREVIOUS_IMAGE="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
+RUNNING_BEFORE="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
+PREVIOUS_IMAGE="$RUNNING_BEFORE"
 # Re-applying the release that is already running must not make it its own rollback target.
 if [[ "$PREVIOUS_IMAGE" == "$IMAGE_ID" && -s "$RELEASE_DIR/previous-image" ]]; then
   PREVIOUS_IMAGE="$(head -n 1 "$RELEASE_DIR/previous-image")"
@@ -267,13 +311,18 @@ chmod 0600 "$SETTINGS" "$CONTAINER_ENV"
 printf '%s\n' "${PREVIOUS_IMAGE:-none}" >"$RELEASE_DIR/previous-image"
 ROLLBACK_HINT="ROLLBACK=sudo -E APPROVED_SHA=$APPROVED_SHA bash $SRC/ops/deploy/discover/deploy.sh rollback"
 
-( start_sidecar APPLY "$IMAGE_ID" ) || { echo "$ROLLBACK_HINT"; exit 1; }
+set +e; start_sidecar APPLY "$IMAGE_ID"; start_rc=$?; set -e
+if [[ "$start_rc" -eq 2 ]]; then
+  die APPLY "$FAIL_CODE"
+elif [[ "$start_rc" -ne 0 ]]; then
+  fail_after_touch APPLY "$FAIL_CODE"
+fi
 # Health does not touch the upstream: prove one real fetch through the allowlisted, pinned client from the sidecar.
 docker exec "$CONTAINER" python -c 'from services.discover_headlines.editions import WORLD_EDITIONS; from services.discover_headlines.provider import GoogleNewsProvider; assert GoogleNewsProvider().fetch(WORLD_EDITIONS["US"], "TOP", region="WORLD")' \
-  >/dev/null 2>&1 || { echo "$ROLLBACK_HINT"; die APPLY NEWS_UPSTREAM_NOT_REACHABLE_FROM_SIDECAR; }
+  >/dev/null 2>&1 || fail_after_touch APPLY NEWS_UPSTREAM_NOT_REACHABLE_FROM_SIDECAR
 gate NEWS_UPSTREAM_FROM_SIDECAR PASS
 docker exec "$READER_CONTAINER" wget -qO- -T 5 "http://$ALIAS:$PORT/healthz" 2>/dev/null | grep '"status":"ok"' >/dev/null \
-  || { echo "$ROLLBACK_HINT"; die APPLY READER_CANNOT_REACH_SIDECAR; }
+  || fail_after_touch APPLY READER_CANNOT_REACH_SIDECAR
 gate READER_REACHES_SIDECAR PASS
 [[ "$(protected_identity)" == "$protected_before" ]] || { echo "$ROLLBACK_HINT"; die APPLY PROTECTED_CONTAINER_CHANGED; }
 printf '%s\n' "$APPROVED_SHA" >"$STATE_ROOT/CURRENT"
