@@ -3,7 +3,7 @@ import {
   getPendingValues,
   getValueInCopy,
   mergeEntryChange,
-  resolveRecordField,
+  planSettlement,
 } from "./action-queue"
 import { getGloballyHiddenFeedIds, parseEntryQuery, runEntryQuery } from "./entry-query"
 import createImageSync from "./image-sync"
@@ -304,26 +304,16 @@ export const createOfflineRuntime = ({
   }
 
   // What the server settled does not wait any more: { entryId, field, revision, value }, with the
-  // value it has now. The copy's counters take it.
+  // value it has now. Keep the copy's counters and any corrected choices on screen in step.
   const settleWaiting = async (store, settled) => {
-    const changed = new Map()
-    const moves = []
-    for (const { entryId, field, revision, value } of settled) {
-      const record = changed.has(entryId) ? changed.get(entryId) : records.get(entryId)
-      const next = resolveRecordField(record, field, revision)
-      if (next === record) {
-        continue
-      }
-      changed.set(entryId, next)
-      if (field === "status") {
-        const from = getValueInCopy(record.changes.status)
-        moves.push({ feedId: record.feedId, from, to: value })
-      }
-    }
+    const { changed, moves, corrections } = planSettlement(records, settled)
     if (changed.size > 0) {
       takenChanges.note([], {}) // The app's loaded counters are old now: sync asks again.
       await writeRecords(store, changed)
       await recount(store, moves)
+      if (corrections.size > 0) {
+        publish.correctEntries?.(corrections)
+      }
     }
   }
 
@@ -470,7 +460,7 @@ export const createOfflineRuntime = ({
 
   const replayLocked = async () => {
     if (records.size === 0 || !(await activate())) {
-      return { sent: 0, conflicts: 0 }
+      return { sent: 0, conflicts: 0, refused: 0 }
     }
     return send(await getStore(), records)
   }

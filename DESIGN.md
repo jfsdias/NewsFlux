@@ -350,6 +350,10 @@ failure keeps its own 8-second warning in the snackbar, and warnings and errors 
 stay there. The ↶ icon means only "undo". Detailed tiers:
 `docs/design/LIST_ACTION_HIERARCHY.md`.
 
+**Offline choices.** Read, unread and saved changes show at once while they wait. The server's
+newer choice replaces what the app showed. If the server refuses a change for one story, that
+story goes back to its previous state, with its counts. See `docs/OFFLINE_STORAGE.md` for replay.
+
 One icon means one thing everywhere [lead, 2026-12-29]: the reader's bar and rail, the "⋯" menus, the
 row's menu, the swipe, the tour and the first-use guide. The tabs of Settings are names with a
 picture, not actions, and are left out.
