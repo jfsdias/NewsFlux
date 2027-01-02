@@ -327,7 +327,8 @@ def make_handler(
             elif path == "/v1/signals/reset":
                 self._authenticated(lambda account: (HTTPStatus.OK, {"deleted": store.reset(account)}))
             elif path == "/v1/choices/sync":
-                self._authenticated(self._choices_sync)
+                # the body says whether this request may move rows, so the account is resolved after reading it
+                self._authenticated(self._choices_sync, resolve=lambda principal: principal)
             elif path == "/v1/choices/reset":
                 self._authenticated(lambda account: (HTTPStatus.OK, {"deleted": choices.reset(account)}))
             else:
@@ -359,7 +360,7 @@ def make_handler(
             self._write(HTTPStatus.TOO_MANY_REQUESTS, {"error": "rate_limited"}, {**cors, "Retry-After": str(wait)})
             return True
 
-        def _authenticated(self, action) -> None:
+        def _authenticated(self, action, resolve=account_of) -> None:
             cors: dict[str, str] = {}
             try:
                 cors = auth.origin_policy.cors_headers(self.headers.get("Origin"))
@@ -373,7 +374,7 @@ def make_handler(
                 )
                 if digest := key_digest(self.headers.get("X-Miniflux-API-Key")):
                     verified_keys.add(digest)
-                status, body = action(account_of(principal))
+                status, body = action(resolve(principal))
             except AuthError as exc:
                 # Only a definitive credential rejection revokes; a transient Miniflux failure (502) must not
                 # push the owner back onto the shared IP bucket.
@@ -429,14 +430,26 @@ def make_handler(
                 result["duplicate"] = True
             return HTTPStatus.OK, result
 
-        def _choices_sync(self, account: str):
+        def _choices_sync(self, principal):
             parsed = self._read_json_body(MAX_CHOICES_BODY_BYTES, invalid_code="invalid_choices")
+            # A read-only request moves nothing, not even the rows of a former Miniflux address.
+            if isinstance(parsed, dict) and parsed.get("read_only") is True:
+                account = account_digest(principal.miniflux_base_url, principal.user_id)
+            else:
+                account = account_of(principal)
             if isinstance(parsed, tuple):
                 return parsed
             try:
                 request = parse_sync_request(parsed)
-                answer = choices.sync(account, request.epoch, request.since, request.changes, now_ms(),
-                                      joined=request.joined)
+                answer = choices.sync(
+                    account,
+                    request.epoch,
+                    request.since,
+                    request.changes,
+                    now_ms(),
+                    joined=request.joined,
+                    read_only=request.read_only,
+                )
             except ChoicesEnvelopeError:
                 return HTTPStatus.BAD_REQUEST, {"error": "invalid_choices"}
             except ChoicesError as exc:

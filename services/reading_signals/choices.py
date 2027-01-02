@@ -86,6 +86,7 @@ class SyncRequest:
     since: int
     joined: bool
     changes: list
+    read_only: bool = False  # a reader that only asks: never creates the account nor changes a row
 
 
 @dataclass(frozen=True)
@@ -110,7 +111,8 @@ def _compact_json(value: object) -> str:
 
 def parse_sync_request(payload: object) -> SyncRequest:
     """Structural validation of POST /v1/choices/sync: anything wrong here is a 400, not a refusal."""
-    if not isinstance(payload, dict) or set(payload) != {"schema", "epoch", "since", "joined", "changes"}:
+    base_fields = {"schema", "epoch", "since", "joined", "changes"}
+    if not isinstance(payload, dict) or not base_fields <= set(payload) <= base_fields | {"read_only"}:
         raise ChoicesEnvelopeError("invalid envelope")
     schema = payload["schema"]
     if isinstance(schema, bool) or schema != SCHEMA_VERSION:
@@ -127,6 +129,11 @@ def parse_sync_request(payload: object) -> SyncRequest:
     changes = payload["changes"]
     if not isinstance(changes, list) or len(changes) > MAX_CHANGES:
         raise ChoicesEnvelopeError("invalid changes")
+    read_only = payload.get("read_only", False)
+    if not isinstance(read_only, bool):
+        raise ChoicesEnvelopeError("invalid read_only")
+    if read_only and changes:
+        raise ChoicesEnvelopeError("read_only accepts no changes")  # a read-only ask never writes
     seen: set[tuple[str, str]] = set()
     for item in changes:
         if not isinstance(item, dict) or set(item) != _CHANGE_FIELDS:
@@ -137,7 +144,7 @@ def parse_sync_request(payload: object) -> SyncRequest:
             if pair in seen:
                 raise ChoicesEnvelopeError("duplicate item")  # each item once per request
             seen.add(pair)
-    return SyncRequest(epoch, since, joined, changes)
+    return SyncRequest(epoch, since, joined, changes, read_only)
 
 
 def _validate_change(item: dict) -> Change:
@@ -301,10 +308,35 @@ class ChoicesStore:
                 except FileNotFoundError:
                     pass
 
+    @contextmanager
+    def _connect_read(self) -> Iterator[sqlite3.Connection]:
+        """A read transaction: query_only forbids any write on the connection, so a read-only sync
+        can never insert or update a row."""
+        conn = sqlite3.connect(self._path, timeout=10)
+        try:
+            conn.execute("PRAGMA query_only=ON")
+            conn.execute("BEGIN")
+            yield conn
+            conn.execute("COMMIT")
+        finally:
+            conn.close()
+
     def sync(
-        self, account: str, epoch: str | None, since: int, changes: list, now_ms: int, *, joined: bool = True
+        self,
+        account: str,
+        epoch: str | None,
+        since: int,
+        changes: list,
+        now_ms: int,
+        *,
+        joined: bool = True,
+        read_only: bool = False,
     ) -> dict:
-        """One sync in a single transaction: find the account, the epoch rules, the changes, then the page."""
+        """One sync in a single transaction: find the account, the epoch rules, the changes, then the page.
+        With read_only the same answers come from a read transaction: no account is created and no
+        row is inserted or updated (the "restored" epoch rotation does not happen either)."""
+        if read_only:
+            return self._sync_read_only(account, epoch, since, joined=joined)
         with self._lock, self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
@@ -398,6 +430,46 @@ class ChoicesStore:
             "items": items,
             "conflicts": conflicts,
             "refused": refused,
+        }
+
+    def _sync_read_only(self, account: str, epoch: str | None, since: int, *, joined: bool) -> dict:
+        """The read-only sync: the same answers as `sync`, from a read transaction. No account is
+        created (epoch null is answered with epoch null), and an epoch or cursor ahead of the server
+        gets the same resync/erased, without the UPDATE of the "restored" case."""
+        with self._connect_read() as conn:
+            row = conn.execute(
+                "SELECT epoch, cause, rev, purged_rev FROM choices_accounts WHERE account_digest = ?", (account,)
+            ).fetchone()
+            if row is None:
+                if epoch is not None:
+                    raise ChoicesError("resync")  # the volume was lost; nothing is created
+                return {
+                    "schema": SCHEMA_VERSION,
+                    "epoch": None,
+                    "cursor": 0,
+                    "more": False,
+                    "items": [],
+                    "conflicts": [],
+                    "refused": [],
+                }
+            current_epoch, cause, rev, purged_rev = row
+            if epoch is not None:
+                if epoch != current_epoch:
+                    # Nothing of the request is stored on a 409.
+                    raise ChoicesError("erased" if cause == "erased" else "resync")
+                if since > rev:
+                    raise ChoicesError("resync")  # no UPDATE of the "restored" case in read-only
+                if joined and since < purged_rev:
+                    raise ChoicesError("resync")
+            items, more, cursor = self._page(conn, account, since, rev)
+        return {
+            "schema": SCHEMA_VERSION,
+            "epoch": current_epoch,
+            "cursor": cursor,
+            "more": more,
+            "items": items,
+            "conflicts": [],
+            "refused": [],
         }
 
     def _usage(self, conn: sqlite3.Connection, account: str) -> tuple[int, int, int]:

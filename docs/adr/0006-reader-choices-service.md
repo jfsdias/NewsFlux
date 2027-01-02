@@ -68,6 +68,7 @@ The values are readable on the server. They hold the reader's own notes, the pas
 - `base`: the `rev` this device last saw for that item; 0 when it never saw one.
 - `at`: when the reader made the change, by the device's clock, in milliseconds; the last one, when they changed the same thing twice before the device could send it. What the app itself puts together (two notes joined, an order completed) has the later time of its parts. A time ahead of the server's clock is stored as the server's.
 - At most 200 changes, each item once.
+- `"read_only": true` (optional, only with `changes: []`): the answer comes from a read transaction — no account is created (a missing one answers `"epoch": null`) and no row is inserted or updated; an epoch or cursor ahead of the server gets the same `409` without the `restored` rotation, and no row of a former Miniflux address is moved. A request without the field behaves exactly as before.
 
 ```json
 {
