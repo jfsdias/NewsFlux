@@ -225,7 +225,10 @@ const HomeBriefingSheet = ({
       afterClose={() => {
         if (navigated) {
           setNavigated(false)
-          document.querySelector(".article-content")?.focus({ preventScroll: true })
+          const content = /** @type {HTMLElement | null} */ (
+            document.querySelector(".article-content")
+          )
+          content?.focus({ preventScroll: true })
         }
       }}
       wrapClassName={classNames("home-sheet-wrapper", "home-briefing-sheet-wrapper", {
