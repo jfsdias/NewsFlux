@@ -244,7 +244,32 @@ test("SETTINGS-PANES-turn: turning the Fold keeps the open page, or goes to the 
   await row(dialog, "categories").tap()
   await page.setViewportSize(TABLET_UPRIGHT)
   await expect(view).toHaveAttribute("data-settings-page", "categories")
-  expect(errors).toEqual([])
+
+  // In the desktop dialog with a mouse, a switch aligns with the first line of its title.
+  const desktop = await openApp({
+    path: "/settings",
+    width: 1280,
+    height: 800,
+    touch: false,
+    settings: { themeMode: "dark" },
+  })
+  const desktopDialog = desktop.page.getByRole("dialog", { name: "Settings" })
+  await expect(desktopDialog.locator(".settings-compact--dialog")).toBeVisible()
+  const switchOffset = await desktopDialog
+    .locator(".setting-row")
+    .filter({ hasText: "Pure black" })
+    .evaluate((node) => {
+      const heading = node.querySelector(".setting-row-header .arco-typography")
+      const range = document.createRange()
+      range.selectNodeContents(heading)
+      const firstLine = range.getClientRects()[0]
+      const toggle = node.querySelector(".arco-switch").getBoundingClientRect()
+      const lineMid = firstLine.top + firstLine.height / 2
+      const toggleMid = toggle.top + toggle.height / 2
+      return Math.abs(toggleMid - lineMid)
+    })
+  expect(switchOffset).toBeLessThanOrEqual(2)
+  expect([...errors, ...desktop.errors]).toEqual([])
 })
 
 test("SETTINGS-PANES-search: a result opens beside the results, which stay", async ({

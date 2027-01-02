@@ -312,6 +312,7 @@ test.describe("F15 Deep links and reopening", () => {
       }),
     ).toEqual(["/__notification-saves/language"])
 
+    await reopened.page.locator('[data-settings-tab-key="general"]').click()
     const badge = reopened.page.getByRole("switch", { name: "Unread count on the app icon" })
     await expect(badge).not.toBeChecked()
     // Off: the icon is cleared once on start and never gets a number.
