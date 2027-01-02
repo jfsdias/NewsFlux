@@ -6,7 +6,7 @@ const createThrottle = (
   { now = Date.now, setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout } = {},
 ) => {
   let lastRun = Number.NEGATIVE_INFINITY
-  let timer = null
+  let timer = /** @type {ReturnType<typeof setTimeout> | null} */ (null)
 
   const run = () => {
     timer = null

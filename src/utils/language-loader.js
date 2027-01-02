@@ -24,6 +24,9 @@ export const resolveLanguage = async (language, loadPhrases = importLocalePhrase
 // Loads interface languages under a request token: when the language is switched while a load
 // is still in flight, the stale load still resolves but never publishes (it returns null), so a
 // slow earlier load cannot overwrite the language that was switched to later.
+/**
+ * @param {{ loadPhrases?: (language: string) => Promise<Object>, publish: (resolved: { language: string, phrases: Object }) => void }} options
+ */
 export const createLanguageLoader = ({ loadPhrases, publish }) => {
   let latestToken = 0
 

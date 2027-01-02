@@ -44,7 +44,11 @@ const updateEntriesAsRead = (entryIds) => {
 }
 
 const getListIdentity = () =>
-  createArticleListRequestKey({ content: contentState.get(), settings: settingsState.get() })
+  createArticleListRequestKey({
+    content: contentState.get(),
+    settings: settingsState.get(),
+    sessionRevision: getDataSessionRevision(),
+  })
 
 /**
  * Marks some loaded stories as read: an explicit set of ids, reported and undone together. A mark
@@ -59,6 +63,11 @@ const useMarkIdsRead = () => {
   const refreshCounts = useRefreshCounts()
 
   const offerUndo = useCallback(
+    /**
+     * @param {{ acknowledgedIds: Array<string | number>, content?: string,
+     *   feedback: { notificationType: string, titleKey: string, titleParams: Object },
+     *   sessionRevision: number, sourceName: string }} options
+     */
     ({ acknowledgedIds, content, feedback, sessionRevision, sourceName }) => {
       showBulkReadUndo({
         sourceName,

@@ -115,8 +115,20 @@ const sanitizeMarks = (raw) => {
 // reading a value aborts the whole migration (`aborted: true`): the caller then writes nothing and
 // deletes nothing. Each key records whether its value was read and included in the migrated map,
 // so only read-and-included keys are ever deleted.
+/**
+ * @typedef {Object} LegacyCollection
+ * @property {boolean} aborted
+ * @property {{ raw: string | null, read: boolean, included: boolean } | null} entries
+ * @property {{ key: string | null, read: boolean, included: boolean }[]} dismissals
+ * @property {Record<string, number>} legacyDismissals
+ */
 const collectLegacy = () => {
-  const collected = { aborted: false, entries: null, dismissals: [], legacyDismissals: {} }
+  const collected = /** @type {LegacyCollection} */ ({
+    aborted: false,
+    entries: null,
+    dismissals: [],
+    legacyDismissals: {},
+  })
   try {
     const store = storage()
     if (!store) {
@@ -155,7 +167,7 @@ const markEntriesIncluded = (legacy) => {
   if (!legacy.entries?.read) {
     return
   }
-  let parsed = null
+  let parsed = /** @type {unknown} */ (null)
   try {
     parsed = legacy.entries.raw ? JSON.parse(legacy.entries.raw) : null
   } catch {
@@ -166,7 +178,7 @@ const markEntriesIncluded = (legacy) => {
 
 // The old entries set was append-ordered (oldest first): keep the newest OWNER_MARKS_CAP of it.
 const legacyMarksFrom = (raw) => {
-  let parsed = null
+  let parsed = /** @type {unknown} */ (null)
   try {
     parsed = raw ? JSON.parse(raw) : null
   } catch {

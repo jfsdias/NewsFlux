@@ -7,6 +7,7 @@ const matchesGeneration = (generation, context) =>
   context.sessionRevision === generation.sessionRevision &&
   context.profile === generation.profile
 
+/** @type {readonly any[]} */
 const EMPTY_CANDIDATES = Object.freeze([])
 
 export const createStoryCandidateGeneration = ({

@@ -309,7 +309,7 @@ export const addRejected = (current, payload) => {
   if (payload?.duplicate === true || !isRejectedCount(payload?.rejected)) {
     return current
   }
-  const reasons = { ...sanitizeRejected(current).reasons }
+  const reasons = /** @type {Record<string, number>} */ ({ ...sanitizeRejected(current).reasons })
   let explained = 0
   for (const [code, count] of Object.entries(payload.rejected_reasons ?? {})) {
     if (isRejectedCount(count)) {

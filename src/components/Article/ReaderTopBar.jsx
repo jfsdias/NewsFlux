@@ -36,12 +36,16 @@ import { requestMuteSource } from "@/store/muteState"
 import { OFFLINE_MARK_BARS } from "@/utils/offline-status"
 import { shouldShowTopNavigation } from "@/utils/reader-action-bar"
 
-const ReaderBar = memo(({ endButtons, startButtons }) => (
+/**
+ * @param {{ endButtons: import("react").ReactNode, startButtons: import("react").ReactNode }} props
+ */
+const ReaderBarBase = ({ endButtons, startButtons }) => (
   <div className="reader-bar">
     <div className="reader-bar__start">{startButtons}</div>
     <div className="reader-bar__end">{endButtons}</div>
   </div>
-))
+)
+const ReaderBar = memo(ReaderBarBase)
 ReaderBar.displayName = "ReaderBar"
 
 const ReaderTopBar = ({

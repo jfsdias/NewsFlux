@@ -19,9 +19,10 @@ const useDiscoverAutoRefresh = ({ enabled, minutes, reload, settled }) => {
     if (!enabled) {
       return
     }
-    let timer = null
+    let timer = /** @type {ReturnType<typeof setTimeout> | null} */ (null)
     const stop = () => {
-      clearTimeout(timer)
+      // clearTimeout(null) is a no-op at runtime; the lib types refuse null, hence the cast.
+      clearTimeout(/** @type {ReturnType<typeof setTimeout>} */ (timer))
       timer = null
     }
     const arm = () => {

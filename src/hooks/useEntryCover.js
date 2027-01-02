@@ -21,7 +21,12 @@ const useEntryCover = (entry) => {
   const candidates = getCoverCandidates(entry)
   const sourceOnlyRevision = useSourceOnlyRevision(candidates)
   const candidateKey = JSON.stringify([entry.id, candidates, sourceOnlyRevision])
-  const [failureState, setFailureState] = useState({ candidateKey, failedSources: [] })
+  const [failureState, setFailureState] = useState(
+    /** @type {{ candidateKey: string, failedSources: string[] }} */ ({
+      candidateKey,
+      failedSources: [],
+    }),
+  )
   const failedSources = failureState.candidateKey === candidateKey ? failureState.failedSources : []
   const cover = candidates.find(({ src }) => src && !failedSources.includes(src)) ?? null
 

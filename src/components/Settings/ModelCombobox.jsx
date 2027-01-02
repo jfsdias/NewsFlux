@@ -20,8 +20,8 @@ const ModelCombobox = ({ details, label, noResults, onChange, options, placehold
   const listId = `${baseId}-listbox`
   const detailsId = `${baseId}-details`
   const statusId = `${baseId}-status`
-  const inputRef = useRef(null)
-  const listRef = useRef(null)
+  const inputRef = useRef(/** @type {HTMLInputElement | null} */ (null))
+  const listRef = useRef(/** @type {HTMLUListElement | null} */ (null))
   // Selection in the closed field (which shows the chosen label), read before each edit.
   const selectionRef = useRef({ start: 0, end: 0 })
   const [open, setOpen] = useState(false)

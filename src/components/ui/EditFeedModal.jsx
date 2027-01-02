@@ -108,6 +108,12 @@ const focusFeedUrlInput = () => {
   }
 }
 
+/**
+ * @param {{ visible: boolean, setVisible: (visible: boolean) => void,
+ *   feedForm: import("@arco-design/web-react").FormInstance, fallbackFocusSelector: string,
+ *   focusFeedUrl?: boolean, selectedFeed: Object, onSuccess?: (feed: Object) => void,
+ *   useNotification?: boolean }} props
+ */
 const EditFeedModal = ({
   visible,
   setVisible,

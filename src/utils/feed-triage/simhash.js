@@ -22,7 +22,7 @@ const MASK_64 = 0xff_ff_ff_ff_ff_ff_ff_ffn
 const hash64 = (text) => {
   let hash = FNV_OFFSET
   for (const unit of String(text ?? "")) {
-    hash ^= BigInt(unit.codePointAt(0))
+    hash ^= BigInt(unit.codePointAt(0) ?? 0)
     hash = BigInt.asUintN(64, hash * FNV_PRIME)
   }
   return hash & MASK_64

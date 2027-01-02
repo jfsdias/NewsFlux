@@ -79,6 +79,8 @@ const loadFetchedContent = async (entryId) => {
  * readers (the AI tools) read exactly that body. Nothing is fetched from the origin again. Resolves
  * true once saved; false when a fetch or save is already running or the reader moved on. A failure
  * throws only while this article is still open.
+ *
+ * @param {number} entryId
  */
 export const saveDisplayedContent = async (entryId) => {
   const { activeContent } = contentState.get()
@@ -583,19 +585,25 @@ const useEntryActions = () => {
     try {
       const response = await saveToThirdPartyServices(entry.id)
       if (response.status === 202) {
-        Notification.success({
-          title: polyglot.t("actions.saved_to_third-party_services_success"),
-        })
+        Notification.success(
+          /** @type {import("@arco-design/web-react").NotificationProps} */ ({
+            title: polyglot.t("actions.saved_to_third-party_services_success"),
+          }),
+        )
       } else {
-        Notification.error({
-          title: polyglot.t("actions.saved_to_third-party_services_error"),
-        })
+        Notification.error(
+          /** @type {import("@arco-design/web-react").NotificationProps} */ ({
+            title: polyglot.t("actions.saved_to_third-party_services_error"),
+          }),
+        )
       }
     } catch (error) {
       console.error("Failed to save to third-party services:", error)
-      Notification.error({
-        title: polyglot.t("actions.saved_to_third-party_services_error"),
-      })
+      Notification.error(
+        /** @type {import("@arco-design/web-react").NotificationProps} */ ({
+          title: polyglot.t("actions.saved_to_third-party_services_error"),
+        }),
+      )
     }
   }
 

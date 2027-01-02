@@ -14,7 +14,7 @@ const HINT_CLEARANCE_PX = 96
  * The hold moment (design-system HoldRipple): a fingertip disc where the finger rests, three
  * rings fading outward, a progress arc that fills until the summary opens, and a "Keep holding"
  * hint. Decorative (aria-hidden): the Summarize command is the accessible path. Under reduced
- * motion there are no rings, just the arc.
+ * motion there are no rings, just the arc. The place is known only once the hold is revealed.
  *
  * @param {{ hold: { phase: string, x?: number, y?: number }, hint: string, reducedMotion?: boolean }} props
  */
@@ -33,7 +33,7 @@ const HoldRipple = ({ hint, hold, reducedMotion = false }) => {
     <div
       aria-hidden="true"
       className="hold-ripple"
-      data-hint-below={hold.y < HINT_CLEARANCE_PX || undefined}
+      data-hint-below={/** @type {number} */ (hold.y) < HINT_CLEARANCE_PX || undefined}
       data-reduced-motion={reducedMotion || undefined}
       data-testid="hold-ripple"
       style={style}

@@ -38,7 +38,7 @@ const srcsetUrls = (srcset, baseUrl) =>
 export const collectEntryImages = (entry, maxGroups = MAX_IMAGES_PER_ENTRY) => {
   const baseUrl = toImageUrl(entry?.url) ?? undefined
   const groups = []
-  let pictureUrls = null
+  let pictureUrls = /** @type {string[] | null} */ (null)
 
   const addGroup = (urls) => {
     const unique = [...new Set(urls)]

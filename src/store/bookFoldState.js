@@ -16,7 +16,7 @@ const readBookFold = () => {
   }
   const result = readWindowSegments(globalThis)
   const fold = detectVerticalFold(result?.segments)
-  return fold ? { ...fold, synthetic: result.synthetic } : null
+  return fold && result ? { ...fold, synthetic: result.synthetic } : null
 }
 
 const isSameFold = (first, second) => JSON.stringify(first) === JSON.stringify(second)

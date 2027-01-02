@@ -20,7 +20,7 @@ const CategoryList = () => {
   const [categoryForm] = Form.useForm()
   const [categoryModalVisible, setCategoryModalVisible] = useState(false)
   const [inputAddValue, setInputAddValue] = useState("")
-  const [selectedCategory, setSelectedCategory] = useState({})
+  const [selectedCategory, setSelectedCategory] = useState(/** @type {Object} */ ({}))
   const [showAddInput, setShowAddInput] = useState(false)
 
   const { addNewCategory, handleDeleteCategory } = useCategoryOperations(false)

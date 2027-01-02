@@ -15,7 +15,7 @@ import "./ReaderActionBar.css"
  *
  * Rendered into document.body so no reader ancestor can become its fixed-position containing block.
  *
- * @param {{ items: Array<{ key: string, label: string, ariaLabel?: string, icon: import("react").ReactNode, disabled?: boolean, pressed?: boolean, popup?: string, expanded?: boolean, triggerAttr?: Record<string, string|boolean>, onClick: () => void }> }} props
+ * @param {{ isVisible: boolean, items: Array<{ key: string, label: string, ariaLabel?: string, icon: import("react").ReactNode, disabled?: boolean, pressed?: boolean, popup?: import("react").AriaAttributes["aria-haspopup"], expanded?: boolean, triggerAttr?: Record<string, string|boolean>, onClick: () => void }>, label: string, visibilityState: string }} props
  */
 const ReaderActionBar = ({ isVisible, items, label, visibilityState }) => {
   // Outside .article-container, so it carries the reader theme itself (ReaderThemes.css).

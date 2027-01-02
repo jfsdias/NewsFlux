@@ -105,12 +105,15 @@ const App = () => {
     }
     const { style } = document.body
     style.setProperty("--medium-navigation-width", `${mediumNavigationColumnWidth}px`)
-    return () => style.removeProperty("--medium-navigation-width")
+    return () => {
+      // Braced so the cleanup returns void, not removeProperty's string.
+      style.removeProperty("--medium-navigation-width")
+    }
   }, [bookFold, mediumNavigationColumnWidth])
 
   const collapseButtonRef = useRef(null)
   const detailCloseButtonRef = useRef(null)
-  const pendingFocusTargetRef = useRef(null)
+  const pendingFocusTargetRef = useRef(/** @type {string | null} */ (null))
   const reopenButtonRef = useRef(null)
 
   const collapseDesktopSidebar = useCallback(() => {
@@ -144,10 +147,12 @@ const App = () => {
 
       pendingFocusTargetRef.current = null
 
-      const focusCandidates =
+      // The refs hold their buttons once mounted; this effect runs after mount.
+      const focusCandidates = /** @type {Array<HTMLElement | null>} */ (
         focusTarget === "collapse"
           ? [collapseButtonRef.current]
           : [reopenButtonRef.current, detailCloseButtonRef.current]
+      )
       focusCandidates.find((element) => canReceiveFocus(element))?.focus({ preventScroll: true })
     })
   }, [isDesktopSidebarCollapsed])
@@ -170,7 +175,15 @@ const App = () => {
 
   return (
     polyglot && (
-      <ConfigProvider locale={arcoLocale}>
+      <ConfigProvider
+        // The shipped locale files predate the ColorPicker section the Locale type requires;
+        // Arco falls back to its defaults for the missing section at runtime.
+        locale={
+          /** @type {import("@arco-design/web-react/es/locale/interface").Locale} */ (
+            /** @type {unknown} */ (arcoLocale)
+          )
+        }
+      >
         <AppNotifications />
         <AppTour />
         <HomePageManager />

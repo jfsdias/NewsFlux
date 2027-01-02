@@ -3,14 +3,19 @@ import { useId, useLayoutEffect, useRef } from "react"
 
 import "./SettingItem.css"
 
+/**
+ * @param {{ title: import("react").ReactNode, description?: import("react").ReactNode, children?: import("react").ReactNode }} props
+ */
 const SettingItem = ({ title, description, children }) => {
   const generatedId = useId()
-  const controlRef = useRef(null)
+  const controlRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const titleId = `${generatedId}-title`
   const descriptionId = `${generatedId}-description`
 
   useLayoutEffect(() => {
-    const controls = controlRef.current.querySelectorAll(
+    // Layout effects run after refs attach, so current is set here.
+    const slot = /** @type {HTMLDivElement} */ (controlRef.current)
+    const controls = slot.querySelectorAll(
       '[role="combobox"], [role="slider"], [role="spinbutton"], [role="switch"]',
     )
 
@@ -24,7 +29,7 @@ const SettingItem = ({ title, description, children }) => {
     }
     // A group of choices has its own name, its legend.
     if (description) {
-      controlRef.current.querySelector("fieldset")?.setAttribute("aria-describedby", descriptionId)
+      slot.querySelector("fieldset")?.setAttribute("aria-describedby", descriptionId)
     }
   }, [description, descriptionId, titleId])
 

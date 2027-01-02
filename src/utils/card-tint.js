@@ -180,7 +180,9 @@ export const pickDominantColor = (data) => {
       buckets.set(key, { count: 1, red, green, blue })
     }
   }
-  let best = null
+  let best = /** @type {{ count: number, red: number, green: number, blue: number } | null} */ (
+    null
+  )
   for (const bucket of buckets.values()) {
     if (!best || bucket.count > best.count) {
       best = bucket

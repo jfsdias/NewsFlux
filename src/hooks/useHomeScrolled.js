@@ -18,7 +18,7 @@ const useHomeScrolled = (rootRef, scrollNodeRef) => {
     if (!root) {
       return
     }
-    let frame = null
+    let frame = /** @type {number | null} */ (null)
     const update = () => {
       frame = null
       setScrolled((scrollNodeRef.current?.scrollTop ?? 0) > 0)

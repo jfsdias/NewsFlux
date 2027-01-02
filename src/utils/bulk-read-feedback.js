@@ -80,6 +80,10 @@ export const getBulkReadScopeLabel = ({
   return isFiltered ? t("article_list.bulk_read_scope_filtered", { scope }) : scope
 }
 
+/**
+ * @param {{ acknowledgedIds: Array<string | number>, direction?: string, operation: string,
+ *   operationLabel?: string, requestedCount?: number | null, scope: string, status: string }} options
+ */
 export const createBulkReadFeedback = ({
   acknowledgedIds,
   direction,
@@ -101,14 +105,17 @@ export const createBulkReadFeedback = ({
     params.direction = direction
   }
 
-  const hasAcknowledgements = acknowledgedCount > 0
+  // null > 0 is false: no acknowledged ids means no acknowledgements.
+  const hasAcknowledgements = /** @type {number} */ (acknowledgedCount) > 0
   const isPartial = hasAcknowledgements && ["partial", "failure", "failed"].includes(status)
 
   if (isPartial) {
+    // A missing requestedCount fails these checks (undefined compares false), as intended.
     const hasKnownTotal =
-      Number.isSafeInteger(requestedCount) &&
-      requestedCount >= acknowledgedCount &&
-      requestedCount > 0
+      Number.isSafeInteger(/** @type {number} */ (requestedCount)) &&
+      // isPartial implies acknowledgedCount > 0, so it is not null here.
+      /** @type {number} */ (requestedCount) >= /** @type {number} */ (acknowledgedCount) &&
+      /** @type {number} */ (requestedCount) > 0
 
     if (hasKnownTotal && messages.partial) {
       return {

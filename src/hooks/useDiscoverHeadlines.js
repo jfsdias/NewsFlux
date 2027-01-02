@@ -8,6 +8,7 @@ import { getDiscoverHeadlines } from "@/utils/discover-api"
 // The sidecar caches upstream for 30 minutes; this only spares a round trip while the page is open.
 const shown = new Map()
 const REUSE_MS = 5 * 60 * 1000
+/** @type {{ status: string, data: Object | null, error: { reason?: string } | null, key: string | null }} */
 const initialState = { status: "loading", data: null, error: null, key: null }
 
 const keyOf = ({ region, topic, editions }) => `${region}:${topic}:${editions.join(",")}`

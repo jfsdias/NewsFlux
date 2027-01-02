@@ -29,7 +29,7 @@ export const DEFAULT_LIST_RAIL_BUTTONS = Object.freeze([
   LIST_RAIL_BUTTONS.MARK_ALL,
 ])
 
-const LIST_RAIL_BUTTON_SET = new Set(LIST_RAIL_BUTTON_ORDER)
+const LIST_RAIL_BUTTON_SET = /** @type {Set<string>} */ (new Set(LIST_RAIL_BUTTON_ORDER))
 
 const pickValidButtonKeys = (value) => {
   if (!Array.isArray(value)) {

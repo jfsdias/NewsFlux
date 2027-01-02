@@ -56,7 +56,7 @@ const CONTEXT_NAMES = new Set(
 )
 
 // One spelling for names that headlines write in two ways, applied before names are read.
-const NAME_ALIASES = [
+/** @type {Array<[RegExp, string]>} */ const NAME_ALIASES = [
   [/\bpol[ií]cia federal\b/giu, "PF"],
   [/\bsupremo tribunal federal\b/giu, "STF"],
   [/\bfederal reserve\b/giu, "Fed"],

@@ -55,7 +55,7 @@ const LINE_HEIGHT_CACHE_TTL_MS = 2000
 const FALLBACK_LINE_HEIGHT_RATIO = 1.8
 const FALLBACK_BASE_FONT_SIZE_PX = 16
 
-let cachedLineHeight = null
+let cachedLineHeight = /** @type {number | null} */ (null)
 let cachedLineHeightTimestamp = 0
 
 // Support SimpleBar wrapper on desktop as well as native scroll containers
@@ -119,6 +119,14 @@ const scrollArticle = (direction, entryDetailRef, isRepeating) => {
   return true
 }
 
+/**
+ * @param {{ readerNavigation?: {
+ *   navigateToNextArticle: () => void,
+ *   navigateToPreviousArticle: () => void,
+ *   navigateToNextUnreadArticle: () => void,
+ *   navigateToPreviousUnreadArticle: () => void,
+ * } }} [params]
+ */
 const useKeyHandlers = ({ readerNavigation } = {}) => {
   const { polyglot } = useStore(polyglotState)
   const auth = useStore(authState)
@@ -126,7 +134,12 @@ const useKeyHandlers = ({ readerNavigation } = {}) => {
   const navigate = useNavigate()
 
   const { entryDetailRef, entryListRef, handleEntryClick, closeActiveContent } = useContentContext()
-  const lastFocusedListEntryRef = useRef({ scopeKey: null, entryId: null })
+  const lastFocusedListEntryRef = useRef(
+    /** @type {{ scopeKey: string | null, entryId: string | number | null }} */ ({
+      scopeKey: null,
+      entryId: null,
+    }),
+  )
 
   const moveListFocus = (direction, { unreadOnly = false } = {}) => {
     const listRoot = entryListRef.current?.el

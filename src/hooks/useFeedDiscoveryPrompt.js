@@ -8,9 +8,17 @@ import { buildDiscoveryPrompt } from "@/utils/feed-discovery"
  * after it closes; the pending discovery resolves as soon as the user answers.
  */
 const useFeedDiscoveryPrompt = () => {
-  const [discoveryPrompt, setDiscoveryPrompt] = useState(null)
+  const [discoveryPrompt, setDiscoveryPrompt] = useState(
+    /** @type {{ candidates: import("@/utils/feed-discovery").DiscoveryCandidate[], mode: string, visible: boolean } | null} */ (
+      null
+    ),
+  )
   const [selectedDiscoveryUrl, setSelectedDiscoveryUrl] = useState("")
-  const discoveryResolverRef = useRef(null)
+  const discoveryResolverRef = useRef(
+    /** @type {((value: import("@/utils/feed-discovery").DiscoveryCandidate | null) => void) | null} */ (
+      null
+    ),
+  )
 
   const handleDiscoveryPromptAfterClose = () => {
     setDiscoveryPrompt(null)
@@ -29,6 +37,9 @@ const useFeedDiscoveryPrompt = () => {
       })
     })
 
+  /**
+   * @param {import("@/utils/feed-discovery").DiscoveryCandidate | null} [candidate]
+   */
   const finishDiscoveryPrompt = (candidate = null) => {
     const resolve = discoveryResolverRef.current
     discoveryResolverRef.current = null

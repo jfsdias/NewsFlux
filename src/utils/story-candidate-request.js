@@ -47,7 +47,7 @@ const stableRequestHash = (entries) => {
   const input = JSON.stringify(entries)
   let hash = 0xcb_f2_9c_e4_84_22_23_25n
   for (const character of input) {
-    hash ^= BigInt(character.codePointAt(0))
+    hash ^= BigInt(character.codePointAt(0) ?? 0)
     hash = BigInt.asUintN(64, hash * 0x00_00_01_00_00_00_01_b3n)
   }
   return hash.toString(16).padStart(16, "0")
@@ -56,6 +56,11 @@ const stableRequestHash = (entries) => {
 // The newest `limit` titled entries (at most STORY_CANDIDATE_ENTRY_LIMIT), oldest-id tie break.
 // `profile` is the similarity profile id chosen in Settings (null = the server default); it is part
 // of the request key, so switching profiles invalidates the local candidate cache and re-ranks.
+/**
+ * @param {Array<Object>} entries
+ * @param {number} [limit]
+ * @param {string | null} [profile]
+ */
 export const createStoryCandidateRequest = (
   entries,
   limit = STORY_CANDIDATE_ENTRY_LIMIT,

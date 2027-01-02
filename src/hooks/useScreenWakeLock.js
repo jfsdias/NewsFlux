@@ -12,7 +12,7 @@ const useScreenWakeLock = (active) => {
       return
     }
     let released = false
-    let sentinel = null
+    let sentinel = /** @type {WakeLockSentinel | null} */ (null)
     const request = async () => {
       try {
         const granted = await globalThis.navigator.wakeLock.request("screen")

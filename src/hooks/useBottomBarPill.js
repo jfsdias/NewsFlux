@@ -86,7 +86,7 @@ const resolveMainScrollElement = () => {
  * @param {object} params
  * @param {boolean} params.enabled - Only the rendered bar tracks scroll.
  * @param {boolean} [params.isForcedVisible=false] - A sheet/menu is open (settings, add feed, ...).
- * @param {import("react").RefObject<HTMLElement>} params.navRef - The <nav> element.
+ * @param {import("react").RefObject<HTMLElement | null>} params.navRef - The <nav> element.
  * @param {string} [params.resetKey] - Route change: the bar starts fully shown on a new page.
  * @returns {{ isPill: boolean, restore: () => void }}
  */

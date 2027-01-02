@@ -2,6 +2,7 @@ import { Spin } from "@arco-design/web-react"
 
 import "./RouteLoadingState.css"
 
+/** @param {{ className?: string, label: string }} props */
 const RouteLoadingState = ({ className, label }) => {
   const stateClassName = className ? `route-loading-state ${className}` : "route-loading-state"
 

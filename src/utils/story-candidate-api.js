@@ -69,6 +69,11 @@ const authHeaders = (auth) => {
   return { "X-Miniflux-API-Key": auth.token, "X-NewsFlux-Miniflux-Server": auth.server }
 }
 
+/**
+ * @param {Array<Object>} entries
+ * @param {{ fetchImpl?: Function, signal?: AbortSignal, auth?: Object,
+ *   profile?: string | null }} [options]
+ */
 export const getStoryCandidates = async (
   entries,
   { fetchImpl = globalThis.fetch, signal, auth, profile = null } = {},
@@ -103,7 +108,7 @@ export const getStoryCandidates = async (
     // A chosen profile the server does not know or cannot run answers 400 PROFILE_UNAVAILABLE:
     // fall back to the server default once and report it, so Home keeps grouping with the default.
     if (response?.status === 400 && typeof profile === "string" && profile) {
-      let errorBody = null
+      let errorBody = /** @type {{ code?: string } | null} */ (null)
       try {
         errorBody = await response.json()
       } catch {
@@ -139,6 +144,8 @@ export const getStoryCandidates = async (
 /**
  * The similarity profiles the server declares (GET /v1/profiles). Same authentication and same
  * fail-open rule as ranking: on any error the caller keeps the server default.
+ *
+ * @param {{ fetchImpl?: Function, signal?: AbortSignal, auth?: Object }} [options]
  */
 export const getStoryProfiles = async ({ fetchImpl = globalThis.fetch, signal, auth } = {}) => {
   if (typeof fetchImpl !== "function") {

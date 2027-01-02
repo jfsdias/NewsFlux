@@ -146,6 +146,10 @@ function mediumModule(image, prominence, tile) {
 }
 
 // `grow`: across the fold, the story's share of what its column lacks beside the other one.
+/**
+ * @param {{ grow?: number, renderEntry: (entry: Object, props: Object) => import("react").ReactNode,
+ *   row: Object }} props
+ */
 const EditorialListRow = ({ grow, renderEntry, row }) => {
   const [, rerender] = useReducer((count) => count + 1, 0)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })

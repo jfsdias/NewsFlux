@@ -35,7 +35,7 @@
  * Transforms flat Home articles and optional StoryProjections into a sequence of HomeItems.
  *
  * @param {Array<Object>} homeArticles - Live articles in Home feed order
- * @param {Array<Object>} [storyProjections=null] - Validated StoryProjection list
+ * @param {Array<Object> | null} [storyProjections=null] - Validated StoryProjection list
  * @returns {Array<HomeItem>}
  */
 export function applyStoryProjection(homeArticles, storyProjections = null) {

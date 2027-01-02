@@ -147,7 +147,7 @@ const useMarkSelectedRead = (selection) => {
           }
 
           invalidateArticleList()
-          let countsError = null
+          let countsError = /** @type {Error | null} */ (null)
           try {
             const refreshResult = await refreshCounts({
               force: true,

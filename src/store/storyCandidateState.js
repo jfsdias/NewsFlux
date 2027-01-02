@@ -1,5 +1,6 @@
 import { map } from "nanostores"
 
+/** @type {readonly any[]} */
 const EMPTY_CANDIDATES = Object.freeze([])
 
 const defaultValue = () => ({

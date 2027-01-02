@@ -49,7 +49,7 @@ const AppNotifications = () => {
   } = useStore(pwaUpdateState)
   const { isBelowMedium } = useScreenWidth()
 
-  const previousDuplicateHotkeysSignatureRef = useRef(null)
+  const previousDuplicateHotkeysSignatureRef = useRef(/** @type {string | null} */ (null))
   const isDuplicateHotkeysNotificationDismissedRef = useRef(false)
 
   const duplicateHotkeysSignature = JSON.stringify(duplicateHotkeys.toSorted())

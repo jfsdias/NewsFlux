@@ -137,8 +137,10 @@ const getJson = async (path, failure, signal) => {
 }
 
 // NF-0904: read-only. Only called while learning is on and the page is open.
+/** @param {{ signal?: AbortSignal }} [options] */
 export const fetchReadingAffinity = ({ signal } = {}) =>
   getJson("/v1/affinity", "Your reading could not be loaded", signal)
 
+/** @param {{ signal?: AbortSignal }} [options] */
 export const fetchReadingExport = ({ signal } = {}) =>
   getJson("/v1/export", "Your reading could not be exported", signal)

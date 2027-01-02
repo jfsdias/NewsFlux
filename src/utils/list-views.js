@@ -66,7 +66,7 @@ const getEntryImage = (entry) =>
  * Returns { entryId, src } or null when no entry has one.
  */
 export const pickHeroImage = (entries) => {
-  let best = null
+  let best = /** @type {{ entryId: string | number, src: string, time: number } | null} */ (null)
   for (const entry of entries ?? []) {
     const src = getEntryImage(entry)
     if (src && (!best || getEntryTime(entry) > best.time)) {

@@ -27,7 +27,7 @@ const ArticleCardImage = ({
   const imageSize =
     isWideImage || fill ? { width: "100%", height: "100%" } : { width: "80px", height: "80px" }
 
-  const imageStyle = {
+  const imageStyle = /** @type {import("react").CSSProperties} */ ({
     width: imageSize.width,
     height: imageSize.height,
     // When set to banner mode, add maximum height limit and object-fit style
@@ -36,7 +36,7 @@ const ArticleCardImage = ({
         maxHeight: "183px",
         objectFit: "cover",
       }),
-  }
+  })
 
   return (
     <div className={classNames("card-thumbnail", { "card-thumbnail-empty": !entry.coverSource })}>

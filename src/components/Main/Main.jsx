@@ -333,8 +333,10 @@ const AddFeedModal = () => {
     setSelectedDiscoveryUrl,
   } = useFeedDiscoveryPrompt()
   const [feedForm] = Form.useForm()
-  const feedUrlInputRef = useRef(null)
-  const discoveryTriggerRef = useRef(null)
+  const feedUrlInputRef = useRef(
+    /** @type {import("@arco-design/web-react/es/Input").RefInputType | null} */ (null),
+  )
+  const discoveryTriggerRef = useRef(/** @type {HTMLElement | null} */ (null))
   const discoveryRequestIdRef = useRef(0)
 
   const { refreshFeedData } = useAppData()
@@ -592,7 +594,10 @@ const AddFeedModal = () => {
               getPopupContainer={isBelowMedium ? () => document.body : undefined}
               placeholder={polyglot.t("main.add_feed_modal_category_placeholder")}
               filterOption={(inputValue, option) =>
-                includesIgnoreCase(option.props.children, inputValue)
+                includesIgnoreCase(
+                  /** @type {{ props: { children: string } }} */ (option).props.children,
+                  inputValue,
+                )
               }
               triggerProps={{
                 boundaryDistance: { bottom: 8, left: 8, right: 8, top: 8 },

@@ -39,6 +39,10 @@ const isCurrentRequestSession = (requestSession, auth) =>
 // Create the ofetch instance with default configuration
 const createApiClient = () => {
   return ofetch.create({
+    /**
+     * @param {import("ofetch").FetchContext & { _request?: unknown }} context
+     *   ofetch's FetchContext has no `_request`; the destructured binding stays unused.
+     */
     onRequest({ _request, options }) {
       const auth = authState.get()
       const requestSession = options[REQUEST_AUTH_SESSION_KEY]
@@ -53,8 +57,14 @@ const createApiClient = () => {
       options[REQUEST_AUTH_SESSION_KEY] = createRequestSessionSnapshot(auth)
       const { server } = auth
       options.baseURL = server
-      options.headers = getAuthHeaders(auth)
+      // ofetch normalizes headers with new Headers() at runtime, so the plain record is accepted
+      // even though ResolvedFetchOptions types headers as the Headers class.
+      options.headers = /** @type {Headers} */ (/** @type {unknown} */ (getAuthHeaders(auth)))
     },
+    /**
+     * @param {import("ofetch").FetchContext & { error: Error, _request?: unknown, _options?: unknown }} context
+     *   `_request` and `_options` are not in ofetch's FetchContext; the bindings stay unused.
+     */
     onRequestError({ _request, _options, error }) {
       console.error("Request error:", getSafeRequestErrorDetails(createSafeRequestError(error)))
     },

@@ -42,8 +42,8 @@ const uniqueEntries = (entries) => {
 
 const groupByFreshnessAnchor = (entries, freshnessWindow) => {
   const groups = []
-  let currentGroup = null
-  let anchorTimestamp = null
+  let currentGroup = /** @type {Array<Object> | null} */ (null)
+  let anchorTimestamp = /** @type {number | null} */ (null)
 
   for (const entry of entries) {
     const entryTimestamp = timestamp(entry)
@@ -54,7 +54,12 @@ const groupByFreshnessAnchor = (entries, freshnessWindow) => {
       continue
     }
 
-    if (currentGroup && anchorTimestamp - entryTimestamp <= freshnessWindow) {
+    // currentGroup and anchorTimestamp are set and cleared together, so the guard below proves
+    // anchorTimestamp is a number here.
+    if (
+      currentGroup &&
+      /** @type {number} */ (anchorTimestamp) - entryTimestamp <= freshnessWindow
+    ) {
       currentGroup.push(entry)
       continue
     }

@@ -1,3 +1,10 @@
+/**
+ * A feed the discovery endpoint offered for a source. Callers pass the whole feed object; the
+ * prompt reads only its url and, when the publisher gave one, its title.
+ *
+ * @typedef {{ url: string, title?: string | null }} DiscoveryCandidate
+ */
+
 const isWebUrl = (value) => {
   if (typeof value !== "string") {
     return false

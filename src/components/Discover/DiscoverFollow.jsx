@@ -72,7 +72,9 @@ const useDiscoverFollow = () => {
     revision: sessionStamp,
     hosts: new Set(readFollowedHosts(getSessionStorage(), sessionStamp)),
   }))
-  const [noFeedItem, setNoFeedItem] = useState(null)
+  const [noFeedItem, setNoFeedItem] = useState(
+    /** @type {{ sourceUrl?: string, sourceName?: string, sourceHost?: string } | null} */ (null),
+  )
   const folderRef = useRef(null)
   const busyRef = useRef(false)
 

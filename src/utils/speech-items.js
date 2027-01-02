@@ -22,6 +22,10 @@ export const htmlToText = (html) => {
   return body.textContent ?? ""
 }
 
+/**
+ * @param {Object} entry
+ * @param {{ blocks?: string[], lang?: string, untitled?: string }} [options]
+ */
 export const toSpeechItem = (entry, { blocks, lang = "", untitled = "" } = {}) => {
   const title = getEditorialTitle(entry, untitled)
   let texts = blocks

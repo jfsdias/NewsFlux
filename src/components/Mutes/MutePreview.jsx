@@ -45,6 +45,9 @@ const usePreviewEntries = (feedId, wanted) => {
 
 // What a word would hide among the latest articles, before it is muted. It never stands in the way:
 // with no answer the word can be muted all the same.
+/**
+ * @param {{ feedId?: string | number | null, term: string }} props
+ */
 const MutePreview = ({ feedId = null, term }) => {
   const { polyglot } = useStore(polyglotState)
   const { entries, failed } = usePreviewEntries(feedId, term !== "")

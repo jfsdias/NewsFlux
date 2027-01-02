@@ -24,6 +24,12 @@ import "./SummarySheet.css"
  * and errors) and shows its states with ArticleSummaryStates. The tap that opened it (Summarize, a
  * held press, S) is the consent: the summary starts at once, with no second tap. Nothing is sent
  * before such a tap.
+ *
+ * @param {{ articleSummary: Object, entry: Object, getArticleBody?: (() => Element | null) | null,
+ *   inReader: boolean, onClose: () => void,
+ *   onJumpToParagraph?: ((target: HTMLElement) => void) | null, onLater?: () => void,
+ *   onRead: () => void, polyglot: Object, savedScrollRef?: Object | null,
+ *   userId?: number | null }} props
  */
 const SummaryView = ({
   articleSummary,
@@ -198,6 +204,10 @@ const SummaryView = ({
 
 // Morning Edition: the story on the card is not the reader's open article, so the sheet runs its
 // own summary for it and starts it as it opens.
+/**
+ * @param {{ entry: Object, inReader: boolean, polyglot: Object, savedScrollRef: Object | null,
+ *   onClose: () => void, onLater?: () => void, onRead: () => void }} props
+ */
 const OwnSummaryBody = ({ entry, ...props }) => {
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const articleSummary = useArticleSummary({
@@ -228,6 +238,12 @@ const OwnSummaryBody = ({ entry, ...props }) => {
  *   not send the reader to open it. Defaults to false (Morning Edition).
  * - `articleSummary`: the reader's own summary (useArticleSummary) for `entry`, already started by
  *   the tap that opened the sheet. Without it the sheet runs and starts its own (Morning Edition).
+ *
+ * @param {{ articleSummary?: Object | null, entry: Object | null,
+ *   getArticleBody?: (() => Element | null) | null, inReader?: boolean, onAfterClose?: () => void,
+ *   onClose: () => void, onJumpToParagraph?: ((target: HTMLElement) => void) | null,
+ *   onLater?: () => void, onRead: () => void, returnFocusRef?: Object, onRightPage?: boolean,
+ *   userId?: number | null }} props
  */
 const SummarySheet = ({
   articleSummary,

@@ -82,7 +82,14 @@ function useWebArticleSpeech({ articleId, content, scrollRef, title }) {
   const [supported] = useState(() => isSpeechSupported())
   const [status, setStatus] = useState(SPEECH_STATUS.IDLE)
   const [progress, setProgress] = useState({ block: 0, blockCount: 0 })
-  const sessionRef = useRef({ index: 0, lang: "", queue: [], token: 0 })
+  const sessionRef = useRef(
+    /** @type {{ index: number, lang: string, queue: Array<{ text: string, block: number }>, token: number }} */ ({
+      index: 0,
+      lang: "",
+      queue: [],
+      token: 0,
+    }),
+  )
 
   const stop = useCallback(() => {
     cancelSpeech(sessionRef.current)

@@ -45,7 +45,11 @@ export const countEssentialSources = (items) => {
 }
 
 export const formatHomeDate = (date = new Date(), language) => {
-  const options = { weekday: "long", day: "numeric", month: "long" }
+  const options = /** @type {Intl.DateTimeFormatOptions} */ ({
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  })
   if (language === "pt-BR") {
     return new Intl.DateTimeFormat("pt-BR", options).format(date)
   }

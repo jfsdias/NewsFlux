@@ -56,7 +56,7 @@ const SmartViews = ({
   const location = useLocation()
   const [name, setName] = useState("")
   const [message, setMessage] = useState("")
-  const [renaming, setRenaming] = useState(null)
+  const [renaming, setRenaming] = useState(/** @type {Object | null} */ (null))
   const [renameDraft, setRenameDraft] = useState("")
   const key = getHomeIdentityKey(identity)
   const views = getSmartViews(storage, key)
@@ -149,13 +149,16 @@ const SmartViews = ({
     }
   }
   const submitRename = () => {
-    const renamed = sanitizeSmartView({ ...renaming, name: renameDraft })
+    // The rename dialog only opens with a view selected (renaming is set), so the spread and the
+    // id read below are safe; the type cannot see the dialog's guard.
+    const view = /** @type {Object} */ (renaming)
+    const renamed = sanitizeSmartView({ ...view, name: renameDraft })
     if (!renamed) {
       setMessage(t("smart_views.invalid_name"))
       return
     }
     setRenaming(null)
-    edit((current) => current.map((item) => (item.id === renaming.id ? renamed : item)))
+    edit((current) => current.map((item) => (item.id === view.id ? renamed : item)))
   }
   const confirmDelete = (view) => {
     Modal.confirm({

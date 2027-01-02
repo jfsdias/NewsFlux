@@ -133,8 +133,8 @@ export const findSectionStart = (pages, sectionId) =>
  * What a forward turn marks read: every story on the page(s) being left (two on a spread) that is
  * still unread and not starred. Starred stories are saved for later and stay unread.
  *
- * @param {object[]} pages
- * @param {{ fromIndex: number, pagesPerView?: number, entryOf: (id: number) => object | null }} options
+ * @param {Object[]} pages
+ * @param {{ fromIndex: number, pagesPerView?: number, entryOf: (id: number) => Object | null }} options
  * @returns {number[]}
  */
 export const selectTurnMarkIds = (pages, { entryOf, fromIndex, pagesPerView = 1 }) =>
@@ -143,5 +143,10 @@ export const selectTurnMarkIds = (pages, { entryOf, fromIndex, pagesPerView = 1 
     .flatMap((page) => page.ids)
     .filter((id) => {
       const entry = entryOf(id)
-      return Boolean(entry) && entry.status === "unread" && !entry.starred
+      // Boolean(entry) guards the reads below; the cast records that guarantee.
+      return (
+        Boolean(entry) &&
+        /** @type {Object} */ (entry).status === "unread" &&
+        !(/** @type {Object} */ (entry).starred)
+      )
     })

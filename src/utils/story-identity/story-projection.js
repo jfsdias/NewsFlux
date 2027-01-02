@@ -58,7 +58,8 @@ export function computeArticleRevision(articles) {
     const token = `${aid}|${fid}|${title}|${pub};`
 
     for (let i = 0; i < token.length; i++) {
-      hash ^= token.codePointAt(i)
+      // i < token.length, so the code point at i exists.
+      hash ^= /** @type {number} */ (token.codePointAt(i))
       hash = Math.imul(hash, 0x01_00_01_93)
     }
   }
@@ -98,7 +99,8 @@ export function selectRepresentative(memberIds, articleLookup) {
  * Builds StoryProjection objects from P3 clusters and normalized articles.
  *
  * @param {Array<Array<number|string>>} clusters
- * @param {Array<{ id: number|string, feedId?: string, publishedAt?: number, homePosition?: number }>} articles
+ * @param {Array<{ id: number|string, feedId?: string, publishedAt?: number,
+ *   published_at?: string | number, homePosition?: number }>} articles
  * @returns {Array<Object>}
  */
 export function buildStoryProjections(clusters, articles) {

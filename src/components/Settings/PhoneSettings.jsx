@@ -28,6 +28,9 @@ const priorityFeedIds = (feeds) =>
 
 const openPhoneSettings = () => void callNative("openNotificationSettings")
 
+/**
+ * @param {{ children: import("react").ReactNode, onOpenSettings?: () => void, t: (key: string) => string }} props
+ */
 const Notice = ({ children, onOpenSettings, t }) => (
   <div className="phone-settings-notice" role="status">
     <p>{children}</p>

@@ -61,7 +61,7 @@ const TextChoices = ({ optimizedReading }) => {
   const fontOptions = createFontFamilyOptions(polyglot)
   const quickFonts = QUICK_FONTS.map((value) =>
     fontOptions.find((option) => option.value === value),
-  ).filter(Boolean)
+  ).filter((option) => option !== undefined)
   const otherFonts = fontOptions.filter((option) => !QUICK_FONTS.includes(option.value))
   const usesOtherFont = !QUICK_FONTS.includes(fontFamily)
   const showOtherFonts = moreFontsOpen || usesOtherFont

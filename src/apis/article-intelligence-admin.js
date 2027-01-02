@@ -31,6 +31,11 @@ export class AdminLiteLLMError extends Error {
 const safeCode = (value) =>
   typeof value === "string" && /^[A-Z_]{2,64}$/.test(value) ? value : "CONFIG_UNAVAILABLE"
 
+/**
+ * @param {string} action
+ * @param {unknown} body
+ * @param {{ signal?: AbortSignal }} [options]
+ */
 const request = async (action, body, { signal } = {}) => {
   if (!ALLOWED_ACTIONS.has(action)) {
     throw new AdminLiteLLMError("INVALID_REQUEST", 400)

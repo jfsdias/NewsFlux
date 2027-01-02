@@ -33,7 +33,7 @@ const MuteSourceDialog = () => {
   const { polyglot } = useStore(polyglotState)
   const source = useStore(muteSourceRequestState)
   const scope = useStore(muteScopeState)
-  const [kind, setKind] = useState(MUTE_KINDS.SOURCE)
+  const [kind, setKind] = useState(/** @type {string} */ (MUTE_KINDS.SOURCE))
   const [where, setWhere] = useState(WHERE_THIS)
   const [text, setText] = useState("")
   const [duration, setDuration] = useState(DEFAULT_MUTE_DURATION)

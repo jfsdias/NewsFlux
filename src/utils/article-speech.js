@@ -56,7 +56,7 @@ const bestVoice = (candidates) => {
  *
  * @param {Array<{ lang: string, default?: boolean, localService?: boolean }>} voices
  * @param {unknown} lang
- * @returns {object | null}
+ * @returns {SpeechSynthesisVoice | null}
  */
 export const selectSpeechVoice = (voices, lang) => {
   const wanted = normalizeSpeechLang(lang)
@@ -174,7 +174,7 @@ export const findQueueIndexForBlock = (queue, block) => {
   if (queue.length === 0) {
     return -1
   }
-  const last = queue.at(-1).block
+  const last = queue.at(-1)?.block ?? 0
   const target = Math.min(Math.max(block, 0), last)
   return queue.findIndex((item) => item.block === target)
 }

@@ -17,7 +17,7 @@ const EditableTagGroup = ({ keys, record }) => {
 
   const [isEditing, setIsEditing] = useState(false)
 
-  const groupRef = useRef(null)
+  const groupRef = useRef(/** @type {HTMLDivElement | null} */ (null))
 
   useEffect(() => {
     const handleClickOutside = (event) => {

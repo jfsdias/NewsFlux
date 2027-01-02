@@ -15,7 +15,7 @@ import {
 const publishedAfterOf = (now) => Math.floor(now / 1000) - Math.floor(PANORAMA_WINDOW_MS / 1000)
 
 const maxIdOf = (entries) => {
-  let max = null
+  let max = /** @type {number | null} */ (null)
   for (const entry of entries) {
     const id = Number(entry?.id)
     if (Number.isFinite(id) && (max === null || id > max)) {
@@ -47,7 +47,7 @@ const loadPanoramaRows = async ({ cache, api, now, isCurrent, pageSize = 500, ma
 
   const incoming = []
   let maxId = cachedMaxId
-  let beforeEntryId = null
+  let beforeEntryId = /** @type {number | null} */ (null)
   const complete = maxPages > 0
   let isCut = complete
   for (let page = 0; page < maxPages; page += 1) {
@@ -91,7 +91,7 @@ const loadPanoramaRows = async ({ cache, api, now, isCurrent, pageSize = 500, ma
   }
 
   // Then the unread ids of the window; a failed or offline answer keeps the statuses as they came.
-  let unreadIds = null
+  let unreadIds = /** @type {Set<string> | null} */ (null)
   try {
     const idsResponse = await api.getUnreadEntryIdsSince(publishedAfter)
     if (!isCurrent()) {

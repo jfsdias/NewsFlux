@@ -17,6 +17,12 @@ export const PROMINENCE_SERVER_MIN_COSINE = 0.85
 export const PROMINENCE_AFFINITY_MIN_COSINE = 0.55
 export const PROMINENCE_AFFINITY_FULL_COSINE = 0.8
 const clamp = (x) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0)
+/**
+ * @param {Object} entry
+ * @param {{ now?: number, stats?: Object,
+ *   crossFeed?: { otherSources?: number, readElsewhere?: boolean } | null, affinity?: number,
+ *   serverAffinity?: number, notNews?: boolean, imageClass?: string }} [options]
+ */
 export function scoreProminence(
   entry,
   {

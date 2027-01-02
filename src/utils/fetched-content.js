@@ -69,6 +69,11 @@ export const aiResultSource = (resultVersion, { displayedVersion, shortVersion }
  * "save" when it does not and the reader saves fetched content automatically; otherwise "ask",
  * because saving replaces the feed's text in every app that reads this Miniflux account.
  */
+/**
+ * @param {Object} state
+ * @param {string | number} entryId
+ * @param {{ autoSave?: boolean }} [options]
+ */
 export const fetchedContentAiPlan = (state, entryId, { autoSave } = {}) => {
   if (!mustSaveBeforeAi(state, entryId)) {
     return "direct"

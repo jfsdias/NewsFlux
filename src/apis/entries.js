@@ -471,6 +471,10 @@ export const getMutePreviewEntries = (feedId) =>
     ),
   )
 
+/**
+ * @param {string | null} [status]
+ * @param {Object} [filterParams]
+ */
 export const getAllEntries = async (status = null, filterParams = {}) => {
   const orderBy = getSettings("orderBy")
   const pageSize = getSettings("pageSize")
@@ -511,6 +515,10 @@ const fetchTodayEntries = async (status, filterParams, applyDateFilter) => {
   return getValidatedEntryList(buildEntriesUrl(baseParams, extraParams, applyDateFilter))
 }
 
+/**
+ * @param {string | null} [status]
+ * @param {Object} [filterParams]
+ */
 export const getTodayEntries = async (status = null, filterParams = {}) =>
   fetchTodayEntries(status, filterParams, false)
 

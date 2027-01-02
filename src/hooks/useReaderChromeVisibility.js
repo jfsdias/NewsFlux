@@ -47,11 +47,22 @@ export function resolveScrollElement(scrollContainerRef, fallbackRef) {
 }
 
 /**
+ * The scroll state the hook keeps between scroll events. getInitialChromeVisibility names the
+ * visibility field `isVisible`, while the hook reads and writes `isCurrentlyVisible` (which
+ * calculateChromeVisibility defaults to true), so both names appear while the initial snapshot is
+ * in place.
+ *
+ * @typedef {{ state: string, isVisible?: boolean, isCurrentlyVisible?: boolean,
+ *   accumulatedDelta: number, lastScrollTop: number }} ChromeScrollState
+ */
+
+/**
  * Hook to manage interaction-aware reader chrome auto-hide and immediate return.
  *
  * @param {object} params
  * @param {import("react").RefObject} params.actionButtonsRef - Ref to the .action-buttons element.
  * @param {string|number} [params.articleId] - ID of current article to trigger reset.
+ * @param {boolean} [params.immersive=false] - Whether the immersive reader layout is active.
  * @param {boolean} [params.isForcedVisible=false] - Whether menus, dropdowns, or lightbox force visibility.
  * @param {import("react").RefObject} [params.scrollContainerRef] - Ref to AdaptiveScrollArea.
  * @returns {{ isVisible: boolean, visibilityState: string }}
@@ -79,7 +90,7 @@ export default function useReaderChromeVisibility({
     setVisibilityState(READER_CHROME_VISIBILITY_STATES.VISIBLE)
   }
 
-  const scrollStateRef = useRef(getInitialChromeVisibility())
+  const scrollStateRef = useRef(/** @type {ChromeScrollState} */ (getInitialChromeVisibility()))
   const isFocusedWithinRef = useRef(isFocusedWithin)
   useEffect(() => {
     isFocusedWithinRef.current = isFocusedWithin
@@ -94,7 +105,7 @@ export default function useReaderChromeVisibility({
     }
   }, [isForcedVisible])
 
-  const rAFRef = useRef(null)
+  const rAFRef = useRef(/** @type {number | null} */ (null))
 
   // Reset scroll accumulation when article changes
   useEffect(() => {

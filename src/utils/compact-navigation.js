@@ -33,7 +33,9 @@ export const DEFAULT_COMPACT_NAV_DESTINATIONS = Object.freeze([
   COMPACT_NAV_DESTINATIONS.SOURCES,
 ])
 
-const COMPACT_NAV_DESTINATION_SET = new Set(COMPACT_NAV_DESTINATION_ORDER)
+const COMPACT_NAV_DESTINATION_SET = /** @type {Set<string>} */ (
+  new Set(COMPACT_NAV_DESTINATION_ORDER)
+)
 
 const pickValidDestinationKeys = (value) => {
   if (!Array.isArray(value)) {

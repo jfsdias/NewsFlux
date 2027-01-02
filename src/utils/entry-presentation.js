@@ -880,7 +880,7 @@ const isEligiblePreviewText = (text) =>
 const isBoilerplateText = (text) =>
   PREVIEW_BOILERPLATE_PATTERN.test(normalizeBoilerplateText(text)) ||
   /^(?:by|written by|author|por|escrito por)\s+/i.test(text)
-
+/** @param {{ author?: string | null, element?: Object | null, index: number, linkDensity?: number, linkElement?: Object | null, text: string, title?: string | null }} options */
 const createPreviewCandidate = ({
   author,
   element,
@@ -1278,7 +1278,7 @@ const collectCardDeckBlocks = (doc, entry) => {
     title,
   })
 }
-
+/** @param {Object} doc @param {Object} entry @param {Object} preview @param {{ blocks?: Array<Object>, locale?: string }} [options] */
 const extractCardDeck = (doc, entry, preview, { blocks: providedBlocks, locale } = {}) => {
   const blocks = providedBlocks ?? collectCardDeckBlocks(doc, entry)
   const title = normalizeText(entry.title ?? "")
@@ -1336,7 +1336,7 @@ const extractCardDeck = (doc, entry, preview, { blocks: providedBlocks, locale }
     cardDeckSentenceIndex: bestCandidate?.sentenceIndex ?? null,
   }
 }
-
+/** @param {Object} entry @param {{ includeHeadings?: boolean, locale?: string }} [options] */
 const prepareEntry = (entry, { includeHeadings = false, locale } = {}) => {
   const content = typeof entry.content === "string" ? entry.content : ""
   const doc = new DOMParser().parseFromString(content, "text/html")

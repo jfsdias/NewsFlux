@@ -99,6 +99,12 @@ const enumSetting = (defaultValue, values, migrations) => {
   }
 }
 
+/**
+ * @param {number} defaultValue
+ * @param {number} min
+ * @param {number} max
+ * @param {{ integer?: boolean, precision?: number | null }} [options]
+ */
 const numberSetting = (defaultValue, min, max, { integer = false, precision = null } = {}) => ({
   defaultValue,
   sanitize: (value, fallback) => {
@@ -352,6 +358,10 @@ const DEFAULT_SETTINGS = Object.fromEntries(
 const isSettingsObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value)
 
+/**
+ * @param {unknown} browserLanguage
+ * @returns {Record<string, any>} the default value of every schema key, plus the interface language
+ */
 export const createDefaultSettings = (browserLanguage) => ({
   ...DEFAULT_SETTINGS,
   language: defaultInterfaceLanguage(browserLanguage),

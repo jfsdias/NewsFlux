@@ -13,6 +13,10 @@ export const discoverHeadlinesEndpoint = (
 export const isDiscoverBuildEnabled = () => discoverHeadlinesEndpoint() !== null
 
 class DiscoverUnavailableError extends Error {
+  /**
+   * @param {string} reason
+   * @param {number | null} [status]
+   */
   constructor(reason, status = null) {
     super(`Discover headlines are unavailable (${reason})`)
     this.reason = reason
@@ -37,6 +41,11 @@ export const buildHeadlinesQuery = ({ region, topic, editions = [] }) => {
   return query.toString()
 }
 
+/**
+ * @param {Object} query
+ * @param {{ auth?: Object, endpoint?: string | null, fetchImpl?: Function,
+ *   signal?: AbortSignal }} [options]
+ */
 export const getDiscoverHeadlines = async (
   { region, topic, editions },
   { auth, endpoint = discoverHeadlinesEndpoint(), fetchImpl = globalThis.fetch, signal } = {},

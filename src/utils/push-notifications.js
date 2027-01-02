@@ -11,7 +11,7 @@ export const base64UrlToUint8Array = (base64Url) => {
   const binary = atob(padded)
   const bytes = new Uint8Array(binary.length)
   for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.codePointAt(index)
+    bytes[index] = binary.codePointAt(index) ?? 0
   }
   return bytes
 }

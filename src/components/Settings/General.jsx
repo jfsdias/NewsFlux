@@ -39,7 +39,7 @@ const General = () => {
     keys: ["checkForUpdates"],
   })
   const { polyglot } = useStore(polyglotState)
-  const importInputRef = useRef(null)
+  const importInputRef = useRef(/** @type {HTMLInputElement | null} */ (null))
   const [isImportingSettings, setIsImportingSettings] = useState(false)
 
   const handleSettingsExport = async () => {

@@ -130,7 +130,7 @@ const loadCountsConsistently = async (includeEntrySummary) => {
 const loadServerInfo = async () => {
   const { version } = dataState.get()
   let hasIntegrations = false
-  let error = null
+  let error = /** @type {string | null} */ (null)
 
   try {
     const integrationsStatus = await getIntegrationsStatus()
