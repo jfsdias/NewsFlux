@@ -183,11 +183,11 @@
 
 /*
  * Phones: the floating tab bar is glass over the bottom of the screen. Pages without their own
- * reserve stop above it; the article list runs to the screen's bottom edge and scrolls under the
- * glass, like Home, with an inner reserve after its last row so that row can scroll clear of the
- * bar (a row is never cut by a hard line above the bar).
+ * reserve stop above it; Home and the article list run to the screen's bottom edge and scroll
+ * under the glass, with an inner reserve after their last row so that row (and its buttons) can
+ * scroll clear of the bar without leaving an empty band when the bar shrinks to a pill.
  */
-.app[data-window-class="COMPACT"] .entry-col:not(:has(> .entry-list)) {
+.app[data-window-class="COMPACT"] .entry-col:not(:has(> .entry-list, > .home-editorial)) {
   padding-bottom: var(--nf-floating-bar-clearance);
 }
 

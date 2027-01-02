@@ -241,6 +241,60 @@ for (const viewport of [
       }
 
       expect(await hasHorizontalOverflow(page)).toBe(false)
+      if (isPhone && scheme === "dark") {
+        // Home runs to the bottom edge of the window under the glass bar, leaves no empty band when
+        // the bar shrinks to the pill, and keeps the last card's buttons above the bar at the end.
+        const scroller = page.locator(".home-editorial-scroll.adaptive-scroll-area-native")
+        const sBox = await box(scroller)
+        expect(Math.round(sBox.y + sBox.height)).toBe(viewport.height)
+        await page.mouse.move(sBox.x + sBox.width / 2, sBox.y + sBox.height / 2)
+        for (let step = 0; step < 3; step += 1) {
+          await page.mouse.wheel(0, 120)
+          await page.waitForTimeout(60)
+        }
+        const navBar = page.locator('[data-testid="compact-nav-bar"]')
+        await expect(navBar).toHaveAttribute("data-pill", "true")
+        await expect
+          .poll(async () => {
+            await scroller.evaluate((node) => {
+              node.scrollTop = node.scrollHeight
+            })
+            await page.waitForTimeout(100)
+            return scroller.evaluate((node) => ({
+              atEnd: Math.abs(node.scrollTop + node.clientHeight - node.scrollHeight),
+              loading: Boolean(node.querySelector(".load-more-container")),
+            }))
+          })
+          .toMatchObject({ atEnd: 0, loading: false })
+        await page.mouse.wheel(0, 120)
+        await expect(navBar).toHaveAttribute("data-pill", "true")
+        const endMetrics = await page.evaluate(() => {
+          const scrollerEl = document.querySelector(".home-editorial-scroll")
+          const navRect = document
+            .querySelector('[data-testid="compact-nav-bar"]')
+            .getBoundingClientRect()
+          const controls = [
+            ...document.querySelectorAll(
+              ".home-editorial-content a, .home-editorial-content button",
+            ),
+          ]
+          const lastControl = controls.at(-1)?.getBoundingClientRect()
+          return {
+            atEnd: Math.abs(
+              scrollerEl.scrollTop + scrollerEl.clientHeight - scrollerEl.scrollHeight,
+            ),
+            lastBottom: lastControl?.bottom ?? 0,
+            navTop: navRect.top,
+            scrollerBottom: scrollerEl.getBoundingClientRect().bottom,
+          }
+        })
+        expect(endMetrics.atEnd).toBeLessThanOrEqual(2)
+        expect(Math.round(endMetrics.scrollerBottom)).toBe(viewport.height)
+        expect(endMetrics.lastBottom).toBeLessThanOrEqual(endMetrics.navTop)
+        await scroller.evaluate((node) => {
+          node.scrollTop = 0
+        })
+      }
       if (scheme === "dark") {
         await checkLatest({ page, openApp, viewport, scheme })
       }
