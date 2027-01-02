@@ -27,10 +27,11 @@ export const cancelFrame = (frameId) => {
 }
 
 /**
- * Returns what ends the hold. `onPlaced` is told once the headline stays put, or after a moment at
- * most, and at the end.
+ * Returns what ends the hold. `showEntry` has the virtualizer jump to the story's row, and `keepEntry`
+ * to the height it has now. `onPlaced` is told once the headline stays put, or after a moment at most,
+ * and at the end.
  */
-export const holdListPlace = (place, { getScroller, showEntry, onPlaced }) => {
+export const holdListPlace = (place, { getScroller, showEntry, keepEntry, onPlaced }) => {
   const hold = new AbortController()
   const { signal } = hold
   place.isMoving = true
@@ -63,7 +64,15 @@ export const holdListPlace = (place, { getScroller, showEntry, onPlaced }) => {
     const from = scroller.scrollTop
     if (putBack(scroller, place)) {
       // Rows measured after a jump still move it: placed once it stays put.
-      still = Math.abs(scroller.scrollTop - from) < 1 ? still + 1 : 0
+      if (Math.abs(scroller.scrollTop - from) < 1) {
+        still += 1
+      } else {
+        still = 0
+        // The virtualizer repeats its last jump for each row it measures, also after the list is
+        // seen: that one went to the row's top, this one comes here.
+        keepEntry(place.entryId)
+        putBack(scroller, place)
+      }
       if (still === PLACED_FRAMES) {
         onPlaced?.()
       }

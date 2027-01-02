@@ -280,7 +280,7 @@ const useArticleListLayout = ({
   const captureFrameRef = useRef(null)
   const restoreFrameRef = useRef(null)
   const holdRef = useRef(null)
-  // Scrolls to a story's row as the rows are arranged now.
+  // Scrolls to a story's row, or so far into it, as the rows are arranged now.
   const showEntryRef = useRef(null)
 
   const captureVisibleAnchor = useCallback(() => {
@@ -351,6 +351,16 @@ const useArticleListLayout = ({
       holdRef.current = holdListPlace(place, {
         getScroller: () => scrollRootElementRef.current ?? scrollRootRef.current,
         showEntry: (entryId) => showEntryRef.current?.(entryId),
+        keepEntry: (entryId) => {
+          const scroller = scrollRootElementRef.current ?? scrollRootRef.current
+          const item = scroller
+            .querySelector(`[data-entry-id="${CSS.escape(entryId)}"]`)
+            ?.closest(VIRTUAL_ITEM)
+          if (item) {
+            const { top } = item.getBoundingClientRect()
+            showEntryRef.current?.(entryId, scroller.getBoundingClientRect().top - top)
+          }
+        },
         onPlaced,
       })
     },
@@ -582,10 +592,10 @@ const useArticleListLayout = ({
   ])
 
   useLayoutEffect(() => {
-    showEntryRef.current = (entryId) => {
+    showEntryRef.current = (entryId, offset = 0) => {
       const index = entries.findIndex((entry) => Number(entry.id) === entryId)
       if (index !== -1) {
-        virtualizerRef.current?.scrollToIndex(toVirtualIndex(index), { align: "start" })
+        virtualizerRef.current?.scrollToIndex(toVirtualIndex(index), { align: "start", offset })
       }
     }
   }, [entries, toVirtualIndex])
