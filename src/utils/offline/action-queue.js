@@ -106,6 +106,29 @@ export const resolveRecordField = (record, field, revision) => {
   return Object.keys(changes).length > 0 ? { ...record, changes } : null
 }
 
+// Prepare the queue, counter and screen changes for fields that still match the replayed revision.
+export const planSettlement = (records, settled) => {
+  const changed = new Map()
+  const moves = []
+  const corrections = new Map()
+  for (const { entryId, field, revision, value, corrected } of settled) {
+    const record = changed.has(entryId) ? changed.get(entryId) : records.get(entryId)
+    const next = resolveRecordField(record, field, revision)
+    if (next === record) {
+      continue
+    }
+    changed.set(entryId, next)
+    if (corrected) {
+      corrections.set(entryId, { ...corrections.get(entryId), [field]: value })
+    }
+    if (field === "status") {
+      const from = getValueInCopy(record.changes.status)
+      moves.push({ feedId: record.feedId, from, to: value })
+    }
+  }
+  return { changed, moves, corrections }
+}
+
 // Unread count adjustments per feed for the pending status changes.
 export const getPendingCounterDeltas = (records) => {
   const deltas = {}

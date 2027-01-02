@@ -387,8 +387,8 @@ const SEND_BEFORE_OPENING_LIMIT_MS = 3000
 // Changes settled with the server after the app had already asked it for stories and counts.
 let settledAfterOpening = 0
 
-// A change that lost to a newer one on the server counts too: the screen may be showing it.
-const countSettled = ({ conflicts, sent }) => sent + conflicts
+// A corrected choice counts too: the screen may still be showing it.
+const countSettled = ({ conflicts, refused, sent }) => sent + conflicts + refused
 
 /**
  * Sends what an earlier visit could not, before the app asks for its first lists and counts, so
@@ -471,7 +471,11 @@ const sendWaitingChanges = async () => {
   if (result.answered) {
     markServerReachable()
   }
-  return { settled: countSettled(result), isStopped: Boolean(result.stopped) }
+  return {
+    settled: countSettled(result),
+    refused: result.refused,
+    isStopped: Boolean(result.stopped),
+  }
 }
 
 // How long after the server was last found away the app asks again by itself. Each time that
@@ -510,10 +514,10 @@ export const startOfflineReading = ({ ready, onReconnected }) => {
       markServerReachable()
     }
     const mayWait = offlineState.get().pendingCount > 0 || (isOpening && mayHoldOfflineCopy())
-    const { settled, isStopped } = mayWait
+    const { settled, refused, isStopped } = mayWait
       ? await sendWaitingChanges()
-      : { settled: 0, isStopped: false }
-    const hasUnseen = settledAfterOpening + (isOpening ? settled : 0) > 0
+      : { settled: 0, refused: 0, isStopped: false }
+    const hasUnseen = settledAfterOpening + (isOpening ? settled : refused) > 0
     // Changes that the server does not take now show on top of its lists: these can come.
     const { servedOffline, unreachable } = offlineState.get()
     if (!stopped && (hasUnseen || (servedOffline && !unreachable))) {

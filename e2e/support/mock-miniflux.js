@@ -456,6 +456,10 @@ const filterEntries = (query, source, all) => {
   if (after) {
     list = list.filter((entry) => Date.parse(entry.published_at) / 1000 > Number(after))
   }
+  const changedAfter = query.get("changed_after")
+  if (changedAfter) {
+    list = list.filter((entry) => Date.parse(entry.changed_at) / 1000 > Number(changedAfter))
+  }
   const order = query.get("order") ?? "published_at"
   const afterEntryId = query.get("after_entry_id")
   if (afterEntryId) {
@@ -464,8 +468,8 @@ const filterEntries = (query, source, all) => {
   }
   const beforeEntryId = query.get("before_entry_id")
   if (beforeEntryId) {
-    if (order === "id") {
-      // Id-ordered paging: entries with an id before the cursor.
+    if (order === "id" || changedAfter) {
+      // ID bounds for paging and for replay scans.
       list = list.filter((entry) => Number(entry.id) < Number(beforeEntryId))
     } else {
       const reference = all.find((entry) => String(entry.id) === beforeEntryId)

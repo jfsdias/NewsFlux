@@ -1,4 +1,6 @@
 // Loaded on demand (see src/utils/offline-reading.js): the offline runtime wired to the browser.
+import { batch } from "nanostores"
+
 import { openIndexedDbStore } from "./database"
 import { createOfflineImageCache } from "./image-cache"
 import { createOfflineRuntime } from "./runtime"
@@ -10,6 +12,7 @@ import { takeRecentSnapshot } from "@/apis/offline-snapshot"
 import { callNative, nativeBridge } from "@/platform/bridge"
 import phonePicture from "@/platform/pictures"
 import { authState } from "@/store/authState"
+import { setActiveContent, setEntries } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
 import {
   offlineState,
@@ -20,6 +23,7 @@ import {
 import { settingsState } from "@/store/settingsState"
 import isValidAuth, { getAuthSessionKey } from "@/utils/auth"
 import { continuityFingerprint } from "@/utils/continuity-fingerprint"
+import { patchEntries } from "@/utils/fetched-content"
 import { createSafeRequestError } from "@/utils/safe-request-error"
 
 const storageManager = globalThis.navigator?.storage
@@ -63,6 +67,16 @@ const browser = {
     shouldPersist: isInstalledApp,
   },
   publish: {
+    correctEntries: (fieldsById) => {
+      // Replace just the corrected fields, leaving an open reader's content and position alone.
+      batch(() => {
+        setActiveContent((entry) => {
+          const fields = fieldsById.get(entry?.id)
+          return fields ? { ...entry, ...fields } : entry
+        })
+        setEntries((entries) => patchEntries(entries, fieldsById))
+      })
+    },
     setAvailable: setOfflineAvailable,
     setPending: (changesByEntryId) => {
       rememberWaitingChanges(changesByEntryId.size > 0)

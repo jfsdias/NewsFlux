@@ -7,7 +7,7 @@ import { heldIn, openWithCopy } from "./support/offline.js"
  * could send that, is still read and saved when the app opens again.
  *
  *  1. What waits is sent before the first list is asked for: list and counts open right.
- *  2. A server slow to take it does not hold the opening, and the screen catches up afterwards.
+ *  2. A slow replay does not hold the opening, and the screen shows any refused choice afterwards.
  *  3. So does one that nothing said was waiting (a copy made by an earlier version).
  *  4. With nothing waiting, opening the app asks the server nothing more.
  *  5. A connection that goes while the copy is being refreshed does not hold a change back: it is
@@ -34,7 +34,7 @@ const expectReadAndSaved = async (page, entryId, options) => {
 }
 
 // Reads and saves a story while the server does not answer, and closes the app.
-const closeWithChangesWaiting = async ({ mock, openApp }) => {
+const closeWithChangesWaiting = async ({ mock, openApp, secondSave = false }) => {
   const { context, page } = await openWithCopy(openApp)
   await showUnread(page)
   await expect(unreadCount(page)).toBeVisible()
@@ -42,14 +42,23 @@ const closeWithChangesWaiting = async ({ mock, openApp }) => {
   await page.reload()
   await expect(cards(page).first()).toBeVisible()
   const entryId = Number(await cards(page).nth(2).getAttribute("data-entry-id"))
+  const secondId = secondSave
+    ? Number(await cards(page).nth(3).getAttribute("data-entry-id"))
+    : null
   await context.route(`${mock.url}/**`, (route) => route.abort("connectionrefused"))
   await cards(page).nth(2).tap()
   await page.getByTestId("reader-rail").getByRole("button", { name: /^Save/u }).tap()
   await expect(page.locator(".offline-status")).toContainText("1 change to sync")
   await expect.poll(() => heldIn(page, "actions")).toBe(1)
+  if (secondSave) {
+    await page.getByRole("button", { name: "Back to list", exact: true }).tap()
+    await card(page, secondId).tap()
+    await page.getByTestId("reader-rail").getByRole("button", { name: /^Save/u }).tap()
+    await expect.poll(() => heldIn(page, "actions")).toBe(2)
+  }
   await page.close()
   await context.unroute(`${mock.url}/**`)
-  return { context, entryId, unread }
+  return { context, entryId, secondId, unread }
 }
 
 // The order in which a page asks the server for things.
@@ -101,11 +110,24 @@ test("OFFLINE-REOPEN-2-420: a server slow to take what waited does not hold the 
   mock,
   openApp,
 }) => {
-  const { context, entryId, unread } = await closeWithChangesWaiting({ mock, openApp })
+  const { context, entryId, secondId, unread } = await closeWithChangesWaiting({
+    mock,
+    openApp,
+    secondSave: true,
+  })
   const { promise: held, resolve: release } = Promise.withResolvers()
   await context.route(`${mock.url}/v1/entries`, async (route) => {
     if (route.request().method() === "PUT") {
       await held
+      const { entry_ids: ids, starred } = route.request().postDataJSON()
+      if (starred && ids.includes(secondId)) {
+        await route.fulfill({
+          status: 400,
+          headers: { "access-control-allow-origin": "*" },
+          json: { error_message: "Save refused" },
+        })
+        return
+      }
     }
     await route.continue()
   })
@@ -113,12 +135,22 @@ test("OFFLINE-REOPEN-2-420: a server slow to take what waited does not hold the 
   await page.goto("/all")
   await expect(cards(page).first()).toBeVisible({ timeout: 10_000 })
   await expectReadAndSaved(page, entryId, { timeout: 1 })
-  await expect(page.locator(".offline-status")).toContainText("1 change to sync")
+  const secondShell = page.locator(".article-entry-card-shell", { has: card(page, secondId) })
+  await expect(secondShell.locator(".icon-starred")).toBeVisible()
+  await expect(page.locator(".offline-status")).toContainText("2 changes to sync")
+  await card(page, secondId).tap()
+  const rail = page.getByTestId("reader-rail")
+  await expect(rail.getByRole("button", { name: "Remove from Saved", exact: true })).toBeVisible()
   release()
   await expect(page.locator(".offline-status")).toHaveCount(0)
+  await expect(rail.getByRole("button", { name: "Save", exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Back to list", exact: true }).tap()
   await expectReadAndSaved(page, entryId)
+  await expect(card(page, secondId)).toHaveClass(/\bread\b/u)
+  await expect(secondShell.locator(".icon-starred")).toHaveCount(0)
+  await expect.poll(() => heldIn(page, "actions")).toBe(0)
   await showUnread(page)
-  await expect(unreadCount(page)).toHaveText(`${unread - 1} unread`)
+  await expect(unreadCount(page)).toHaveText(`${unread - 2} unread`)
 })
 
 test("OFFLINE-REOPEN-3-420: a change nothing announced shows once it is sent", async ({

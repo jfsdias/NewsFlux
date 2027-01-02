@@ -37,7 +37,7 @@ const runtime = {
   result: undefined,
   queued: true,
   retired: { retired: false, answered: false },
-  replayed: { sent: 1, conflicts: 0, answered: true },
+  replayed: { sent: 1, conflicts: 0, refused: 0, answered: true },
   replayDelay: null,
   syncResult: { status: "synced", entryCount: 3 },
   syncError: null,
@@ -151,7 +151,7 @@ beforeEach(() => {
   runtime.result = undefined
   runtime.queued = true
   runtime.retired = { retired: false, answered: false }
-  runtime.replayed = { sent: 1, conflicts: 0, answered: true }
+  runtime.replayed = { sent: 1, conflicts: 0, refused: 0, answered: true }
   runtime.replayDelay = null
   runtime.serverVersion = "2.3.2"
   signOfLife = async () => ({ status: "supported" })
@@ -627,14 +627,14 @@ test(
 
       // Still no server: the change waits and the screen stays as it is.
       signOfLife = noSign
-      runtime.replayed = { sent: 0, conflicts: 0, stopped: true, answered: false }
+      runtime.replayed = { sent: 0, conflicts: 0, refused: 0, stopped: true, answered: false }
       windowEvents.dispatchEvent(new Event("online"))
       await new Promise((resolve) => setTimeout(resolve, 20))
       assert.equal(refreshes, 0)
       assert.equal(offlineState.get().servedOffline, true)
 
       signOfLife = async () => ({ status: "supported" })
-      runtime.replayed = { sent: 1, conflicts: 0, answered: true }
+      runtime.replayed = { sent: 1, conflicts: 0, refused: 0, answered: true }
       runtime.retired = { retired: true, answered: false }
       windowEvents.dispatchEvent(new Event("online"))
       await refreshed
@@ -761,7 +761,7 @@ test("a change sent after the first lists refreshes the screen, then the copy", 
 })
 
 test("a change that lost to a newer one on the server refreshes the screen too", async () => {
-  runtime.replayed = { sent: 0, conflicts: 1, answered: true }
+  runtime.replayed = { sent: 0, conflicts: 1, refused: 0, answered: true }
   const opened = openReading()
   try {
     await opened.synced
@@ -772,7 +772,7 @@ test("a change that lost to a newer one on the server refreshes the screen too",
 })
 
 test("with nothing waiting, opening the app refreshes only the copy", async () => {
-  runtime.replayed = { sent: 0, conflicts: 0, answered: false }
+  runtime.replayed = { sent: 0, conflicts: 0, refused: 0, answered: false }
   const opened = openReading()
   try {
     await opened.synced
@@ -807,7 +807,7 @@ test("a server slow to take the changes does not hold the opening, and the scree
   release()
   await new Promise((resolve) => setTimeout(resolve, 5))
   runtime.replayDelay = null
-  runtime.replayed = { sent: 0, conflicts: 0, answered: false }
+  runtime.replayed = { sent: 0, conflicts: 0, refused: 0, answered: false }
   const opened = openReading()
   try {
     await opened.synced
@@ -1183,7 +1183,7 @@ test("changes the server does not take now do not keep the copy on the screen", 
     },
   })
   try {
-    runtime.replayed = { sent: 0, conflicts: 0, stopped: true, answered: false }
+    runtime.replayed = { sent: 0, conflicts: 0, refused: 0, stopped: true, answered: false }
     setPendingEntryChanges(new Map([[1, { status: "read" }]]))
     offlineState.set({
       ...offlineState.get(),

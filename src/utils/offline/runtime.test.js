@@ -30,6 +30,8 @@ const { createMemoryStore } = await import(new URL("database.js", import.meta.ur
 const { parseEntryQuery, runEntryQuery } = await import(new URL("entry-query.js", import.meta.url))
 const { createOfflineRuntime } = await import(new URL("runtime.js", import.meta.url))
 
+const { classifyRefusal } = await import(new URL("replay.js", import.meta.url))
+
 const minute = (value) => new Date(Date.UTC(2026, 0, 1, 12, value)).toISOString()
 const feed = { id: 1, title: "Alpha Tech", category: { id: 10, title: "Tech" } }
 
@@ -48,6 +50,7 @@ const makeEntry = (id, overrides = {}) => ({
 })
 
 const networkError = () => Object.assign(new Error("Request failed"), { networkUnavailable: true })
+const requestError = (status) => Object.assign(new Error("Request failed"), { status })
 
 // A small Miniflux stand-in: entry lists are answered with the same query code the offline copy
 // uses, and updates bump `changed_at` like the server does.
@@ -365,7 +368,7 @@ test("changes made offline show at once, adjust counters and are sent on replay"
 
   const result = await runtime.replay()
 
-  assert.deepEqual(result, { sent: 3, conflicts: 0, answered: true })
+  assert.deepEqual(result, { sent: 3, conflicts: 0, refused: 0, answered: true })
   assert.deepEqual(server.puts, [
     { entry_ids: [1, 2], status: "read" },
     { entry_ids: [3], starred: true },
@@ -381,7 +384,7 @@ test("replaying again sends nothing: changes the server already has are settled"
   // Another device marked it read too, after the change made here.
   server.entries.set(1, { ...server.entries.get(1), status: "read", changed_at: minute(90) })
 
-  assert.deepEqual(await runtime.replay(), { sent: 0, conflicts: 0, answered: true })
+  assert.deepEqual(await runtime.replay(), { sent: 0, conflicts: 0, refused: 0, answered: true })
   assert.deepEqual(server.puts, [])
   assert.equal(published.pending.size, 0)
 })
@@ -395,7 +398,7 @@ test("a newer change on the server wins over the change made offline", async () 
 
   const result = await runtime.replay()
 
-  assert.deepEqual(result, { sent: 0, conflicts: 1, answered: true })
+  assert.deepEqual(result, { sent: 0, conflicts: 1, refused: 0, answered: true })
   assert.deepEqual(server.puts, [])
   assert.equal(published.pending.size, 0)
   const stored = await runtime.readEntry(2)
@@ -412,6 +415,7 @@ test("replay stops without a connection and keeps the changes for later", async 
   assert.deepEqual(await runtime.replay(), {
     sent: 0,
     conflicts: 0,
+    refused: 0,
     stopped: true,
     answered: false,
   })
@@ -419,7 +423,7 @@ test("replay stops without a connection and keeps the changes for later", async 
   assert.equal(published.pending.size, 1)
 
   server.fail = null
-  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, refused: 0, answered: true })
   assert.equal(published.pending.size, 0)
 })
 
@@ -431,7 +435,236 @@ test("a change the server refuses is dropped instead of retried forever", async 
     throw Object.assign(new Error("Request failed"), { status: 400 })
   }
 
-  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await runtime.replay(), { sent: 0, conflicts: 0, refused: 1, answered: true })
+  assert.equal(published.pending.size, 0)
+})
+
+test("a refused batch sends each story and reverts only the one refused", async () => {
+  const { runtime, server, published } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1, 2, 3], { status: "read" })
+  const { put } = server
+  const attempts = []
+  server.put = async (requestPath, body) => {
+    attempts.push(body.entry_ids)
+    if (body.entry_ids.includes(2)) {
+      throw requestError(400)
+    }
+    return put(requestPath, body)
+  }
+
+  const result = await runtime.replay()
+  assert.deepEqual(attempts, [[1, 2, 3], [1], [2], [3]])
+  assert.deepEqual(result, { sent: 2, conflicts: 0, refused: 1, answered: true })
+  assert.equal(published.pending.size, 0)
+  assert.deepEqual(await readCopy(runtime, 2), { starred: false, status: "unread", unread: 1 })
+  assert.equal(server.entries.get(1).status, "read")
+  assert.equal(server.entries.get(3).status, "read")
+})
+
+for (const status of [401, 403, 404, 429]) {
+  test(`after a ${status}, a newer choice made elsewhere still wins`, async () => {
+    const { runtime, server } = setup()
+    await runtime.sync()
+    await runtime.enqueueEntryUpdates([1, 2], { status: "read" })
+    const { put } = server
+    server.put = async () => {
+      throw requestError(status)
+    }
+    await runtime.replay()
+
+    // Nothing was taken, so this later time is another device's.
+    server.entries.set(1, { ...server.entries.get(1), changed_at: minute(300) })
+    server.put = put
+    assert.deepEqual(await runtime.replay(), {
+      sent: 1,
+      conflicts: 1,
+      refused: 0,
+      answered: true,
+    })
+    assert.equal(server.entries.get(1).status, "unread")
+    assert.equal(server.entries.get(2).status, "read")
+  })
+}
+
+for (const status of [408, 503]) {
+  test(`after a ${status}, the change may have been taken and is sent again`, async () => {
+    const { runtime, server } = setup()
+    await runtime.sync()
+    await runtime.enqueueEntryUpdates([1], { status: "read" })
+    await runtime.enqueueEntryUpdates([1], { starred: true })
+    const { put } = server
+    server.put = async (requestPath, body) => {
+      await put(requestPath, body)
+      throw requestError(status)
+    }
+    await runtime.replay()
+
+    server.put = put
+    assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, refused: 0, answered: true })
+    assert.equal(server.entries.get(1).starred, true)
+  })
+}
+
+for (const status of [403, 404, 408]) {
+  test(`a ${status} from replay leaves the entire batch waiting`, async () => {
+    const { runtime, server, published } = setup()
+    await runtime.sync()
+    await runtime.enqueueEntryUpdates([1, 2, 3], { status: "read" })
+    server.put = async () => {
+      throw requestError(status)
+    }
+
+    const result = await runtime.replay()
+    assert.equal(result.stopped, true)
+    assert.equal(result.sent, 0)
+    assert.equal(result.refused, 0)
+    assert.equal(result.answered, false)
+    assert.equal(published.pending.size, 3)
+  })
+}
+
+test("a transient error midway through a split keeps the rest for the next run", async () => {
+  const { runtime, server, published } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1, 2, 3], { status: "read" })
+  const { put } = server
+  const attempts = []
+  server.put = async (requestPath, body) => {
+    attempts.push(body.entry_ids)
+    if (body.entry_ids.length > 1 || body.entry_ids[0] === 2) {
+      const status = body.entry_ids.length > 1 ? 400 : 503
+      throw requestError(status)
+    }
+    return put(requestPath, body)
+  }
+
+  const result = await runtime.replay()
+  assert.deepEqual(attempts, [[1, 2, 3], [1], [2]])
+  assert.deepEqual(result, { sent: 1, conflicts: 0, refused: 0, stopped: true, answered: false })
+  assert.deepEqual([...published.pending.keys()], [2, 3])
+
+  // Story 3 was in the refused batch but was never sent on its own. The other device wins.
+  server.entries.set(3, { ...server.entries.get(3), changed_at: minute(300) })
+  server.put = put
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 1, refused: 0, answered: true })
+  assert.equal(server.entries.get(2).status, "read")
+  assert.equal(server.entries.get(3).status, "unread")
+})
+
+const setupLongChangedList = async () => {
+  const entries = [makeEntry(1), makeEntry(502)]
+  const app = setup({ entries })
+  await app.runtime.sync()
+  await app.runtime.enqueueEntryUpdates([1, 502], { status: "read" })
+  // The oldest of the 501 changes, and the last one by ID.
+  app.server.entries.set(502, makeEntry(502, { changed_at: minute(510) }))
+  for (let id = 2; id <= 501; id += 1) {
+    app.server.entries.set(id, makeEntry(id, { changed_at: minute(600) }))
+  }
+  app.server.gets.length = 0
+  return app
+}
+
+test("a newer server choice on the second page wins", async () => {
+  const { runtime, server } = await setupLongChangedList()
+
+  await runtime.replay()
+
+  assert.equal(server.entries.get(502).status, "unread")
+  assert.deepEqual(server.puts, [{ entry_ids: [1], status: "read" }])
+  assert.equal(server.gets.length, 2)
+})
+
+test("a story that changes between two pages is still seen", async () => {
+  const { runtime, server } = await setupLongChangedList()
+  const { get } = server
+  server.get = async (...args) => {
+    const page = await get(...args)
+    // Another device touches it again as the first page leaves: it would move to the top of a list
+    // ordered by time.
+    server.entries.set(502, makeEntry(502, { changed_at: minute(700) }))
+    return page
+  }
+
+  await runtime.replay()
+
+  assert.equal(server.entries.get(502).status, "unread")
+  assert.deepEqual(server.puts, [{ entry_ids: [1], status: "read" }])
+})
+
+test("new stories outside the waiting IDs cost no page", async () => {
+  const { runtime, server } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([2], { status: "read" })
+  server.entries.set(2, makeEntry(2, { changed_at: minute(4) }))
+  for (let id = 4; id <= 504; id += 1) {
+    server.entries.set(id, makeEntry(id))
+  }
+  const { get } = server
+  const pageSizes = []
+  server.get = async (...args) => {
+    const page = await get(...args)
+    pageSizes.push(page.entries.length)
+    return page
+  }
+
+  await runtime.replay()
+
+  assert.deepEqual(pageSizes, [1])
+  assert.deepEqual(server.puts, [])
+})
+
+test("400 falls back only on the first scan page", async () => {
+  const { runtime, server, published } = await setupLongChangedList()
+  const { get } = server
+  server.get = async (requestPath, options) => {
+    if (new URLSearchParams(requestPath.split("?", 2)[1]).get("after_entry_id") !== "0") {
+      throw requestError(400)
+    }
+    return get(requestPath, options)
+  }
+
+  const result = await runtime.replay()
+  assert.equal(result.stopped, true)
+  assert.equal(published.pending.size, 2)
+  assert.deepEqual(server.puts, [])
+
+  server.get = async () => {
+    throw requestError(400)
+  }
+  await runtime.replay()
+  assert.deepEqual(server.puts, [{ entry_ids: [1, 502], status: "read" }])
+})
+
+test("only a refused request body can be split or discarded", () => {
+  for (const status of [400, 413, 422]) {
+    assert.equal(classifyRefusal(status), "refused")
+  }
+  for (const status of [undefined, 401, 403, 404, 405, 408, 409, 425, 429, 500, 503]) {
+    assert.equal(classifyRefusal(status), "stays")
+  }
+})
+
+test("read and saved conflicts on the same story correct both fields in one write", async () => {
+  const { runtime, server, published, store } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read", starred: true })
+  server.entries.set(1, makeEntry(1, { changed_at: minute(90) }))
+  const { write } = store
+  const writes = []
+  store.write = (name, changes) => {
+    if (name === "entries") {
+      writes.push(changes.put.map(({ id }) => id))
+    }
+    return write(name, changes)
+  }
+
+  await runtime.replay()
+
+  assert.deepEqual(await readCopy(runtime), { starred: false, status: "unread", unread: 3 })
+  assert.deepEqual(writes, [[1]])
+  assert.deepEqual(server.puts, [])
   assert.equal(published.pending.size, 0)
 })
 
@@ -443,7 +676,12 @@ test("a new visit sends what an earlier one left waiting, before reading anythin
 
   const next = setup({ imageCache, server, store })
   server.gets.length = 0
-  assert.deepEqual(await next.runtime.replay(), { sent: 2, conflicts: 0, answered: true })
+  assert.deepEqual(await next.runtime.replay(), {
+    sent: 2,
+    conflicts: 0,
+    refused: 0,
+    answered: true,
+  })
   assert.deepEqual(server.puts, [
     { entry_ids: [1], status: "read" },
     { entry_ids: [1], starred: true },
@@ -452,7 +690,12 @@ test("a new visit sends what an earlier one left waiting, before reading anythin
 
   // Nothing waits now: the server is not asked, so nothing is said about it.
   server.gets.length = 0
-  assert.deepEqual(await next.runtime.replay(), { sent: 0, conflicts: 0, answered: false })
+  assert.deepEqual(await next.runtime.replay(), {
+    sent: 0,
+    conflicts: 0,
+    refused: 0,
+    answered: false,
+  })
   assert.deepEqual(server.gets, [])
 })
 
@@ -463,7 +706,12 @@ test("a tab open since before sends what another tab left waiting", async () => 
   const second = setup({ imageCache, server, store })
   await second.runtime.enqueueEntryUpdates([2], { starred: true })
 
-  assert.deepEqual(await first.runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await first.runtime.replay(), {
+    sent: 1,
+    conflicts: 0,
+    refused: 0,
+    answered: true,
+  })
   assert.deepEqual(await store.getAll("actions"), [])
 })
 
@@ -779,7 +1027,7 @@ test("lists requested before a change was queued never replace it", async () => 
   assert.equal(await soon(runtime.enqueueEntryUpdates([1], { status: "read" })), true)
   lists.release()
   // Sent before the old lists are looked at: nothing waits any more, and they are still old.
-  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, refused: 0, answered: true })
   assert.deepEqual(await syncing, { status: "skipped" })
   const { status } = await runtime.readEntry(1)
   assert.equal(status, "read")
@@ -820,12 +1068,22 @@ test("a story read with the server there, then saved without it, is saved", asyn
   await changeOnline(app, [1], { status: "read" })
   await app.runtime.enqueueEntryUpdates([1], { starred: true })
 
-  assert.deepEqual(await app.runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await app.runtime.replay(), {
+    sent: 1,
+    conflicts: 0,
+    refused: 0,
+    answered: true,
+  })
   assert.deepEqual(app.server.puts, [{ entry_ids: [1], starred: true }])
 
   // Once more, after what was sent from the device.
   await app.runtime.enqueueEntryUpdates([1], { status: "unread" })
-  assert.deepEqual(await app.runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await app.runtime.replay(), {
+    sent: 1,
+    conflicts: 0,
+    refused: 0,
+    answered: true,
+  })
   assert.equal(app.server.entries.get(1).status, "unread")
 })
 
@@ -846,7 +1104,7 @@ test("changes left half way by the connection are all sent afterwards", async ()
   assert.equal(server.entries.get(1).status, "read")
 
   server.put = put
-  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, refused: 0, answered: true })
   assert.equal(server.entries.get(1).starred, true)
 })
 
@@ -857,7 +1115,7 @@ test("a change the server took without answering does not cost the next one", as
   await runtime.enqueueEntryUpdates([1], { status: "read" }, { mayBeTaken: true })
   await runtime.enqueueEntryUpdates([1], { starred: true })
 
-  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, refused: 0, answered: true })
   assert.equal(server.entries.get(1).starred, true)
 })
 
@@ -893,10 +1151,16 @@ for (const method of ["get", "put"]) {
       kept.map(({ entryId }) => entryId),
       [1, 2],
     )
-    assert.deepEqual(await replaying, { sent: 0, conflicts: 0, stopped: true, answered: false })
+    assert.deepEqual(await replaying, {
+      sent: 0,
+      conflicts: 0,
+      refused: 0,
+      stopped: true,
+      answered: false,
+    })
     assert.equal(published.pending.size, 2)
 
-    assert.deepEqual(await runtime.replay(), { sent: 2, conflicts: 0, answered: true })
+    assert.deepEqual(await runtime.replay(), { sent: 2, conflicts: 0, refused: 0, answered: true })
     assert.equal(published.pending.size, 0)
   })
 }
@@ -908,10 +1172,16 @@ test("a change goes before a replay that has not asked the server yet", async ()
   server.gets.length = 0
   const replaying = runtime.replay()
   const saving = runtime.enqueueEntryUpdates([2], { status: "read" })
-  assert.deepEqual(await replaying, { sent: 0, conflicts: 0, stopped: true, answered: false })
+  assert.deepEqual(await replaying, {
+    sent: 0,
+    conflicts: 0,
+    refused: 0,
+    stopped: true,
+    answered: false,
+  })
   assert.equal(await saving, true)
   assert.deepEqual(server.gets, [])
-  assert.deepEqual(await runtime.replay(), { sent: 2, conflicts: 0, answered: true })
+  assert.deepEqual(await runtime.replay(), { sent: 2, conflicts: 0, refused: 0, answered: true })
 })
 
 test("a change taken without an answer is undone when the reader goes back", async () => {
@@ -928,7 +1198,7 @@ test("a change taken without an answer is undone when the reader goes back", asy
   assert.equal(published.pending.size, 1)
   const { unreads } = await runtime.readSnapshot("/v1/feeds/counters")
   assert.deepEqual(unreads, { 1: 3 })
-  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, refused: 0, answered: true })
   assert.equal(server.entries.get(1).status, "unread")
 })
 
@@ -986,7 +1256,7 @@ test("changes sent from the device stay counted without a sync after them", asyn
   await runtime.sync()
   await runtime.enqueueEntryUpdates([1, 2], { status: "read" })
   await server.put("/v1/entries", { entry_ids: [2], status: "read" })
-  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, refused: 0, answered: true })
   assert.deepEqual(await readCopy(runtime), { starred: false, status: "read", unread: 1 })
   await runtime.keepTakenChange([1], { status: "unread" })
   assert.deepEqual(await readCopy(runtime), { starred: false, status: "unread", unread: 2 })
@@ -1068,7 +1338,7 @@ test("a star after a sync survives the phone sending its waiting read", async ()
   const before = server.entries.get(1).changed_at
   await phone.send()
   assert.notEqual(server.entries.get(1).changed_at, before)
-  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, refused: 0, answered: true })
   assert.deepEqual(server.puts.at(-1), { entry_ids: [1], starred: true })
 })
 
@@ -1142,7 +1412,13 @@ test("a choice made in a widget follows an older one that is on its way to the s
 
   // It does not wait for that answer, and what may have been taken is sent again as it is now.
   await soon(runtime.keepOutsideChange([1, 3], { status: "unread" }))
-  assert.deepEqual(await replaying, { sent: 0, conflicts: 0, stopped: true, answered: false })
+  assert.deepEqual(await replaying, {
+    sent: 0,
+    conflicts: 0,
+    refused: 0,
+    stopped: true,
+    answered: false,
+  })
   assert.deepEqual(
     [...published.pending],
     [
@@ -1151,7 +1427,7 @@ test("a choice made in a widget follows an older one that is on its way to the s
     ],
   )
   // The server has the second one already.
-  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, refused: 0, answered: true })
   assert.equal(server.entries.get(1).status, "unread")
   assert.equal(server.entries.get(2).status, "read")
 })
@@ -1166,7 +1442,12 @@ test("an answer in one tab leaves a later change of another tab waiting", async 
   await first.runtime.keepTakenChange([1, 2], { status: "read" })
   assert.deepEqual([...first.published.pending], [[1, { status: "unread" }]])
 
-  assert.deepEqual(await second.runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await second.runtime.replay(), {
+    sent: 1,
+    conflicts: 0,
+    refused: 0,
+    answered: true,
+  })
   assert.equal(first.server.entries.get(1).status, "unread")
   assert.equal(first.server.entries.get(2).status, "read")
 
@@ -1174,7 +1455,12 @@ test("an answer in one tab leaves a later change of another tab waiting", async 
   await second.runtime.enqueueEntryUpdates([3], { status: "read" })
   await first.server.put("/v1/entries", { entry_ids: [3], status: "unread" })
   await first.runtime.keepTakenChange([3], { status: "unread" })
-  assert.deepEqual(await second.runtime.replay(), { sent: 0, conflicts: 0, answered: false })
+  assert.deepEqual(await second.runtime.replay(), {
+    sent: 0,
+    conflicts: 0,
+    refused: 0,
+    answered: false,
+  })
   assert.equal(first.server.entries.get(3).status, "unread")
 })
 
@@ -1187,7 +1473,12 @@ test("after a sync, what another device changes since wins again", async () => {
   // The other device had read it and kept it unread.
   app.server.entries.set(1, { ...app.server.entries.get(1), changed_at: minute(300) })
 
-  assert.deepEqual(await app.runtime.replay(), { sent: 0, conflicts: 1, answered: true })
+  assert.deepEqual(await app.runtime.replay(), {
+    sent: 0,
+    conflicts: 1,
+    refused: 0,
+    answered: true,
+  })
 })
 
 test("the copy shows what was done with the server there, counters included", async () => {
@@ -1231,7 +1522,12 @@ test("lists asked for before a change was taken do not undo it in the copy", asy
 
   app.server.get = get
   await app.runtime.enqueueEntryUpdates([1], { starred: true })
-  assert.deepEqual(await app.runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await app.runtime.replay(), {
+    sent: 1,
+    conflicts: 0,
+    refused: 0,
+    answered: true,
+  })
 })
 
 test("a change that was never sent does not count as the app's own", async () => {
@@ -1250,7 +1546,7 @@ test("a change that was never sent does not count as the app's own", async () =>
   // Another device read the second story, and did not save it.
   server.put = put
   server.entries.set(2, { ...server.entries.get(2), status: "read", changed_at: minute(300) })
-  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 1, answered: true })
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 1, refused: 0, answered: true })
   assert.deepEqual(server.puts, [{ entry_ids: [1], status: "read" }])
 })
 
@@ -1275,7 +1571,12 @@ test("a story read here before it joins the copy joins it as read, a failed sync
   assert.deepEqual(counters.unreads, { 1: 3 })
   kept = null
   await app.runtime.enqueueEntryUpdates([9], { starred: true })
-  assert.deepEqual(await app.runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await app.runtime.replay(), {
+    sent: 1,
+    conflicts: 0,
+    refused: 0,
+    answered: true,
+  })
 })
 
 test("what another tab does while changes are being sent stays in the copy", async () => {
@@ -1308,7 +1609,12 @@ test("what one tab does with the server there counts for the other tab", async (
   await changeOnline(second, [1], { status: "read" })
 
   await first.runtime.enqueueEntryUpdates([1], { starred: true })
-  assert.deepEqual(await first.runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await first.runtime.replay(), {
+    sent: 1,
+    conflicts: 0,
+    refused: 0,
+    answered: true,
+  })
   assert.equal(first.server.entries.get(1).starred, true)
 })
 
