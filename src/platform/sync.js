@@ -13,6 +13,7 @@ import { describePlace, placeToResume, resumePlace } from "./last-place"
 import { safeLaunchAction, safeLaunchRoute } from "./launch"
 import applyOutsideChanges from "./outside-changes"
 import { openedSource, quickSources, withOpened } from "./recent-sources"
+import followSession from "./session-share"
 import { patchSnapshot } from "./snapshot"
 import buildSources from "./sources"
 import followPage from "./system-bars"
@@ -44,35 +45,30 @@ import {
 import { settingsState, updateSettings } from "@/store/settingsState"
 import isValidAuth from "@/utils/auth"
 import { subscribeEntryStatusMutationEvents } from "@/utils/entry-status-mutation-events"
+import { isSessionRefused } from "@/utils/session-state"
 import { SUMMARY_ENGINE_DEVICE } from "@/utils/shortcut-summary"
 
 const PATCH_DELAY_MS = 800
 const SOURCES_DELAY_MS = 1500
 const READING_TEXT_DELAY_MS = 800
 
-const syncSession = () => {
-  let sent = ""
-  const send = () => {
-    const auth = authState.get()
-    const readerUrl = readerAddressState.get()
+const syncSession = () =>
+  followSession({
+    authState,
+    readerAddressState,
     // Only an API key is shared with the widgets and the background refresh, never a password.
-    const session =
-      isValidAuth(auth) && auth.token ? { server: auth.server, token: auth.token } : null
-    const key = JSON.stringify([session, readerUrl])
-    if (key === sent) {
-      return
-    }
-    sent = key
-    if (session) {
-      void callNative("setSession", { ...session, readerUrl })
-    } else {
-      rememberSnapshot(null)
-      void callNative("clearSession")
-    }
-  }
-  authState.subscribe(send)
-  readerAddressState.listen(send)
-}
+    read: () => {
+      const auth = authState.get()
+      return isValidAuth(auth) && auth.token ? { server: auth.server, token: auth.token } : null
+    },
+    isRefused: isSessionRefused,
+    send: (method, options) => {
+      if (method === "clearSession") {
+        rememberSnapshot(null)
+      }
+      void callNative(method, options)
+    },
+  })
 
 // The choices of the source widget and shortcuts, sent again only when they change. Another account
 // starts from nothing on the phone's side, so it always gets its own.

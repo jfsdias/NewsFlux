@@ -62,8 +62,7 @@ export const openIndexedDbStore = async (indexedDBImpl = globalThis.indexedDB) =
       }
       await transactionDone(transaction)
     },
-    clear: async () => {
-      const names = Object.keys(OFFLINE_STORES)
+    clear: async (names = Object.keys(OFFLINE_STORES)) => {
       const transaction = database.transaction(names, "readwrite")
       for (const name of names) {
         transaction.objectStore(name).clear()
@@ -91,9 +90,9 @@ export const createMemoryStore = () => {
         store.set(record[OFFLINE_STORES[storeName]], clone(record))
       }
     },
-    clear: async () => {
-      for (const store of stores.values()) {
-        store.clear()
+    clear: async (names = Object.keys(OFFLINE_STORES)) => {
+      for (const name of names) {
+        stores.get(name).clear()
       }
     },
   }

@@ -34,7 +34,7 @@ const moduleMocks = {
     "export const buildHomeEntryRequest = () => ({}); export const buildHomeRecentReadRequest = () => ({}); export const buildPanoramaEntriesRequest = () => ({}); export const buildPanoramaUnreadIdsRequest = () => ({})",
   "@/utils/auth":
     'export default () => true; export const getAuthHeaders = () => ({}); export const getSafeAuthErrorDetails = (error) => ({ message: error?.message ?? String(error ?? "Unknown error"), status: error?.status ?? error?.response?.status })',
-  "@/utils/session": "export const clearSession = () => {}",
+  "@/utils/session": "export const endRefusedSession = () => {}",
 }
 
 registerHooks({

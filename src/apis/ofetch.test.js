@@ -31,7 +31,7 @@ const moduleMocks = {
   "@/store/authState": "export const authState = { get: () => globalThis.__testAuthState }",
   "@/store/dataState":
     "export const getDataSessionRevision = () => globalThis.__testDataSessionRevision",
-  "@/utils/session": "export const clearSession = () => globalThis.__testClearSession()",
+  "@/utils/session": "export const endRefusedSession = () => globalThis.__testClearSession()",
 }
 
 registerHooks({

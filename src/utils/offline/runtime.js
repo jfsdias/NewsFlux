@@ -7,33 +7,23 @@ import {
 } from "./action-queue"
 import { getGloballyHiddenFeedIds, parseEntryQuery, runEntryQuery } from "./entry-query"
 import createImageSync from "./image-sync"
+import { keepOnlyWaiting, takeKept } from "./kept"
 import { toKeptEntry, toKeptSnapshot } from "./private-fields"
 import createReplay from "./replay"
+import { COUNTERS_PATH, isKeepable, OFFLINE_SNAPSHOT_PATHS, requestLists } from "./server-lists"
 import { createTakenChanges, withOwnChange } from "./taken-changes"
 
 import { validateMinifluxEntryList } from "@/utils/miniflux-response-validation"
 import { createOfflineUnavailableError } from "@/utils/safe-request-error"
 
-const COUNTERS_PATH = "/v1/feeds/counters"
-// Small server responses kept so the app can start and show sources offline.
-export const OFFLINE_SNAPSHOT_PATHS = [
-  "/v1/feeds",
-  "/v1/categories",
-  COUNTERS_PATH,
-  "/v1/me",
-  "/v1/integrations/status",
-]
-const MAX_ENTRY_CONTENT_LENGTH = 1024 * 1024
-
-const isKeepable = (entry) => (entry.content?.length ?? 0) <= MAX_ENTRY_CONTENT_LENGTH
-
 // One offline copy per signed-in credential. Every read and write first checks that the copy
 // belongs to the current one, and wipes it when it does not (another account or server).
-export const createOfflineRuntime = ({
+const createOfflineRuntime = ({
   openStore,
   imageCache,
   api,
   getSessionKey,
+  getServer,
   digest,
   getSettings,
   getServerVersion,
@@ -110,12 +100,15 @@ export const createOfflineRuntime = ({
       return account.meta
     }
 
+    const server = getServer()
     const store = await getStore()
     const key = sessionKey ? await digest(sessionKey) : null
     const accountRecord = await store.get("meta", "account")
-    const meta = accountRecord?.value ?? null
-    if (meta && meta.key !== key) {
+    let meta = accountRecord?.value ?? null
+    // Signed out, nothing is read and nothing is erased: signing out does that by itself.
+    if (meta && key && meta.key !== key) {
       await wipe(store)
+      meta = null
     }
 
     if (!key || sessionKey !== getSessionKey()) {
@@ -123,7 +116,8 @@ export const createOfflineRuntime = ({
       return null
     }
 
-    account = { sessionKey, key, meta: meta?.key === key ? meta : null }
+    meta ??= await takeKept(store, { key, server, digest, wipe })
+    account = { sessionKey, key, meta }
     await loadRecords(store)
     publish.setAvailable(Boolean(account.meta?.syncedAt))
     return account.meta
@@ -475,15 +469,6 @@ export const createOfflineRuntime = ({
       return { ...result, answered: hadChanges && !result.stopped }
     })
 
-  const fetchEntries = async (filter, { limit, signal }) => {
-    const showHidden = getSettings().showHiddenFeeds
-    const response = await api.get(
-      `/v1/entries?${filter}&limit=${limit}&globally_visible=${!showHidden}`,
-      { signal },
-    )
-    return validateMinifluxEntryList(response).entries.filter((entry) => isKeepable(entry))
-  }
-
   // Sends what waits. Null when there is no copy to refresh, or while those changes cannot be sent.
   const beginSync = async () => {
     const limit = getSettings().offlineArticleLimit
@@ -509,29 +494,6 @@ export const createOfflineRuntime = ({
       })
     }
     return { isCurrent, limit, sent, signal: listRequests.signal }
-  }
-
-  const requestLists = async ({ limit, sent, signal }) => {
-    // The app has just loaded these on startup; when the replay sent nothing they are still the
-    // server's answer, so they are kept instead of being requested a second time. The counters
-    // also move with what was read here since.
-    const getSnapshot = (path) => {
-      const isCurrent = sent === 0 && !(path === COUNTERS_PATH && takenChanges.hasAny())
-      return (isCurrent ? recentSnapshot(path) : undefined) ?? api.get(path, { signal })
-    }
-    try {
-      const [snapshots, unread, starred] = await Promise.all([
-        Promise.all(OFFLINE_SNAPSHOT_PATHS.map((path) => getSnapshot(path))),
-        fetchEntries("status=unread&order=published_at&direction=desc", { limit, signal }),
-        fetchEntries("starred=true&order=changed_at&direction=desc", { limit, signal }),
-      ])
-      return { snapshots, unread, starred }
-    } catch (error) {
-      if (signal.aborted) {
-        return null
-      }
-      throw error
-    }
   }
 
   const keepLists = async ({ isCurrent, signal }, { snapshots, unread, starred }) => {
@@ -582,7 +544,12 @@ export const createOfflineRuntime = ({
   // outside the lock, so reading and queuing changes never wait for the server's answer.
   const syncEntries = async () => {
     const run = await exclusive(beginSync)
-    const lists = run && (await requestLists(run))
+    const lists =
+      run &&
+      (await requestLists(
+        { api, showHidden: getSettings().showHiddenFeeds, recentSnapshot, takenChanges },
+        run,
+      ))
     return lists && exclusive(() => keepLists(run, lists))
   }
 
@@ -617,6 +584,25 @@ export const createOfflineRuntime = ({
       await wipe(await getStore())
     })
 
+  // The server refused the key: the copy goes, and what waits to be sent stays. True when it did.
+  const keepWaiting = ({ sessionKey, server }) => {
+    const endInterruption = interrupt()
+    listRequests?.abort()
+    return exclusive(async () => {
+      const store = await getStore()
+      generation += 1
+      const key = await digest(sessionKey)
+      const mark = await digest(server)
+      const stayed = await keepOnlyWaiting(store, { key, mark, imageCache })
+      if (stayed) {
+        reset()
+      } else {
+        await wipe(store)
+      }
+      return stayed
+    }).finally(endInterruption)
+  }
+
   // Offline reading was turned off: changes made without a connection are sent first, then the copy
   // goes. `retired` is false when there was no copy, or while those changes still wait for the
   // server; `answered` says that the server was asked and answered.
@@ -624,7 +610,8 @@ export const createOfflineRuntime = ({
     exclusive(async () => {
       const store = await getStore()
       await reactivate()
-      if (!(await isAvailable())) {
+      // Changes kept through a sign-out have no copy yet, and are sent like any other.
+      if (!(await isAvailable()) && records.size === 0) {
         if (account) {
           // An interrupted sync, an interrupted removal or another tab may have left articles or
           // images without the record that makes them a copy.
@@ -680,6 +667,7 @@ export const createOfflineRuntime = ({
     isAvailable: () => exclusive(isAvailable),
     keepOutsideChange,
     keepTakenChange,
+    keepWaiting,
     readEntry,
     readEntryList,
     readSnapshot,
@@ -688,3 +676,5 @@ export const createOfflineRuntime = ({
     sync,
   }
 }
+
+export default createOfflineRuntime

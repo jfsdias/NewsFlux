@@ -1,6 +1,7 @@
 import { cards, entryIds, hitExtent } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 import { EVERY_LIST_TOOL } from "./support/list-tools.js"
+import { heldIn, waitForCopy } from "./support/offline.js"
 
 // Refresh is in More unless the owner chose it for the rail.
 const REFRESH_ON_RAIL = { listTools: EVERY_LIST_TOOL }
@@ -85,8 +86,25 @@ test.describe("F12 Miniflux failures", () => {
     openApp,
     mock,
   }) => {
-    const { page } = await openApp({ path: "/all", settings: REFRESH_ON_RAIL })
+    const { context, page } = await openApp({
+      path: "/all",
+      settings: { ...REFRESH_ON_RAIL, showStatus: "all" },
+      // The offline copy, where a change can wait, is only kept under a service worker.
+      serviceWorkers: "allow",
+    })
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await page.reload()
     await expect(cards(page).first()).toBeVisible()
+    await waitForCopy(page)
+    // A story is opened, and so read, while changes do not get through.
+    const changes = `${mock.url}/v1/entries`
+    await context.route(changes, (route) =>
+      route.request().method() === "PUT" ? route.abort("connectionrefused") : route.fallback(),
+    )
+    const entryId = Number(await cards(page).nth(2).getAttribute("data-entry-id"))
+    await cards(page).nth(2).click()
+    await expect.poll(() => heldIn(page, "actions")).toBe(1)
+    await page.goBack()
     await mock.fault("entries", "401")
 
     await page.getByRole("button", { name: "Refresh" }).first().click()
@@ -94,6 +112,20 @@ test.describe("F12 Miniflux failures", () => {
     await expect(page).toHaveURL(/\/login$/)
     await expect(cards(page)).toHaveCount(0)
     expect(await authToken(page)).toBe("")
+    // The articles are gone; the change that never got through is not.
+    await expect.poll(() => heldIn(page, "entries")).toBe(0)
+    expect(await heldIn(page, "actions")).toBe(1)
+    expect(await mock.readIds()).not.toContain(entryId)
+
+    await context.unroute(changes)
+    await mock.fault("entries", "ok")
+    await page.getByLabel("Server address").fill(mock.url)
+    await page.getByLabel("API token").fill("e2e-token")
+    await page.getByRole("button", { name: "Login", exact: true }).click()
+
+    await expect(cards(page).first()).toBeVisible()
+    await expect.poll(() => mock.readIds()).toContain(entryId)
+    await expect.poll(() => heldIn(page, "actions")).toBe(0)
   })
 
   test("F12-7: duplicated entries in a response do not produce duplicated cards", async ({

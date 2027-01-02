@@ -28,7 +28,7 @@ registerHooks({
 
 const { createMemoryStore } = await import(new URL("database.js", import.meta.url))
 const { parseEntryQuery, runEntryQuery } = await import(new URL("entry-query.js", import.meta.url))
-const { createOfflineRuntime } = await import(new URL("runtime.js", import.meta.url))
+const { default: createOfflineRuntime } = await import(new URL("runtime.js", import.meta.url))
 
 const { classifyRefusal } = await import(new URL("replay.js", import.meta.url))
 
@@ -132,7 +132,7 @@ const setup = ({
   takeArrivals,
 } = {}) => {
   const published = { available: false, pending: new Map(), syncing: false }
-  const session = { key: "https://example.com|token-a" }
+  const session = { key: "https://example.com|token-a", server: "https://example.com" }
   const settings = { offlineArticleLimit: limit, showHiddenFeeds: false }
   const runtime = createOfflineRuntime({
     openStore: async () => store,
@@ -142,6 +142,7 @@ const setup = ({
       put: (requestPath, body, options) => server.put(requestPath, body, options),
     },
     getSessionKey: () => session.key,
+    getServer: () => session.server,
     getWaitingChanges,
     digest: async (value) => `digest:${value}`,
     getSettings: () => settings,
@@ -773,6 +774,104 @@ test("signing out leaves nothing to read", async () => {
 
   assert.equal(await runtime.readEntryList("/v1/entries"), undefined)
   assert.equal(await runtime.getServerVersionForResume(), null)
+})
+
+// A story read without the server, and then the key is refused: the app ends the session.
+const signedOutByServer = async (options) => {
+  const app = setup(options)
+  const { runtime, session } = app
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  const refused = { sessionKey: session.key, server: session.server }
+  session.key = ""
+  session.server = ""
+  return { ...app, isKept: await runtime.keepWaiting(refused) }
+}
+
+const count = async (store, name) => {
+  const records = await store.getAll(name)
+  return records.length
+}
+
+const signIn = (session, { server = "https://example.com", token = "token-b" } = {}) => {
+  session.server = server
+  session.key = `${server}|${token}`
+}
+
+test("a refused key takes the copy and keeps what waits, which the same server gets", async () => {
+  const { runtime, server, session, store, imageCache, published, isKept } =
+    await signedOutByServer()
+
+  assert.equal(isKept, true)
+  assert.deepEqual(await store.getAll("entries"), [])
+  assert.deepEqual(await store.getAll("images"), [])
+  assert.equal(imageCache.stored.size, 0)
+  assert.equal(await count(store, "actions"), 1)
+  assert.equal(published.available, false)
+  assert.equal(published.pending.size, 0)
+  // Signed out, a read finds nothing and erases nothing.
+  assert.equal(await runtime.readEntryList("/v1/entries"), undefined)
+  assert.equal(await count(store, "actions"), 1)
+
+  signIn(session)
+  assert.deepEqual(await runtime.sync(), { status: "synced", entryCount: 2 })
+  assert.deepEqual(server.puts, [{ entry_ids: [1], status: "read" }])
+  assert.equal(server.entries.get(1).status, "read")
+  assert.equal(await count(store, "actions"), 0)
+})
+
+test("what was kept is also what the next opening sends before its first lists", async () => {
+  const { runtime, server, session } = await signedOutByServer()
+
+  signIn(session)
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.equal(server.entries.get(1).status, "read")
+})
+
+test("a sign-in on another server erases what was kept for the first", async () => {
+  const { runtime, server, session, store } = await signedOutByServer()
+
+  signIn(session, { server: "https://example.org" })
+  await runtime.sync()
+  assert.deepEqual(server.puts, [])
+  assert.equal(await count(store, "actions"), 0)
+
+  signIn(session)
+  await runtime.sync()
+  assert.deepEqual(server.puts, [])
+})
+
+test("clearing, as signing out does, erases what was kept", async () => {
+  const { runtime, server, session, store } = await signedOutByServer()
+
+  await runtime.clear()
+  signIn(session)
+  await runtime.sync()
+
+  assert.deepEqual(server.puts, [])
+  assert.equal(await count(store, "actions"), 0)
+})
+
+test("with offline reading off, what was kept is sent before the copy goes", async () => {
+  const { runtime, server, session, settings, store } = await signedOutByServer()
+
+  signIn(session)
+  settings.offlineArticleLimit = 0
+  assert.deepEqual(await runtime.retire(), { retired: true, answered: true })
+  assert.equal(server.entries.get(1).status, "read")
+  assert.equal(await count(store, "meta"), 0)
+})
+
+test("nothing is kept from a copy that belongs to another sign-in", async () => {
+  const { runtime, session, store } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+
+  assert.equal(
+    await runtime.keepWaiting({ sessionKey: "someone-else", server: session.server }),
+    false,
+  )
+  assert.equal(await count(store, "actions"), 0)
 })
 
 test("clearing removes entries, queued changes and images", async () => {
