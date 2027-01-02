@@ -8,6 +8,10 @@ import { saveEnclosureProgression } from "@/apis"
 import { authState } from "@/store/authState"
 import { keepBigPlayClear } from "@/utils/big-play"
 import { importWhileMounted } from "@/utils/near-viewport-activation"
+import {
+  loadOptionalReaderModule,
+  ReaderConnectionRequired,
+} from "@/platform/optional-reader-module"
 
 import "plyr/dist/plyr.css"
 import "./PlyrPlayer.css"
@@ -87,7 +91,10 @@ const getMediaType = (src, sourceType, elementType) => {
 }
 
 const initHls = async (mediaElement, src, onError, isCancelled) => {
-  const hlsModule = await importWhileMounted(() => import("hls.js"), isCancelled)
+  const hlsModule = await importWhileMounted(
+    () => loadOptionalReaderModule("hls", () => import("hls.js")),
+    isCancelled,
+  )
   if (!hlsModule) {
     return null
   }
@@ -175,7 +182,7 @@ const PlyrSession = ({
     const initPlayer = async () => {
       try {
         const plyrModule = await importWhileMounted(
-          () => import("plyr"),
+          () => loadOptionalReaderModule("plyr", () => import("plyr")),
           () => isCancelled,
         )
         if (!plyrModule) {
@@ -242,11 +249,15 @@ const PlyrSession = ({
         }
 
         onPlayerInit(player)
-      } catch {
+      } catch (error) {
         if (isCancelled) {
           return
         }
-        if (playerRef.current || mediaType === MEDIA_TYPES.HLS) {
+        if (
+          error instanceof ReaderConnectionRequired ||
+          playerRef.current ||
+          mediaType === MEDIA_TYPES.HLS
+        ) {
           fail()
         } else {
           // Without Plyr the browser's own controls are still there, and may well play it.

@@ -1,12 +1,15 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+
+import MediaRecovery from "./MediaRecovery"
 
 import ContentErrorBoundary from "@/components/ui/ContentErrorBoundary"
+import useOptionalReaderModule from "@/hooks/useOptionalReaderModule"
 import {
   findNearestScrollableAncestor,
   observeNearViewport,
 } from "@/utils/near-viewport-activation"
 
-const PlyrPlayer = lazy(() => import("./PlyrPlayer"))
+const loadPlayer = () => import("./PlyrPlayer")
 const DEFAULT_VIDEO_ASPECT_RATIO = "2 / 1"
 
 const getIsAudioPlayer = ({ elementType, enclosure, sourceType, src }) => {
@@ -22,6 +25,8 @@ const LazyPlyrPlayer = (props) => {
   const containerRef = useRef(null)
   const activatedRef = useRef(false)
   const [isActivated, setIsActivated] = useState(false)
+  const { module, error, retry } = useOptionalReaderModule("player", loadPlayer, isActivated)
+  const Player = module?.default
   const isAudioPlayer = getIsAudioPlayer(props)
   const playerStyle = { ...props.style, margin: "0 auto" }
   const placeholderStyle = {
@@ -59,12 +64,19 @@ const LazyPlyrPlayer = (props) => {
       className="lazy-plyr-player"
       style={isActivated ? { display: "contents" } : playerStyle}
     >
-      {isActivated ? (
+      {Player ? (
         <ContentErrorBoundary label="media player" originalUrl={props.src} resetKey={props.src}>
-          <Suspense fallback={placeholder}>
-            <PlyrPlayer {...props} />
-          </Suspense>
+          <Player {...props} />
         </ContentErrorBoundary>
+      ) : error ? (
+        <div className="media-recovery-frame" style={placeholderStyle}>
+          <MediaRecovery
+            audio={isAudioPlayer}
+            poster={props.poster}
+            src={props.src ?? ""}
+            onRetry={retry}
+          />
+        </div>
       ) : (
         placeholder
       )}

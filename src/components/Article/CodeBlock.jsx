@@ -2,10 +2,11 @@ import { Button, Message, Select } from "@arco-design/web-react"
 import { IconCode, IconCopy, IconOrderedList } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useState } from "react"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import { polyglotState } from "@/hooks/useLanguage"
+import useOptionalReaderModule from "@/hooks/useOptionalReaderModule"
 import getCodeLineCount, {
   isCodeBlockLarge,
   shouldShowCodeLineNumbers,
@@ -17,9 +18,11 @@ import {
   SUPPORTED_LANGUAGES,
 } from "@/utils/code-languages"
 import scheduleWhenIdle from "@/utils/idle-callback"
+import { ReaderConnectionRequired } from "@/platform/optional-reader-module"
 import "./CodeBlock.css"
 
-const HighlightedCode = lazy(() => import("./HighlightedCode"))
+const loadHighlighting = () => import("./HighlightedCode")
+const loadLanguageDetection = () => import("@/utils/code-language-detection")
 const languageCache = new Map()
 const MAX_CACHED_LANGUAGES = 100
 
@@ -83,16 +86,39 @@ const CodeBlock = ({ children: code, inView = true, languageHint }) => {
   const noticeId = useId()
   const language =
     selectedLanguage === "auto" ? (detectedLanguage ?? "plaintext") : selectedLanguage
-  const isDetectionPending =
-    selectedLanguage === "auto" && canAutoDetect && detectedLanguage === null
+  const shouldDetect =
+    inView &&
+    highlightingEnabled &&
+    selectedLanguage === "auto" &&
+    canAutoDetect &&
+    detectedLanguage === null
+  const {
+    module: detector,
+    error: detectionError,
+    retry: retryDetection,
+  } = useOptionalReaderModule("detect", loadLanguageDetection, shouldDetect, true)
+  const isDetectionPending = shouldDetect && !detectionError
+  const detectionNeedsConnection =
+    shouldDetect && detectionError instanceof ReaderConnectionRequired
   const isUnknownLanguage =
     selectedLanguage === "auto" &&
-    (detectedLanguage === "unknown" || detectedLanguage === "plaintext")
+    (detectedLanguage === "unknown" ||
+      detectedLanguage === "plaintext" ||
+      (shouldDetect && detectionError && !detectionNeedsConnection))
   const canHighlight = selectedLanguage !== "plaintext" && !isUnknownLanguage
   const highlightActive = highlightingEnabled && canHighlight
   const shouldHighlight =
     inView && highlightActive && !isDetectionPending && language !== "plaintext"
-  const isWaiting = inView && highlightActive && (isDetectionPending || !isHighlightReady)
+  const {
+    module: highlighter,
+    error: highlightError,
+    retry: retryHighlight,
+  } = useOptionalReaderModule("highlight", loadHighlighting, shouldHighlight && isHighlightReady)
+  const HighlightedCode = highlighter?.default
+  const needsConnection =
+    detectionNeedsConnection ||
+    (shouldHighlight && highlightError instanceof ReaderConnectionRequired)
+  const isWaiting = isDetectionPending || (shouldHighlight && !HighlightedCode && !highlightError)
   const canShowLineNumbers = shouldShowCodeLineNumbers(code)
   const lineNumberWidth = useMemo(
     () => `${Math.max(2, String(getCodeLineCount(code)).length)}ch`,
@@ -100,56 +126,30 @@ const CodeBlock = ({ children: code, inView = true, languageHint }) => {
   )
 
   useEffect(() => {
-    if (
-      !inView ||
-      !highlightActive ||
-      selectedLanguage !== "auto" ||
-      !canAutoDetect ||
-      detectedLanguage
-    ) {
+    if (!shouldDetect || !detector) {
       return
     }
-
-    let cancelled = false
-    let cancelDetection
-    const cancelImport = scheduleWhenIdle(() => {
-      void import("@/utils/code-language-detection")
-        .then(({ default: detectCodeLanguage }) => {
-          if (cancelled) {
-            return null
-          }
-
-          return (cancelDetection = scheduleWhenIdle(() => {
-            if (cancelled) {
-              return
-            }
-
-            try {
-              const detected = normalizeCodeLanguage(detectCodeLanguage(code)) ?? "unknown"
-              cacheLanguage(code, detected)
-              setDetectedLanguage(detected)
-            } catch (error) {
-              console.error("Failed to detect code language:", error)
-              cacheLanguage(code, "unknown")
-              setDetectedLanguage("unknown")
-            }
-          }))
-        })
-        .catch((error) => {
-          console.error("Failed to load code language detection:", error)
-          if (!cancelled) {
-            cacheLanguage(code, "unknown")
-            setDetectedLanguage("unknown")
-          }
-        })
+    return scheduleWhenIdle(() => {
+      try {
+        const detected = normalizeCodeLanguage(detector.default(code)) ?? "unknown"
+        cacheLanguage(code, detected)
+        setDetectedLanguage(detected)
+      } catch (error) {
+        console.error("Failed to detect code language:", error)
+        cacheLanguage(code, "unknown")
+        setDetectedLanguage("unknown")
+      }
     })
+  }, [code, detector, shouldDetect])
 
-    return () => {
-      cancelled = true
-      cancelImport?.()
-      cancelDetection?.()
+  useEffect(() => {
+    if (!needsConnection) {
+      return
     }
-  }, [canAutoDetect, code, detectedLanguage, highlightActive, inView, selectedLanguage])
+    const retry = detectionNeedsConnection ? retryDetection : retryHighlight
+    globalThis.addEventListener("online", retry)
+    return () => globalThis.removeEventListener("online", retry)
+  }, [detectionNeedsConnection, needsConnection, retryDetection, retryHighlight])
 
   useEffect(() => {
     if (!shouldHighlight || isHighlightReady) {
@@ -171,7 +171,11 @@ const CodeBlock = ({ children: code, inView = true, languageHint }) => {
   const highlightingLabel = polyglot.t(
     highlightActive ? "actions.disable_syntax_highlighting" : "actions.enable_syntax_highlighting",
   )
-  const notice = isUnknownLanguage ? polyglot.t("actions.code_language_unknown") : null
+  const notice = needsConnection
+    ? polyglot.t("actions.code_highlighting_offline")
+    : isUnknownLanguage
+      ? polyglot.t("actions.code_language_unknown")
+      : null
   const plainCode = (
     <PlainCodeBlock
       code={code}
@@ -258,29 +262,22 @@ const CodeBlock = ({ children: code, inView = true, languageHint }) => {
         </div>
       </div>
       {notice && (
-        <p className="code-block-notice" id={noticeId}>
+        <p
+          className="code-block-notice"
+          id={noticeId}
+          role={needsConnection ? "status" : undefined}
+        >
           {notice}
         </p>
       )}
-      {shouldHighlight && isHighlightReady ? (
-        <Suspense
-          fallback={
-            <PlainCodeBlock
-              isWaiting
-              code={code}
-              showLineNumbers={showLineNumbers && canShowLineNumbers}
-              wrapLongLines={wrapLongLines}
-            />
-          }
+      {shouldHighlight && isHighlightReady && HighlightedCode ? (
+        <HighlightedCode
+          language={language}
+          showLineNumbers={showLineNumbers && canShowLineNumbers}
+          wrapLongLines={wrapLongLines}
         >
-          <HighlightedCode
-            language={language}
-            showLineNumbers={showLineNumbers && canShowLineNumbers}
-            wrapLongLines={wrapLongLines}
-          >
-            {code}
-          </HighlightedCode>
-        </Suspense>
+          {code}
+        </HighlightedCode>
       ) : (
         plainCode
       )}
