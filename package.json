@@ -14,6 +14,7 @@
     "dev": "vite",
     "build": "vite build",
     "postbuild": "node scripts/check-build-payloads.js",
+    "build:native": "node src/scripts/version-info.js && vite build --mode native",
     "preanalyze": "node src/scripts/version-info.js",
     "analyze": "vite build --mode analyze",
     "preview": "pnpm run build && vite preview",

@@ -11,7 +11,7 @@ Use Node 24 and pnpm. From the repository root run
 ```sh
 LEFTHOOK=0 pnpm install --frozen-lockfile
 npm ci --prefix native
-npm run build -- --mode native
+npm run build:native
 cd native
 npx cap sync
 ```
