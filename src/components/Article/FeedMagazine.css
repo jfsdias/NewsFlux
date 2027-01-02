@@ -271,15 +271,29 @@
   font-weight: 500;
 }
 
+.feedmag-pair-box {
+  container: feedmag-pair / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .feedmag-pair {
   display: grid;
+  flex: 1 0 auto;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--feedmag-gap);
 }
 
-/* The partner is gone: the other story fills the row. */
+/* The partner is gone, or the pair is narrower than 17rem: each story takes the whole width. */
 .feedmag-pair-alone {
   grid-template-columns: minmax(0, 1fr);
+}
+
+@container feedmag-pair (width < 17rem) {
+  .feedmag-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .feedmag-tile {
@@ -431,7 +445,8 @@
 }
 
 /* Photos take up what is left, so both columns end together. */
-.feedmag-column > :is(.feedmag-pair, .feedmag-cell:has(.feedmag-photo, .feedmag-featured)) {
+.feedmag-column
+  > :is(.feedmag-pair-box, .feedmag-pair, .feedmag-cell:has(.feedmag-photo, .feedmag-featured)) {
   flex: 1 0 auto;
 }
 

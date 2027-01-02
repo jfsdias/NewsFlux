@@ -251,3 +251,12 @@
   background: var(--nf-accent);
   box-shadow: 0 0 0 2px var(--nf-glass-fill-solid);
 }
+
+.compact-nav-items .offline-mark {
+  color: var(--nf-text-primary, var(--color-text-1));
+}
+
+.compact-nav-bar-pill .compact-nav-items:has(> .offline-mark) {
+  gap: 4px;
+  padding-inline-end: 10px;
+}

@@ -29,9 +29,11 @@ import { memo } from "react"
 import ArticleTOCPanel from "./ArticleTOC"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
+import OfflineMark from "@/components/ui/OfflineMark"
 import { openLinkLabel } from "@/platform/runtime"
 import { openHighlightsList } from "@/store/highlightsState"
 import { requestMuteSource } from "@/store/muteState"
+import { OFFLINE_MARK_BARS } from "@/utils/offline-status"
 import { shouldShowTopNavigation } from "@/utils/reader-action-bar"
 
 const ReaderBar = memo(({ endButtons, startButtons }) => (
@@ -203,6 +205,7 @@ const ReaderTopBar = ({
 
   const endButtons = (
     <>
+      <OfflineMark bar={OFFLINE_MARK_BARS.READER_BAR} />
       {fullScreen.isOffered && (
         <CustomTooltip mini content={fullScreen.label}>
           <Button

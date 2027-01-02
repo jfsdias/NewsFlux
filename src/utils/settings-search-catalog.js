@@ -70,6 +70,15 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
     descriptionKey: "settings.notifications_test_description",
     keywords: ["push", "test", "notification", "check"],
   },
+  {
+    id: "logout",
+    tabKey: GENERAL,
+    tabLabelKey: "settings.general",
+    sectionKey: "settings.section_data_maintenance",
+    titleKey: "sidebar.logout",
+    descriptionKey: "settings.logout_description",
+    keywords: ["log out", "sign out", "logout", "sair"],
+  },
 
   // Reading & Gestures: Article list
   {
@@ -748,66 +757,23 @@ const SETTINGS_SEARCH_CATALOG = Object.freeze([
   })),
 
   // Discover
-  {
-    id: "discover-enabled",
+  ...[
+    ["discover-enabled", "enabled", ["headlines", "news", "explore"]],
+    ["discover-regions", "regions", ["brazil", "world", "region"]],
+    ["discover-editions", "editions", ["country", "edition", "world"]],
+    ["discover-topics", "topics", ["chips", "sections", "topics"]],
+    ["discover-auto-refresh", "auto_refresh", ["interval", "reload", "timer"]],
+    ["discover-blocked", "blocked", ["unblock", "blocked sources"]],
+  ].map(([id, key, keywords]) => ({
+    id,
     tabKey: DISCOVER,
     tabLabelKey: "settings.discover",
     sectionKey: "discover.settings_section",
-    titleKey: "discover.enabled_label",
-    descriptionKey: "discover.enabled_description",
+    titleKey: `discover.${key}_label`,
+    descriptionKey: `discover.${key}_description`,
     requiresDiscoverBuild: true,
-    keywords: ["headlines", "news", "explore"],
-  },
-  {
-    id: "discover-regions",
-    tabKey: DISCOVER,
-    tabLabelKey: "settings.discover",
-    sectionKey: "discover.settings_section",
-    titleKey: "discover.regions_label",
-    descriptionKey: "discover.regions_description",
-    requiresDiscoverBuild: true,
-    keywords: ["brazil", "world", "region"],
-  },
-  {
-    id: "discover-editions",
-    tabKey: DISCOVER,
-    tabLabelKey: "settings.discover",
-    sectionKey: "discover.settings_section",
-    titleKey: "discover.editions_label",
-    descriptionKey: "discover.editions_description",
-    requiresDiscoverBuild: true,
-    keywords: ["country", "edition", "world"],
-  },
-  {
-    id: "discover-topics",
-    tabKey: DISCOVER,
-    tabLabelKey: "settings.discover",
-    sectionKey: "discover.settings_section",
-    titleKey: "discover.topics_label",
-    descriptionKey: "discover.topics_description",
-    requiresDiscoverBuild: true,
-    keywords: ["chips", "sections", "topics"],
-  },
-  {
-    id: "discover-auto-refresh",
-    tabKey: DISCOVER,
-    tabLabelKey: "settings.discover",
-    sectionKey: "discover.settings_section",
-    titleKey: "discover.auto_refresh_label",
-    descriptionKey: "discover.auto_refresh_description",
-    requiresDiscoverBuild: true,
-    keywords: ["interval", "reload", "timer"],
-  },
-  {
-    id: "discover-blocked",
-    tabKey: DISCOVER,
-    tabLabelKey: "settings.discover",
-    sectionKey: "discover.settings_section",
-    titleKey: "discover.blocked_label",
-    descriptionKey: "discover.blocked_description",
-    requiresDiscoverBuild: true,
-    keywords: ["unblock", "blocked sources"],
-  },
+    keywords,
+  })),
 ])
 
 export default SETTINGS_SEARCH_CATALOG

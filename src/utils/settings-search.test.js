@@ -221,3 +221,17 @@ test("the split moved each Reading block to its new tab and search still finds i
   // The result path shows the new tab label, so search leads to the new tab.
   assert.equal(find("your-reading", "your reading").tabLabel, "Offline & data")
 })
+
+test("Settings search finds General › Logout under log out, sign out, and sair", () => {
+  for (const query of ["log out", "sign out", "sair"]) {
+    const matches = searchSettingsCatalog({
+      query,
+      polyglot,
+      isBelowMedium: true,
+      discoverBuild: true,
+      aiSummariesAvailable: true,
+    })
+    assert.equal(matches[0]?.id, "logout", `expected logout first for query "${query}"`)
+    assert.equal(matches[0]?.tabKey, "general")
+  }
+})

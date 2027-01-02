@@ -183,3 +183,19 @@
     margin-bottom: 8px;
   }
 }
+
+/* The items make room for the mark, down to what an icon and its word need. */
+@media (min-height: 521px) {
+  .medium-navigation-items:has(> .offline-mark) .medium-navigation-item {
+    flex-shrink: 1;
+    min-height: 56px;
+  }
+}
+
+.medium-navigation-settings:has(+ .offline-mark) {
+  margin-bottom: 0;
+}
+
+.medium-navigation-rail .offline-mark {
+  margin-bottom: 8px;
+}

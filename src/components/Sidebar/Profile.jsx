@@ -1,9 +1,8 @@
-import { Button, Divider, Dropdown, Menu, Modal, Notification, Radio } from "@arco-design/web-react"
+import { Button, Divider, Dropdown, Menu, Radio } from "@arco-design/web-react"
 import {
   IconDesktop,
   IconExclamationCircle,
   IconInfoCircle,
-  IconInfoCircleFill,
   IconLink,
   IconMoonFill,
   IconPoweroff,
@@ -20,9 +19,8 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
 import { authState } from "@/store/authState"
 import { settingsState, updateSettings } from "@/store/settingsState"
-import { confirmDialogProps, destructiveConfirmButtonProps } from "@/utils/confirm-dialog"
 import { PRODUCT_GITHUB_REPO_PATH } from "@/utils/constants"
-import { logoutSession } from "@/utils/session"
+import { confirmLogout } from "@/utils/logout"
 import { preloadSettingsTabs } from "@/utils/settings-loader"
 import { THEME_MODE_OPTIONS } from "@/utils/settings-options"
 import "./Profile.css"
@@ -33,7 +31,7 @@ const THEME_MODE_ICONS = {
   dark: IconMoonFill,
 }
 
-export default function Profile() {
+export default function Profile({ variant = "default" }) {
   const navigate = useNavigate()
   const { server } = useStore(authState)
   const { polyglot } = useStore(polyglotState)
@@ -52,112 +50,116 @@ export default function Profile() {
   }
 
   const handleLogout = () => {
-    Modal.confirm({
-      ...confirmDialogProps,
-      cancelText: polyglot.t("search.cancel"),
-      content: <p>{polyglot.t("sidebar.logout_description")}</p>,
-      icon: <IconInfoCircleFill />,
-      okButtonProps: { ...destructiveConfirmButtonProps, status: "danger" },
-      okText: polyglot.t("sidebar.logout"),
-      title: polyglot.t("sidebar.logout_confirm"),
-      onOk: async () => {
-        await logoutSession()
-        navigate("/login")
-        Notification.success({
-          title: polyglot.t("sidebar.logout_success"),
-        })
-      },
-    })
+    confirmLogout({ navigate, polyglot })
   }
+
+  const trigger =
+    variant === "home" ? (
+      <button
+        aria-expanded={menuVisible}
+        aria-haspopup="menu"
+        aria-label={polyglot.t("home_page.account_settings")}
+        className="home-header-avatar"
+        type="button"
+      >
+        <span>
+          <IconUser aria-hidden="true" />
+        </span>
+      </button>
+    ) : (
+      <Button
+        aria-expanded={menuVisible}
+        aria-haspopup="menu"
+        aria-label={polyglot.t("sidebar.user_menu")}
+        className="sidebar-profile-trigger"
+        icon={<IconUser aria-hidden="true" />}
+        shape="circle"
+        size="small"
+        style={{ marginRight: 8 }}
+      />
+    )
+
+  const dropdown = (
+    <Dropdown
+      popupVisible={menuVisible}
+      position="br"
+      trigger="click"
+      droplist={
+        <Menu className="mobile-action-menu">
+          <Radio.Group
+            className="profile-theme-options"
+            name="theme"
+            size="small"
+            type="button"
+            value={themeMode}
+            onChange={(value) => updateSettings({ themeMode: value })}
+          >
+            {THEME_MODE_OPTIONS.map(({ labelKey, value }) => {
+              const ThemeIcon = THEME_MODE_ICONS[value]
+
+              return (
+                <Radio key={value} value={value}>
+                  <ThemeIcon aria-hidden="true" />
+                  <span className="visually-hidden">{polyglot.t(labelKey)}</span>
+                </Radio>
+              )
+            })}
+          </Radio.Group>
+          <Divider style={{ margin: "4px 0" }} />
+          <Menu.Item
+            key="settings"
+            aria-haspopup="dialog"
+            onClick={() => setSettingsModalVisible(true)}
+          >
+            <IconSettings aria-hidden="true" className="icon-right" />
+            {polyglot.t("sidebar.settings")}
+          </Menu.Item>
+          <Menu.Item
+            key="miniflux-settings"
+            onClick={() => window.open(`${server}/settings`, "_blank", "noopener,noreferrer")}
+          >
+            <IconLink aria-hidden="true" className="icon-right" />
+            {polyglot.t("sidebar.miniflux_settings")}
+          </Menu.Item>
+          <Menu.Item
+            key="report-issue"
+            onClick={() =>
+              window.open(
+                `https://github.com/${PRODUCT_GITHUB_REPO_PATH}/issues/new/choose`,
+                "_blank",
+                "noopener,noreferrer",
+              )
+            }
+          >
+            <IconExclamationCircle aria-hidden="true" className="icon-right" />
+            {polyglot.t("sidebar.report_issue")}
+          </Menu.Item>
+          <Menu.Item key="about" aria-haspopup="dialog" onClick={() => setAboutModalVisible(true)}>
+            <IconInfoCircle aria-hidden="true" className="icon-right" />
+            {polyglot.t("sidebar.about")}
+          </Menu.Item>
+          <Divider style={{ margin: "4px 0" }} />
+          <Menu.Item key="logout" onClick={handleLogout}>
+            <IconPoweroff aria-hidden="true" className="icon-right" />
+            {polyglot.t("sidebar.logout")}
+          </Menu.Item>
+        </Menu>
+      }
+      onVisibleChange={handleMenuVisibleChange}
+    >
+      {trigger}
+    </Dropdown>
+  )
 
   return (
     <>
-      <div className="user-profile-container">
-        <div>
-          <Dropdown
-            popupVisible={menuVisible}
-            position="br"
-            trigger="click"
-            droplist={
-              <Menu className="mobile-action-menu">
-                <Radio.Group
-                  className="profile-theme-options"
-                  name="theme"
-                  size="small"
-                  type="button"
-                  value={themeMode}
-                  onChange={(value) => updateSettings({ themeMode: value })}
-                >
-                  {THEME_MODE_OPTIONS.map(({ labelKey, value }) => {
-                    const ThemeIcon = THEME_MODE_ICONS[value]
-
-                    return (
-                      <Radio key={value} value={value}>
-                        <ThemeIcon aria-hidden="true" />
-                        <span className="visually-hidden">{polyglot.t(labelKey)}</span>
-                      </Radio>
-                    )
-                  })}
-                </Radio.Group>
-                <Divider style={{ margin: "4px 0" }} />
-                <Menu.Item
-                  key="settings"
-                  aria-haspopup="dialog"
-                  onClick={() => setSettingsModalVisible(true)}
-                >
-                  <IconSettings aria-hidden="true" className="icon-right" />
-                  {polyglot.t("sidebar.settings")}
-                </Menu.Item>
-                <Menu.Item
-                  key="miniflux-settings"
-                  onClick={() => window.open(`${server}/settings`, "_blank", "noopener,noreferrer")}
-                >
-                  <IconLink aria-hidden="true" className="icon-right" />
-                  {polyglot.t("sidebar.miniflux_settings")}
-                </Menu.Item>
-                <Menu.Item
-                  key="report-issue"
-                  onClick={() =>
-                    window.open(
-                      `https://github.com/${PRODUCT_GITHUB_REPO_PATH}/issues/new/choose`,
-                      "_blank",
-                      "noopener,noreferrer",
-                    )
-                  }
-                >
-                  <IconExclamationCircle aria-hidden="true" className="icon-right" />
-                  {polyglot.t("sidebar.report_issue")}
-                </Menu.Item>
-                <Menu.Item
-                  key="about"
-                  aria-haspopup="dialog"
-                  onClick={() => setAboutModalVisible(true)}
-                >
-                  <IconInfoCircle aria-hidden="true" className="icon-right" />
-                  {polyglot.t("sidebar.about")}
-                </Menu.Item>
-                <Divider style={{ margin: "4px 0" }} />
-                <Menu.Item key="logout" onClick={handleLogout}>
-                  <IconPoweroff aria-hidden="true" className="icon-right" />
-                  {polyglot.t("sidebar.logout")}
-                </Menu.Item>
-              </Menu>
-            }
-            onVisibleChange={handleMenuVisibleChange}
-          >
-            <Button
-              aria-expanded={menuVisible}
-              aria-haspopup="menu"
-              aria-label={polyglot.t("sidebar.user_menu")}
-              className="sidebar-profile-trigger"
-              icon={<IconUser aria-hidden="true" />}
-              shape="circle"
-              size="small"
-              style={{ marginRight: 8 }}
-            />
-          </Dropdown>
+      {variant === "home" ? (
+        dropdown
+      ) : (
+        <div className="user-profile-container">
+          <div>{dropdown}</div>
         </div>
-      </div>
+      )}
       <AboutModal visible={aboutModalVisible} onClose={() => setAboutModalVisible(false)} />
     </>
   )

@@ -106,6 +106,60 @@ for (const { width, height, rail } of SIZES) {
           return (await edge(notice, "top")) - (await edge(previous, "bottom"))
         })
         .toBeGreaterThanOrEqual(0)
+
+      if (width === 420 || width === 951) {
+        // After 5 seconds the notice shrinks to a cloud mark on the bar/rail, freeing the end of
+        // the story and hiding whenever the bar/rail hides.
+        const offlineMark = page.locator(".offline-status--mark")
+        await expect(offlineMark).toBeVisible({ timeout: 7000 })
+        await expect(notice.locator("span")).toHaveText("Offline · 1 change to sync")
+        const endReserve = await page
+          .locator(".article-end")
+          .evaluate((node) => Number.parseFloat(getComputedStyle(node, "::after").height) || 0)
+        expect(endReserve).toBe(0)
+
+        const markBox = await box(offlineMark)
+        const hostBox = await box(buttons)
+        expect(markBox.x).toBeGreaterThanOrEqual(hostBox.x - 1)
+        expect(markBox.x + markBox.width).toBeLessThanOrEqual(hostBox.x + hostBox.width + 1)
+        expect(markBox.y).toBeGreaterThanOrEqual(hostBox.y - 1)
+        expect(markBox.y + markBox.height).toBeLessThanOrEqual(hostBox.y + hostBox.height + 1)
+        const barCheck = await buttons.evaluate((railEl, m) => {
+          const items = [...railEl.querySelectorAll("button, .rail-action-word")]
+          const btnSizes = [...railEl.querySelectorAll("button")].map((el) => {
+            const r = el.getBoundingClientRect()
+            return Math.min(r.width, r.height)
+          })
+          return {
+            minButtonSide: Math.min(...btnSizes),
+            overlaps: items.some((el) => {
+              const r = el.getBoundingClientRect()
+              return (
+                Math.min(m.x + m.width, r.right) - Math.max(m.x, r.left) > 1 &&
+                Math.min(m.y + m.height, r.bottom) - Math.max(m.y, r.top) > 1
+              )
+            }),
+          }
+        }, markBox)
+        expect(barCheck.overlaps).toBe(false)
+        expect(barCheck.minButtonSide).toBeGreaterThanOrEqual(43.5)
+
+        // At the end of the story (once focus leaves the rail) the reader chrome hides, and the mark hides with it.
+        await page.evaluate(() => document.activeElement?.blur?.())
+        await expect(buttons).toHaveClass(/reader-rail--hidden/)
+        await expect(offlineMark).toBeHidden()
+
+        // Returning to the app still offline restores the full notice for 5 seconds.
+        await page.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", {
+            value: "visible",
+            configurable: true,
+          })
+          document.dispatchEvent(new Event("visibilitychange"))
+        })
+        await expect(offlineMark).toHaveCount(0)
+        await expect(notice).toBeVisible()
+      }
     })
   })
 }

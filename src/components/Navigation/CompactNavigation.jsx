@@ -11,6 +11,7 @@ import classNames from "classnames"
 import { memo, useCallback, useMemo, useRef } from "react"
 import { useLocation, useNavigate } from "react-router"
 
+import OfflineMark from "@/components/ui/OfflineMark"
 import useBottomBarPill from "@/hooks/useBottomBarPill"
 import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
@@ -25,6 +26,7 @@ import {
   resolveCompactNavVisibleDestinations,
   shouldRenderCompactNavigation,
 } from "@/utils/compact-navigation"
+import { OFFLINE_MARK_BARS } from "@/utils/offline-status"
 import { formatNavigationCountLabel, navigationIndicator } from "@/utils/source-navigation"
 
 import "./CompactNavigation.css"
@@ -223,6 +225,7 @@ const CompactNavigation = () => {
             </button>
           )
         })}
+        <OfflineMark bar={OFFLINE_MARK_BARS.COMPACT_NAV} />
       </div>
     </nav>
   )

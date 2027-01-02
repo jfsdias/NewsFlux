@@ -28,6 +28,7 @@ import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import CountBadge from "@/components/ui/CountBadge"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import OfflineMark from "@/components/ui/OfflineMark"
 import { FullDate } from "@/components/ui/TimeLabel"
 import useAppData from "@/hooks/useAppData"
 import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
@@ -54,6 +55,7 @@ import formatCategoryDisplayName from "@/utils/category-display-name"
 import { PRODUCT_NAME } from "@/utils/constants"
 import hasProviderReportedFeedError from "@/utils/feed-health"
 import { createEntityHomeTarget, isSameHomeTarget } from "@/utils/home-page"
+import { OFFLINE_MARK_BARS } from "@/utils/offline-status"
 import {
   formatNavigationCountLabel,
   getCurrentZeroUnreadSource,
@@ -776,6 +778,7 @@ const Sidebar = () => {
               </span>
             </CustomTooltip>
             <div className="menu-header-actions">
+              <OfflineMark bar={OFFLINE_MARK_BARS.SIDEBAR} />
               <Profile />
             </div>
           </div>
@@ -784,13 +787,7 @@ const Sidebar = () => {
           </Typography.Title>
           <SidebarMenuItems />
           <SavedViewsNav />
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <Typography.Title className="section-title" heading={6} style={{ paddingLeft: "12px" }}>
               <Link
                 className="section-title-link"

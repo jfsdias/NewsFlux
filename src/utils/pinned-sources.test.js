@@ -6,7 +6,9 @@ import {
   includesIgnoreCaseAndAccents,
   isSourcePinned,
   LIST_TITLE_PICKER_SEARCH_THRESHOLD,
+  movePinnedSource,
   normalizeAccentFolded,
+  orderPinnedSourcesAs,
   pinSource,
   resolvePinnedFeeds,
   sanitizePinnedSources,
@@ -125,4 +127,30 @@ test("searchPickerDestinations returns folders first, then sources (pinned first
     result.feeds.map((feed) => feed.id),
     [101, 103, 104],
   )
+})
+
+test("movePinnedSource swaps two neighbours on screen and leaves every other id in its slot", () => {
+  const initial = Object.freeze([30, 999, 10, 888, 20])
+  const movable = [30, 10, 20]
+
+  for (const [feedId, direction] of [
+    [30, -1],
+    [20, 1],
+    [777, 1],
+  ]) {
+    assert.equal(movePinnedSource(initial, feedId, direction, movable), initial)
+  }
+  assert.deepEqual(movePinnedSource(initial, 10, -1, movable), [10, 999, 30, 888, 20])
+  assert.deepEqual(movePinnedSource(initial, 10, 1, movable), [30, 999, 20, 888, 10])
+  // 10 was unpinned with the picker open: 30 goes past it.
+  assert.deepEqual(movePinnedSource(initial, 30, 1, [30, 20]), [20, 999, 10, 888, 30])
+})
+
+test("orderPinnedSourcesAs writes the order on screen and keeps what is not on it", () => {
+  assert.deepEqual(orderPinnedSourcesAs([30, 999, 10, 20], [10, 30, 20]), [10, 999, 30, 20])
+  // Pinned since the picker opened (40), and unpinned in it (10).
+  assert.deepEqual(orderPinnedSourcesAs([30, 20, 40], [20, 10, 30]), [20, 30, 40])
+  // Unpinned and pinned again: last in the setting, still first on screen.
+  assert.deepEqual(orderPinnedSourcesAs([20, 30, 10], [10, 30, 20]), [10, 30, 20])
+  assert.deepEqual(orderPinnedSourcesAs([], [10]), [])
 })

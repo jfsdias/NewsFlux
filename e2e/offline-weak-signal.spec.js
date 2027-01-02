@@ -1,6 +1,7 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
-import { heldIn, openWithCopy } from "./support/offline.js"
+import { heldIn, openWithCopy, waitForCopy } from "./support/offline.js"
+import { tapAtRest } from "./support/touch.js"
 
 /*
  * OFFLINE-WEAK — the phone says it has a network, but nothing answers (a weak signal, a Wi-Fi
@@ -13,7 +14,50 @@ import { heldIn, openWithCopy } from "./support/offline.js"
  */
 
 const notice = (page) => page.locator(".offline-status")
+const mark = (page) => page.locator(".offline-status--mark")
 const card = (page, entryId) => page.locator(`a.article-entry[data-entry-id="${entryId}"]`)
+
+const assertMarkInBar = async (host, markLocator, where) => {
+  await expect(markLocator, `${where}: exactly one mark`).toHaveCount(1)
+  await expect(markLocator, `${where}: mark visible`).toBeVisible()
+  await expect(host, `${where}: host visible`).toBeVisible()
+  const [hostBox, markBox] = await Promise.all([host.boundingBox(), markLocator.boundingBox()])
+  expect(
+    markBox.x,
+    `${where}: mark=${JSON.stringify(markBox)} host=${JSON.stringify(hostBox)}`,
+  ).toBeGreaterThanOrEqual(hostBox.x - 1)
+  expect(markBox.x + markBox.width, `${where}: mark.right <= host.right`).toBeLessThanOrEqual(
+    hostBox.x + hostBox.width + 1,
+  )
+  expect(markBox.y, `${where}: mark.y >= host.y`).toBeGreaterThanOrEqual(hostBox.y - 1)
+  expect(markBox.y + markBox.height, `${where}: mark.bottom <= host.bottom`).toBeLessThanOrEqual(
+    hostBox.y + hostBox.height + 1,
+  )
+  const viewportHeight = await host.evaluate(() => globalThis.innerHeight)
+  expect(markBox.y + markBox.height, `${where}: mark inside viewport`).toBeLessThanOrEqual(
+    viewportHeight + 1,
+  )
+  const layout = await host.evaluate((container, m) => {
+    const items = [...container.querySelectorAll("button, a")]
+    return {
+      minSide: Math.min(
+        ...items.map((el) => {
+          const r = el.getBoundingClientRect()
+          return Math.min(r.width, r.height)
+        }),
+      ),
+      overlaps: items.some((el) => {
+        const r = el.getBoundingClientRect()
+        return (
+          Math.min(m.x + m.width, r.right) - Math.max(m.x, r.left) > 1 &&
+          Math.min(m.y + m.height, r.bottom) - Math.max(m.y, r.top) > 1
+        )
+      }),
+    }
+  }, markBox)
+  expect(layout.overlaps, `${where}: no bar button under mark`).toBe(false)
+  expect(layout.minSide, `${where}: every button >= 44px`).toBeGreaterThanOrEqual(43.5)
+}
 
 // From here on nothing that is asked of the server gets an answer, until `release`.
 const loseSignal = async (context, mock, address = `${mock.url}/**`) => {
@@ -44,9 +88,15 @@ test("OFFLINE-WEAK-1-420: with a network that does not answer, the app opens and
   await page.goto("/all")
   await expect(cards(page).first()).toBeVisible({ timeout: 15_000 })
   await expect(notice(page)).toHaveText("Offline · downloaded stories")
+  // After 5s on the list, the offline notice shrinks onto the phone tab bar without covering text.
+  await expect(mark(page)).toBeVisible({ timeout: 7000 })
+  await assertMarkInBar(page.getByTestId("compact-nav-items"), mark(page), "compact tab bar")
+
+  // When the first change starts to wait, the notice expands back to full for 5 seconds.
   const entryId = Number(await cards(page).nth(2).getAttribute("data-entry-id"))
   await cards(page).nth(2).tap()
   await page.getByTestId("reader-rail").getByRole("button", { name: /^Save/u }).tap()
+  await expect(mark(page)).toHaveCount(0)
   await expect(notice(page)).toContainText("1 change to sync")
   await expect.poll(() => heldIn(page, "actions")).toBe(1)
   await page.close()
@@ -138,4 +188,45 @@ test("OFFLINE-WEAK-4-420: a change does not wait for an earlier one that is stil
   await expect.poll(() => heldIn(reopened, "actions")).toBe(0)
   const { read } = await mock.state()
   expect(read).toEqual(expect.arrayContaining([firstId, secondId]))
+})
+
+const assertMarkInsideRail = (page, where) =>
+  assertMarkInBar(page.getByTestId("medium-navigation-rail"), mark(page), where)
+
+test("OFFLINE-WEAK-5-933: the offline mark is on the navigation rail, and on the bar of an open story", async ({
+  openApp,
+}) => {
+  const { context, page } = await openApp({
+    path: "/all",
+    width: 933,
+    height: 704,
+    touch: true,
+    settings: { immersiveReader: false, showStatus: "all" },
+    serviceWorkers: "allow",
+  })
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.reload()
+  await expect(cards(page).first()).toBeVisible()
+  await waitForCopy(page)
+
+  await context.setOffline(true)
+  await page.reload()
+  await expect(cards(page).first()).toBeVisible()
+  await expect(page.locator(".offline-status--mark")).toBeVisible({ timeout: 7000 })
+
+  await assertMarkInsideRail(page, "on list")
+
+  await page.getByTestId("medium-nav-home").click()
+  await expect(page).toHaveURL(/\/$/)
+  await assertMarkInsideRail(page, "on Home")
+
+  await page.getByTestId("medium-nav-all").click()
+  await expect(page).toHaveURL(/\/all$/)
+  await assertMarkInsideRail(page, "back on list")
+
+  // With a story open, without the immersive reader, it is on the bar above the story.
+  await tapAtRest(page, cards(page).first())
+  const bar = page.locator(".action-buttons")
+  await expect(bar).toBeVisible()
+  await assertMarkInBar(bar, mark(page), "story bar")
 })

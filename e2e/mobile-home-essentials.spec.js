@@ -241,6 +241,60 @@ for (const viewport of [
       }
 
       expect(await hasHorizontalOverflow(page)).toBe(false)
+      if (isPhone && scheme === "dark") {
+        // Home runs to the bottom edge of the window under the glass bar, leaves no empty band when
+        // the bar shrinks to the pill, and keeps the last card's buttons above the bar at the end.
+        const scroller = page.locator(".home-editorial-scroll.adaptive-scroll-area-native")
+        const sBox = await box(scroller)
+        expect(Math.round(sBox.y + sBox.height)).toBe(viewport.height)
+        await page.mouse.move(sBox.x + sBox.width / 2, sBox.y + sBox.height / 2)
+        for (let step = 0; step < 3; step += 1) {
+          await page.mouse.wheel(0, 120)
+          await page.waitForTimeout(60)
+        }
+        const navBar = page.locator('[data-testid="compact-nav-bar"]')
+        await expect(navBar).toHaveAttribute("data-pill", "true")
+        await expect
+          .poll(async () => {
+            await scroller.evaluate((node) => {
+              node.scrollTop = node.scrollHeight
+            })
+            await page.waitForTimeout(100)
+            return scroller.evaluate((node) => ({
+              atEnd: Math.abs(node.scrollTop + node.clientHeight - node.scrollHeight),
+              loading: Boolean(node.querySelector(".load-more-container")),
+            }))
+          })
+          .toMatchObject({ atEnd: 0, loading: false })
+        await page.mouse.wheel(0, 120)
+        await expect(navBar).toHaveAttribute("data-pill", "true")
+        const endMetrics = await page.evaluate(() => {
+          const scrollerEl = document.querySelector(".home-editorial-scroll")
+          const navRect = document
+            .querySelector('[data-testid="compact-nav-bar"]')
+            .getBoundingClientRect()
+          const controls = [
+            ...document.querySelectorAll(
+              ".home-editorial-content a, .home-editorial-content button",
+            ),
+          ]
+          const lastControl = controls.at(-1)?.getBoundingClientRect()
+          return {
+            atEnd: Math.abs(
+              scrollerEl.scrollTop + scrollerEl.clientHeight - scrollerEl.scrollHeight,
+            ),
+            lastBottom: lastControl?.bottom ?? 0,
+            navTop: navRect.top,
+            scrollerBottom: scrollerEl.getBoundingClientRect().bottom,
+          }
+        })
+        expect(endMetrics.atEnd).toBeLessThanOrEqual(2)
+        expect(Math.round(endMetrics.scrollerBottom)).toBe(viewport.height)
+        expect(endMetrics.lastBottom).toBeLessThanOrEqual(endMetrics.navTop)
+        await scroller.evaluate((node) => {
+          node.scrollTop = 0
+        })
+      }
       if (scheme === "dark") {
         await checkLatest({ page, openApp, viewport, scheme })
       }
@@ -351,15 +405,56 @@ test("HOME-ESS-4: 'Show Essentials' is on by default, remembered, and preference
   expect(errors).toEqual([])
 })
 
-test("HOME-ESS-5: the account button opens Settings and Escape returns focus", async ({
+test("HOME-ESS-5: the account button opens the menu and Settings, General, offers Logout", async ({
   openApp,
 }) => {
   const { page } = await openHome(openApp)
   const avatar = page.getByRole("button", { name: "Account and settings" })
   await avatar.click()
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible()
+  const menu = page.getByRole("menu")
+  await expect(menu).toBeVisible()
+  for (const label of ["Settings", "Miniflux settings", "Report an issue", "About", "Logout"]) {
+    await expect(menu.getByRole("menuitem", { name: label, exact: true })).toBeVisible()
+  }
+  await menu.getByRole("menuitem", { name: "Settings", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Settings" })
+  await expect(dialog).toBeVisible()
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeHidden()
+  await expect(dialog).toBeHidden()
+
+  // Reopen via the menu, open General, verify Logout is the last row and searchable.
+  await avatar.click()
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-settings-tab-key="general"]').click()
+  const lastRowTitle = dialog.locator(".setting-row .setting-row-header h6").last()
+  await expect(lastRowTitle).toHaveText("Logout")
+
+  // Escape steps back from General to the settings index before searching or closing.
+  const searchBox = dialog.getByRole("searchbox").first()
+  if (!(await searchBox.isVisible())) {
+    await page.keyboard.press("Escape")
+  }
+  const searchResult = dialog.locator(".settings-compact-search-row", { hasText: "Logout" }).first()
+  for (const query of ["log out", "sign out", "sair"]) {
+    await searchBox.fill(query)
+    await expect(searchResult).toBeVisible()
+  }
+  await searchResult.click()
+  const logoutButton = dialog.getByRole("button", { name: "Logout" })
+  await expect(logoutButton).toBeVisible()
+  await expect(logoutButton).toBeFocused()
+  await logoutButton.click()
+  const confirm = page.getByRole("dialog", { name: "Confirm logout" })
+  await expect(confirm).toBeVisible()
+  await confirm.getByRole("button", { name: "Cancel" }).click()
+  await expect(confirm).toBeHidden()
+  await logoutButton.click()
+  await page
+    .getByRole("dialog", { name: "Confirm logout" })
+    .getByRole("button", { name: "Logout" })
+    .click()
+  await expect(page).toHaveURL(/\/login$/)
 })
 
 test("HOME-ESS-6: loading, error and empty states for Essentials", async ({ openApp, mock }) => {

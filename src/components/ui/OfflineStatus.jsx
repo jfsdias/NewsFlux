@@ -1,42 +1,89 @@
 import { IconCloud, IconSync } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
+import classNames from "classnames"
+import { useEffect, useLayoutEffect, useState } from "react"
 
 import { polyglotState } from "@/hooks/useLanguage"
-import { offlineState } from "@/store/offlineState"
+import { offlineMarkShownState, offlineState } from "@/store/offlineState"
+import {
+  getOfflineNoticeStatus,
+  OFFLINE_NOTICE_FULL_MS,
+  shouldExpandOfflineNotice,
+} from "@/utils/offline-status"
 
 import "./OfflineStatus.css"
 
-const getStatus = ({ available, connecting, unreachable, pendingCount, syncing }) => {
-  if (unreachable && (available || pendingCount > 0)) {
-    return pendingCount > 0
-      ? { key: "offline.status_offline_pending", Icon: IconCloud }
-      : { key: "offline.status_offline", Icon: IconCloud }
-  }
-  if (pendingCount > 0) {
-    return syncing
-      ? { key: "offline.status_syncing", Icon: IconSync }
-      : { key: "offline.status_pending", Icon: IconSync }
-  }
-  if (connecting && !unreachable) {
-    return { key: "offline.status_connecting", Icon: IconSync }
-  }
-  return null
+const ICONS = {
+  cloud: IconCloud,
+  sync: IconSync,
 }
 
 // A quiet, non-interactive notice: reading continues from saved articles, and changes made
-// offline are sent once the server answers again. It also says that a slow server is being waited for
-// while the app opens. A live region without the "status" role, which
-// the app's own notices (and its tests) already use.
+// offline are sent once the server answers again. Offline states show in full for 5 seconds, then
+// hand off the visual cloud mark to whichever bar currently owns the screen while keeping the
+// sentence in the live region.
 const OfflineStatus = () => {
   const { polyglot } = useStore(polyglotState)
   const state = useStore(offlineState)
-  const status = getStatus(state)
+  const status = getOfflineNoticeStatus(state)
+
+  const [isFull, setIsFull] = useState(() => Boolean(status?.shrinkable))
+  const [expansionEpoch, setExpansionEpoch] = useState(0)
+  const [prevStatus, setPrevStatus] = useState(status)
+
+  const statusKind = status?.kind ?? null
+  const prevStatusKind = prevStatus?.kind ?? null
+  if (statusKind !== prevStatusKind) {
+    setPrevStatus(status)
+    if (!status?.shrinkable) {
+      setIsFull(false)
+    } else if (shouldExpandOfflineNotice(prevStatus, status)) {
+      setIsFull(true)
+      setExpansionEpoch((count) => count + 1)
+    }
+  }
+
+  const isShrinkable = Boolean(status?.shrinkable)
+  const isMark = isShrinkable && !isFull
+
+  useEffect(() => {
+    if (!isShrinkable || !isFull) {
+      return
+    }
+    const timer = globalThis.setTimeout(() => setIsFull(false), OFFLINE_NOTICE_FULL_MS)
+    return () => globalThis.clearTimeout(timer)
+  }, [expansionEpoch, isFull, isShrinkable])
+
+  useEffect(() => {
+    if (!isShrinkable) {
+      return
+    }
+    const handleVisibility = () => {
+      const current = statusKind ? { kind: statusKind, shrinkable: isShrinkable } : null
+      if (
+        document.visibilityState === "visible" &&
+        shouldExpandOfflineNotice(current, current, { returnedToScreen: true })
+      ) {
+        setIsFull(true)
+        setExpansionEpoch((count) => count + 1)
+      }
+    }
+    document.addEventListener("visibilitychange", handleVisibility)
+    return () => document.removeEventListener("visibilitychange", handleVisibility)
+  }, [isShrinkable, statusKind])
+
+  useLayoutEffect(() => {
+    offlineMarkShownState.set(isMark)
+    return () => offlineMarkShownState.set(false)
+  }, [isMark])
+
+  const Icon = status ? ICONS[status.icon] : null
 
   return (
     <div aria-live="polite" className="offline-status-region">
       {status && (
-        <p className="offline-status">
-          <status.Icon aria-hidden="true" className="offline-status-icon" />
+        <p className={classNames("offline-status", { "a11y-visually-hidden": isMark })}>
+          {!isMark && Icon && <Icon aria-hidden="true" className="offline-status-icon" />}
           <span>{polyglot.t(status.key, { smart_count: state.pendingCount })}</span>
         </p>
       )}

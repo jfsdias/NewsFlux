@@ -35,8 +35,9 @@
 }
 
 /* The native scroller is a flex child of .home-editorial, beside the header bar: min-height: 0
-   (not 100%) keeps it inside the column, so its bottom edge stops at the column's end — above the
-   floating tab bar — instead of overflowing under it by the header's height. */
+   (not 100%) keeps its bottom edge at the bottom edge of the window, under the floating glass bar
+   on phones (not overflowing past it by the header's height), so stories scroll under the glass and
+   leave no empty band when the bar shrinks to a pill. */
 .home-editorial-scroll.adaptive-scroll-area-native {
   min-width: 0;
   min-height: 0;
@@ -53,6 +54,14 @@
   min-width: 0;
   margin-inline: auto;
   padding: 0 var(--home-gutter) 32px;
+}
+
+.app[data-window-class="COMPACT"] .home-editorial-scroll {
+  scroll-padding-bottom: var(--nf-floating-bar-clearance);
+}
+
+.app[data-window-class="COMPACT"] .home-editorial-content {
+  padding-bottom: calc(var(--nf-floating-bar-clearance) + 16px);
 }
 
 @media (min-width: 600px) {

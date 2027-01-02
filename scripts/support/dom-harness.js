@@ -32,6 +32,17 @@ const plainFocusLock = {
   load: (id) => (id === "\0focus-lock" ? "export default ({ children }) => children" : null),
 }
 
+// The app's version is a file that a build writes: here it is always this one, built before or not.
+const plainVersion = {
+  name: "plain-version",
+  enforce: /** @type {const} */ ("pre"),
+  resolveId: (id) => (id.endsWith("/src/version-info.json") ? "\0version-info" : null),
+  load: (id) =>
+    id === "\0version-info"
+      ? 'export default { gitDate: "", gitFullHash: "unknown", gitHash: "unknown" }'
+      : null,
+}
+
 /** The page's globals, before any module of the app or React reads them. */
 const installWindow = ({ media }) => {
   const window = new Window({ url: "http://localhost/", width: 420, height: 912 })
@@ -83,7 +94,7 @@ export const createDomHarness = async ({ media = {}, mode = "development" } = {}
     logLevel: "error",
     mode,
     optimizeDeps: { entries: [], include: [], noDiscovery: true },
-    plugins: [plainFocusLock, react(), babel({ presets: [shippedCompiler()] })],
+    plugins: [plainFocusLock, plainVersion, react(), babel({ presets: [shippedCompiler()] })],
     resolve: { alias: [{ find: "@", replacement: path.resolve(root, "src") }] },
     root,
     server: { middlewareMode: true, ws: { server: hmrServer } },

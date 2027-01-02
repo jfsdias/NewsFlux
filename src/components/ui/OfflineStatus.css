@@ -28,20 +28,21 @@
   bottom: calc(var(--nf-floating-bar-clearance) + 8px);
 }
 
-/* Medium and expanded windows dock the list footer (8px + 48px + 8px, with the mark-all control). */
-.app:is([data-window-class="MEDIUM"], [data-window-class="EXPANDED"]) .offline-status-region {
+/* Medium and desktop windows dock the list footer (8px + 48px + 8px, with the mark-all control). */
+.app:is([data-window-class="MEDIUM"], [data-window-class="DESKTOP"]) .offline-status-region {
   bottom: calc(env(safe-area-inset-bottom, 0px) + 64px + 12px);
 }
 
-/* While the notice shows, the end of a story keeps its height free, so it covers no button there.
-   The distances are the ones above plus the notice's own 36px. */
-.app:has(.offline-status) .article-end::after {
+/* While the full notice shows, the end of a story keeps its height free, so it covers no button
+   there. Once it shrinks to the bar mark, that height goes. */
+.app:has(.offline-status:not(.a11y-visually-hidden)) .article-end::after {
   display: block;
   height: calc(env(safe-area-inset-bottom, 0px) + 112px);
   content: "";
 }
 
-.app[data-window-class="COMPACT"]:has(.offline-status) .article-end::after {
+.app[data-window-class="COMPACT"]:has(.offline-status:not(.a11y-visually-hidden))
+  .article-end::after {
   height: calc(var(--nf-floating-bar-clearance) + 44px);
 }
 
@@ -77,6 +78,27 @@
   font-size: 16px;
 }
 
+/* 26px circle drawn directly inside whichever bar currently owns the mark. */
+.offline-mark {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+  color: var(--nf-text-secondary, var(--color-text-2));
+  pointer-events: none;
+}
+
+.offline-mark .offline-status-icon {
+  color: inherit;
+  font-size: 16px;
+}
+
 @keyframes offline-status-in {
   from {
     opacity: 0;
@@ -86,5 +108,6 @@
 @media (prefers-reduced-motion: reduce) {
   .offline-status {
     animation: none;
+    transition: none;
   }
 }

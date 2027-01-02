@@ -58,6 +58,29 @@ export const togglePinnedSource = (pinnedSources, feedId) =>
     : pinSource(pinnedSources, feedId)
 
 /**
+ * Moves a pinned feed up (-1) or down (+1) among `movableIds`. Every other id of the list, such as
+ * a hidden source or one just unpinned, keeps its slot.
+ */
+export const movePinnedSource = (list, feedId, direction, movableIds) => {
+  const from = movableIds.indexOf(feedId)
+  const neighbor = from === -1 ? undefined : movableIds[from + direction]
+  if (neighbor === undefined) {
+    return list
+  }
+  return list.map((id) => (id === feedId ? neighbor : id === neighbor ? feedId : id))
+}
+
+/**
+ * The setting in the order the open picker shows. Pins the picker does not show there, hidden or
+ * pinned since it opened, keep their slots.
+ */
+export const orderPinnedSourcesAs = (pinnedSources, shownIds) => {
+  const shown = shownIds.filter((id) => pinnedSources.includes(id))
+  const isShown = new Set(shown)
+  return pinnedSources.map((id) => (isShown.has(id) ? shown.shift() : id))
+}
+
+/**
  * Resolves pinned feed ids against currently visible feeds in pinned order.
  * Missing or hidden ids are skipped when showing and never removed from the setting.
  */

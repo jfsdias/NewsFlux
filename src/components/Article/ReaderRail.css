@@ -464,3 +464,21 @@ body:not([arco-theme="dark"]) .imm-chrome {
     background-color: var(--imm-bar-solid);
   }
 }
+
+/* Mark inherits the bar or rail surface and polarity automatically. */
+.imm-chrome .reader-rail .offline-mark {
+  color: var(--imm-glass-ink);
+}
+
+.reader-rail--hidden:not(:focus-within) .offline-mark {
+  visibility: hidden;
+  transition: visibility 0s linear 160ms;
+}
+
+.imm-chrome:not(.imm-chrome--bar) .reader-rail .offline-mark {
+  border: 1px solid var(--imm-glass-border);
+  background-color: var(--imm-glass-fill);
+  box-shadow: var(--imm-glass-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}

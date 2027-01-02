@@ -145,7 +145,7 @@ const EXCEPTIONS = [
         "login",
         "deep_link_confirm_description deep_link_insecure_description deep_link_refused_title",
       ),
-      ...keys("article_intelligence", "model_limits price_paid"),
+      ...keys("article_intelligence", "model_limits_input model_limits_tokens price_paid"),
     ],
   },
   {

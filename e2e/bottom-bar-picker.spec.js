@@ -85,6 +85,7 @@ const pillState = (page) => page.locator(NAV).evaluate((element) => element.data
 // Opens Settings › Appearance on the phone and returns the picker rows.
 const openBottomBarPicker = async (page) => {
   await page.getByRole("button", { name: "Account and settings" }).click()
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Settings" })
   await expect(dialog).toBeVisible()
   await dialog.locator('[data-settings-tab-key="appearance"]').click()

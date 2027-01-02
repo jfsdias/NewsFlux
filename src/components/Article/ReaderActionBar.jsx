@@ -2,7 +2,9 @@ import classNames from "classnames"
 import { memo } from "react"
 import { createPortal } from "react-dom"
 
+import OfflineMark from "@/components/ui/OfflineMark"
 import { useReaderThemeAttribute } from "@/hooks/useReaderSurface"
+import { OFFLINE_MARK_BARS } from "@/utils/offline-status"
 
 import "./ReaderActionBar.css"
 
@@ -61,6 +63,7 @@ const ReaderActionBar = ({ isVisible, items, label, visibilityState }) => {
             </button>
           ),
         )}
+        <OfflineMark bar={OFFLINE_MARK_BARS.READER_BAR} />
       </div>
     </nav>,
     document.body,

@@ -1,4 +1,4 @@
-import { map } from "nanostores"
+import { atom, map } from "nanostores"
 
 // Transient view of offline reading for this page. The saved articles themselves live in
 // IndexedDB and are only read by the lazily loaded offline runtime (src/utils/offline/runtime.js).
@@ -17,6 +17,10 @@ const createDefaultValue = () => ({
 })
 
 export const offlineState = map(createDefaultValue())
+
+// True while OfflineStatus has shrunk to its cloud-only mark on the window's bar, so reader bars
+// and rails reserve space for it without overlapping their buttons.
+export const offlineMarkShownState = atom(false)
 
 // Pending changes by entry ID ({ status?, starred? }), mirrored here so that a server response that
 // arrives before the queue is replayed does not briefly undo what the reader already did.
