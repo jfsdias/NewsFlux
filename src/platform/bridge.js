@@ -12,15 +12,47 @@ export const connectBridge = (next) => {
 
 export const nativeBridge = () => plugin
 
+const safeCodes = new Set([
+  "BACKGROUND",
+  "BUSY",
+  "CANCELLED",
+  "INVALID_ARGUMENT",
+  "LANGUAGE",
+  "LIMIT",
+  "SAME_LANGUAGE",
+  "UNAVAILABLE",
+  "UNIMPLEMENTED",
+  "UNSUPPORTED_LANGUAGE",
+])
+
+const keepFailure = async (phone, method, error) => {
+  try {
+    const code = error?.code
+    const status = typeof code === "string" || typeof code === "number" ? String(code) : ""
+    const safe = safeCodes.has(code) || /^[45][0-9]{2}$/.test(status) ? String(code) : "FAILED"
+    await phone.recordBridgeFailure({ method, code: safe })
+  } catch {
+    // The record may be unavailable too. Never route its own failure through callNative.
+  }
+}
+
 // Fire and forget: a missing or failing native feature never breaks the reader.
 export const callNative = (method, options) => {
-  if (!plugin) {
+  const phone = plugin
+  if (!phone) {
     return Promise.resolve(null)
   }
+  const failed = (error) => {
+    void keepFailure(phone, method, error)
+    return null
+  }
   try {
-    return Promise.resolve(plugin[method](options)).catch(() => null)
-  } catch {
-    return Promise.resolve(null)
+    if (typeof phone[method] !== "function") {
+      return Promise.resolve(failed({ code: "UNIMPLEMENTED" }))
+    }
+    return Promise.resolve(phone[method](options)).catch(failed)
+  } catch (error) {
+    return Promise.resolve(failed(error))
   }
 }
 

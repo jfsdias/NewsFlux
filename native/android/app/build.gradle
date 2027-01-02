@@ -22,11 +22,11 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 // Release signing is read from an untracked keystore.properties next to this
-// project's root. Without it the release APK is signed with the debug key so
-// that it stays installable.
+// project's root. Debug signing for release is an explicit local opt-in.
 def keystorePropertiesFile = rootProject.file('keystore.properties')
 def keystoreProperties = new Properties()
-def hasKeystoreProperties = keystorePropertiesFile.exists()
+def hasKeystoreProperties = keystorePropertiesFile.isFile()
+def useDebugKeyForRelease = !hasKeystoreProperties && providers.gradleProperty('allowDebugSigning').isPresent()
 if (hasKeystoreProperties) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
@@ -60,17 +60,14 @@ android {
                 storePassword keystoreProperties['storePassword']
                 keyAlias keystoreProperties['keyAlias']
                 keyPassword keystoreProperties['keyPassword']
-            } else {
-                // Debug key fallback: still installable, never committed.
-                storeFile file("${System.getProperty('user.home')}/.android/debug.keystore")
-                storePassword 'android'
-                keyAlias 'androiddebugkey'
-                keyPassword 'android'
+            } else if (useDebugKeyForRelease) {
+                initWith signingConfigs.debug
             }
         }
     }
     buildTypes {
         release {
+            if (useDebugKeyForRelease) versionNameSuffix '-debugkey'
             signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -82,6 +79,15 @@ android {
     kotlin {
         compilerOptions {
             jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+        }
+    }
+}
+
+// The task graph also catches qualified and root task names, including dry runs.
+if (!hasKeystoreProperties && !useDebugKeyForRelease) {
+    gradle.taskGraph.whenReady { graph ->
+        if (graph.hasTask(':app:assembleRelease') || graph.hasTask(':app:bundleRelease')) {
+            throw new GradleException('Release signing requires native/android/keystore.properties. Pass -PallowDebugSigning only for a debug-key release.')
         }
     }
 }

@@ -27,12 +27,15 @@ enum SourceStories {
                 SourceAnswer(source: source, fetched: now, total: answer.total, stories: answer.stories),
                 waiting: waiting, since: kept)
         } catch ServerError.rejected {
+            TroubleRecord.note(.widget, "REJECTED")
             guard account() == session else { return nil }
             return store.keep(SourceAnswer(source: source, fetched: now, total: 0, gone: true, stories: []), waiting: [])
         } catch ServerError.refused {
+            TroubleRecord.note(.widget, "REFUSED")
             if account() == session { store.update(.status, SharedStore.Status()) { $0.refused = true } }
             return kept
         } catch {
+            TroubleRecord.failure(.widget, error)
             return kept
         }
     }

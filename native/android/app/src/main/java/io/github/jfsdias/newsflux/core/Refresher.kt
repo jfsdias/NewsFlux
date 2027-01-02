@@ -17,7 +17,19 @@ class Refresher(
     limitMs: Long = LIMIT_MS,
 ) {
 
-    constructor(context: Context) : this(Store.of(context), Credentials(context)::load)
+    constructor(context: Context) : this(Store.of(context), Credentials(context)::load) {
+        recordContext = context.applicationContext
+    }
+
+    private var recordContext: Context? = null
+
+    private fun note(area: TroubleRecord.Area, code: String, sent: Int? = null, kept: Int? = null) {
+        recordContext?.let { TroubleRecord.note(it, area, code, sent, kept) }
+    }
+
+    private fun failure(area: TroubleRecord.Area, error: Exception) {
+        recordContext?.let { TroubleRecord.failure(it, area, error) }
+    }
 
     private val deadline = System.nanoTime() + limitMs * 1_000_000
 
@@ -35,12 +47,18 @@ class Refresher(
     private enum class Sent { ALL, SOME_WAIT, OUT_OF_TIME, STOPPED }
 
     /** Sends the queued changes. False while any of them still has to be tried again. */
-    fun flushQueue(): Boolean = send() == Sent.ALL
+    fun flushQueue(): Boolean {
+        note(TroubleRecord.Area.queue, "CHANGE_WORK")
+        var sent = 0
+        val result = send { sent++ }
+        note(TroubleRecord.Area.queue, result.name, sent = sent, kept = store.getQueue().toList().size)
+        return result == Sent.ALL
+    }
 
     /** One at a time: an older value may not reach the server after a newer one. */
-    private fun send(): Sent = synchronized(SENDING) { sendQueue() }
+    private fun send(sent: () -> Unit): Sent = synchronized(SENDING) { sendQueue(sent) }
 
-    private fun sendQueue(): Sent {
+    private fun sendQueue(sent: () -> Unit): Sent {
         val session = account() ?: return Sent.STOPPED
         if (store.isAuthInvalid()) return Sent.STOPPED
         val tried = HashSet<Change>()
@@ -55,12 +73,18 @@ class Refresher(
             val (field, value) = if (change.read != null) "status" to (if (change.read) "read" else "unread") else "starred" to (change.starred == true)
             val status = try {
                 client.putEntries(session.server, session.token, listOf(change.id), field, value, minOf(leftMs(), ONE_CHANGE_MS))
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                failure(TroubleRecord.Area.queue, error)
                 0
             }
+            if (status in 400..599) note(TroubleRecord.Area.queue, status.toString())
             when (status) {
-                // Taken, or never to be taken.
-                in 200..299, 400, 422 -> store.sent(listOf(change))
+                in 200..299 -> {
+                    store.sent(listOf(change))
+                    sent()
+                }
+                // Never to be taken.
+                400, 422 -> store.sent(listOf(change))
                 401, 403 -> {
                     refused(session)
                     return Sent.STOPPED
@@ -78,10 +102,24 @@ class Refresher(
         if (isCurrent(session)) store.setAuthInvalid(true)
     }
 
-    fun refresh(): Outcome {
+    fun refresh(origin: String = "PERIODIC"): Outcome {
+        note(TroubleRecord.Area.refresh, origin)
+        var sent = 0
+        val result = refreshOnce { sent++ }
+        val code = when (result) {
+            Outcome.NoSession -> "NO_SESSION"
+            Outcome.AuthStopped -> "REFUSED"
+            Outcome.Failed -> "FAILED"
+            is Outcome.Ok -> "OK"
+        }
+        note(TroubleRecord.Area.refresh, code, sent = sent, kept = store.getQueue().toList().size)
+        return result
+    }
+
+    private fun refreshOnce(sent: () -> Unit): Outcome {
         val session = account() ?: return Outcome.NoSession
         if (store.isAuthInvalid()) return Outcome.AuthStopped
-        when (send()) {
+        when (send(sent)) {
             Sent.STOPPED -> return if (store.isAuthInvalid()) Outcome.AuthStopped else Outcome.NoSession
             Sent.OUT_OF_TIME -> return Outcome.Failed
             else -> Unit
@@ -90,7 +128,8 @@ class Refresher(
         val before = store.getSnapshot()
         val fetched = try {
             client.fetchUnread(session.server, session.token, maxOf(leftMs(), 1_000))
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            failure(TroubleRecord.Area.refresh, error)
             return Outcome.Failed // any other failure keeps the old snapshot
         } ?: run {
             refused(session)

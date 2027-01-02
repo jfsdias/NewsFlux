@@ -40,6 +40,7 @@ import io.github.jfsdias.newsflux.core.Snapshot
 import io.github.jfsdias.newsflux.core.Source
 import io.github.jfsdias.newsflux.core.SpeechItem
 import io.github.jfsdias.newsflux.core.Store
+import io.github.jfsdias.newsflux.core.TroubleRecord
 import io.github.jfsdias.newsflux.fold.FoldTracker
 import io.github.jfsdias.newsflux.listen.Listen
 import io.github.jfsdias.newsflux.ml.MlKit
@@ -239,6 +240,7 @@ class NewsFluxNative : Plugin() {
     @PluginMethod
     fun clearSession(call: PluginCall) {
         val keepWaiting = call.getBoolean("keepWaiting", false) == true
+        val logout = call.getBoolean("logout", false) == true
         accountQueue.execute {
             val store = store()
             // Signed out by the server, not by the reader: what waits to be sent stays for that server.
@@ -251,6 +253,44 @@ class NewsFluxNative : Plugin() {
             DigestScheduler.cancel(requireContext())
             Shortcuts.refresh(requireContext())
             Widgets.refreshAll(requireContext())
+            if (logout) {
+                TroubleRecord.onDisk(requireContext()) {
+                    it.sessionEnded(logout)
+                    call.resolve()
+                }
+            } else {
+                call.resolve()
+            }
+        }
+    }
+
+    @PluginMethod
+    fun recordBridgeFailure(call: PluginCall) {
+        val method = call.getString("method") ?: return call.resolve()
+        val code = call.getString("code") ?: return call.resolve()
+        val known = method == "setSummaryStyle" || javaClass.methods.any {
+            it.name == method && it.isAnnotationPresent(PluginMethod::class.java)
+        }
+        TroubleRecord.onDisk(requireContext()) { it.bridge(if (known) method else "unknown", code) }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun getTroubleRecord(call: PluginCall) {
+        val context = requireContext()
+        TroubleRecord.onDisk(context) {
+            val version = runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            }.getOrNull().orEmpty()
+            call.resolve(JSObject().put("notes", it.read()).put("appVersion", version)
+                .put("systemVersion", "Android " + Build.VERSION.RELEASE))
+        }
+    }
+
+    @PluginMethod
+    fun eraseTroubleRecord(call: PluginCall) {
+        TroubleRecord.onDisk(requireContext()) {
+            it.erase()
             call.resolve()
         }
     }

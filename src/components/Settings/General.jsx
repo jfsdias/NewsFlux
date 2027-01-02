@@ -13,6 +13,7 @@ import Notifications from "./Notifications"
 import PhoneSettings from "./PhoneSettings"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
+import TroubleRecord from "./TroubleRecord"
 
 import SharedChoicesWarning from "@/components/ui/SharedChoicesWarning"
 import useHomePage from "@/hooks/useHomePage"
@@ -204,6 +205,7 @@ const General = () => {
           </div>
         </SettingItem>
       </SettingSection>
+      {isNative && <TroubleRecord polyglot={polyglot} />}
     </>
   )
 }

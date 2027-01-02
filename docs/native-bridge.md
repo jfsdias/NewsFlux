@@ -138,6 +138,16 @@ type Intelligence = {
 | `takeLaunch`                                | none                                                                   | `{ route, action }` of the shortcut, widget, notification, link or share that opened the app, once; `{ route: "", action: "" }` otherwise.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `foldPosture`                               | none                                                                   | `{ posture: "flat" \| "half-opened" \| "none", axis: "vertical" \| "horizontal" \| "", bounds: { left, top, right, bottom } }` in CSS pixels of the web view.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
+### Private trouble record
+
+| Method              | Input                   | Output                                                                                                                                               |
+| ------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| recordBridgeFailure | method and a fixed code | Records a swallowed phone call. Repeated failures of the same method in one minute increase its count.                                               |
+| getTroubleRecord    | none                    | App and OS version strings, and up to 80 notes in oldest-first order. Each note has epoch milliseconds, area and code, with counts where applicable. |
+| eraseTroubleRecord  | none                    | Removes the notes from the phone.                                                                                                                    |
+
+Both phones keep this file outside backups. It holds fixed labels, status codes, exception types and counts. The iPhone app and its widgets share one file. Settings shares it as plain text only on request. An explicit Logout sends logout: true on clearSession and erases it. A refused key leaves it on the device.
+
 ## Events
 
 | Event                 | Data                                                                                                                                                       |

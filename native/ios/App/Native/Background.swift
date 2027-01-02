@@ -27,7 +27,8 @@ enum Background {
                 processing.earliestBeginDate = Date(timeIntervalSinceNow: 3600)
                 request = processing
             }
-            try? BGTaskScheduler.shared.submit(request)
+            do { try BGTaskScheduler.shared.submit(request) }
+            catch { TroubleRecord.failure(.worker, error) }
         }
     }
 
@@ -36,18 +37,23 @@ enum Background {
 
     static func register() {
         for job in Job.allCases {
-            BGTaskScheduler.shared.register(forTaskWithIdentifier: job.identifier, using: nil) { task in
+            let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: job.identifier, using: nil) { task in
                 job.schedule()
                 let work = Task {
                     let success: Bool
                     switch job {
                     case .refresh: success = await runRefresh()
-                    case .pictures: success = await runPictures()
+                    case .pictures:
+                        TroubleRecord.note(.worker, "PICTURES")
+                        success = await runPictures()
                     }
-                    task.setTaskCompleted(success: success && !Task.isCancelled)
+                    let completed = success && !Task.isCancelled
+                    TroubleRecord.note(.worker, completed ? "OK" : Task.isCancelled ? "CANCELLED" : "FAILED")
+                    task.setTaskCompleted(success: completed)
                 }
                 task.expirationHandler = { work.cancel() }
             }
+            if !registered { TroubleRecord.note(.worker, "REFUSED") }
         }
     }
 
@@ -99,8 +105,8 @@ enum Background {
     }
 
     @discardableResult
-    static func refresh(seconds: TimeInterval) async -> RefreshResult? {
-        guard let result = await Refresher.run(seconds: seconds) else { return nil }
+    static func refresh(seconds: TimeInterval, origin: String = "PERIODIC") async -> RefreshResult? {
+        guard let result = await Refresher.run(seconds: seconds, origin: origin) else { return nil }
         WidgetCenter.shared.reloadAllTimelines()
         await Hub.shared.reflect(result.snapshot)
         await Notifier.announce(result)

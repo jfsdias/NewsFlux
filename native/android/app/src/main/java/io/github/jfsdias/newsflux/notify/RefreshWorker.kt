@@ -2,14 +2,16 @@ package io.github.jfsdias.newsflux.notify
 
 import android.content.Context
 import android.net.ConnectivityManager
+import androidx.work.Operation
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import io.github.jfsdias.newsflux.core.Refresher
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.core.Story
+import io.github.jfsdias.newsflux.core.TroubleRecord
+import io.github.jfsdias.newsflux.core.TroubleRecord.Area.worker
 import io.github.jfsdias.newsflux.widget.Widgets
 import kotlinx.coroutines.withTimeout
-import org.json.JSONObject
 
 /**
  * Background refresh: network connected, about every 30 minutes, the system
@@ -24,7 +26,8 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
         withTimeout(HARD_LIMIT_MS) {
             val context = applicationContext
             val refresher = Refresher(context)
-            val outcome = refresher.refresh()
+            val origin = if (inputData.getBoolean("immediate", false)) "IMMEDIATE" else "PERIODIC"
+            val outcome = refresher.refresh(origin)
             when (outcome) {
                 is Refresher.Outcome.Ok -> {
                     Notifier(context).announce(outcome)
@@ -42,7 +45,8 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
         }
         fresh?.let { keepPictures(it.entries) }
         Result.success()
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        TroubleRecord.failure(applicationContext, worker, error)
         Result.success() // transient; WorkManager retries on its own schedule
     }
 
@@ -74,8 +78,10 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
                 )
                 .addTag(TAG)
                 .build()
-            androidx.work.WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork(UNIQUE, androidx.work.ExistingPeriodicWorkPolicy.UPDATE, req)
+            trackSchedule(context) {
+                androidx.work.WorkManager.getInstance(context)
+                    .enqueueUniquePeriodicWork(UNIQUE, androidx.work.ExistingPeriodicWorkPolicy.UPDATE, req)
+            }
         }
 
         /**
@@ -92,8 +98,10 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
             if (android.os.Build.VERSION.SDK_INT >= 31) {
                 request.setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             }
-            androidx.work.WorkManager.getInstance(context)
-                .enqueueUniqueWork("newsflux_changes", androidx.work.ExistingWorkPolicy.REPLACE, request.build())
+            trackSchedule(context) {
+                androidx.work.WorkManager.getInstance(context)
+                    .enqueueUniqueWork("newsflux_changes", androidx.work.ExistingWorkPolicy.REPLACE, request.build())
+            }
         }
 
         fun enqueueNow(context: Context) {
@@ -104,8 +112,28 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
                         .build(),
                 )
                 .addTag(TAG)
+                .setInputData(androidx.work.workDataOf("immediate" to true))
                 .build()
-            androidx.work.WorkManager.getInstance(context).enqueueUniqueWork("newsflux_refresh_now", androidx.work.ExistingWorkPolicy.REPLACE, req)
+            trackSchedule(context) {
+                androidx.work.WorkManager.getInstance(context)
+                    .enqueueUniqueWork("newsflux_refresh_now", androidx.work.ExistingWorkPolicy.REPLACE, req)
+            }
+        }
+
+        private fun trackSchedule(context: Context, enqueue: () -> Operation) {
+            val result = try {
+                enqueue().result
+            } catch (error: Exception) {
+                TroubleRecord.failure(context, worker, error)
+                throw error
+            }
+            result.addListener({
+                try {
+                    result.get()
+                } catch (error: Exception) {
+                    TroubleRecord.failure(context, worker, error.cause ?: error)
+                }
+            }, Runnable::run)
         }
     }
 }

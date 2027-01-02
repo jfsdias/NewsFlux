@@ -14,6 +14,8 @@ const dom = await createDomHarness({ mode: "native" })
 const { act, createElement, render } = dom
 
 const { default: AiSummariesPage } = await dom.load("/src/components/Settings/AiSummariesPage.jsx")
+const { default: TroubleRecord } = await dom.load("/src/components/Settings/TroubleRecord.jsx")
+const { connectBridge } = await dom.load("/src/platform/bridge.js")
 const { default: PhoneSummarySetup } = await dom.load(
   "/src/components/MorningEdition/PhoneSummarySetup.jsx",
 )
@@ -32,6 +34,7 @@ authState.set({ server: "https://miniflux.example", token: "key", apiKeyId: null
 after(dom.close)
 afterEach(async () => {
   await dom.cleanup()
+  connectBridge(null)
   readerAddressState.set("")
   applyDeviceIntelligence({ reason: "NEEDS_DOWNLOAD" })
 })
@@ -114,4 +117,42 @@ test("both phones know everything the settings let a summary favour", async () =
     assert.ok(swift.includes(`"${focus}"`), focus)
     assert.ok(swift.includes(`"${words}"`), words)
   }
+})
+
+test("the phone record opens newest first and shares only on a tap, then erases", async () => {
+  const { polyglot } = polyglotState.get()
+  const calls = []
+  const record = {
+    appVersion: "1.5.23",
+    systemVersion: "iOS 26.0",
+    notes: [
+      { time: 1_767_320_520_000, area: "widget", code: "REFUSED" },
+      { time: 1_767_320_580_000, area: "queue", code: "OK", sent: 2, kept: 1 },
+    ],
+  }
+  connectBridge({
+    getTroubleRecord: async () => ({ ...record }),
+    share: async ({ text }) => calls.push(text),
+    eraseTroubleRecord: async () => {
+      record.notes = []
+    },
+  })
+  const { container } = await render(createElement(TroubleRecord, { polyglot }))
+  const open = container.querySelector('[aria-expanded="false"]')
+  assert.match(open.textContent, /Trouble record/u)
+  assert.equal(container.querySelector("ol").parentElement.hidden, true)
+  assert.deepEqual(calls, [])
+  await act(async () => open.click())
+  const [latest, first] = container.querySelectorAll("li")
+  assert.match(latest.textContent, /Waiting changes.*2 sent, 1 kept/u)
+  assert.match(first.textContent, /Widget.*refused/u)
+  const button = (label) =>
+    [...container.querySelectorAll("button")].find((node) => node.textContent === label)
+  await act(async () => button("Share").click())
+  assert.equal(calls.length, 1)
+  assert.match(calls[0], /^NewsFlux 1\.5\.23\nSystem iOS 26\.0\n/u)
+  await act(async () => button("Erase").click())
+  assert.match(container.querySelector('[role="status"]').textContent, /Nothing failed lately/u)
+  assert.equal(container.querySelector("ol"), null)
+  assert.equal(calls.length, 1)
 })

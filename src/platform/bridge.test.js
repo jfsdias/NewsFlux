@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import test, { afterEach } from "node:test"
 
-import { connectBridge, shareLink } from "./bridge.js"
+import { callNative, connectBridge, shareLink } from "./bridge.js"
 
 const several = {
   title: "2 stories",
@@ -55,4 +55,30 @@ test("a sheet closed by the reader is no error; one that cannot open is", async 
     throw new DOMException("refused", "NotAllowedError")
   })
   await assert.rejects(shareLink(several), { name: "NotAllowedError" })
+})
+
+test("swallowed native calls keep only safe codes and never wait on the record", async () => {
+  const captured = []
+  connectBridge({
+    getSnapshot: async () => {
+      throw Object.assign(new Error("private detail https://example.invalid"), {
+        code: "UNAVAILABLE",
+      })
+    },
+    getWaitingChanges: () => {
+      throw Object.assign(new Error("private detail"), { code: "https://example.invalid" })
+    },
+    recordBridgeFailure: (note) => {
+      captured.push(note)
+      return new Promise(() => {})
+    },
+  })
+  assert.equal(await callNative("getSnapshot"), null)
+  assert.equal(await callNative("getWaitingChanges"), null)
+  assert.equal(await callNative("getTroubleRecord"), null)
+  assert.deepEqual(captured, [
+    { method: "getSnapshot", code: "UNAVAILABLE" },
+    { method: "getWaitingChanges", code: "FAILED" },
+    { method: "getTroubleRecord", code: "UNIMPLEMENTED" },
+  ])
 })

@@ -1,0 +1,66 @@
+.trouble-record {
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+
+.trouble-record p {
+  margin: 0 0 8px;
+  color: var(--nf-text-secondary);
+}
+
+.trouble-record-toggle,
+.trouble-record-actions button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--nf-text-primary);
+  background: var(--nf-surface-raised);
+  border: 1px solid var(--nf-separator-subtle);
+  border-radius: 8px;
+  font: inherit;
+  text-align: start;
+}
+
+.trouble-record-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trouble-record-toggle span span,
+.trouble-record time {
+  display: block;
+  color: var(--nf-text-secondary);
+}
+
+.trouble-record-toggle svg {
+  flex: none;
+}
+
+.trouble-record-toggle + div {
+  margin-block-start: 12px;
+}
+
+.trouble-record-notes {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.trouble-record-notes li {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--nf-separator-subtle);
+}
+
+.trouble-record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trouble-record-actions button:disabled {
+  color: var(--nf-text-secondary);
+  opacity: 0.65;
+}
