@@ -195,8 +195,9 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   Highlights, Sources, a source or a folder and coming back in the same session puts the story that
   was at the top of the reading area back at the same height below the pinned bar, on the same list
   (same stories, filters, order and columns), with nothing asked of the server. The bar itself may
-  come back open. A tab starts at its top instead once a list was marked read as a whole or
-  refreshed by the reader, the filter or order changed, Home began another edition, the reader signed
+  come back open. A list left at its top is asked for again, and shows what is new; Home there keeps
+  its edition while it is not old. A tab starts at its top instead once a list was marked read as a
+  whole or refreshed by the reader, the filter or order changed, Home began another edition, the reader signed
   out or changed account, or 30 minutes went by. Places are in memory only, eight at most; Catch up
   keeps none (`src/utils/tab-place.js`, `src/hooks/useTabPlace.js`).
 - **A tap on the tab one is on** [lead, 2027-01-02] (bar, rail and sidebar) closes an open story and

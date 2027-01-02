@@ -165,13 +165,19 @@ const useArticleTabPlace = ({ source, sourceId, sessionRevision, scrollerRef }) 
       ) {
         return
       }
+      // Read here, while the rows are still on the page.
+      const place = readPlace(scroller.current)
+      // Left at its top, a list has no place to keep: it comes back with what is new. Home has a
+      // rule of its own for that, its edition (`tabPlaces.peek`).
+      if (!place && info.from !== "home") {
+        return
+      }
       tabPlaces.keep(key, {
         ...loaded,
         sessionRevision,
         from: info.from,
         snapshot: Object.fromEntries(SNAPSHOT_FIELDS.map((field) => [field, left[field]])),
-        // Read here, while the rows are still on the page.
-        place: readPlace(scroller.current),
+        place,
         home: visit.get("home"),
         sessions: visit.get("sessions"),
       })
