@@ -50,9 +50,19 @@ _STRIP_DISALLOWED_RE = re.compile(
 _ASCII_DISALLOWED_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _LINE_SEP_RE = re.compile(r"[\u2028\u2029\r\n]+")
 _ASCII_LINE_SEP_RE = re.compile(r"[\r\n]+")
-_COMBINING_MARKS_TABLE = {
-    cp: None for cp in range(0x0300, 0x110000) if unicodedata.category(chr(cp)).startswith("M")
-}
+
+
+def _strip_combining_marks(text: str) -> str:
+    """Drop combining marks (Unicode category M*) one character at a time.
+
+    Only called for non-ASCII text, so the cost is proportional to the input,
+    not to the whole Unicode range (the health check imports this module).
+    """
+    return "".join(ch for ch in text if not unicodedata.category(ch).startswith("M"))
+
+
+def _plural(n: int, singular: str, plural: str) -> str:
+    return f"{n} {singular if n == 1 else plural}"
 
 
 def _strip_invisible_and_control(text: str, *, keep_newlines: bool = False) -> str:
@@ -176,7 +186,7 @@ def normalize_mute_text(value: object) -> str:
     text = str(value)
     if text.isascii():
         return _INLINE_WS_RE.sub(" ", text.lower()).strip()
-    stripped = unicodedata.normalize("NFD", text).translate(_COMBINING_MARKS_TABLE)
+    stripped = _strip_combining_marks(unicodedata.normalize("NFD", text))
     return _INLINE_WS_RE.sub(" ", stripped.lower()).strip()
 
 
@@ -497,13 +507,16 @@ def format_story_block(
     flags.append(f"id {story.id}")
     lines = [f"{index}. {quote_third_party(story.title)} — {story.source}, {when} · {' · '.join(flags)}"]
     if others:
+        # Count distinct sources, not stories; mention extra stories only when they add information.
         unique_sources = list(dict.fromkeys(o.source for o in others if o.source != story.source))
-        shown = ", ".join(unique_sources[:5])
-        extra = f" e mais {len(unique_sources) - 5}" if len(unique_sources) > 5 else ""
         if unique_sources:
-            lines.append(f"   +{len(others)} {'fonte' if len(others) == 1 else 'fontes'}: {shown}{extra}")
+            shown = ", ".join(unique_sources[:5])
+            extra = f" e mais {len(unique_sources) - 5}" if len(unique_sources) > 5 else ""
+            more_stories = len(others) - len(unique_sources)
+            tail = f" (+{_plural(more_stories, 'história', 'histórias')})" if more_stories > 0 else ""
+            lines.append(f"   +{_plural(len(unique_sources), 'fonte', 'fontes')}: {shown}{extra}{tail}")
         else:
-            lines.append(f"   +{len(others)} relacionadas")
+            lines.append(f"   +{_plural(len(others), 'história da mesma fonte', 'histórias da mesma fonte')}")
     if story.excerpt:
         lines.append(f"   {quote_third_party(story.excerpt)}")
     if story.link:

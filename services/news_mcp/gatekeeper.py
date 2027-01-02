@@ -51,6 +51,8 @@ QUESTION_DEADLINE_SECONDS = 25.0
 PER_REQUEST_TIMEOUT_SECONDS = 10.0
 CACHE_TTL_SECONDS = 300.0
 MAX_CACHED_STORIES = 3000
+MAX_CACHED_WINDOWS = 16
+GROUPING_RESERVE_SECONDS = 6.0  # pages stop here so grouping always has >= 6 s of the deadline
 PAGE_SIZE = 100
 MAX_LIST_BYTES = 16 * 1024 * 1024
 MAX_OBJECT_BYTES = 4 * 1024 * 1024
@@ -73,12 +75,27 @@ def _pt_count(n: int, singular: str, plural: str) -> str:
     return f"{n} {singular if n == 1 else plural}"
 
 
+def _fmt_count(n: int) -> str:
+    """Format an integer with pt-BR thousands separators (1.400)."""
+    digits = str(abs(int(n)))
+    sign = "-" if n < 0 else ""
+    parts: list[str] = []
+    while len(digits) > 3:
+        parts.append(digits[-3:])
+        digits = digits[:-3]
+    parts.append(digits)
+    return sign + ".".join(reversed(parts))
+
+
 class InvalidQueryError(ValueError):
     """Raised when incoming query parameters fail strict validation."""
 
 
 class UpstreamError(OSError):
     """Raised when an upstream HTTPS call fails or violates policy."""
+
+
+_READ_FAILED = object()  # sentinel for a /ler story whose fetch failed
 
 
 def validate_https_base_url(raw_url: str, *, required: bool = True) -> str:
@@ -440,7 +457,7 @@ class GatekeeperService:
         self._lock = threading.Lock()
 
         self._stories: OrderedDict[int, tuple[float, ReducedStory]] = OrderedDict()
-        self._windows: dict[tuple[int, int | None, str], tuple[float, list[int], int]] = {}
+        self._windows: OrderedDict[tuple[int, int | None, str], tuple[float, list[int], int]] = OrderedDict()
         self._catalog_cache: tuple[float, dict[int, str], dict[int, SourceInfo]] | None = None
         self._last_story_cache: dict[int, tuple[float, float]] = {}
         self._mutes_cache: tuple[float, list[MuteRule]] | None = None
@@ -460,6 +477,16 @@ class GatekeeperService:
             prev = self._last_story_cache.get(story.feed_id)
             if prev is None or story.published_ts > prev[1]:
                 self._last_story_cache[story.feed_id] = (now_mono, story.published_ts)
+
+    def _store_window(self, key: tuple[int, int | None, str], story_ids: list[int], total: int, now_mono: float) -> None:
+        """Cache a fully read window, dropping expired entries and keeping at most MAX_CACHED_WINDOWS."""
+        with self._lock:
+            for stale in [k for k, v in self._windows.items() if now_mono - v[0] > CACHE_TTL_SECONDS]:
+                del self._windows[stale]
+            self._windows[key] = (now_mono, story_ids, total)
+            self._windows.move_to_end(key)
+            while len(self._windows) > MAX_CACHED_WINDOWS:
+                self._windows.popitem(last=False)
 
     def _get_cached_story(self, story_id: int, now_mono: float) -> ReducedStory | None:
         with self._lock:
@@ -531,8 +558,10 @@ class GatekeeperService:
 
         try:
             epoch: str | None = None
+            first_epoch: str | None = None
             since = 0
             mutes_by_key: dict[str, MuteRule] = {}
+            complete = True
             for _ in range(MAX_CHOICES_PAGES):
                 resp = self._transport.post_choices_sync(deadline, epoch, since)
                 resp_epoch = resp.get("epoch")
@@ -541,6 +570,11 @@ class GatekeeperService:
                 more = bool(resp.get("more"))
                 if not isinstance(resp_epoch, str) or not isinstance(cursor, int) or not isinstance(items, list):
                     raise UpstreamError("invalid choices envelope")
+                if first_epoch is None:
+                    first_epoch = resp_epoch
+                elif resp_epoch != first_epoch:
+                    complete = False  # epoch changed mid-sync: the list may be inconsistent
+                    break
                 for item in items:
                     if not isinstance(item, dict) or item.get("kind") != "mute":
                         continue
@@ -558,8 +592,13 @@ class GatekeeperService:
                 if not more:
                     break
                 if cursor <= since:
+                    complete = False  # cursor did not advance: pages are missing
                     break
                 since = cursor
+            else:
+                complete = False  # page cap reached while more=True
+            if not complete:
+                return [], False
             rules = list(mutes_by_key.values())
             with self._lock:
                 self._mutes_cache = (self._monotonic(), rules)
@@ -624,7 +663,14 @@ class GatekeeperService:
         category_id: int | None,
         unread_only: bool,
         feeds_by_id: dict[int, tuple[str, str]],
-    ) -> tuple[list[ReducedStory], int]:
+    ) -> tuple[list[ReducedStory], int, bool]:
+        """Read the period page by page; returns (stories, total in Miniflux, complete).
+
+        Pages get a budget that leaves at least GROUPING_RESERVE_SECONDS of the question
+        deadline for the grouping. When the budget ends or a page after the first fails,
+        the stories read so far are returned with complete=False; only when not even the
+        first page came does the call raise. An incomplete window is never cached.
+        """
         now_mono = self._monotonic()
         status_key = "unread" if unread_only else "all"
         cache_key = (horas, category_id, status_key)
@@ -641,7 +687,7 @@ class GatekeeperService:
                         break
                     stories.append(entry[1])
                 if all_present:
-                    return stories, cached[2]
+                    return stories, cached[2], True
 
             # Reuse full unfiltered window cache when available and not capped at MAX_CACHED_STORIES.
             if (category_id is not None or unread_only) and (horas, None, "all") in self._windows:
@@ -662,27 +708,38 @@ class GatekeeperService:
                             if (not unread_only or not s.read)
                             and (category_id is None or feeds_by_id.get(s.feed_id, ("", ""))[1] == self._category_title(category_id))
                         ]
-                        return filtered, len(filtered)
+                        return filtered, len(filtered), True
 
         now_ts = int(self._clock())
         published_after = now_ts - horas * 3600
         statuses = ("unread",) if unread_only else ("read", "unread")
+        page_deadline = deadline - GROUPING_RESERVE_SECONDS
         collected: list[ReducedStory] = []
         seen_ids: set[int] = set()
         offset = 0
         total = 0
+        complete = True
 
         while len(collected) < MAX_CACHED_STORIES:
-            page = self._transport.get_entries(
-                deadline,
-                statuses=statuses,
-                published_after=published_after,
-                category_id=category_id,
-                order="published_at",
-                direction="desc",
-                limit=PAGE_SIZE,
-                offset=offset,
-            )
+            if offset > 0 and self._monotonic() >= page_deadline:
+                complete = False  # page budget ended: answer with what was read
+                break
+            try:
+                page = self._transport.get_entries(
+                    page_deadline,
+                    statuses=statuses,
+                    published_after=published_after,
+                    category_id=category_id,
+                    order="published_at",
+                    direction="desc",
+                    limit=PAGE_SIZE,
+                    offset=offset,
+                )
+            except (UpstreamError, TimeoutError):
+                if offset == 0:
+                    raise  # not even the first page came: the question fails
+                complete = False
+                break
             if offset == 0:
                 raw_total = page.get("total")
                 total = raw_total if isinstance(raw_total, int) and not isinstance(raw_total, bool) else 0
@@ -702,12 +759,14 @@ class GatekeeperService:
             if len(entries) < PAGE_SIZE:
                 break
             offset += len(entries)
+        else:
+            complete = False  # stopped at the 3,000-story cap: the window is not whole
 
         if total < len(collected):
             total = len(collected)
-        with self._lock:
-            self._windows[cache_key] = (self._monotonic(), [s.id for s in collected], total)
-        return collected, total
+        if complete:
+            self._store_window(cache_key, [s.id for s in collected], total, self._monotonic())
+        return collected, total, complete
 
     def _category_title(self, category_id: int) -> str:
         with self._lock:
@@ -743,14 +802,15 @@ class GatekeeperService:
             if category_id is None:
                 return f"Panorama (últimas {horas}h): pasta {quote_third_party(clean_inline_text(pasta))} não encontrada."
 
-        stories, total_in_miniflux = self._fetch_period_stories(
+        # Mutes first, so even a partial window is filtered correctly.
+        mutes, mutes_applied = self._load_mutes(deadline)
+        stories, total_in_miniflux, complete = self._fetch_period_stories(
             deadline,
             horas=horas,
             category_id=category_id,
             unread_only=so_nao_lidas,
             feeds_by_id=feeds_by_id,
         )
-        mutes, mutes_applied = self._load_mutes(deadline)
         visible, muted_count = filter_muted_stories(stories, mutes, now_ms=now_ts * 1000.0)
         same_story_map, grouping_applied = self._load_same_story(deadline, [s.id for s in visible])
 
@@ -779,8 +839,10 @@ class GatekeeperService:
         notes.append(_pt_count(unread_visible, "não lida", "não lidas"))
         if not grouping_applied and visible:
             notes.append("agrupamento indisponível")
-        if total_in_miniflux > len(stories):
-            notes.append(f"lidas {len(stories)} de {total_in_miniflux} histórias")
+        if not complete or total_in_miniflux > len(stories):
+            notes.append(
+                f"lidas {_fmt_count(len(stories))} de {_fmt_count(total_in_miniflux)} histórias; peça um período menor ou uma pasta"
+            )
 
         header = [
             f"Panorama ({', '.join(scope_parts)}): {_pt_count(len(visible), 'história', 'histórias')} em {_pt_count(len(groups), 'grupo', 'grupos')} ({', '.join(notes)})."
@@ -839,23 +901,31 @@ class GatekeeperService:
         now_ts = self._clock()
         categories, sources = self._load_catalog(deadline)
         feeds_by_id = self._feeds_lookup(sources)
-        stories, total_in_miniflux = self._fetch_period_stories(
+        # Mutes first, so even a partial window is filtered correctly.
+        mutes, mutes_applied = self._load_mutes(deadline)
+        stories, total_in_miniflux, complete = self._fetch_period_stories(
             deadline,
             horas=horas,
             category_id=None,
             unread_only=False,
             feeds_by_id=feeds_by_id,
         )
-        mutes, mutes_applied = self._load_mutes(deadline)
         visible, muted_count = filter_muted_stories(stories, mutes, now_ms=now_ts * 1000.0)
         same_story_map, grouping_applied = self._load_same_story(deadline, [s.id for s in visible])
 
+        # Counts and the 7-day comparison use the whole folder (muted included) on both sides;
+        # only the displayed groups hide muted stories.
         by_folder_stories: dict[int, list[ReducedStory]] = {cid: [] for cid in categories}
+        by_folder_visible: dict[int, list[ReducedStory]] = {cid: [] for cid in categories}
         folder_name_to_id = {title: cid for cid, title in categories.items()}
-        for story in visible:
+        for story in stories:
             src = sources.get(story.feed_id)
             cid = src.folder_id if src and src.folder_id in by_folder_stories else folder_name_to_id.get(story.folder, 0)
             by_folder_stories.setdefault(cid, []).append(story)
+        for story in visible:
+            src = sources.get(story.feed_id)
+            cid = src.folder_id if src and src.folder_id in by_folder_visible else folder_name_to_id.get(story.folder, 0)
+            by_folder_visible.setdefault(cid, []).append(story)
 
         period_start = int(now_ts) - horas * 3600
         active_cids = [cid for cid in by_folder_stories if cid > 0]
@@ -869,22 +939,22 @@ class GatekeeperService:
                     except Exception:
                         totals_7d[cid] = None
 
-        unread_total = sum(1 for s in visible if not s.read)
+        unread_total = sum(1 for s in stories if not s.read)
         notes = [_pt_count(muted_count, "silenciada", "silenciadas") if mutes_applied else "filtros de silêncio indisponíveis — não aplicados"]
         notes.append(_pt_count(unread_total, "não lida", "não lidas"))
         if not grouping_applied and visible:
             notes.append("agrupamento indisponível")
-        if total_in_miniflux > len(stories):
-            notes.append(f"lidas {len(stories)} de {total_in_miniflux}")
+        if not complete or total_in_miniflux > len(stories):
+            notes.append(f"lidas {_fmt_count(len(stories))} de {_fmt_count(total_in_miniflux)} histórias")
 
-        header = [f"Temas (últimas {horas}h): {_pt_count(len(visible), 'história', 'histórias')} em {_pt_count(len(categories), 'pasta', 'pastas')} ({', '.join(notes)})."]
+        header = [f"Temas (últimas {horas}h): {_pt_count(len(stories), 'história', 'histórias')} em {_pt_count(len(categories), 'pasta', 'pastas')} ({', '.join(notes)})."]
 
         folder_rows: list[tuple[int, str, list[ReducedStory], list[list[ReducedStory]]]] = []
         for cid, folder_stories in by_folder_stories.items():
             if not folder_stories and cid == 0:
                 continue
             name = categories.get(cid, "Sem pasta")
-            groups = group_stories(folder_stories, same_story_map if grouping_applied else {})
+            groups = group_stories(by_folder_visible.get(cid, []), same_story_map if grouping_applied else {})
             groups.sort(key=lambda g: (-len({m.feed_id for m in g}), -len(g), -max(m.published_ts for m in g), g[0].id))
             folder_rows.append((cid, name, folder_stories, groups))
 
@@ -894,7 +964,9 @@ class GatekeeperService:
         for cid, name, folder_stories, groups in folder_rows:
             unread_f = sum(1 for s in folder_stories if not s.read)
             total_7d = totals_7d.get(cid)
-            if total_7d is not None:
+            if not complete:
+                cmp_text = "comparação indisponível"  # the period was not read whole: a percentage would be false
+            elif total_7d is not None:
                 avg_day = total_7d / 7.0
                 rate_day = len(folder_stories) * 24.0 / horas
                 if avg_day > 0:
@@ -955,20 +1027,27 @@ class GatekeeperService:
         total_miniflux = 0
         offset = 0
         scanned = 0
+        complete = True
 
         while len(collected) < limite * 2 and scanned < MAX_SEARCH_SCAN:
-            page = self._transport.get_entries(
-                deadline,
-                statuses=("read", "unread"),
-                search=texto,
-                published_after=published_after,
-                category_id=category_id,
-                feed_id=feed_id,
-                order="published_at",
-                direction="desc",
-                limit=PAGE_SIZE,
-                offset=offset,
-            )
+            try:
+                page = self._transport.get_entries(
+                    deadline,
+                    statuses=("read", "unread"),
+                    search=texto,
+                    published_after=published_after,
+                    category_id=category_id,
+                    feed_id=feed_id,
+                    order="published_at",
+                    direction="desc",
+                    limit=PAGE_SIZE,
+                    offset=offset,
+                )
+            except (UpstreamError, TimeoutError):
+                if offset == 0:
+                    raise  # not even the first page came: the question fails
+                complete = False  # pages after the first: answer with what was read
+                break
             if offset == 0:
                 raw_total = page.get("total")
                 total_miniflux = raw_total if isinstance(raw_total, int) and not isinstance(raw_total, bool) else 0
@@ -995,8 +1074,15 @@ class GatekeeperService:
 
         notes = [_pt_count(muted_count, "silenciada", "silenciadas") if mutes_applied else "filtros de silêncio indisponíveis — não aplicados"]
         notes.append(f"{_pt_count(unread_count, 'não lida', 'não lidas')}, busca inclui lidas")
+        if matched_feed_ids is not None:
+            # Miniflux's total counts every source; only what was scanned in the matched sources is known.
+            found = f"{_fmt_count(len(collected))} encontradas nas {_pt_count(len(matched_feed_ids), 'fonte pedida', 'fontes pedidas')}"
+        else:
+            found = f"{_fmt_count(total_miniflux)} encontradas"
+        if not complete:
+            found += f"; leitura parcial: {_fmt_count(scanned)} examinadas, peça um período menor ou um texto mais específico"
         header = [
-            f"Busca por {quote_third_party(clean_inline_text(texto))} (últimos {dias}d): {len(shown)} mostradas de {total_miniflux} encontradas ({', '.join(notes)})."
+            f"Busca por {quote_third_party(clean_inline_text(texto))} (últimos {dias}d): {_fmt_count(len(shown))} mostradas de {found} ({', '.join(notes)})."
         ]
         if not shown:
             header.append("Nenhuma história visível encontrada para esta busca.")
@@ -1017,15 +1103,21 @@ class GatekeeperService:
         feeds_by_id = self._feeds_lookup(sources)
         del categories
 
-        entries: dict[int, dict | None] = {}
+        entries: dict[int, object] = {}
         with ThreadPoolExecutor(max_workers=min(5, len(ids))) as pool:
-            futures = {eid: pool.submit(self._transport.get_entry, deadline, eid) for eid in ids}
+            futures = {eid: pool.submit(self._get_entry_readable, deadline, eid) for eid in ids}
             for eid, fut in futures.items():
                 entries[eid] = fut.result()
 
+        failed = 0
         blocks: list[list[str]] = []
         for eid in ids:
             raw = entries.get(eid)
+            if raw is _READ_FAILED:
+                failed += 1
+                # One story that fails says so; the others still come.
+                blocks.append([f"=== id {eid}: não foi possível ler agora; as outras histórias seguem ==="])
+                continue
             if raw is None:
                 blocks.append([f"=== id {eid}: história não encontrada ==="])
                 continue
@@ -1055,7 +1147,7 @@ class GatekeeperService:
             lines.append("--- FIM DO TEXTO DE TERCEIROS ---")
             blocks.append(lines)
 
-        header = [f"Leitura completa ({len(ids)} {'história' if len(ids) == 1 else 'histórias'}, sem marcar como lida):"]
+        header = [f"Leitura completa ({len(ids)} {'história' if len(ids) == 1 else 'histórias'}{f', {failed} não puderam ser lidas agora' if failed else ''}, sem marcar como lida):"]
         return cap_response_bytes(
             header,
             blocks,
@@ -1063,9 +1155,16 @@ class GatekeeperService:
             cut_hint="Peça menos ids por chamada de ler.",
         )
 
-    def _fill_last_stories(self, deadline: float, feed_ids: list[int], feeds_by_id: dict[int, tuple[str, str]]) -> dict[int, float]:
+    def _get_entry_readable(self, deadline: float, entry_id: int) -> object:
+        try:
+            return self._transport.get_entry(deadline, entry_id)
+        except (UpstreamError, TimeoutError, ValueError):
+            return _READ_FAILED
+
+    def _fill_last_stories(self, deadline: float, feed_ids: list[int], feeds_by_id: dict[int, tuple[str, str]]) -> dict[int, float | None]:
+        """Last story timestamp per feed; None means the probe failed (unknown, never cached)."""
         now_mono = self._monotonic()
-        result: dict[int, float] = {}
+        result: dict[int, float | None] = {}
         missing: list[int] = []
         with self._lock:
             for fid in feed_ids:
@@ -1090,7 +1189,7 @@ class GatekeeperService:
             )
             items = page.get("entries") or []
             if not items:
-                return 0.0
+                return 0.0  # the source really has no entries: it never published
             reduced = reduce_entry(items[0], feeds_by_id)
             if reduced is not None:
                 self._store_story(reduced, self._monotonic())
@@ -1101,12 +1200,13 @@ class GatekeeperService:
             futures = {fid: pool.submit(probe_feed, fid) for fid in missing}
             for fid, fut in futures.items():
                 try:
-                    ts_val = fut.result()
-                except (UpstreamError, TimeoutError):
-                    ts_val = 0.0
+                    ts_val: float | None = fut.result()
+                except (UpstreamError, TimeoutError, ValueError):
+                    ts_val = None  # unknown: its own state, never cached, never "silenciosa"
                 result[fid] = ts_val
-                with self._lock:
-                    self._last_story_cache[fid] = (self._monotonic(), ts_val)
+                if ts_val is not None:
+                    with self._lock:
+                        self._last_story_cache[fid] = (self._monotonic(), ts_val)
         return result
 
     def fontes(self, *, pasta: str = "") -> str:
@@ -1133,15 +1233,17 @@ class GatekeeperService:
 
         silent_cutoff = now_ts - SILENT_SOURCE_DAYS * 86400
 
-        def is_problem(src: SourceInfo) -> tuple[bool, bool]:
-            last_ts = last_story_by_feed.get(src.id, 0.0)
+        def is_problem(src: SourceInfo) -> tuple[bool, bool, bool]:
+            last_ts = last_story_by_feed.get(src.id)
             has_err = src.error_count > 0 or src.disabled
-            is_silent = last_ts <= 0 or last_ts < silent_cutoff
-            return has_err, is_silent
+            unknown = last_ts is None  # probe failed: never "silenciosa", never "nunca publicó"
+            is_silent = not unknown and (last_ts <= 0 or last_ts < silent_cutoff)
+            return has_err, is_silent, unknown
 
         err_total = sum(1 for s in selected if is_problem(s)[0])
         silent_total = sum(1 for s in selected if not is_problem(s)[0] and is_problem(s)[1])
-        notes = [f"{err_total} com erro", f"{_pt_count(silent_total, 'silenciosa', 'silenciosas')} há {SILENT_SOURCE_DAYS}+ dias"]
+        unknown_total = sum(1 for s in selected if is_problem(s)[2])
+        notes = [f"{err_total} com erro", f"{_pt_count(silent_total, 'silenciosa', 'silenciosas')} há {SILENT_SOURCE_DAYS}+ dias", _pt_count(unknown_total, "não lida agora", "não lidas agora")]
         if not mutes_applied:
             notes.append("filtros de silêncio indisponíveis")
 
@@ -1154,24 +1256,30 @@ class GatekeeperService:
         for src in selected:
             by_folder.setdefault(src.folder, []).append(src)
 
-        def folder_sort_key(item: tuple[str, list[SourceInfo]]) -> tuple[int, int, str]:
+        def folder_sort_key(item: tuple[str, list[SourceInfo]]) -> tuple[int, int, int, str]:
             fname, srcs = item
             has_err = any(is_problem(s)[0] for s in srcs)
             has_silent = any(is_problem(s)[1] for s in srcs)
-            return (0 if has_err else 1, 0 if has_silent else 1, fname.casefold())
+            has_unknown = any(is_problem(s)[2] for s in srcs)
+            return (0 if has_err else 1, 0 if has_silent else 1, 0 if has_unknown else 1, fname.casefold())
 
-        def source_sort_key(src: SourceInfo) -> tuple[int, int, float, str]:
-            has_err, is_silent = is_problem(src)
-            last_ts = last_story_by_feed.get(src.id, 0.0)
-            return (0 if has_err else 1, 0 if is_silent else 1, last_ts, src.title.casefold())
+        def source_sort_key(src: SourceInfo) -> tuple[int, int, int, float, str]:
+            has_err, is_silent, unknown = is_problem(src)
+            last_ts = last_story_by_feed.get(src.id)
+            return (0 if has_err else 1, 0 if is_silent else 1, 0 if unknown else 1, last_ts if last_ts is not None else 0.0, src.title.casefold())
 
         blocks: list[list[str]] = []
         for fname, srcs in sorted(by_folder.items(), key=folder_sort_key):
             lines = [f"## {fname} ({len(srcs)})"]
             for src in sorted(srcs, key=source_sort_key):
-                has_err, is_silent = is_problem(src)
-                last_ts = last_story_by_feed.get(src.id, 0.0)
-                last_str = format_story_time(last_ts, now_ts) if last_ts > 0 else "nunca publicou"
+                has_err, is_silent, unknown = is_problem(src)
+                last_ts = last_story_by_feed.get(src.id)
+                if unknown:
+                    last_str = "não lida agora"
+                elif last_ts is not None and last_ts > 0:
+                    last_str = format_story_time(last_ts, now_ts)
+                else:
+                    last_str = "nunca publicó"
                 tags = []
                 if src.disabled:
                     tags.append("desativada")
@@ -1203,17 +1311,24 @@ class GatekeeperService:
         total_saved = 0
         offset = 0
         scanned = 0
+        complete = True
 
         while len(collected) < limite * 2 and scanned < MAX_SAVED_SCAN:
-            page = self._transport.get_entries(
-                deadline,
-                statuses=("read", "unread"),
-                starred=True,
-                order="published_at",
-                direction="desc",
-                limit=PAGE_SIZE,
-                offset=offset,
-            )
+            try:
+                page = self._transport.get_entries(
+                    deadline,
+                    statuses=("read", "unread"),
+                    starred=True,
+                    order="published_at",
+                    direction="desc",
+                    limit=PAGE_SIZE,
+                    offset=offset,
+                )
+            except (UpstreamError, TimeoutError):
+                if offset == 0:
+                    raise  # not even the first page came: the question fails
+                complete = False  # pages after the first: answer with what was read
+                break
             if offset == 0:
                 raw_total = page.get("total")
                 total_saved = raw_total if isinstance(raw_total, int) and not isinstance(raw_total, bool) else 0
@@ -1237,7 +1352,9 @@ class GatekeeperService:
         unread_count = sum(1 for s in visible if not s.read)
         notes = [_pt_count(muted_count, "silenciada", "silenciadas") if mutes_applied else "filtros de silêncio indisponíveis — não aplicados"]
         notes.append(_pt_count(unread_count, "não lida", "não lidas"))
-        header = [f"Histórias salvas: {len(shown)} mostradas de {total_saved} salvas ({', '.join(notes)})."]
+        if not complete:
+            notes.append(f"leitura parcial: {_fmt_count(scanned)} de {_fmt_count(total_saved)} examinadas")
+        header = [f"Histórias salvas: {_fmt_count(len(shown))} mostradas de {_fmt_count(total_saved)} salvas ({', '.join(notes)})."]
         if not shown:
             header.append("Nenhuma história salva visível.")
             return "\n".join(header)

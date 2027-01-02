@@ -364,7 +364,9 @@ class GatekeeperRulesAndTransportTests(unittest.TestCase):
 
     def test_1500_stories_over_local_https_socket_time_and_peak_memory(self) -> None:
         total_stories = 1500
-        body_html = "<p>" + ("Texto longo de notícia para medir memória e tempo. " * 60) + "</p>"
+        # Bodies of 20 KB each, as a real full-text feed sends.
+        body_html = "<p>" + ("Texto integral da notícia publicada pela fonte. " * 455) + "</p>"
+        self.assertGreaterEqual(len(body_html), 20 * 1024)
         all_entries = [
             {
                 "id": i + 1,
