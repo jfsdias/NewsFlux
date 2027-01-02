@@ -6,8 +6,10 @@ import {
   includesIgnoreCaseAndAccents,
   isSourcePinned,
   LIST_TITLE_PICKER_SEARCH_THRESHOLD,
+  movePinnedSource,
   normalizeAccentFolded,
   pinSource,
+  resolvePickerPinnedFeeds,
   resolvePinnedFeeds,
   sanitizePinnedSources,
   searchPickerDestinations,
@@ -124,5 +126,52 @@ test("searchPickerDestinations returns folders first, then sources (pinned first
   assert.deepEqual(
     result.feeds.map((feed) => feed.id),
     [101, 103, 104],
+  )
+})
+
+test("movePinnedSource swaps a pinned source up or down without dropping hidden ids", () => {
+  const initial = Object.freeze([30, 999, 10, 888, 20])
+  const visibleIds = [10, 20, 30]
+
+  // Boundary moves keep identity.
+  assert.equal(movePinnedSource(initial, 30, -1, visibleIds), initial)
+  assert.equal(movePinnedSource(initial, 20, 1, visibleIds), initial)
+  assert.equal(movePinnedSource(initial, 777, 1, visibleIds), initial)
+  assert.equal(movePinnedSource(initial, 10, 0, visibleIds), initial)
+
+  // Moving 10 up swaps with visible neighbor 30 across hidden 999.
+  const movedUp = movePinnedSource(initial, 10, -1, visibleIds)
+  assert.deepEqual(movedUp, [10, 999, 30, 888, 20])
+  assert.deepEqual(initial, [30, 999, 10, 888, 20])
+
+  // Without visibleIds filter, adjacent entries swap directly.
+  assert.deepEqual(movePinnedSource([30, 10, 20], 30, 1), [10, 30, 20])
+})
+
+test("resolvePickerPinnedFeeds updates order immediately while keeping unpinned-on-open rows in slot", () => {
+  const visibleFeeds = [
+    { id: 10, title: "Alpha" },
+    { id: 20, title: "Beta" },
+    { id: 30, title: "Gamma" },
+  ]
+
+  // Immediate reorder reflected right away.
+  assert.deepEqual(
+    resolvePickerPinnedFeeds({
+      pinnedOnOpen: [30, 10, 20],
+      pinnedSources: [10, 30, 20],
+      visibleFeeds,
+    }).map((feed) => feed.id),
+    [10, 30, 20],
+  )
+
+  // Unpinned row keeps its slot until reopen, while remaining pinned rows can still reorder.
+  assert.deepEqual(
+    resolvePickerPinnedFeeds({
+      pinnedOnOpen: [30, 10, 20],
+      pinnedSources: [20, 30],
+      visibleFeeds,
+    }).map((feed) => feed.id),
+    [20, 10, 30],
   )
 })

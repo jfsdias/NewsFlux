@@ -38,7 +38,8 @@ import {
 } from "@/utils/compact-navigation"
 import {
   isSourcePinned,
-  resolvePinnedFeeds,
+  movePinnedSource,
+  resolvePickerPinnedFeeds,
   searchPickerDestinations,
   togglePinnedSource,
 } from "@/utils/pinned-sources"
@@ -119,11 +120,30 @@ const DestinationButton = ({ option, onSelect }) => {
   )
 }
 
+/**
+ * @param {{
+ *   canMoveDown?: boolean,
+ *   canMoveUp?: boolean,
+ *   feed: any,
+ *   folderLabel?: string,
+ *   isPinned: boolean,
+ *   onMove?: (feedId: number, direction: number) => void,
+ *   polyglot: any,
+ *   reordering?: boolean,
+ *   selected: boolean,
+ *   onSelect: (target: { path: string, selected: boolean }) => void,
+ *   onTogglePin: (feedId: number) => void,
+ * }} props
+ */
 const SourceRow = ({
+  canMoveDown = false,
+  canMoveUp = false,
   feed,
   folderLabel = "",
   isPinned,
+  onMove,
   polyglot,
+  reordering = false,
   selected,
   onSelect,
   onTogglePin,
@@ -158,21 +178,49 @@ const SourceRow = ({
           {selected && <IconCheck aria-hidden="true" />}
         </span>
       </button>
-      <button
-        aria-label={pinLabel}
-        aria-pressed={isPinned}
-        className="list-title-picker-pin"
-        type="button"
-        onClick={() => onTogglePin(feed.id)}
-      >
-        <IconPushpin aria-hidden="true" fill={isPinned ? "currentColor" : "none"} />
-      </button>
+      {reordering && isPinned && onMove ? (
+        <div className="list-title-picker-reorder-actions">
+          <button
+            aria-label={polyglot.t("smart_views.move_up_named", { name: feed.title })}
+            className="list-title-picker-reorder-btn"
+            disabled={!canMoveUp}
+            type="button"
+            onClick={() => onMove(feed.id, -1)}
+          >
+            ↑
+          </button>
+          <button
+            aria-label={polyglot.t("smart_views.move_down_named", { name: feed.title })}
+            className="list-title-picker-reorder-btn"
+            disabled={!canMoveDown}
+            type="button"
+            onClick={() => onMove(feed.id, 1)}
+          >
+            ↓
+          </button>
+        </div>
+      ) : (
+        <button
+          aria-label={pinLabel}
+          aria-pressed={isPinned}
+          className="list-title-picker-pin"
+          type="button"
+          onClick={() => onTogglePin(feed.id)}
+        >
+          <IconPushpin aria-hidden="true" fill={isPinned ? "currentColor" : "none"} />
+        </button>
+      )}
     </li>
   )
 }
 
 const togglePin = (feedId) =>
   updateSettings({ pinnedSources: togglePinnedSource(pinnedSourcesState.get(), feedId) })
+
+const movePin = (feedId, direction, visibleFeedIds) =>
+  updateSettings({
+    pinnedSources: movePinnedSource(pinnedSourcesState.get(), feedId, direction, visibleFeedIds),
+  })
 
 // The row of what is on screen, brought into the menu's own view; the page never moves. Offsets,
 // not boxes: the sheet and the popover are still growing into place.
@@ -223,6 +271,7 @@ const ListTitlePickerContent = ({
   const pinnedHeadingId = useId()
   const [query, setQuery] = useState("")
   const [pinnedOnOpen] = useState(pinnedSources)
+  const [reorderingPinned, setReorderingPinned] = useState(false)
   // The folders the reader opened or closed since the menu opened.
   const [toggled, setToggled] = useState({})
   const scrollRef = useRef(/** @type {HTMLDivElement | null} */ (null))
@@ -356,7 +405,17 @@ const ListTitlePickerContent = ({
           (key) => key !== COMPACT_NAV_DESTINATIONS.ALL,
         )
       : []
-    const pinnedFeeds = resolvePinnedFeeds(pinnedOnOpen, visibleFeeds)
+    const visibleFeedIds = visibleFeeds.map((feed) => feed.id)
+    const pinnedFeeds = resolvePickerPinnedFeeds({
+      pinnedOnOpen,
+      pinnedSources,
+      visibleFeeds,
+    })
+    const activePinnedIds = pinnedFeeds
+      .filter((feed) => isSourcePinned(pinnedSources, feed.id))
+      .map((feed) => feed.id)
+    const canReorderPinned = activePinnedIds.length > 1
+    const showPinnedReorder = canReorderPinned && reorderingPinned
     const allLabel = polyglot.t("article_list.view_picker_all")
     return (
       <>
@@ -386,11 +445,42 @@ const ListTitlePickerContent = ({
         {pinnedFeeds.length > 0 && (
           <>
             <div aria-labelledby={pinnedHeadingId} className="list-title-picker-group" role="group">
-              <div className="list-title-picker-heading" id={pinnedHeadingId}>
-                {polyglot.t("article_list.view_picker_pinned")}
+              <div className="list-title-picker-heading">
+                <span id={pinnedHeadingId}>{polyglot.t("article_list.view_picker_pinned")}</span>
+                {canReorderPinned && (
+                  <button
+                    aria-pressed={showPinnedReorder}
+                    className="list-title-picker-order-toggle"
+                    type="button"
+                    onClick={() => setReorderingPinned((previous) => !previous)}
+                  >
+                    {polyglot.t(
+                      showPinnedReorder
+                        ? "article_list.view_picker_done"
+                        : "article_list.view_picker_reorder",
+                    )}
+                  </button>
+                )}
               </div>
               <ul className="list-title-picker-list">
-                {pinnedFeeds.map((feed) => renderSource(feed))}
+                {pinnedFeeds.map((feed) => {
+                  const activeIndex = activePinnedIds.indexOf(feed.id)
+                  return (
+                    <SourceRow
+                      key={`pinned-feed-${feed.id}`}
+                      canMoveDown={activeIndex !== -1 && activeIndex < activePinnedIds.length - 1}
+                      canMoveUp={activeIndex > 0}
+                      feed={feed}
+                      isPinned={activeIndex !== -1}
+                      polyglot={polyglot}
+                      reordering={showPinnedReorder}
+                      selected={isCurrent("feed", feed.id)}
+                      onMove={(feedId, direction) => movePin(feedId, direction, visibleFeedIds)}
+                      onSelect={onSelect}
+                      onTogglePin={togglePin}
+                    />
+                  )
+                })}
               </ul>
             </div>
             <Divider className="list-menu-divider" />

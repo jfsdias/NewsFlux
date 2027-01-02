@@ -58,6 +58,37 @@ export const togglePinnedSource = (pinnedSources, feedId) =>
     : pinSource(pinnedSources, feedId)
 
 /**
+ * Moves a pinned feed up (-1) or down (+1) among the currently visible pinned feeds,
+ * keeping any hidden or missing feed ids in their surrounding slots.
+ */
+export const movePinnedSource = (pinnedSources, feedId, direction, visibleFeedIds = null) => {
+  if (!Array.isArray(pinnedSources) || ![-1, 1].includes(direction)) {
+    return pinnedSources
+  }
+
+  const visibleSet = Array.isArray(visibleFeedIds) ? new Set(visibleFeedIds) : null
+
+  const movableIndices = []
+  for (const [index, id] of pinnedSources.entries()) {
+    if (!visibleSet || visibleSet.has(id)) {
+      movableIndices.push(index)
+    }
+  }
+
+  const slot = movableIndices.findIndex((index) => pinnedSources[index] === feedId)
+  const nextSlot = slot + direction
+  if (slot < 0 || nextSlot < 0 || nextSlot >= movableIndices.length) {
+    return pinnedSources
+  }
+
+  const next = [...pinnedSources]
+  const fromIndex = movableIndices[slot]
+  const toIndex = movableIndices[nextSlot]
+  ;[next[fromIndex], next[toIndex]] = [next[toIndex], next[fromIndex]]
+  return next
+}
+
+/**
  * Resolves pinned feed ids against currently visible feeds in pinned order.
  * Missing or hidden ids are skipped when showing and never removed from the setting.
  */
@@ -80,6 +111,56 @@ export const resolvePinnedFeeds = (pinnedSources, visibleFeeds) => {
       resolved.push(feed)
     }
   }
+  return resolved
+}
+
+/**
+ * Resolves the Pinned group inside an open picker: unpinned sources keep their slot until reopen,
+ * while reordering moves still-pinned sources immediately.
+ */
+export const resolvePickerPinnedFeeds = ({ pinnedOnOpen, pinnedSources, visibleFeeds }) => {
+  const snapshotIds = Array.isArray(pinnedOnOpen) ? pinnedOnOpen : []
+  const liveSet = new Set(Array.isArray(pinnedSources) ? pinnedSources : [])
+  const liveFeeds = resolvePinnedFeeds(pinnedSources, visibleFeeds)
+  const feedsById = new Map()
+  if (Array.isArray(visibleFeeds)) {
+    for (const feed of visibleFeeds) {
+      if (feed && isPositiveFeedId(feed.id)) {
+        feedsById.set(feed.id, feed)
+      }
+    }
+  }
+
+  let liveCursor = 0
+  const resolved = []
+  const seen = new Set()
+
+  for (const id of snapshotIds) {
+    if (liveSet.has(id)) {
+      const nextLive = liveFeeds[liveCursor]
+      if (nextLive && !seen.has(nextLive.id)) {
+        resolved.push(nextLive)
+        seen.add(nextLive.id)
+      }
+      liveCursor += 1
+      continue
+    }
+    const unpinnedFeed = feedsById.get(id)
+    if (unpinnedFeed && !seen.has(unpinnedFeed.id)) {
+      resolved.push(unpinnedFeed)
+      seen.add(unpinnedFeed.id)
+    }
+  }
+
+  while (liveCursor < liveFeeds.length) {
+    const remaining = liveFeeds[liveCursor]
+    if (remaining && !seen.has(remaining.id)) {
+      resolved.push(remaining)
+      seen.add(remaining.id)
+    }
+    liveCursor += 1
+  }
+
   return resolved
 }
 

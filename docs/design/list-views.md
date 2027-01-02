@@ -42,7 +42,10 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   stays above the phone's keyboard while typing and opening a folder moves nothing that was tapped.
   Every source row ends with a 44px pin; the
   source menus have the same action first. An unpinned source keeps its row until the picker opens
-  again (`ListTitlePicker.jsx`, `ListTitlePickerContent.jsx`, the `pinnedSources` setting).
+  again. With two or more pinned sources, the "Pinned" heading offers a "Reorder" toggle that
+  switches pinned rows to 44px ↑ / ↓ ordering controls (same as "My views"), changing the order
+  immediately while keeping the picker open and in place (`ListTitlePicker.jsx`,
+  `ListTitlePickerContent.jsx`, the `pinnedSources` setting).
 - **Next page.** Loading belongs to the current list, account session and loaded snapshot. A page
   still in flight when another list opens cannot block or append to that list.
 - **The next source** [owner, 2026-12-29]. Where a source or folder ends, a pill names the next one with

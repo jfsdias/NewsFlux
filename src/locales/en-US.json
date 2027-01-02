@@ -563,6 +563,8 @@
     "folder_icon_label": "Folder",
     "view_picker_title": "Go to",
     "view_picker_pinned": "Pinned",
+    "view_picker_reorder": "Reorder",
+    "view_picker_done": "Done",
     "view_picker_search": "Search folders and sources",
     "view_picker_pin": "Pin %{name} to the top",
     "view_picker_unpin": "Unpin %{name}",

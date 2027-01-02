@@ -237,7 +237,7 @@ for (const [id, device] of [
   })
 }
 
-test("SOURCES-FIRST-PINNED: a pinned current source is shown by its pinned row", async ({
+test("SOURCES-FIRST-PINNED: a pinned current source is shown by its pinned row and pinned sources can be reordered", async ({
   openApp,
   mock,
 }) => {
@@ -251,7 +251,70 @@ test("SOURCES-FIRST-PINNED: a pinned current source is shown by its pinned row",
   const current = menu(page).locator('[aria-current="page"]')
   await expect(current).toHaveCount(2)
   expect(await currentInSight(page)).toEqual({ inside: true, scrolled: 0 })
+
+  // With one pinned source, the heading reorder control is not shown.
+  const pinnedGroup = menu(page).getByRole("group", { name: "Pinned" })
+  await expect(pinnedGroup.getByRole("button", { name: "Reorder" })).toHaveCount(0)
   expect(errors).toEqual([])
+
+  // With multiple pinned sources on both compact sheet and Duo popover, Reorder switches rows to
+  // 44px ↑ / ↓ buttons, changes order immediately, keeps the picker open and in place, and saves.
+  for (const device of [AIR, DUO_OPEN]) {
+    const app = await open(openApp, mock, device, {
+      dataset: "sidebar",
+      path: "/all",
+      settings: { pinnedSources: [30, 31, 10] },
+    })
+    await openMenu(app.page)
+    const group = menu(app.page).getByRole("group", { name: "Pinned" })
+    const toggle = group.getByRole("button", { name: "Reorder" })
+    await expect(toggle).toBeVisible()
+    const toggleBox = await box(toggle)
+    expect(toggleBox.height).toBeGreaterThanOrEqual(43.5)
+
+    expect(
+      await group
+        .locator(".list-title-picker-name")
+        .evaluateAll((nodes) => nodes.map((n) => n.textContent)),
+    ).toEqual(["Source 30", "Source 31", "Source 10"])
+
+    await toggle.click()
+    await expect(group.getByRole("button", { name: "Done" })).toBeVisible()
+
+    // Ensure the menu has scroll room so keeping scrollTop fixed is meaningful.
+    await expander(app.page, "Tecnologia").click()
+    const scroller = menu(app.page).locator(".list-title-picker-scroll")
+    await scroller.evaluate((node) => {
+      node.scrollTop = 24
+    })
+    const scrollBefore = await scroller.evaluate((node) => node.scrollTop)
+    expect(scrollBefore).toBe(24)
+
+    const moveFirstUp = group.getByRole("button", { name: "Move Source 30 up" })
+    const moveSecondUp = group.getByRole("button", { name: "Move Source 31 up" })
+    const moveLastDown = group.getByRole("button", { name: "Move Source 10 down" })
+    await expect(moveFirstUp).toBeDisabled()
+    await expect(moveLastDown).toBeDisabled()
+    const arrowBox = await box(moveSecondUp)
+    expect(Math.min(arrowBox.width, arrowBox.height)).toBeGreaterThanOrEqual(43.5)
+
+    await moveSecondUp.click()
+    await expect(menu(app.page)).toBeVisible()
+    expect(
+      await group
+        .locator(".list-title-picker-name")
+        .evaluateAll((nodes) => nodes.map((n) => n.textContent)),
+    ).toEqual(["Source 31", "Source 30", "Source 10"])
+    expect(await scroller.evaluate((node) => node.scrollTop)).toBe(scrollBefore)
+
+    const stored = await app.page.evaluate(
+      () => JSON.parse(localStorage.getItem("settings") ?? "{}").pinnedSources,
+    )
+    expect(stored).toEqual([31, 30, 10])
+    await group.getByRole("button", { name: "Done" }).click()
+    await expect(group.getByRole("button", { name: "Reorder" })).toBeVisible()
+    expect(app.errors).toEqual([])
+  }
 })
 
 test("SOURCES-FIRST-SEARCH: the results of a search start at the top, and so does their absence", async ({

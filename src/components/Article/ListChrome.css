@@ -200,9 +200,37 @@
 }
 
 .list-title-picker-heading {
-  padding: 6px 10px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0 4px 10px;
   color: var(--nf-text-tertiary);
   font: var(--nf-type-group);
+}
+
+.list-title-picker-order-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -10px 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--nf-accent-text, var(--nf-accent));
+  font: 600 min(0.875rem, 28px) / 1.2 var(--nf-font-ui);
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.list-title-picker-order-toggle:hover {
+  background-color: var(--nf-state-hover);
 }
 
 .list-title-picker-source-row {
@@ -246,7 +274,9 @@
 }
 
 .list-title-picker-item:focus-visible,
-.list-title-picker-pin:focus-visible {
+.list-title-picker-pin:focus-visible,
+.list-title-picker-order-toggle:focus-visible,
+.list-title-picker-reorder-btn:focus-visible {
   outline: 2px solid var(--nf-focus-ring);
   outline-offset: -2px;
 }
@@ -335,6 +365,41 @@
 .list-title-picker-pin .arco-icon {
   width: 18px;
   height: 18px;
+}
+
+.list-title-picker-reorder-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.list-title-picker-reorder-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--nf-text-primary);
+  font: 600 16px / 1 var(--nf-font-ui);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.list-title-picker-reorder-btn:hover:not(:disabled) {
+  background-color: var(--nf-state-hover);
+}
+
+.list-title-picker-reorder-btn:disabled {
+  color: var(--nf-text-tertiary);
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* A folder's row, with the arrow that opens its sources under it. */

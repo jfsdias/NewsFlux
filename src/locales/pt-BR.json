@@ -563,6 +563,8 @@
     "folder_icon_label": "Pasta",
     "view_picker_title": "Ir para",
     "view_picker_pinned": "Fixadas",
+    "view_picker_reorder": "Reordenar",
+    "view_picker_done": "Pronto",
     "view_picker_search": "Buscar pastas e fontes",
     "view_picker_pin": "Fixar %{name} no topo",
     "view_picker_unpin": "Desafixar %{name}",
