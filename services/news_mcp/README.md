@@ -18,10 +18,16 @@ Two processes built from the same Docker image (`Dockerfile`):
    - Accepts only `/panorama`, `/temas`, `/buscar`, `/ler`, `/fontes`, `/salvas` with strict query parameter validation (`400` otherwise).
    - Outgoing calls are restricted by construction to typed destination functions: `GET` against `NEWS_MCP_MINIFLUX_URL` (`/v1/categories`, `/v1/feeds`, `/v1/entries`, `/v1/categories/{id}/entries`, `/v1/feeds/{id}/entries`, `/v1/entries/{id}`) and two read-only `POST`s against `NEWS_MCP_READER_URL` (`/api/story-candidates/v1/same-story` and `/api/reading-signals/v1/choices/sync`).
    - Enforces HTTPS with verified certificates, no redirects, bounded response sizes, and a 25 s deadline per question.
-   - Caches reduced stories (without raw bodies, bounded to 3,000 stories), sources, same-story links, and mutes in memory for 5 minutes. Fails open with explicit notices when `same-story` or `choices` services are unavailable.
+   - Mutes are loaded first; listing pages get a budget that leaves at least 6 s of the deadline for grouping. When the budget ends or a page after the first fails, the answer is partial and says so in the first line (`lidas 1.400 de 9.800 histórias; peça um período menor ou uma pasta`); only a failed first page fails the question. In `ler`, one story that fails says so and the others still come. Incomplete windows are never cached.
+   - Caches reduced stories (without raw bodies, bounded to 3,000 stories), period windows (bounded to 16, expired ones dropped), sources, same-story links, and mutes in memory for 5 minutes. A mute sync whose cursor does not advance or whose epoch changes mid-way is treated as not applied. Fails open with explicit notices when `same-story` or `choices` services are unavailable.
+   - `fontes` treats a failed last-story probe as its own state (`última história: não lida agora`): counted in the header, never cached, never reported as "nunca publicó" or "silenciosa".
+   - `temas` counts and compares the whole folder (muted stories included) on both sides of the 7-day average, and writes `comparação indisponível` when the period was not read whole.
+   - `buscar` with a source name that matches several sources reports only what it scanned in those sources, not Miniflux's all-source total.
 
 3. **`text.py`**:
-   - Standard-library pure functions for HTML stripping, invisible/control/bidi character removal, third-party text quoting (`«...»`), mute matching (port of `src/utils/mutes.js`), same-story connected-component grouping (<=12 stories), and 40 KB UTF-8 response capping.
+   - Standard-library pure functions for HTML stripping, invisible/control/bidi character removal, third-party text quoting (`«...»`), mute matching (port of `src/utils/mutes.js`; combining marks are stripped per character of non-ASCII text, so importing the module never walks the Unicode range), same-story connected-component grouping (<=12 stories; `+N fontes` counts distinct sources), and 40 KB UTF-8 response capping.
+
+4. **Image**: `Dockerfile` uses the same pinned `python:3.12-slim` digest as `services/web_push` and installs `requirements.txt` (hash-locked with `uv pip compile --generate-hashes`) with `--only-binary=:all: --require-hashes`; the CI `python` job installs the same file with `--require-hashes` on Python 3.12.
 
 ## Configuration
 
