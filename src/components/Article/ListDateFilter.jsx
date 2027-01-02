@@ -7,6 +7,7 @@ import CustomTooltip from "@/components/ui/CustomTooltip"
 import RailActionCell from "@/components/ui/RailActionCell"
 import { setFilterDate } from "@/store/contentState"
 import { isArticleListDateFilterActive } from "@/utils/article-list-filter-scope"
+import scheduleWhenIdle from "@/utils/idle-callback"
 import {
   getListDatePickerValue,
   getListDateRangeLabel,
@@ -14,8 +15,8 @@ import {
 } from "@/utils/list-date-ranges"
 import { spokenName } from "@/utils/rail-cell"
 
-// The date picker is large and only opens on demand. Its trigger renders immediately and the
-// picker module is requested as soon as the browser is idle, so it is normally ready before use.
+// The date picker is large and only opens on demand. Its button renders immediately and the picker
+// takes its place once: when the idle browser has loaded it, or at a tap made before that.
 const loadDatePicker = () => import("@/arco-date-picker")
 const DatePicker = lazy(loadDatePicker)
 
@@ -37,11 +38,23 @@ const DateFilter = ({
   const selectDateLabel = t("search.select_date")
   const selectRangeLabel = t("search.select_range")
 
+  const [isLoaded, setIsLoaded] = useState(false)
+  // Stays once it is there: a button replaced at each tap would lose the focus.
+  const hasPicker = isLoaded || calendarVisible
+
   useEffect(() => {
-    const request = globalThis.requestIdleCallback ?? ((callback) => setTimeout(callback, 200))
-    const cancel = globalThis.cancelIdleCallback ?? clearTimeout
-    const handle = request(() => void loadDatePicker().catch(() => null))
-    return () => cancel(handle)
+    let cancelled = false
+    const load = async () => {
+      const picker = await loadDatePicker().catch(() => null)
+      if (picker && !cancelled) {
+        setIsLoaded(true)
+      }
+    }
+    const cancelLoad = scheduleWhenIdle(() => void load())
+    return () => {
+      cancelled = true
+      cancelLoad()
+    }
   }, [])
 
   const setDateAndClose = (date) => {
@@ -74,12 +87,12 @@ const DateFilter = ({
     boundaryDistance: { bottom: 8, left: 8, right: 8, top: 8 },
     className: "mobile-date-picker-popup",
   }
-  const picker = calendarVisible ? (
+  const picker = hasPicker ? (
     <Suspense
       fallback={
         <Trigger
           {...popupProps}
-          popupVisible
+          popupVisible={calendarVisible}
           position={position}
           trigger="click"
           popup={() => (
