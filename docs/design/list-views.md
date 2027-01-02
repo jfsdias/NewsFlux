@@ -177,8 +177,8 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   too", which changes the saved filter as "Show all" does.
 - **Search dialog (rail windows).** The field comes first and nothing else is in the way: "My views"
   shows once there is something to save or a view exists. On an open book the dialog stays on the
-  left page, the list's, clear of the crease; elsewhere it is centred. Cancel and Confirm are 44px
-  high (`AUDIT-LISTS-6`, `-7`).
+  left page, the list's, clear of the crease; elsewhere it is centred. Cancel and Search are 44px
+  high, and the phone keyboard shows its search key and submits (`AUDIT-LISTS-6`, `-7`).
 
 - **Folding keeps the place** [2027-01-01]. When the phone folds or unfolds, the first story whose
   headline was whole below the pinned bar is still whole below it, at the same height where the
