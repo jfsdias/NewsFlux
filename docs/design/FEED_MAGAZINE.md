@@ -78,7 +78,10 @@ scrolls with it; the status pills stay pinned.
 Stories already placed stay on their page and side. New ones after them start new pages; new ones on
 top get pages of their own, or join the first page when they are few. A story that appears among the
 others (a repeated one opened, a muted one restored) joins the column of the story before it: the
-order of the list comes before the balance of the page. A page with one block only keeps to one side
+order of the list comes before the balance of the page. Where the reader takes a story out (a mute),
+the room stays; where the app does (repeated stories folded into one, a moment after the list opens),
+the page is shared out again, with the one or two after it when a column would be left without a photo
+to end it. A page with one block only keeps to one side
 of a fold, and fills the row on a window without one. The magazine is at most 1180px wide.
 
 ## Unread, read, selected

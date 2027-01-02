@@ -10,7 +10,7 @@ import { learnFromReadingState } from "@/store/readingSignalsState"
 import { openCardIdState } from "@/store/storyCopiesState"
 import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
 import { readWindowSegments } from "@/utils/book-fold"
-import { detectVerticalFold } from "@/utils/desk-posture"
+import { detectVerticalFold, getFoldGrid } from "@/utils/desk-posture"
 import {
   createEditorialLayoutSession,
   getEditorialWidth,
@@ -25,7 +25,6 @@ import { getPinnedBarHeight } from "@/utils/pinned-bar"
 
 // Column and Card lay their entries out in rows of one to three cards.
 const GRID_LAYOUTS = new Set(["card", "column"])
-const FOLD_GUTTER = 10
 // The editorial list sizes its modules from this older card count (300px minimum, three at most).
 const EDITORIAL_GAP = 12
 const EDITORIAL_MIN_WIDTH = 300
@@ -80,22 +79,6 @@ const getOpenedAnchor = (scrollRoot, offsets) => {
 const getHeaderRoom = (scrollRoot) =>
   getPinnedBarHeight(scrollRoot?.closest(".entry-col")?.querySelector(".list-pill-bar")) +
   OPENED_GAP
-
-// A vertical hinge (two side-by-side segments, real or the synthetic open book) the list's content
-// crosses: { left, gap } puts a two-up grid's gap over it, or null. Only when the list itself crosses
-// the hinge: a list docked in the left page beside the reader is clear of it. Stacked segments
-// (laptop posture) are not one.
-const getFoldGrid = ({ contentLeft, contentRight, hinge }) => {
-  const spansFold = Boolean(
-    hinge && hinge.hingeLeft > contentLeft + 120 && contentRight > hinge.rightLeft + 120,
-  )
-  return spansFold
-    ? {
-        left: Math.round(hinge.hingeLeft - contentLeft - FOLD_GUTTER),
-        gap: Math.round(hinge.hingeWidth + FOLD_GUTTER * 2),
-      }
-    : null
-}
 
 const FOLD_MEASURES = ["gap", "height", "left", "rem", "right"]
 
@@ -244,11 +227,20 @@ const useArticleListLayout = ({
         ? layOutMagazine(editorialLayout.rows, {
             columns: cardColumnCount,
             cover: true,
+            folded: hiddenIds,
             scopeKey: layoutScopeKey,
             tiles: fitsTiles,
           })
         : null,
-    [cardColumnCount, editorialLayout, fitsTiles, isMagazine, layOutMagazine, layoutScopeKey],
+    [
+      cardColumnCount,
+      editorialLayout,
+      fitsTiles,
+      hiddenIds,
+      isMagazine,
+      layOutMagazine,
+      layoutScopeKey,
+    ],
   )
   const folded = useMemo(
     () =>

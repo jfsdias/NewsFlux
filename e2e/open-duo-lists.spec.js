@@ -317,11 +317,14 @@ test("OPEN-DUO-REPEATED: repeated stories, folded a moment after the list opens,
       await mock.inject(1, { age: 30 + group * 200 + copy, feed: 1 + copy, title })
     }
   }
-  const page = await openDuo(openApp, { plain: true })
-  await expect(page.locator(spreads).first()).toBeVisible()
-  const { gaps, ids } = await readWholeList(page, (await countInTitle(page)) - 9)
-  expect(new Set(ids).size, "no story is in two spreads").toBe(ids.length)
-  expect(Math.max(...gaps.slice(0, -1)), "all but the last end together").toBeLessThanOrEqual(8)
+  for (const plain of [false, true]) {
+    const page = await openDuo(openApp, { plain })
+    await expect(page.locator(spreads).first()).toBeVisible()
+    const { gaps, ids } = await readWholeList(page, (await countInTitle(page)) - 9)
+    expect(new Set(ids).size, "no story is in two spreads").toBe(ids.length)
+    expect(Math.max(...gaps.slice(0, -1)), "all but the last end together").toBeLessThanOrEqual(8)
+    await page.context().close()
+  }
 })
 
 /** The stories of the list itself, without those of the row at its end. */

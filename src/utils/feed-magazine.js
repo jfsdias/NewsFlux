@@ -42,6 +42,10 @@ export const MAGAZINE_RULES = Object.freeze({
   }),
   // Both columns together: about one screen of an open phone.
   pageHeight: 1180,
+  // What a page shared out again gives up in balance to have a photo on each side, which takes up
+  // what is left; and how many pages it may take for that.
+  photoWorth: 250,
+  mostPages: 3,
 })
 
 const FEATURED = new Set([EDITORIAL_MODULES.LEAD, EDITORIAL_MODULES.MEDIUM])
@@ -206,6 +210,16 @@ export const composeMagazine = (
   return { blocks, decisions }
 }
 
+// What grows to the end of its column (FeedMagazine.css): photos, and the stories the score chose.
+const GROWING = new Set([
+  MAGAZINE_PAIR,
+  MAGAZINE_SHAPES.COVER,
+  MAGAZINE_SHAPES.POSTER,
+  MAGAZINE_SHAPES.WIDE,
+])
+
+const canGrow = ({ cells, type }) => GROWING.has(type) || cells.some(({ featured }) => featured)
+
 const sumHeights = (units) => units.reduce((total, unit) => total + unit.height, 0)
 
 /** A day's label never ends a column: it goes with the story under it. */
@@ -217,6 +231,7 @@ const toUnits = (blocks, rules) => {
     if (block.cells) {
       units.push({
         blocks: pending,
+        grows: canGrow(block),
         height: pending.reduce((total, { type }) => total + rules.heights[type], 0),
         id: block.cells[0].entry.id,
         ids: block.cells.map(({ entry }) => entry.id),
@@ -227,15 +242,22 @@ const toUnits = (blocks, rules) => {
   return units
 }
 
+/** Both columns have something that grows, so they end together whatever their text takes. */
+const isLevel = (columns) =>
+  columns.every((side) => side.some(({ grows }) => grows)) && columns.length === 2
+
 /** Where to turn from the left column to the right one: the most even split. */
-const splitPage = (units) => {
+const splitPage = (units, photoWorth = 0) => {
   if (units.length < 2) {
     return units.length
   }
   let best = 1
   let bestGap = Number.POSITIVE_INFINITY
   for (let index = 1; index < units.length; index += 1) {
-    const gap = Math.abs(sumHeights(units.slice(0, index)) - sumHeights(units.slice(index)))
+    const columns = [units.slice(0, index), units.slice(index)]
+    const gap =
+      Math.abs(sumHeights(columns[0]) - sumHeights(columns[1])) +
+      (isLevel(columns) ? 0 : photoWorth)
     if (gap < bestGap) {
       best = index
       bestGap = gap
@@ -301,15 +323,64 @@ const assignPlaces = (units, previous, rules) => {
 }
 
 /**
+ * The stories of a page, shared out again in two columns; with those of the next pages, where that
+ * is what it takes for the columns to end together. The rest of the list stays as it was.
+ */
+const shareAgain = (pages, index, rules) => {
+  const attempts = []
+  const most = Math.min(rules.mostPages, pages.length - index)
+  for (let taken = 1; taken <= most; taken += 1) {
+    const units = pages.slice(index, index + taken).flatMap(({ sides }) => sides.flat())
+    const fresh = fillPages(units, rules).map((page) => {
+      const turn = splitPage(page, rules.photoWorth)
+      return [page.slice(0, turn), page.slice(turn)]
+    })
+    attempts.push({ fresh, taken })
+    if (fresh.every((columns) => isLevel(columns))) {
+      return attempts.at(-1)
+    }
+  }
+  return attempts[0]
+}
+
+/** Shares out again the pages the app itself took stories from. */
+const mend = (pages, thinned, rules) => {
+  const mended = []
+  let index = 0
+  while (index < pages.length) {
+    const { page } = pages[index]
+    if (!thinned.has(page)) {
+      mended.push(pages[index])
+      index += 1
+      continue
+    }
+    const { fresh, taken } = shareAgain(pages, index, rules)
+    index += taken
+    // Numbers between the page's own and the next one's: the pages after it keep theirs.
+    const step = ((pages[index]?.page ?? page + fresh.length) - page) / fresh.length
+    for (const [count, sides] of fresh.entries()) {
+      mended.push({ page: page + step * count, sides })
+    }
+  }
+  return mended
+}
+
+/**
  * Lays blocks out in pages of two columns, read down the left one and then down the right one.
  *
  * @param {Array<any>} blocks - Blocks of composeMagazine.
  * @param {object} [options]
+ * @param {Set<any> | null} [options.folded] - Ids of the repeated stories the app itself folded into
+ *   another one, a moment after the list opened.
  * @param {Map<any, any> | null} [options.previous] - `places` of the last result in this scope.
  * @param {typeof MAGAZINE_RULES} [options.rules]
  */
-export const paginateMagazine = (blocks, { previous = null, rules = MAGAZINE_RULES } = {}) => {
+export const paginateMagazine = (
+  blocks,
+  { folded = null, previous = null, rules = MAGAZINE_RULES } = {},
+) => {
   const units = toUnits(blocks, rules)
+  const thinned = new Set(Array.from(folded ?? [], (id) => previous?.get(id)?.page))
   const pages = new Map()
   for (const [index, { column, page }] of assignPlaces(units, previous, rules).entries()) {
     if (!pages.has(page)) {
@@ -320,7 +391,8 @@ export const paginateMagazine = (blocks, { previous = null, rules = MAGAZINE_RUL
 
   const places = new Map()
   const items = []
-  for (const [page, sides] of pages) {
+  const laidOut = Array.from(pages, ([page, sides]) => ({ page, sides }))
+  for (const { page, sides } of mend(laidOut, thinned, rules)) {
     const all = sides.flat()
     // One side lost all its stories: the others share the page again.
     const turn = sides.every((side) => side.length > 0) ? sides[0].length : splitPage(all)
@@ -370,9 +442,10 @@ export const createMagazineSession = () => {
   let byTiles = new Map()
   /**
    * @param {Array<any>} rows - Rows of assignEditorialLayout, narrow width.
-   * @param {{ columns?: number, cover?: boolean, scopeKey?: string | null, tiles?: boolean }} [options]
+   * @param {{ columns?: number, cover?: boolean, folded?: Set<any> | null, scopeKey?: string | null,
+   *   tiles?: boolean }} [options]
    */
-  return (rows, { columns = 1, cover, scopeKey = null, tiles } = {}) => {
+  return (rows, { columns = 1, cover, folded = null, scopeKey = null, tiles } = {}) => {
     if (scope !== scopeKey) {
       scope = scopeKey
       byTiles = new Map()
@@ -385,7 +458,7 @@ export const createMagazineSession = () => {
     })
     const paged =
       columns > 1
-        ? paginateMagazine(blocks, { previous: known?.places })
+        ? paginateMagazine(blocks, { folded, previous: known?.places })
         : { items: blocks, places: known?.places }
     byTiles.set(tiles, { decisions, places: paged.places })
     return { items: paged.items, indexByEntryId: indexItems(paged.items) }
