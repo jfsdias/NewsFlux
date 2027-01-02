@@ -1099,11 +1099,12 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     await expect(sheet.getByRole("tab", { name: /General/ })).toBeVisible()
     await settledBoxOf(sheet)
 
-    const transfer = await sheet
-      .locator(".settings-transfer-actions > .arco-btn")
+    // Import, Export and Logout.
+    const actions = await sheet
+      .locator(".setting-actions > .arco-btn")
       .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height))
-    expect(transfer).toHaveLength(2)
-    expect(transfer.every((height) => height >= MIN_TARGET - 0.5)).toBe(true)
+    expect(actions).toHaveLength(3)
+    expect(actions.every((height) => height >= MIN_TARGET - 0.5)).toBe(true)
     await expect(sheet.locator(".arco-switch").first()).toBeVisible()
     // Every control in the sheet, the switch (40x24, extended by its ::before) included.
     expect(await sheetSmallTargets(page)).toEqual([])

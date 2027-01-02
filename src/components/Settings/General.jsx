@@ -187,7 +187,7 @@ const General = () => {
           description={polyglot.t("settings.settings_transfer_description")}
           title={polyglot.t("settings.settings_transfer_label")}
         >
-          <div className="settings-transfer-actions">
+          <div className="setting-actions">
             <Button
               icon={<IconUpload aria-hidden="true" />}
               loading={isImportingSettings}
@@ -214,13 +214,15 @@ const General = () => {
           description={polyglot.t("settings.logout_description")}
           title={polyglot.t("sidebar.logout")}
         >
-          <Button
-            icon={<IconPoweroff aria-hidden="true" />}
-            status="danger"
-            onClick={() => confirmLogout({ navigate, onBeforeNavigate: closeSettings, polyglot })}
-          >
-            {polyglot.t("sidebar.logout")}
-          </Button>
+          <div className="setting-actions">
+            <Button
+              icon={<IconPoweroff aria-hidden="true" />}
+              status="danger"
+              onClick={() => confirmLogout({ navigate, onBeforeNavigate: closeSettings, polyglot })}
+            >
+              {polyglot.t("sidebar.logout")}
+            </Button>
+          </div>
         </SettingItem>
       </SettingSection>
       {isNative && <TroubleRecord polyglot={polyglot} />}

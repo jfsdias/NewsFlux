@@ -335,7 +335,7 @@
   white-space: normal;
 }
 
-.settings-transfer-actions {
+.setting-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -360,7 +360,7 @@
     min-height: var(--mobile-form-control-size);
   }
 
-  .settings-transfer-actions > .arco-btn {
+  .setting-actions > .arco-btn {
     flex: 1 1 auto;
     min-height: var(--mobile-form-control-size);
   }
@@ -373,7 +373,7 @@
 
   /* Import and Export: 44px touch targets on every touch screen, the open book's sheet included
      (the 768px rule above covers only narrow windows). */
-  .settings-transfer-actions > .arco-btn {
+  .setting-actions > .arco-btn {
     min-height: var(--mobile-form-control-size);
   }
 

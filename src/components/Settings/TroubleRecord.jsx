@@ -145,7 +145,7 @@ const TroubleRecord = ({ polyglot }) => {
           ) : (
             record && <p role="status">{t("empty")}</p>
           )}
-          <div className="settings-transfer-actions">
+          <div className="setting-actions">
             <Button
               disabled={busy || !record}
               icon={<IconShareAlt aria-hidden="true" />}
