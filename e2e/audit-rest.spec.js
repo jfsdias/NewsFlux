@@ -7,6 +7,7 @@ import { box, IPHONE_UA } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
 import { badge, toggle } from "./support/not-news.js"
 import { paintedContrast } from "./support/painted-contrast.js"
+import { tapAtRest } from "./support/touch.js"
 
 const air = { name: "air", width: 420, height: 912, bottom: 34 }
 const duo = { name: "duo", width: 951, height: 669, right: 84, bottom: 34, fold: 467 }
@@ -650,18 +651,8 @@ test("AUDIT-REST-E: every text of a selected read story passes AA, dark and ligh
       await page.goto("/all")
       const row = page.locator("a.article-entry.unread").first()
       const id = await row.getAttribute("data-entry-id")
-      // Each turn reads one more story, so the next one can be below the screen; the list takes no
-      // taps while it scrolls.
-      await row.evaluate((node) => node.scrollIntoView({ block: "center" }))
-      await expect
-        .poll(() =>
-          row.evaluate((node) => {
-            const { left, top, width, height } = node.getBoundingClientRect()
-            return node.contains(document.elementFromPoint(left + width / 2, top + height / 2))
-          }),
-        )
-        .toBe(true)
-      await row.tap()
+      // Each turn reads one more story, so the next one can be below the screen.
+      await tapAtRest(page, row)
       await expect(page.locator(`a.article-entry.selected[data-entry-id="${id}"]`)).toHaveClass(
         /\bread\b/,
       )

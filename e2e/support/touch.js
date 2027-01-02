@@ -50,3 +50,22 @@ export const scrollStandsStill = (page) =>
         wait()
       }),
   )
+
+/**
+ * A tap on a row of a long list. The list takes no taps while it scrolls, and `locator.tap()`
+ * scrolls again before every retry, so one miss there never recovers: here the row comes to rest
+ * in the middle first, and the finger goes down where it is.
+ */
+export const tapAtRest = async (page, row) => {
+  await row.evaluate((node) => node.scrollIntoView({ block: "center" }))
+  await scrollStandsStill(page)
+  const { hit, x, y } = await row.evaluate((node) => {
+    const { left, top, width, height } = node.getBoundingClientRect()
+    const point = { x: left + width / 2, y: top + height / 2 }
+    return { ...point, hit: node.contains(document.elementFromPoint(point.x, point.y)) }
+  })
+  if (!hit) {
+    throw new Error("The row is covered where the finger would go down")
+  }
+  await page.touchscreen.tap(x, y)
+}
