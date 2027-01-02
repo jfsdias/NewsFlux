@@ -49,7 +49,9 @@ if (isInstalledIOSApp) {
   globalThis.addEventListener("resize", syncInstalledAppViewportHeight)
 }
 
-ReactDOM.createRoot(document.querySelector("#root")).render(<RouterProvider router={router} />)
+ReactDOM.createRoot(/** @type {Element} */ (document.querySelector("#root"))).render(
+  <RouterProvider router={router} />,
+)
 
 const RUNTIME_ASSET_PATTERN = /\/(?:assets\/.*\.(?:css|js)|fonts\/.*\.woff2)$/
 
