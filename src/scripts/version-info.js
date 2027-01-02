@@ -27,7 +27,7 @@ const firstEnvironmentValue = (...names) => {
 }
 
 const buildRevisionRequired = ["1", "true", "yes"].includes(
-  process.env.NEWSFLUX_REQUIRE_BUILD_REVISION?.trim().toLowerCase(),
+  process.env.NEWSFLUX_REQUIRE_BUILD_REVISION?.trim().toLowerCase() ?? "",
 )
 const sourceCommit = firstEnvironmentValue("SOURCE_COMMIT")
 
