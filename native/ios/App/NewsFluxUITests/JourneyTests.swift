@@ -260,9 +260,9 @@ final class JourneyTests: XCTestCase {
         let account = page("Account and settings")
         XCTAssertTrue(appears(account, within: 60), "The account button is missing")
         account.tap()
-        let general = page("General")
-        XCTAssertTrue(appears(general, within: 60), "Settings did not open")
-        general.tap()
+        let row = page("Notifications and account")
+        XCTAssertTrue(appears(row, within: 60), "Settings did not open")
+        row.tap()
         let news = app.webViews.switches.firstMatch
         XCTAssertTrue(appears(news, within: 60), "The phone's settings are missing")
         shoot("12-settings")

@@ -467,14 +467,22 @@ Selected state is always shown by two cues (fill and check, or fill and weight),
 Settings organises its pages into three groups in `src/utils/settings-navigation.js`, drawn the same
 way at every width in `SettingsTabs.jsx`:
 
-1. **Appearance:** **Look and bars** (theme, colour family, interface density, bottom bar, list
-   buttons, language) and **Lists** (Home and list layouts, unread counts, feed triage, outside the
-   news).
-2. **Reading:** **Story page** (immersive reader, progress line, image dimming, page-level reading
-   layout and text defaults), **Reading & gestures** (mark-read behaviour, gestures, word/source
-   mutes), **AI & summaries** (when enabled and provisioned), and **Hotkeys** (medium width and up).
-3. **Sources and sync:** **Sources** (medium width and up), **Folders**, **Discover** (when enabled),
-   **Offline & data**, and **Notifications and account**.
+1. **Appearance:** **Look and bars** (interface language, theme, pure black, theme colour, compact
+   sidebar groups; bottom bar, list buttons, start page) and **Lists** (the story list's layout and
+   what each story shows in it, hidden unread numbers; order, stories per page, repeated stories,
+   Home groups, the panorama and its folders, feed triage).
+2. **Reading:** **Story page** (immersive reader, wide screens, reader tour; reader theme, font,
+   size, line spacing, article width from medium up, title alignment, edge-to-edge images below
+   medium, lightbox animation), **Reading & gestures** (outside the news, read status, content and
+   interaction, gestures and folding, word and source mutes), **AI & summaries** (when enabled and
+   provisioned: engine, models, what a summary holds and its language, similarity model, and the
+   server's AI administration), and **Hotkeys** (medium width and up).
+3. **Sources and sync:** **Sources** (medium width and up: source health and the table of sources),
+   **Folders** (rename, delete, add), **Discover** (when enabled: regions, editions, topics,
+   auto-refresh, blocked sources), **Offline & data** (offline reading, learning and "Your reading",
+   your devices, data actions), and **Notifications and account** (notifications, with the Home
+   screen items, the phone's AI and the services' address in the phone apps; update checks, import
+   and export, Log out, and in the phone apps the trouble record last).
 
 Every reading-comfort control is reachable within two taps from an open story.
 
