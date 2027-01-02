@@ -32,7 +32,9 @@ export const muteClockState = atom(Date.now())
 const tickMuteClock = () => muteClockState.set(Date.now())
 
 // The source offered to the "Mute this source" dialog, or null when it is closed.
-export const muteSourceRequestState = atom(null)
+export const muteSourceRequestState = atom(
+  /** @type {{ id: string | number, title?: string } | null} */ (null),
+)
 export const requestMuteSource = (feed) => muteSourceRequestState.set(feed)
 export const closeMuteSourceRequest = () => muteSourceRequestState.set(null)
 
