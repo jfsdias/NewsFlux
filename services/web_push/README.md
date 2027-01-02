@@ -37,14 +37,13 @@ A successful device can see a repeat after a partial failure or crash. A 404 or
 
 ## Backups and restore
 
-At start and then every 24 h, on its own daemon thread, the service backs up its database into
-the `backups` folder next to the database file, as `web-push-<UTC time>.sqlite3`. Each backup is
+Once a day, on its own daemon thread, the service backs up its database into the `backups` folder
+next to the database file, as `web-push-<UTC time>.sqlite3`. It looks at start and then every
+hour, and makes a copy when the newest one is 24 h old or there is none. Each backup is
 a consistent snapshot made with the SQLite backup API while the service keeps running, verified
 with `PRAGMA quick_check`, self-contained (journal mode DELETE) and mode 0600; the newest
-`WEB_PUSH_BACKUP_KEEP` are kept. A start right after another one makes no new copy while the
-newest backup is younger than 24 h, and the start never waits for the backup. A failing backup
-is logged in one line (no path, no endpoint) and tried again at the next slot; it never stops
-the service.
+`WEB_PUSH_BACKUP_KEEP` are kept. The start never waits for the backup. A failing backup is logged
+in one line (no path, no endpoint) and tried again an hour later; it never stops the service.
 
 **Restore.** Stop the service, replace the database file with the chosen backup, delete the
 `-wal` and `-shm` files next to it, and start the service. A leftover `-wal` of the old database

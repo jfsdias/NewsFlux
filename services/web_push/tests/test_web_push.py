@@ -166,7 +166,8 @@ class BackupSettings(unittest.TestCase):
     def test_an_invalid_keep_is_refused_with_a_clear_message(self):
         for raw, message in (("x", "WEB_PUSH_BACKUP_KEEP must be a number"),
                              ("-1", "WEB_PUSH_BACKUP_KEEP must be at least 0"),
-                             ("nan", "WEB_PUSH_BACKUP_KEEP must be at least 0")):
+                             ("nan", "WEB_PUSH_BACKUP_KEEP must be at least 0"),
+                             ("inf", "WEB_PUSH_BACKUP_KEEP must be at least 0")):
             with self.subTest(raw=raw), self.assertRaises(ValueError) as raised:
                 server_module.backup_keep({"WEB_PUSH_BACKUP_KEEP": raw})
             self.assertEqual(str(raised.exception), message)
@@ -231,6 +232,23 @@ class BackupWorkerTests(unittest.TestCase):
             for secret in (str(self.db), ENDPOINT, "disk full"):
                 self.assertNotIn(secret, line)
 
+    def test_a_restart_late_in_the_day_does_not_put_off_the_next_copy(self):
+        self.worker(keep=7).run_once()
+        self.now[0] += timedelta(hours=23)  # the service starts again when the copy is 23 h old
+        worker = self.worker(keep=7)
+        waits = []
+
+        def wait(seconds):
+            waits.append(seconds)
+            self.now[0] += timedelta(seconds=seconds)
+
+        with patch.object(worker, "_stop") as stop:
+            stop.wait.side_effect = wait
+            stop.is_set.side_effect = lambda: len(waits) >= 3  # looks at 23 h, 24 h and 25 h
+            worker._loop()
+        self.assertEqual(waits, [3600] * 3)
+        self.assertEqual(len(self.backups()), 2)
+
     def test_start_returns_without_waiting_and_the_thread_is_a_daemon(self):
         entered = threading.Event()
         release = threading.Event()
@@ -276,6 +294,16 @@ class FileModes(unittest.TestCase):
             os.chmod(db, 0o644)  # an older release left it wider
             run_main(root, WEB_PUSH_BACKUP_KEEP="0")
             self.assertEqual(os.stat(db).st_mode & 0o777, 0o600)
+
+    def test_a_mode_that_cannot_be_changed_does_not_stop_the_start(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            db = root / "db"
+            Store(str(db)).put(OWNER, ENDPOINT, POINT, AUTH)
+            os.chmod(db, 0o644)
+            with patch.object(server_module.os, "chmod", side_effect=PermissionError) as chmod:
+                run_main(root, WEB_PUSH_BACKUP_KEEP="0")
+            chmod.assert_called_once()
 
 
 class Restore(unittest.TestCase):

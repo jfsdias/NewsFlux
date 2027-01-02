@@ -4,6 +4,7 @@ import logging
 import os
 import threading
 import time
+from contextlib import suppress
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -117,6 +118,8 @@ def make_handler(store, auth, owner, proxies, send, clock=time.monotonic):
 
 BACKUP_PREFIX = "web-push"
 BACKUP_INTERVAL_SECONDS = 24 * 60 * 60
+# How often the worker looks: a restart or a failure must not put off the next copy by a whole day.
+BACKUP_TICK_SECONDS = 60 * 60
 DEFAULT_BACKUP_KEEP = 7
 
 
@@ -129,7 +132,7 @@ def backup_keep(environ) -> int:
         keep = float(raw)
     except ValueError:
         raise ValueError("WEB_PUSH_BACKUP_KEEP must be a number") from None
-    if not keep >= 0:
+    if not 0 <= keep < float("inf"):
         raise ValueError("WEB_PUSH_BACKUP_KEEP must be at least 0")
     return int(keep)
 
@@ -141,7 +144,8 @@ def _private_database_file(path) -> None:
     except FileNotFoundError:
         return
     if mode & 0o077:
-        os.chmod(path, 0o600)
+        with suppress(PermissionError):  # a file of another user: no reason to keep the service down
+            os.chmod(path, 0o600)
 
 
 class BackupWorker:
@@ -149,8 +153,8 @@ class BackupWorker:
 
     Reuses services.reading_signals.maintenance, the same online backup the reading-signals sidecar
     uses: a consistent snapshot, verified with quick_check, self-contained, mode 0600. The start does
-    not wait for it; a restart skips while the newest backup is younger than the interval; a failing
-    backup is logged in one line (no path, no endpoint) and never stops the next attempt.
+    not wait for it; it looks every hour and skips while the newest backup is younger than the
+    interval; a failing backup is logged in one line (no path, no endpoint) and tried again at the next look.
     """
 
     def __init__(self, database_path, *, keep, directory=None, interval=BACKUP_INTERVAL_SECONDS, now=None):
@@ -196,7 +200,7 @@ class BackupWorker:
     def _loop(self) -> None:
         while not self._stop.is_set():
             self.run_once()
-            self._stop.wait(self._interval)
+            self._stop.wait(min(self._interval, BACKUP_TICK_SECONDS))
 
 
 def main():
