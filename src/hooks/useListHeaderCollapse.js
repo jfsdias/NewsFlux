@@ -55,7 +55,7 @@ export default function useListHeaderCollapse({
       ...getInitialChromeVisibility(),
       lastScrollTop: scrollElement.scrollTop,
     }
-    let frame = null
+    let frame = /** @type {number | null} */ (null)
 
     const update = () => {
       frame = null

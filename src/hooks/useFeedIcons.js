@@ -45,6 +45,10 @@ const loadFeedIcon = async (id, request) => {
   }
 }
 
+/**
+ * @param {number} id
+ * @param {{ icon?: { external_icon_id?: string } } | null} [feed]
+ */
 const useFeedIcons = (id, feed = null) => {
   const { server } = useStore(authState)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
