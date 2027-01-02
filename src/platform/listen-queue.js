@@ -81,7 +81,7 @@ const runner = createQueueRunner({ addItem, prepare: prepareEntry })
  * player was idle and reading begins, its bar is the answer and no message is shown; otherwise a
  * passing message says how many were added.
  *
- * @param {Array<object>} entries
+ * @param {Array<{ id?: unknown }>} entries
  * @returns {Promise<{ added: number, started: boolean }>}
  */
 export const queueStories = async (entries) => {

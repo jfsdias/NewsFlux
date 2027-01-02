@@ -20,7 +20,7 @@ export const wordCount = (text) =>
  * The stories to queue, in the order of the list: the ones already in the queue are left out and
  * at most `limit` are taken. Null entries drop out.
  *
- * @param {Array<{ id: number | string }>} entries
+ * @param {Array<{ id?: unknown }>} entries
  * @param {{ knownEntryIds?: Set<number>, limit?: number }} [options]
  */
 export const selectQueueEntries = (

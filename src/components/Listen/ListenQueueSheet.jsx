@@ -18,7 +18,9 @@ import "./ListenQueueSheet.css"
 const ListenQueueSheet = ({ onClose }) => {
   const { polyglot } = useStore(polyglotState)
   const state = useStore(nativeSpeechState)
-  const [rows, setRows] = useState([])
+  const [rows, setRows] = useState(
+    /** @type {Array<{ entryId: number, title: string, source: string }>} */ ([]),
+  )
   const refresh = useCallback(() => {
     void callNative("speechQueue").then((result) =>
       setRows(Array.isArray(result?.queue) ? result.queue : []),
