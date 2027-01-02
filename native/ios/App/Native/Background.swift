@@ -43,15 +43,15 @@ enum Background {
                     let success: Bool
                     switch job {
                     case .refresh: success = await runRefresh()
-                    case .pictures:
-                        TroubleRecord.note(.worker, "PICTURES")
-                        success = await runPictures()
+                    case .pictures: success = await runPictures()
                     }
                     let completed = success && !Task.isCancelled
-                    TroubleRecord.note(.worker, completed ? "OK" : Task.isCancelled ? "CANCELLED" : "FAILED")
                     task.setTaskCompleted(success: completed)
                 }
-                task.expirationHandler = { work.cancel() }
+                task.expirationHandler = {
+                    TroubleRecord.note(.worker, "CANCELLED")
+                    work.cancel()
+                }
             }
             if !registered { TroubleRecord.note(.worker, "REFUSED") }
         }

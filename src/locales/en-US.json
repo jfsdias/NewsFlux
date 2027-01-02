@@ -2039,8 +2039,8 @@
   "phone": {
     "trouble": {
       "title": "Trouble record",
-      "description": "What failed lately on this phone. No story, address or key in it.",
-      "empty": "Nothing failed lately.",
+      "description": "The phone's last refreshes, and what failed. No story, address or key in it.",
+      "empty": "Nothing here yet.",
       "share": "Share",
       "erase": "Erase",
       "app_version": "NewsFlux %{version}",
@@ -2072,8 +2072,8 @@
       "no_session": "Signed out",
       "cancelled": "Cancelled",
       "no_snapshot": "No stories to draw",
-      "periodic": "Scheduled refresh",
-      "immediate": "Refresh requested",
+      "periodic": "Scheduled",
+      "immediate": "Requested",
       "digest": "Digest refresh",
       "notification_refresh": "Notification refresh",
       "widget_refresh": "Widget refresh",
@@ -2081,7 +2081,11 @@
       "picture_failed": "Picture unavailable",
       "pictures": "Picture download",
       "change_work": "Sending waiting changes",
-      "all": "All changes handled"
+      "all": "All changes handled",
+      "started": "Started, did not finish",
+      "no_connection": "No connection (%{code})",
+      "no_answer": "The server did not answer in time (%{code})",
+      "http_error": "The server could not do it (%{code})"
     },
     "services_section": "NewsFlux services",
     "new_stories_label": "New stories",

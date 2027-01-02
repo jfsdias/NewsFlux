@@ -3,8 +3,11 @@ package io.github.jfsdias.newsflux.core
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+
+internal class HttpStatusError(val status: Int) : IOException("HTTP $status")
 
 /**
  * Miniflux client over HttpURLConnection. HTTPS only, no cookies, no cache, no
@@ -166,7 +169,7 @@ class MinifluxClient(
         return try {
             val status = conn.responseCode
             if (status == 401 || status == 403) return null
-            if (status !in 200..299) throw java.io.IOException("HTTP $status")
+            if (status !in 200..299) throw HttpStatusError(status)
             val body = readBytes(conn, MAX_ENTRIES_BODY)
             val (total, stories) = parseEntries(String(body, Charsets.UTF_8))
             UnreadAnswer(stories, total, body)
@@ -197,7 +200,7 @@ class MinifluxClient(
                     val (total, stories) = parseEntries(readBody(conn, MAX_ENTRIES_BODY, deadline))
                     FeedAnswer.Ok(total, stories.take(20))
                 }
-                else -> feedError(status) ?: throw java.io.IOException("HTTP $status")
+                else -> feedError(status) ?: throw HttpStatusError(status)
             }
         } finally {
             conn.disconnect()
@@ -220,7 +223,7 @@ class MinifluxClient(
             when (val status = conn.responseCode) {
                 401, 403, 404 -> null
                 in 200..299 -> JSONObject(readBody(conn, MAX_BODY, deadline)).optString("data").takeIf { it.isNotEmpty() }
-                else -> throw java.io.IOException("HTTP $status")
+                else -> throw HttpStatusError(status)
             }
         } finally {
             conn.disconnect()

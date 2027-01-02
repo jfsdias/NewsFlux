@@ -1,4 +1,5 @@
-import { IconDown, IconUp } from "@arco-design/web-react/icon"
+import { Button } from "@arco-design/web-react"
+import { IconDelete, IconDown, IconShareAlt, IconUp } from "@arco-design/web-react/icon"
 import { useEffect, useId, useState } from "react"
 
 import SettingSection from "./SettingSection"
@@ -7,15 +8,32 @@ import { callNative, shareLink } from "@/platform/bridge"
 
 import "./TroubleRecord.css"
 
+const networkCauses = {
+  "URL-1009": "no_connection",
+  UnknownHostException: "no_connection",
+  ConnectException: "no_connection",
+  "URL-1001": "no_answer",
+  SocketTimeoutException: "no_answer",
+}
+
 const describe = (note, t) => {
   const area = note.area.startsWith("bridge.")
     ? t("bridge", { method: note.area.slice("bridge.".length) })
     : t(note.area)
-  const key = note.code.toLowerCase()
-  const code = /^[A-Z][A-Z_]+$/.test(note.code) ? t(key, { _: note.code }) : note.code
-  const pieces = [area, code]
-  if (note.sent != null) {
-    pieces.push(t("queue_totals", { sent: note.sent, kept: note.kept }))
+  const cause = Object.hasOwn(networkCauses, note.code) ? networkCauses[note.code] : null
+  const code = /^[1-5][0-9]{2}$/.test(note.code)
+    ? t("http_error", { code: note.code })
+    : cause
+      ? t(cause, { code: note.code })
+      : t(note.code.toLowerCase(), { _: note.code })
+  const pieces = [area]
+  if (note.how) {
+    pieces.push(t(note.how.toLowerCase(), { _: note.how }))
+  }
+  pieces.push(code)
+  const { sent = 0, kept = 0 } = note
+  if (sent > 0 || kept > 0) {
+    pieces.push(t("queue_totals", { sent, kept }))
   }
   if (note.count > 1) {
     pieces.push(t("count", { count: note.count }))
@@ -87,27 +105,33 @@ const TroubleRecord = ({ polyglot }) => {
   return (
     <SettingSection title={polyglot.t("about.title")}>
       <div className="trouble-record">
-        {appVersion && <p>{t("app_version", { version: appVersion })}</p>}
+        {appVersion && (
+          <p className="trouble-record-version">{t("app_version", { version: appVersion })}</p>
+        )}
         <button
           aria-controls={id}
           aria-describedby={descriptionId}
           aria-expanded={open}
           aria-labelledby={titleId}
-          className="trouble-record-toggle"
+          className="setting-row trouble-record-toggle"
           type="button"
           onClick={() => setOpen(!open)}
         >
-          <span>
-            <strong id={titleId}>{t("title")}</strong>
-            <span id={descriptionId}>{t("description")}</span>
+          <span className="setting-row-header">
+            <strong className="arco-typography" id={titleId}>
+              {t("title")}
+            </strong>
+            <span className="arco-typography arco-typography-secondary" id={descriptionId}>
+              {t("description")}
+            </span>
           </span>
           <Chevron aria-hidden="true" />
         </button>
-        <div hidden={!open} id={id}>
+        <div className="trouble-record-details" hidden={!open} id={id}>
           {notes.length > 0 ? (
             <ol className="trouble-record-notes">
-              {notes.map((note) => (
-                <li key={[note.time, note.area, note.code].join("-")}>
+              {notes.map((note, position) => (
+                <li key={[note.time, note.area, note.code, note.how, position].join("-")}>
                   <time dateTime={new Date(note.time).toISOString()}>
                     {format.format(note.time)}
                   </time>
@@ -118,13 +142,21 @@ const TroubleRecord = ({ polyglot }) => {
           ) : (
             <p role="status">{t("empty")}</p>
           )}
-          <div className="trouble-record-actions">
-            <button disabled={busy || !record} type="button" onClick={share}>
+          <div className="settings-transfer-actions">
+            <Button
+              disabled={busy || !record}
+              icon={<IconShareAlt aria-hidden="true" />}
+              onClick={share}
+            >
               {t("share")}
-            </button>
-            <button disabled={busy || notes.length === 0} type="button" onClick={erase}>
+            </Button>
+            <Button
+              disabled={busy || notes.length === 0}
+              icon={<IconDelete aria-hidden="true" />}
+              onClick={erase}
+            >
               {t("erase")}
-            </button>
+            </Button>
           </div>
           {failed && <p role="status">{t("unavailable")}</p>}
         </div>

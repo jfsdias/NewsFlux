@@ -1,46 +1,46 @@
 .trouble-record {
-  padding: 12px 16px;
   overflow-wrap: anywhere;
 }
 
-.trouble-record p {
-  margin: 0 0 8px;
+.trouble-record p,
+.trouble-record time {
   color: var(--nf-text-secondary);
 }
 
-.trouble-record-toggle,
-.trouble-record-actions button {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 8px 12px;
-  color: var(--nf-text-primary);
-  background: var(--nf-surface-raised);
-  border: 1px solid var(--nf-separator-subtle);
-  border-radius: 8px;
-  font: inherit;
-  text-align: start;
+.trouble-record .trouble-record-version {
+  margin: 0;
+  padding: 14px 20px 0;
+  font: var(--nf-type-meta);
 }
 
-.trouble-record-toggle {
-  display: flex;
+.setting-row.trouble-record-toggle {
   width: 100%;
   align-items: center;
+  flex-direction: row;
   justify-content: space-between;
-  gap: 12px;
-}
-
-.trouble-record-toggle span span,
-.trouble-record time {
-  display: block;
-  color: var(--nf-text-secondary);
+  color: var(--nf-text-primary);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
 
 .trouble-record-toggle svg {
   flex: none;
 }
 
-.trouble-record-toggle + div {
-  margin-block-start: 12px;
+.trouble-record-details {
+  padding: 0 20px 14px;
+}
+
+.settings-compact .trouble-record-version,
+.settings-compact .trouble-record-details {
+  padding-inline: 16px;
+}
+
+.trouble-record-details p {
+  margin: 0 0 8px;
 }
 
 .trouble-record-notes {
@@ -54,13 +54,6 @@
   border-bottom: 1px solid var(--nf-separator-subtle);
 }
 
-.trouble-record-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.trouble-record-actions button:disabled {
-  color: var(--nf-text-secondary);
-  opacity: 0.65;
+.trouble-record time {
+  display: block;
 }

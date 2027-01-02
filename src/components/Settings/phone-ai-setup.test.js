@@ -126,8 +126,20 @@ test("the phone record opens newest first and shares only on a tap, then erases"
     appVersion: "1.5.23",
     systemVersion: "iOS 26.0",
     notes: [
-      { time: 1_767_320_520_000, area: "widget", code: "REFUSED" },
-      { time: 1_767_320_580_000, area: "queue", code: "OK", sent: 2, kept: 1 },
+      { time: 1_767_320_520_000, area: "widget", code: "URL-1009" },
+      { time: 1_767_320_580_000, area: "queue", how: "CHANGE_WORK", code: "OK", sent: 2, kept: 1 },
+      {
+        time: 1_767_320_580_000,
+        area: "refresh",
+        how: "PERIODIC",
+        code: "OK",
+        sent: 0,
+        kept: 0,
+        count: 12,
+      },
+      { time: 1_767_320_580_000, area: "refresh", how: "IMMEDIATE", code: "OK", sent: 0, kept: 0 },
+      { time: 1_767_320_580_000, area: "refresh", how: "PERIODIC", code: "STARTED" },
+      { time: 1_767_320_580_000, area: "refresh", how: "PERIODIC", code: "503" },
     ],
   }
   connectBridge({
@@ -143,16 +155,24 @@ test("the phone record opens newest first and shares only on a tap, then erases"
   assert.equal(container.querySelector("ol").parentElement.hidden, true)
   assert.deepEqual(calls, [])
   await act(async () => open.click())
-  const [latest, first] = container.querySelectorAll("li")
-  assert.match(latest.textContent, /Waiting changes.*2 sent, 1 kept/u)
-  assert.match(first.textContent, /Widget.*refused/u)
+  const notes = [...container.querySelectorAll("li")].map(
+    (note) => note.lastElementChild.textContent,
+  )
+  assert.deepEqual(notes, [
+    "Refresh · Scheduled · The server could not do it (503)",
+    "Refresh · Scheduled · Started, did not finish",
+    "Refresh · Requested · Finished",
+    "Refresh · Scheduled · Finished · 12 times",
+    "Waiting changes · Sending waiting changes · Finished · 2 sent, 1 kept",
+    "Widget · No connection (URL-1009)",
+  ])
   const button = (label) =>
     [...container.querySelectorAll("button")].find((node) => node.textContent === label)
   await act(async () => button("Share").click())
   assert.equal(calls.length, 1)
   assert.match(calls[0], /^NewsFlux 1\.5\.23\nSystem iOS 26\.0\n/u)
   await act(async () => button("Erase").click())
-  assert.match(container.querySelector('[role="status"]').textContent, /Nothing failed lately/u)
+  assert.match(container.querySelector('[role="status"]').textContent, /Nothing here yet/u)
   assert.equal(container.querySelector("ol"), null)
   assert.equal(calls.length, 1)
 })

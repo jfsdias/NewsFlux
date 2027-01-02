@@ -2039,8 +2039,8 @@
   "phone": {
     "trouble": {
       "title": "Registro de problemas",
-      "description": "O que falhou por último neste aparelho. Sem notícias, endereços ou chaves.",
-      "empty": "Nada falhou por aqui.",
+      "description": "As últimas atualizações do aparelho e o que falhou. Sem notícias, endereços ou chaves.",
+      "empty": "Nada por aqui ainda.",
       "share": "Compartilhar",
       "erase": "Apagar",
       "app_version": "NewsFlux %{version}",
@@ -2072,8 +2072,8 @@
       "no_session": "Sessão encerrada",
       "cancelled": "Cancelado",
       "no_snapshot": "Sem notícias para mostrar",
-      "periodic": "Atualização agendada",
-      "immediate": "Atualização solicitada",
+      "periodic": "Agendada",
+      "immediate": "Solicitada",
       "digest": "Atualização do resumo",
       "notification_refresh": "Atualização da notificação",
       "widget_refresh": "Atualização do widget",
@@ -2081,7 +2081,11 @@
       "picture_failed": "Imagem indisponível",
       "pictures": "Download de imagens",
       "change_work": "Enviando alterações pendentes",
-      "all": "Todas as alterações processadas"
+      "all": "Todas as alterações processadas",
+      "started": "Começou e não terminou",
+      "no_connection": "Sem conexão (%{code})",
+      "no_answer": "O servidor não respondeu a tempo (%{code})",
+      "http_error": "O servidor não conseguiu concluir (%{code})"
     },
     "services_section": "Serviços do NewsFlux",
     "new_stories_label": "Novas notícias",

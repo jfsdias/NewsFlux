@@ -140,13 +140,13 @@ type Intelligence = {
 
 ### Private trouble record
 
-| Method              | Input                   | Output                                                                                                                                               |
-| ------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| recordBridgeFailure | method and a fixed code | Records a swallowed phone call. Repeated failures of the same method in one minute increase its count.                                               |
-| getTroubleRecord    | none                    | App and OS version strings, and up to 80 notes in oldest-first order. Each note has epoch milliseconds, area and code, with counts where applicable. |
-| eraseTroubleRecord  | none                    | Removes the notes from the phone.                                                                                                                    |
+| Method              | Input                   | Output                                                                                                                                                                                            |
+| ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| recordBridgeFailure | method and a fixed code | Records a swallowed phone call. Repeated matching failures increase its count.                                                                                                                    |
+| getTroubleRecord    | none                    | App and OS version strings, and up to 80 notes in oldest-first order. Each note has epoch milliseconds, area and code. Runs include their origin and completed runs include sent and kept totals. |
+| eraseTroubleRecord  | none                    | Removes the notes from the phone.                                                                                                                                                                 |
 
-Both phones keep this file outside backups. It holds fixed labels, status codes, exception types and counts. The iPhone app and its widgets share one file. Settings shares it as plain text only on request. An explicit Logout sends logout: true on clearSession and erases it. A refused key leaves it on the device.
+A finished refresh or queue run replaces its start note. Matching notes group by area, cause, origin and kept total. An unfinished run keeps its start note. Both phones keep this file outside backups. It holds fixed labels, status codes, exception types and counts. The iPhone app and its widgets share one file. Settings shares it as plain text only on request. An explicit Logout sends logout: true on clearSession and erases it. A refused key leaves it on the device.
 
 ## Events
 
