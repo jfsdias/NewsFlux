@@ -69,8 +69,9 @@ const SharedLinkSheet = () => {
         setFailure("removed")
         return
       }
-      // The offline copy, the counts and the lists learn of the new story by their own refresh.
-      await refreshFeedData({ force: true }).catch(() => null)
+      // The offline copy, the counts and the lists learn of the new story by their own refresh,
+      // which nobody waits for: the page is saved already.
+      refreshFeedData({ force: true }).catch(() => null)
       setSharedLink(null)
       Notification.success({
         id: "shared-link-saved",
@@ -106,9 +107,12 @@ const SharedLinkSheet = () => {
       title={polyglot.t("subscribe.sheet_title")}
       onClose={close}
     >
-      {pageTitle && <h3 className="shared-link-title">{pageTitle}</h3>}
-      <p className="shared-link-host">{host}</p>
-      <p className="shared-link-url">{url}</p>
+      {/* The focus starts on the page, not on a button: the two actions weigh the same. */}
+      <div data-autofocus className="shared-link-page" tabIndex={-1}>
+        {pageTitle && <h3 className="shared-link-title">{pageTitle}</h3>}
+        <p className="shared-link-host">{host}</p>
+        <p className="shared-link-url">{url}</p>
+      </div>
       <div className="shared-link-actions">
         <Button
           className="shared-link-save"

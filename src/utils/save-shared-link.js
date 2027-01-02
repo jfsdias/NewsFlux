@@ -3,72 +3,88 @@ import { isSavedLinksHolder, savedLinkTitle } from "./saved-links.js"
 
 /**
  * The Save of a shared link, with its calls injected so the rules are testable on their own:
- * `feeds()` and `categories()` read the current catalog, `createHolder(categoryId)` creates the
- * paused holder in the first folder, `importEntry(feedId, payload)` answers 201 (new) or 200
- * (already there) and throws with `status` 400 when the server refuses the page, `fetchContent`
- * brings the text, `getEntry`/`starEntry` read and star an existing story.
+ * `feeds()` and `categories()` read the catalog on the screen, `serverFeeds()` asks the server,
+ * `createHolder(categoryId)` creates the paused holder in the first folder, `importEntry(feedId,
+ * payload)` answers 201 (new) or 200 (already there) and throws with `status` 400 when the server
+ * refuses the page, `fetchContent` brings the text, `getEntry`/`starEntry` read and star an existing
+ * story.
  *
- * The holder is created before the import (an import into a source that does not exist is
- * refused), and two saves at the same moment share one in-flight creation, so they land in one
- * holder. The text is fetched only for a new story: an already saved one keeps what it has.
+ * A share often opens the app cold, before the catalog arrives, and the holder may have been deleted
+ * on another device. So only the server says that there is no holder: it is asked before creating
+ * one, and again when it refuses a page. Saves at the same moment share that one question.
  */
 const createSaveSharedLink = (deps) => {
-  /** @type {Promise<{ feed_id?: number, id?: number }> | null} */
+  /** @type {Promise<number> | null} */
   let holderRequest = null
 
-  const ensureHolder = async () => {
-    const existing = deps.feeds().find(isSavedLinksHolder)
+  const findOrCreateHolder = async () => {
+    const feeds = await deps.serverFeeds()
+    const existing = feeds.find((feed) => isSavedLinksHolder(feed))
     if (existing) {
-      return existing
+      return existing.id
     }
-    if (!holderRequest) {
-      const categoryId = deps.categories()[0]?.id
-      holderRequest = Promise.resolve(deps.createHolder(categoryId)).catch((error) => {
-        // A failed creation must not be remembered: the next save tries again.
-        holderRequest = null
+    // Without a folder, the server takes the reader's first one.
+    const created = await deps.createHolder(deps.categories()[0]?.id)
+    return created.feed_id
+  }
+
+  const askHolder = async () => {
+    holderRequest ??= findOrCreateHolder()
+    try {
+      return await holderRequest
+    } finally {
+      holderRequest = null
+    }
+  }
+
+  // Resolves to null when the server does not take this page again.
+  const importPage = async (payload) => {
+    const known = deps.feeds().find((feed) => isSavedLinksHolder(feed))?.id
+    const holderId = known ?? (await askHolder())
+    try {
+      return await deps.importEntry(holderId, payload)
+    } catch (error) {
+      if (error?.status !== 400) {
         throw error
-      })
+      }
     }
-    const created = await holderRequest
-    return { id: created.feed_id ?? created.id }
+    // Refused: the page was removed before, or the holder on the screen is gone from the server.
+    const currentId = known === undefined ? holderId : await askHolder()
+    if (currentId === holderId) {
+      return null
+    }
+    return deps.importEntry(currentId, payload)
   }
 
   return async ({ url, title }) => {
-    const holder = await ensureHolder()
-    let imported
-    try {
-      imported = await deps.importEntry(holder.id, {
-        url,
-        title: savedLinkTitle(title, url),
-        status: "unread",
-        starred: true,
-      })
-    } catch (error) {
-      if (error?.status === 400) {
-        // Removed before (tombstoned), or the holder is gone: the server does not take it again.
-        return { outcome: "removed" }
-      }
-      throw error
+    const imported = await importPage({
+      url,
+      title: savedLinkTitle(title, url),
+      status: "unread",
+      starred: true,
+    })
+    if (!imported) {
+      return { outcome: "removed" }
     }
     const { entryId, alreadyThere } = imported
     if (alreadyThere) {
-      const entry = await deps.getEntry(entryId).catch(() => null)
-      if (entry && entry.starred === false) {
+      const entry = await deps.getEntry(entryId)
+      if (entry.starred === false) {
         await deps.starEntry(entryId)
       }
       return { outcome: "already-saved", entryId }
     }
-    // Then the text. It may not come (the call fails, or the page has no readable text); the
-    // story stays saved either way.
+    // Then the text, only for a new story. It may not come (the call fails, or the page has no
+    // readable text); the story stays saved either way.
     try {
       const fetched = await deps.fetchContent(entryId)
-      if (typeof fetched?.content !== "string" || fetched.content.trim() === "") {
-        return { outcome: "saved-without-text", entryId }
+      if (typeof fetched?.content === "string" && fetched.content.trim() !== "") {
+        return { outcome: "saved", entryId }
       }
     } catch {
-      return { outcome: "saved-without-text", entryId }
+      // Saved without its text, below.
     }
-    return { outcome: "saved", entryId }
+    return { outcome: "saved-without-text", entryId }
   }
 }
 

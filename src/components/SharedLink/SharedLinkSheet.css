@@ -1,23 +1,30 @@
+.shared-link-page {
+  outline: none;
+}
+
 .shared-link-title {
   margin: 0 0 4px;
-  font: var(--nf-type-title-m);
-  color: var(--nf-text-primary, var(--color-text-1));
+  font: var(--nf-type-card-title);
+  color: var(--nf-text-primary);
   overflow-wrap: anywhere;
 }
 
 .shared-link-host {
   margin: 0;
-  font: var(--nf-type-body);
-  font-weight: 600;
-  color: var(--nf-text-primary, var(--color-text-1));
+  font: var(--nf-type-label);
+  color: var(--nf-text-primary);
 }
 
+/* An address can have two thousand letters: two lines say enough of it. */
 .shared-link-url {
+  display: -webkit-box;
   margin: 4px 0 0;
-  font: var(--nf-type-body-small);
-  color: var(--nf-text-secondary, var(--color-text-2));
+  overflow: hidden;
+  font: var(--nf-type-meta);
+  color: var(--nf-text-secondary);
   overflow-wrap: anywhere;
-  user-select: text;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .shared-link-actions {
@@ -34,23 +41,16 @@
 .shared-link-error {
   margin-top: 16px;
   padding: 12px;
-  border: 1px solid var(--nf-separator-subtle, var(--color-border-2));
+  border: 1px solid var(--nf-separator-subtle);
   border-radius: 12px;
-  background-color: var(--nf-surface-content, var(--color-bg-1));
+  background-color: var(--nf-surface-content);
 }
 
 .shared-link-error p {
   margin: 0 0 8px;
-  color: var(--nf-text-primary, var(--color-text-1));
+  color: var(--nf-text-primary);
 }
 
 .shared-link-error .arco-btn {
   min-height: 44px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .shared-link-actions .arco-btn,
-  .shared-link-error .arco-btn {
-    transition: none;
-  }
 }

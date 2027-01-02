@@ -28,7 +28,6 @@ const moduleMocks = {
   "@/utils/auth":
     'export default () => true; export const getAuthHeaders = () => ({}); export const getSafeAuthErrorDetails = (error) => ({ message: error?.message ?? String(error ?? "Unknown error"), status: error?.status ?? error?.response?.status })',
   "@/utils/session": "export const endRefusedSession = () => {}",
-  "./categories": "export const getCategories = async () => globalThis.__testCategories",
   "./entries":
     "export const getEntry = async (id) => globalThis.__testGetEntry(id); export const getOriginalContent = async (id, options) => globalThis.__testFetchContent(id, options); export const setEntriesStarred = async (ids, starred) => globalThis.__testStarEntry(ids, starred)",
   "./feeds": "export const getFeeds = async () => globalThis.__testFeeds",

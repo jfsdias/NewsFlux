@@ -1,4 +1,3 @@
-import { getCategories } from "./categories"
 import { getEntry, getOriginalContent, setEntriesStarred } from "./entries"
 import { getFeeds } from "./feeds"
 import apiClient from "./ofetch"
@@ -44,6 +43,7 @@ const getRunner = () => {
     runner = createSaveSharedLink({
       feeds: () => catalogFeedsState.get(),
       categories: () => catalogCategoriesState.get(),
+      serverFeeds: getFeeds,
       createHolder: createSavedLinksHolder,
       importEntry: importSavedLink,
       fetchContent: (entryId) => getOriginalContent(entryId, { save: true }),
@@ -55,7 +55,7 @@ const getRunner = () => {
 }
 
 /**
- * Saves a shared page into the holder: creates the holder when the catalog has none yet, imports
+ * Saves a shared page into the holder: creates the holder when the server has none yet, imports
  * the story (starred, unread, with the title rules of `savedLinkTitle`), then brings its text.
  * Resolves to `{ outcome, entryId? }` with outcome "saved", "saved-without-text", "already-saved"
  * or "removed"; rejects only when the save itself could not be tried (no connection, refused).

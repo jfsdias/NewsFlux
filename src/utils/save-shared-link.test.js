@@ -8,10 +8,16 @@ import { SAVED_LINKS_FEED_URL } from "./saved-links.js"
 
 const holder = { id: 9, feed_url: SAVED_LINKS_FEED_URL, disabled: true }
 
-const makeDeps = ({ feeds = [holder], categories = [{ id: 1, title: "Tecnologia" }], calls }) => {
+const makeDeps = ({
+  feeds = [holder],
+  serverFeeds = feeds,
+  categories = [{ id: 1, title: "Tecnologia" }],
+  calls,
+}) => {
   const deps = {
     feeds: () => feeds,
     categories: () => categories,
+    serverFeeds: async () => serverFeeds,
     createHolder: async (categoryId) => ({ feed_id: 9, categoryId }),
     importEntry: async (feedId, payload) => ({ alreadyThere: false, entryId: 55 }),
     fetchContent: async () => ({ content: "<p>text</p>" }),
@@ -36,14 +42,14 @@ test("holder absent: the holder is created first, in the first folder, then the 
   assert.deepEqual(result, { outcome: "saved", entryId: 55 })
   assert.deepEqual(
     calls.map(({ name }) => name),
-    ["createHolder", "importEntry", "fetchContent"],
+    ["serverFeeds", "createHolder", "importEntry", "fetchContent"],
   )
-  assert.equal(calls[0].args[0], 1)
-  assert.deepEqual(calls[1].args, [
+  assert.equal(calls[1].args[0], 1)
+  assert.deepEqual(calls[2].args, [
     9,
     { url: "https://example.org/a?x=1", title: "A page", status: "unread", starred: true },
   ])
-  assert.equal(calls[2].args[0], 55)
+  assert.equal(calls[3].args[0], 55)
 })
 
 test("holder present: no creation, only the import and the text", async () => {
@@ -69,7 +75,7 @@ test("two saves at the same moment create one holder and import into it", async 
   assert.deepEqual(second, { outcome: "saved", entryId: 55 })
   assert.deepEqual(
     calls.map(({ name }) => name),
-    ["createHolder", "importEntry", "importEntry", "fetchContent", "fetchContent"],
+    ["serverFeeds", "createHolder", "importEntry", "importEntry", "fetchContent", "fetchContent"],
   )
   assert.equal(calls.filter(({ name }) => name === "createHolder").length, 1)
   assert.ok(calls.filter(({ name }) => name === "importEntry").every(({ args }) => args[0] === 9))
@@ -93,6 +99,51 @@ test("a failed holder creation is not remembered: the next save tries again", as
   const result = await save({ url: "https://example.org/a", title: "" })
   assert.equal(result.outcome, "saved")
   assert.equal(calls.filter(({ name }) => name === "createHolder").length, 2)
+})
+
+test("the app opened cold: the catalog is empty, the server has the holder, none is created", async () => {
+  const calls = []
+  const save = createSaveSharedLink(
+    makeDeps({ feeds: [], serverFeeds: [holder], categories: [], calls }),
+  )
+  const result = await save({ url: "https://example.org/a", title: "" })
+  assert.equal(result.outcome, "saved")
+  assert.deepEqual(
+    calls.map(({ name }) => name),
+    ["serverFeeds", "importEntry", "fetchContent"],
+  )
+})
+
+test("the holder was deleted elsewhere: a new one is created and takes the page", async () => {
+  const calls = []
+  const gone = { ...holder, id: 4 }
+  const deps = makeDeps({ feeds: [gone], serverFeeds: [], calls })
+  const {importEntry} = deps
+  deps.importEntry = async (feedId, payload) => {
+    const answer = await importEntry(feedId, payload)
+    if (feedId === gone.id) {
+      throw Object.assign(new Error("Request failed"), { name: "SafeRequestError", status: 400 })
+    }
+    return answer
+  }
+  const save = createSaveSharedLink(deps)
+  const result = await save({ url: "https://example.org/a", title: "" })
+  assert.deepEqual(result, { outcome: "saved", entryId: 55 })
+  assert.deepEqual(
+    calls.map(({ name }) => name),
+    ["importEntry", "serverFeeds", "createHolder", "importEntry", "fetchContent"],
+  )
+  assert.equal(calls[3].args[0], 9)
+})
+
+test("already there, but its star cannot be read: the save rejects, it never says 'Already saved'", async () => {
+  const deps = makeDeps({ calls: [] })
+  deps.importEntry = async () => ({ alreadyThere: true, entryId: 55 })
+  deps.getEntry = async () => {
+    throw Object.assign(new Error("Request failed"), { category: "network" })
+  }
+  const save = createSaveSharedLink(deps)
+  await assert.rejects(save({ url: "https://example.org/a", title: "" }), { category: "network" })
 })
 
 test("already there (200): it is starred only when it is not, and no text is fetched again", async () => {
@@ -168,7 +219,7 @@ test("removed before (400 on import): the outcome says the server does not take 
   assert.deepEqual(result, { outcome: "removed" })
   assert.deepEqual(
     calls.map(({ name }) => name),
-    ["importEntry"],
+    ["importEntry", "serverFeeds"],
   )
 })
 
