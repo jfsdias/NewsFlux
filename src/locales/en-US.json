@@ -1289,6 +1289,11 @@
     "done": "Done"
   },
   "settings": {
+    "group_appearance": "Appearance",
+    "group_reading": "Reading",
+    "group_sources_sync": "Sources and sync",
+    "lists": "Lists",
+    "story": "Story page",
     "loading": "Loading settings…",
     "load_error": "Unable to load settings",
     "load_error_description": "Check your connection and try again.",

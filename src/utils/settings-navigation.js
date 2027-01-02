@@ -7,13 +7,15 @@ export const SETTINGS_TAB_KEYS = Object.freeze({
   AI_SUMMARIES: "ai-summaries",
   OFFLINE_DATA: "offline-data",
   APPEARANCE: "appearance",
+  LISTS: "lists",
+  STORY: "story",
   FEEDS: "feeds",
   CATEGORIES: "categories",
   HOTKEYS: "hotkeys",
   DISCOVER: "discover",
 })
 
-export const DEFAULT_SETTINGS_TAB = SETTINGS_TAB_KEYS.GENERAL
+export const DEFAULT_SETTINGS_TAB = SETTINGS_TAB_KEYS.APPEARANCE
 
 // The former Reading tab split into Reading & Gestures (the main tab, still keyed "reading"),
 // AI & Summaries and Offline & Data. Deep links to the old "reading" key keep working: they
@@ -25,63 +27,54 @@ export const SETTINGS_TAB_ALIASES = Object.freeze({
 // A link to Settings: it opens the Settings dialog over Home.
 export const SETTINGS_PATH = "/settings"
 
-const SETTINGS_TAB_DEFINITIONS = Object.freeze([
+const SETTINGS_GROUP_DEFINITIONS = Object.freeze([
   {
-    key: SETTINGS_TAB_KEYS.GENERAL,
-    labelKey: "settings.general",
-    availableBelowMedium: true,
+    labelKey: "settings.group_appearance",
+    tabs: [
+      { key: SETTINGS_TAB_KEYS.APPEARANCE, labelKey: "settings.appearance" },
+      { key: SETTINGS_TAB_KEYS.LISTS, labelKey: "settings.lists", needsContent: true },
+    ],
   },
   {
-    // Reading & Gestures: reading, gestures and mutes. Keeps the old "reading" key so existing
-    // deep links land on this main tab.
-    key: SETTINGS_TAB_KEYS.READING,
-    labelKey: "settings.reading",
-    availableBelowMedium: true,
+    labelKey: "settings.group_reading",
+    tabs: [
+      { key: SETTINGS_TAB_KEYS.STORY, labelKey: "settings.story", needsContent: true },
+      { key: SETTINGS_TAB_KEYS.READING, labelKey: "settings.reading" },
+      {
+        // The AI build and a provisioned API key are both needed to show this page.
+        key: SETTINGS_TAB_KEYS.AI_SUMMARIES,
+        labelKey: "settings.ai_summaries",
+        requiresAiSummaries: true,
+      },
+      { key: SETTINGS_TAB_KEYS.HOTKEYS, labelKey: "settings.hotkeys", mediumAndUp: true },
+    ],
   },
   {
-    // AI & Summaries: article intelligence and summaries, including the admin-only LiteLLM panels.
-    // Only when the build enables Article Intelligence and the session has a provisioned API
-    // key (isAiSummariesTabAvailable); otherwise the page would render empty.
-    key: SETTINGS_TAB_KEYS.AI_SUMMARIES,
-    labelKey: "settings.ai_summaries",
-    availableBelowMedium: true,
-    requiresAiSummaries: true,
-  },
-  {
-    // Offline & Data: offline reading, data actions and "Your reading" (reading signals).
-    key: SETTINGS_TAB_KEYS.OFFLINE_DATA,
-    labelKey: "settings.offline_data",
-    availableBelowMedium: true,
-  },
-  {
-    key: SETTINGS_TAB_KEYS.APPEARANCE,
-    labelKey: "settings.appearance",
-    availableBelowMedium: true,
-  },
-  {
-    key: SETTINGS_TAB_KEYS.FEEDS,
-    labelKey: "settings.feeds",
-    availableBelowMedium: false,
-  },
-  {
-    key: SETTINGS_TAB_KEYS.CATEGORIES,
-    labelKey: "settings.categories",
-    availableBelowMedium: true,
-  },
-  {
-    key: SETTINGS_TAB_KEYS.HOTKEYS,
-    labelKey: "settings.hotkeys",
-    availableBelowMedium: false,
-  },
-  {
-    // Only in builds with Discover (VITE_DISCOVER). Turning Discover off keeps the tab, so it can be
-    // turned back on.
-    key: SETTINGS_TAB_KEYS.DISCOVER,
-    labelKey: "settings.discover",
-    availableBelowMedium: true,
-    requiresDiscoverBuild: true,
+    labelKey: "settings.group_sources_sync",
+    tabs: [
+      { key: SETTINGS_TAB_KEYS.FEEDS, labelKey: "settings.feeds", mediumAndUp: true },
+      { key: SETTINGS_TAB_KEYS.CATEGORIES, labelKey: "settings.categories" },
+      {
+        // Disabling Discover keeps the page available so it can be turned back on.
+        key: SETTINGS_TAB_KEYS.DISCOVER,
+        labelKey: "settings.discover",
+        requiresDiscoverBuild: true,
+      },
+      { key: SETTINGS_TAB_KEYS.OFFLINE_DATA, labelKey: "settings.offline_data" },
+      { key: SETTINGS_TAB_KEYS.GENERAL, labelKey: "settings.general" },
+    ],
   },
 ])
+
+const SETTINGS_TAB_DEFINITIONS = SETTINGS_GROUP_DEFINITIONS.flatMap(({ tabs }) => tabs)
+
+export const groupSettingsTabs = (visibleTabs) => {
+  const visible = new Set(visibleTabs.map(({ key }) => key))
+  return SETTINGS_GROUP_DEFINITIONS.map(({ labelKey, tabs }) => ({
+    labelKey,
+    tabs: tabs.filter(({ key }) => visible.has(key)),
+  })).filter(({ tabs }) => tabs.length > 0)
+}
 
 // aiSummariesAvailable is the app-side condition (isAiSummariesTabAvailable(authState.get()));
 // it defaults to false so a forgotten caller hides the tab (never an empty page).
@@ -89,10 +82,12 @@ export const getVisibleSettingsTabs = (
   isBelowMedium,
   discoverBuild = isDiscoverBuildEnabled(),
   aiSummariesAvailable = false,
+  includeNewPages = false,
 ) =>
   SETTINGS_TAB_DEFINITIONS.filter(
-    ({ availableBelowMedium, requiresAiSummaries, requiresDiscoverBuild }) =>
-      (!isBelowMedium || availableBelowMedium) &&
+    ({ mediumAndUp, requiresAiSummaries, requiresDiscoverBuild, needsContent }) =>
+      (!needsContent || includeNewPages) &&
+      (!isBelowMedium || !mediumAndUp) &&
       (!requiresDiscoverBuild || discoverBuild) &&
       (!requiresAiSummaries || aiSummariesAvailable),
   )

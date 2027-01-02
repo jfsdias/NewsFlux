@@ -6,6 +6,7 @@ import test from "node:test"
 const {
   DEFAULT_SETTINGS_TAB,
   getVisibleSettingsTabs,
+  groupSettingsTabs,
   isSettingsTabAvailable,
   resolveSettingsCompactPage,
   resolveSettingsTab,
@@ -58,24 +59,32 @@ test("the Discover tab has content for the compact list", () => {
   assert.ok(content.includes("[SETTINGS_TAB_KEYS.DISCOVER]"))
 })
 
-test("Reading split into three cohesive tabs, in place of the old Reading tab, at every width", () => {
-  for (const isBelowMedium of [false, true]) {
-    const keys = getVisibleSettingsTabs(isBelowMedium, true, true).map(({ key }) => key)
-    const readingIndex = keys.indexOf(SETTINGS_TAB_KEYS.READING)
-    assert.ok(readingIndex > 0, "the main Reading & Gestures tab follows General")
-    assert.deepEqual(keys.slice(readingIndex, readingIndex + 3), [
-      SETTINGS_TAB_KEYS.READING,
-      SETTINGS_TAB_KEYS.AI_SUMMARIES,
-      SETTINGS_TAB_KEYS.OFFLINE_DATA,
-    ])
-  }
-  for (const key of [
-    SETTINGS_TAB_KEYS.READING,
-    SETTINGS_TAB_KEYS.AI_SUMMARIES,
-    SETTINGS_TAB_KEYS.OFFLINE_DATA,
-  ]) {
-    assert.ok(isSettingsTabAvailable(key, true, true), `${key} must exist on compact widths too`)
-  }
+test("Settings groups and pages follow the same order at every width", () => {
+  const wide = getVisibleSettingsTabs(false, true, true, true)
+  assert.deepEqual(
+    groupSettingsTabs(wide).map(({ labelKey, tabs }) => [labelKey, tabs.map(({ key }) => key)]),
+    [
+      ["settings.group_appearance", ["appearance", "lists"]],
+      ["settings.group_reading", ["story", "reading", "ai-summaries", "hotkeys"]],
+      ["settings.group_sources_sync", ["feeds", "categories", "discover", "offline-data", "general"]],
+    ],
+  )
+
+  const compact = getVisibleSettingsTabs(true, false, false, true)
+  assert.deepEqual(
+    groupSettingsTabs(compact).map(({ tabs }) => tabs.map(({ key }) => key)),
+    [["appearance", "lists"], ["story", "reading"], ["categories", "offline-data", "general"]],
+  )
+})
+
+test("Settings skips a group when all of its pages are hidden", () => {
+  const visible = getVisibleSettingsTabs(true, false, false, true).filter(
+    ({ key }) => key === "categories",
+  )
+  assert.deepEqual(groupSettingsTabs(visible), [
+    { labelKey: "settings.group_sources_sync", tabs: visible },
+  ])
+  assert.deepEqual(groupSettingsTabs([]), [])
 })
 
 test("the AI & summaries tab shows only when the AI condition holds, at every width", () => {
@@ -114,9 +123,10 @@ test("the old reading tab key redirects to the new main tab (Reading & Gestures)
   }
 })
 
-test("unknown tabs fall back to the default tab", () => {
-  assert.equal(resolveSettingsTab("no-such-tab", false), SETTINGS_TAB_KEYS.GENERAL)
-  assert.equal(resolveSettingsTab("hotkeys", true), SETTINGS_TAB_KEYS.GENERAL)
+test("unknown tabs fall back to the first page, Look and bars", () => {
+  assert.equal(DEFAULT_SETTINGS_TAB, SETTINGS_TAB_KEYS.APPEARANCE)
+  assert.equal(resolveSettingsTab("no-such-tab", false), SETTINGS_TAB_KEYS.APPEARANCE)
+  assert.equal(resolveSettingsTab("hotkeys", true), SETTINGS_TAB_KEYS.APPEARANCE)
 })
 
 test("a compact page that is no longer available resolves to the list, never to a stale page", () => {
