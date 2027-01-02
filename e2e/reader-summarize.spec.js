@@ -1,8 +1,5 @@
 import process from "node:process"
 
-// eslint-disable-next-line import/no-relative-parent-imports -- reuse the app's fingerprint builder in the mock.
-import { resolveStorySummarySnapshot } from "../src/utils/summary-paragraphs.js"
-
 import { expect, test } from "./support/fixtures.js"
 
 // The classic reader (Settings › Appearance › Immersive reader off): this spec covers its bars;
@@ -131,20 +128,14 @@ const openReader = async (
     slow = false,
     noCredit = false,
     entryContent = null,
+    contentFingerprint = null,
     keyPoints = null,
     fetchContent = null,
     settings = {},
   } = {},
 ) => {
   await mock.dataset("morning")
-  const entry501 = await mock.json("/v1/entries/501")
-  const effectiveContent = entryContent ?? entry501.content
-  const snapshot = await resolveStorySummarySnapshot({
-    entryId: entry501.id,
-    userId: entry501.user_id,
-    title: entry501.title,
-    contentHtml: effectiveContent,
-  })
+  const entry501 = entryContent === null ? null : await mock.json("/v1/entries/501")
   const opened = await openApp({
     ...viewport,
     touch: true,
@@ -230,7 +221,7 @@ const openReader = async (
         contentType: "application/json",
         body: JSON.stringify(
           summaryAnswer(path, JSON.parse(route.request().postData()), {
-            contentFingerprint: snapshot?.contentFingerprint ?? "a".repeat(64),
+            contentFingerprint: contentFingerprint ?? "a".repeat(64),
             ...(keyPoints ? { keyPoints } : {}),
           }),
         ),
@@ -513,11 +504,15 @@ test("READER-SUMMARIZE-5: one tap on the rail's Summarize sends and the sheet sh
       `<p>Fetched paragraph ${index + 2} continues the harbour report with expanded details from the original page.</p>`,
   ).join("")}`
 
+  // Python ContentSnapshotResolver fingerprint for entry 501 with `longStory`.
+  const longStoryFingerprint = "e827314d2dc1bc9978fa7ad65c40c169b3f8c4a09875f9765410bf12dd26427e"
+
   const { page, errors, summaryRequests } = await openReader(openApp, mock, WIDE, {
     theme: "dark",
     immersive: true,
     answer: true,
     entryContent: longStory,
+    contentFingerprint: longStoryFingerprint,
     keyPoints: longPoints,
     fetchContent: fetchedStory,
   })
@@ -627,6 +622,52 @@ test("READER-SUMMARIZE-5: one tap on the rail's Summarize sends and the sheet sh
   await expect(sheet(page)).toContainText(SUMMARY_TEXT)
   await expect(sheet(page).locator(".article-intelligence-summary__jump")).toHaveCount(0)
   expect(errors).toEqual([])
+
+  // A story with a repeated sentence inside an aside: no arrow on that point, others keep theirs.
+  const asideStory =
+    "<p>Intro paragraph for the aside check.</p>" +
+    "<aside><p>We will not stop.</p></aside>" +
+    "<p>Body paragraph between repeats.</p>" +
+    "<p>We will not stop.</p>"
+  // Python ContentSnapshotResolver fingerprint for entry 501 with `asideStory`.
+  const asideFingerprint = "7e841f1fbb6a2c4c1d4832920ae529fa9f1ce86c6e8bc785acfe7d85df663301"
+  const asidePoints = [
+    { text: "Intro point from the first paragraph.", paragraph_ids: ["p1"] },
+    { text: "Body point from the middle paragraph.", paragraph_ids: ["p2"] },
+    { text: "Repeated line that also appears in an aside.", paragraph_ids: ["p3"] },
+  ]
+  const asideReader = await openReader(openApp, mock, WIDE, {
+    theme: "dark",
+    immersive: true,
+    answer: true,
+    entryContent: asideStory,
+    contentFingerprint: asideFingerprint,
+    keyPoints: asidePoints,
+  })
+  await asideReader.page
+    .getByTestId("reader-rail")
+    .getByRole("button", { name: /Summarize$/u })
+    .click()
+  await expect(sheet(asideReader.page)).toContainText(SUMMARY_TEXT)
+  await expect(sheet(asideReader.page).locator(".article-intelligence-summary__jump")).toHaveCount(
+    2,
+  )
+  await expect(
+    sheet(asideReader.page).getByRole("button", {
+      name: "Go to this part of the story: Intro point from the first paragraph.",
+    }),
+  ).toBeVisible()
+  await expect(
+    sheet(asideReader.page).getByRole("button", {
+      name: "Go to this part of the story: Body point from the middle paragraph.",
+    }),
+  ).toBeVisible()
+  await expect(
+    sheet(asideReader.page).getByRole("button", {
+      name: /Repeated line that also appears in an aside\./u,
+    }),
+  ).toHaveCount(0)
+  expect(asideReader.errors).toEqual([])
 })
 
 test("READER-SUMMARIZE-6: a slow model says so and offers another try or another model", async ({

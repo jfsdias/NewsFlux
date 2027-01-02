@@ -114,7 +114,7 @@ test("fingerprint matching approves only matching stories and rejects changed, v
   )
 })
 
-test("findArticleParagraphElement finds folded text, handles repeated texts by occurrence, and returns null when missing", () => {
+test("findArticleParagraphElement matches leaf p/li/blockquote candidates, checks counts, and handles Python whitespace", () => {
   const html =
     "<p>First   \n  paragraph.</p>" +
     "<p>Repeated line.</p>" +
@@ -130,7 +130,7 @@ test("findArticleParagraphElement finds folded text, handles repeated texts by o
   const firstRepeat = findArticleParagraphElement(body, paragraphs, "p2")
   assert.equal(firstRepeat, body.querySelectorAll("p")[1])
 
-  // p3 came from <figcaption>, not a <p> in .article-body -> no link.
+  // p3 came from <figcaption>, not a candidate in .article-body -> count mismatch (0 vs 1) -> null.
   assert.equal(findArticleParagraphElement(body, paragraphs, "p3"), null)
 
   // p4 has inline <a> before punctuation.
@@ -143,17 +143,89 @@ test("findArticleParagraphElement finds folded text, handles repeated texts by o
   assert.equal(findArticleParagraphElement(body, paragraphs, "p99"), null)
   const truncatedBody = mountBody("<p>First paragraph.</p><p>Repeated line.</p>")
   assert.equal(findArticleParagraphElement(truncatedBody, paragraphs, "p5"), null)
+
+  // List item + paragraphs with identical text: counts match across p/li/blockquote, p2 picks <p>Yes.</p>.
+  const listHtml = "<ul><li>Yes.</li></ul><p>Yes.</p><p>Other words.</p><p>Yes.</p>"
+  const listParagraphs = extractStoryParagraphs(listHtml)
+  const listBody = mountBody(listHtml)
+  assert.equal(
+    findArticleParagraphElement(listBody, listParagraphs, "p1"),
+    listBody.querySelector("li"),
+  )
+  assert.equal(
+    findArticleParagraphElement(listBody, listParagraphs, "p2"),
+    listBody.querySelector("p"),
+  )
+  assert.equal(
+    findArticleParagraphElement(listBody, listParagraphs, "p4"),
+    listBody.querySelectorAll("p")[2],
+  )
+
+  // Repeated sentence inside <aside>: 2 on screen vs 1 in service -> null (never jumps to aside).
+  const asideHtml =
+    "<p>Intro.</p><aside><p>We will not stop.</p></aside><p>Body.</p><p>We will not stop.</p>"
+  const asideParagraphs = extractStoryParagraphs(asideHtml)
+  const asideBody = mountBody(asideHtml)
+  assert.equal(
+    findArticleParagraphElement(asideBody, asideParagraphs, "p1"),
+    asideBody.querySelector("p"),
+  )
+  assert.equal(findArticleParagraphElement(asideBody, asideParagraphs, "p3"), null)
+
+  // Candidate containing another candidate is left out (nested blockquote and nested list).
+  const nestedHtml =
+    "<blockquote><p>Quoted.</p></blockquote>" +
+    "<blockquote>Standalone quote.</blockquote>" +
+    "<ul><li>Outer<ul><li>Inner</li></ul></li></ul>"
+  const nestedParagraphs = extractStoryParagraphs(nestedHtml)
+  const nestedBody = mountBody(nestedHtml)
+  assert.equal(
+    findArticleParagraphElement(nestedBody, nestedParagraphs, "p1"),
+    nestedBody.querySelector("blockquote > p"),
+  )
+  assert.equal(
+    findArticleParagraphElement(nestedBody, nestedParagraphs, "p2"),
+    nestedBody.querySelectorAll("blockquote")[1],
+  )
+  assert.equal(findArticleParagraphElement(nestedBody, nestedParagraphs, "p3"), null)
+  assert.equal(
+    findArticleParagraphElement(nestedBody, nestedParagraphs, "p4"),
+    nestedBody.querySelector("li li"),
+  )
+
+  // Page DOM text folding follows Python's whitespace set (U+0085/U+001C-U+001F folded, U+FEFF kept).
+  const wsHtml =
+    "<p>\u0085Leading\u001C\u001D\u001E\u001Fcontrols\u0085</p><p>\uFEFFBOM stays\uFEFF</p>"
+  const wsParagraphs = extractStoryParagraphs(wsHtml)
+  const wsBody = mountBody(wsHtml)
+  assert.equal(findArticleParagraphElement(wsBody, wsParagraphs, "p1"), wsBody.querySelector("p"))
+  assert.equal(
+    findArticleParagraphElement(wsBody, wsParagraphs, "p2"),
+    wsBody.querySelectorAll("p")[1],
+  )
 })
 
-test("loadStorySummarySnapshot caches resolved snapshots for synchronous reopen", async () => {
-  const item = FIXTURE_CASES[0]
-  const input = {
-    entryId: item.entry_id,
-    userId: item.user_id,
-    title: item.title,
-    contentHtml: item.content_html,
+test("loadStorySummarySnapshot keeps only the last story snapshot", async () => {
+  const first = FIXTURE_CASES[0]
+  const second = FIXTURE_CASES[1]
+  const firstInput = {
+    entryId: first.entry_id,
+    userId: first.user_id,
+    title: first.title,
+    contentHtml: first.content_html,
   }
-  const loaded = await loadStorySummarySnapshot(input)
-  assert.equal(loaded?.contentFingerprint, item.content_fingerprint)
-  assert.deepEqual(peekCachedStorySummarySnapshot(input), loaded)
+  const secondInput = {
+    entryId: second.entry_id,
+    userId: second.user_id,
+    title: second.title,
+    contentHtml: second.content_html,
+  }
+  const loadedFirst = await loadStorySummarySnapshot(firstInput)
+  assert.equal(loadedFirst?.contentFingerprint, first.content_fingerprint)
+  assert.deepEqual(peekCachedStorySummarySnapshot(firstInput), loadedFirst)
+
+  const loadedSecond = await loadStorySummarySnapshot(secondInput)
+  assert.equal(loadedSecond?.contentFingerprint, second.content_fingerprint)
+  assert.deepEqual(peekCachedStorySummarySnapshot(secondInput), loadedSecond)
+  assert.equal(peekCachedStorySummarySnapshot(firstInput), undefined)
 })

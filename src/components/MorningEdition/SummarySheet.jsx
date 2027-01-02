@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react"
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
+import { useId, useLayoutEffect, useRef, useState } from "react"
 
 import PhoneSummarySetup, { SummarySettingsButton } from "./PhoneSummarySetup"
 
@@ -13,7 +13,6 @@ import { dataState } from "@/store/dataState"
 import { startsSummaryOnOpen } from "@/utils/article-summary-consent"
 import { isAccountFailure } from "@/utils/article-summary-errors"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
-import { loadStorySummarySnapshot } from "@/utils/summary-paragraphs"
 
 // The sheet's tokens (--me-*) live there; the reader opens it without the Morning view loaded.
 import "./morning-edition.css"
@@ -55,26 +54,6 @@ const SummaryView = ({
   const bodyRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const scrollKey = `${entry.id}:${articleSummary.summary?.request_id ?? articleSummary.summary?.summary?.slice(0, 24) ?? "pending"}`
 
-  // Warm the story fingerprint while the sheet opens so reopening renders jump links at once.
-  useEffect(() => {
-    if (
-      inReader &&
-      onJumpToParagraph &&
-      Number.isSafeInteger(entry.id) &&
-      entry.id > 0 &&
-      Number.isSafeInteger(userId) &&
-      userId > 0 &&
-      typeof entry.content === "string"
-    ) {
-      void loadStorySummarySnapshot({
-        entryId: entry.id,
-        userId,
-        title: entry.title ?? "",
-        contentHtml: entry.content,
-      })
-    }
-  }, [entry.content, entry.id, entry.title, inReader, onJumpToParagraph, userId])
-
   useLayoutEffect(() => {
     const body = bodyRef.current
     const savedScroll = savedScrollRef?.current
@@ -82,9 +61,6 @@ const SummaryView = ({
       return
     }
     body.scrollTop = savedScroll.get(scrollKey) ?? 0
-    return () => {
-      savedScroll.set(scrollKey, body.scrollTop)
-    }
   }, [savedScrollRef, scrollKey])
 
   return (
@@ -319,7 +295,7 @@ const SummarySheet = ({
             getArticleBody={getArticleBody}
             inReader={inReader}
             polyglot={polyglot}
-            savedScrollRef={scrollPositionsRef}
+            savedScrollRef={inReader ? scrollPositionsRef : null}
             userId={userId}
             onClose={onClose}
             onJumpToParagraph={handleJumpToParagraph}
@@ -332,7 +308,7 @@ const SummarySheet = ({
             entry={shownEntry}
             inReader={inReader}
             polyglot={polyglot}
-            savedScrollRef={scrollPositionsRef}
+            savedScrollRef={inReader ? scrollPositionsRef : null}
             onClose={onClose}
             onLater={onLater}
             onRead={onRead}

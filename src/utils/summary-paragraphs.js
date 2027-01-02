@@ -64,15 +64,28 @@ const BLOCK_TAGS = new Set([
 const WORD_RE = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)?/gu
 const ENCODER = new TextEncoder()
 
+// Matches Python's `\s` and `str.split()` (includes U+0085 and U+001C–U+001F, excludes U+FEFF).
+const PYTHON_WHITESPACE_CHARS = String.raw`\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000`
+const PYTHON_WHITESPACE_RUN_RE = new RegExp(`[${PYTHON_WHITESPACE_CHARS}]+`, "gu")
+const PYTHON_WHITESPACE_EDGE_RE = new RegExp(
+  `^[${PYTHON_WHITESPACE_CHARS}]+|[${PYTHON_WHITESPACE_CHARS}]+$`,
+  "gu",
+)
+
 // Elements inside .article-body that hold UI chrome rather than the story's own words.
 const NON_PROSE_PARAGRAPH =
   ".littlefoot, .code-block-container, .deferred-code-block, .plyr, .article-enclosures, .article-translation-pending"
+const PARAGRAPH_CANDIDATE_SELECTOR = "p, li, blockquote"
 
 /** @typedef {{ id: string, text: string }} StoryParagraph */
 /** @typedef {{ paragraphs: StoryParagraph[], contentFingerprint: string }} StorySummarySnapshot */
 
+const trimPythonWhitespace = (value) => value.replaceAll(PYTHON_WHITESPACE_EDGE_RE, "")
+
 const foldParagraphWhitespace = (value) =>
-  typeof value === "string" ? value.replaceAll(/\s+/gu, " ").trim() : ""
+  typeof value === "string"
+    ? trimPythonWhitespace(value.replaceAll(PYTHON_WHITESPACE_RUN_RE, " "))
+    : ""
 
 const countWords = (value) => value.match(WORD_RE)?.length ?? 0
 
@@ -93,7 +106,7 @@ const collectJsonLdArticleBodies = (raw) => {
     }
     if (node && typeof node === "object") {
       const body = /** @type {Record<string, unknown>} */ (node).articleBody
-      if (typeof body === "string" && body.trim()) {
+      if (typeof body === "string" && trimPythonWhitespace(body)) {
         result.push(body)
       }
       for (const child of Object.values(node)) {
@@ -134,82 +147,88 @@ const parseContentBlocks = (contentHtml, { readJsonLd = true } = {}) => {
     }
   }
 
-  const parser = new Parser({
-    onopentag(name, attribs) {
-      flushText()
-      const tag = name.toLowerCase()
-      const typeAttr = (attribs.type ?? "").toLowerCase()
-      if (readJsonLd && tag === "script" && typeAttr.includes("ld+json")) {
-        jsonLdChunks = []
-        skipStack.push(tag)
-        return
-      }
-      if (skipStack.length > 0) {
-        if (!VOID_TAGS.has(tag)) {
+  const parser = new Parser(
+    {
+      onopentag(name, attribs) {
+        flushText()
+        const tag = name.toLowerCase()
+        const typeAttr = (attribs.type ?? "").toLowerCase()
+        if (readJsonLd && tag === "script" && typeAttr.includes("ld+json")) {
+          jsonLdChunks = []
           skipStack.push(tag)
-        }
-        return
-      }
-      const classes = `${attribs.class ?? ""} ${attribs.id ?? ""}`
-      const hidden =
-        Object.hasOwn(attribs, "hidden") || (attribs["aria-hidden"] ?? "").toLowerCase() === "true"
-      if (SKIP_TAGS.has(tag) || hidden || SKIP_CLASS_RE.test(classes)) {
-        if (!VOID_TAGS.has(tag)) {
-          skipStack.push(tag)
-        }
-        return
-      }
-      if (tag === "article" || tag === "main" || BLOCK_TAGS.has(tag)) {
-        commit()
-      } else if (tag === "br") {
-        current.push(" ")
-      }
-    },
-    onclosetag(name) {
-      flushText()
-      const tag = name.toLowerCase()
-      if (skipStack.length > 0) {
-        if (VOID_TAGS.has(tag)) {
           return
         }
-        const index = skipStack.lastIndexOf(tag)
-        if (index === -1) {
-          return
-        }
-        const removed = skipStack.slice(index)
-        skipStack.length = index
-        if (jsonLdChunks !== null && removed.includes("script")) {
-          const chunks = jsonLdChunks
-          jsonLdChunks = null
-          if (tag === "script") {
-            articleBodies.push(...collectJsonLdArticleBodies(chunks.join("").trim()))
+        if (skipStack.length > 0) {
+          if (!VOID_TAGS.has(tag)) {
+            skipStack.push(tag)
           }
+          return
         }
-        return
-      }
-      if (tag === "article" || tag === "main" || BLOCK_TAGS.has(tag)) {
-        commit()
-      }
+        const classes = `${attribs.class ?? ""} ${attribs.id ?? ""}`
+        const hidden =
+          Object.hasOwn(attribs, "hidden") ||
+          (attribs["aria-hidden"] ?? "").toLowerCase() === "true"
+        if (SKIP_TAGS.has(tag) || hidden || SKIP_CLASS_RE.test(classes)) {
+          if (!VOID_TAGS.has(tag)) {
+            skipStack.push(tag)
+          }
+          return
+        }
+        if (tag === "article" || tag === "main" || BLOCK_TAGS.has(tag)) {
+          commit()
+        } else if (tag === "br") {
+          current.push(" ")
+        }
+      },
+      onclosetag(name) {
+        flushText()
+        const tag = name.toLowerCase()
+        if (skipStack.length > 0) {
+          if (VOID_TAGS.has(tag)) {
+            return
+          }
+          const index = skipStack.lastIndexOf(tag)
+          if (index === -1) {
+            return
+          }
+          const removed = skipStack.slice(index)
+          skipStack.length = index
+          if (jsonLdChunks !== null && removed.includes("script")) {
+            const chunks = jsonLdChunks
+            jsonLdChunks = null
+            if (tag === "script") {
+              articleBodies.push(
+                ...collectJsonLdArticleBodies(trimPythonWhitespace(chunks.join(""))),
+              )
+            }
+          }
+          return
+        }
+        if (tag === "article" || tag === "main" || BLOCK_TAGS.has(tag)) {
+          commit()
+        }
+      },
+      oncomment() {
+        flushText()
+      },
+      onprocessinginstruction() {
+        flushText()
+      },
+      ontext(data) {
+        if (jsonLdChunks !== null) {
+          jsonLdChunks.push(data)
+          return
+        }
+        if (skipStack.length > 0) {
+          return
+        }
+        if (data) {
+          textBuffer += data
+        }
+      },
     },
-    oncomment() {
-      flushText()
-    },
-    onprocessinginstruction() {
-      flushText()
-    },
-    ontext(data) {
-      if (jsonLdChunks !== null) {
-        jsonLdChunks.push(data)
-        return
-      }
-      if (skipStack.length > 0) {
-        return
-      }
-      if (data) {
-        textBuffer += data
-      }
-    },
-  })
+    { recognizeSelfClosing: true },
+  )
 
   parser.write(contentHtml)
   parser.end()
@@ -367,57 +386,55 @@ export const doesSummaryMatchStory = (summary, screenFingerprint) => {
   )
 }
 
-const MAX_CACHE_ENTRIES = 12
-/** @type {Map<string, StorySummarySnapshot | null>} */
-const snapshotCache = new Map()
+/** @type {{ entryId: number, userId: number, title: string, contentHtml: string, snapshot: StorySummarySnapshot | null } | null} */
+let lastSnapshot = null
 
-const snapshotCacheKey = ({ entryId, userId, title, contentHtml }) =>
-  JSON.stringify([entryId, userId, title, contentHtml])
+const isValidSnapshotInput = (input) =>
+  Boolean(
+    input &&
+    Number.isSafeInteger(input.entryId) &&
+    input.entryId > 0 &&
+    Number.isSafeInteger(input.userId) &&
+    input.userId > 0 &&
+    typeof input.title === "string" &&
+    typeof input.contentHtml === "string",
+  )
+
+const isSameSnapshotInput = (a, b) =>
+  a.entryId === b.entryId &&
+  a.userId === b.userId &&
+  a.title === b.title &&
+  a.contentHtml === b.contentHtml
 
 export const peekCachedStorySummarySnapshot = (input) => {
-  if (
-    !input ||
-    !Number.isSafeInteger(input.entryId) ||
-    !Number.isSafeInteger(input.userId) ||
-    typeof input.title !== "string" ||
-    typeof input.contentHtml !== "string"
-  ) {
+  if (!isValidSnapshotInput(input) || !lastSnapshot) {
     return
   }
-  return snapshotCache.get(snapshotCacheKey(input))
+  return isSameSnapshotInput(lastSnapshot, input) ? lastSnapshot.snapshot : undefined
 }
 
 export const loadStorySummarySnapshot = async (input) => {
-  if (
-    !input ||
-    !Number.isSafeInteger(input.entryId) ||
-    !Number.isSafeInteger(input.userId) ||
-    typeof input.title !== "string" ||
-    typeof input.contentHtml !== "string"
-  ) {
+  if (!isValidSnapshotInput(input)) {
     return null
   }
-  const key = snapshotCacheKey(input)
-  if (snapshotCache.has(key)) {
-    return snapshotCache.get(key) ?? null
+  if (lastSnapshot && isSameSnapshotInput(lastSnapshot, input)) {
+    return lastSnapshot.snapshot
   }
   const snapshot = await resolveStorySummarySnapshot(input)
-  snapshotCache.delete(key)
-  snapshotCache.set(key, snapshot)
-  while (snapshotCache.size > MAX_CACHE_ENTRIES) {
-    snapshotCache.delete(snapshotCache.keys().next().value)
+  lastSnapshot = {
+    entryId: input.entryId,
+    userId: input.userId,
+    title: input.title,
+    contentHtml: input.contentHtml,
+    snapshot,
   }
   return snapshot
 }
 
 const readParagraphDomVariants = (paragraph) => {
   const { ownerDocument } = paragraph
-  const NodeFilterRef = ownerDocument?.defaultView?.NodeFilter ?? globalThis.NodeFilter
-  const NodeRef = ownerDocument?.defaultView?.Node ?? globalThis.Node
-  if (!ownerDocument || !NodeFilterRef || !NodeRef) {
-    const folded = foldParagraphWhitespace(paragraph.textContent ?? "")
-    return { contiguous: folded, inlineSpaced: folded }
-  }
+  const NodeFilterRef = ownerDocument.defaultView?.NodeFilter ?? globalThis.NodeFilter
+  const NodeRef = ownerDocument.defaultView?.Node ?? globalThis.Node
   const walker = ownerDocument.createTreeWalker(
     paragraph,
     NodeFilterRef.SHOW_ELEMENT | NodeFilterRef.SHOW_TEXT,
@@ -454,13 +471,14 @@ const readParagraphDomVariants = (paragraph) => {
 }
 
 /**
- * Find the `<p>` element in `.article-body` corresponding to `paragraphId` (matching folded text
- * and picking the n-th of equal texts). Returns `null` when not found on screen.
+ * Find the element in `.article-body` corresponding to `paragraphId`, linking only when the count
+ * of matching elements on screen equals the count of service blocks with that text. Returns `null`
+ * when not found or ambiguous.
  *
  * @param {Element | null | undefined} articleBody
  * @param {StoryParagraph[]} paragraphs
  * @param {string | null | undefined} paragraphId
- * @returns {HTMLParagraphElement | null}
+ * @returns {HTMLElement | null}
  */
 export const findArticleParagraphElement = (articleBody, paragraphs, paragraphId) => {
   if (!articleBody || !Array.isArray(paragraphs) || typeof paragraphId !== "string") {
@@ -475,24 +493,33 @@ export const findArticleParagraphElement = (articleBody, paragraphs, paragraphId
     return null
   }
   let occurrence = 0
-  for (let index = 0; index < targetIndex; index += 1) {
-    if (paragraphs[index].text === targetText) {
-      occurrence += 1
+  let serviceCount = 0
+  for (const [index, paragraph] of paragraphs.entries()) {
+    if (paragraph.text === targetText) {
+      if (index < targetIndex) {
+        occurrence += 1
+      }
+      serviceCount += 1
     }
   }
 
-  let matched = 0
-  for (const element of articleBody.querySelectorAll("p")) {
-    if (element.closest("[hidden]") || element.closest(NON_PROSE_PARAGRAPH)) {
+  const candidates = [...articleBody.querySelectorAll(PARAGRAPH_CANDIDATE_SELECTOR)].filter(
+    (element) => !element.closest("[hidden]") && !element.closest(NON_PROSE_PARAGRAPH),
+  )
+  const candidateSet = new Set(candidates)
+  const matches = []
+  for (const element of candidates) {
+    // Leave out any candidate that wraps another candidate so nested containers don't double-count.
+    const containsCandidate = [...element.querySelectorAll(PARAGRAPH_CANDIDATE_SELECTOR)].some(
+      (descendant) => candidateSet.has(descendant),
+    )
+    if (containsCandidate) {
       continue
     }
     const { contiguous, inlineSpaced } = readParagraphDomVariants(element)
     if (contiguous === targetText || inlineSpaced === targetText) {
-      if (matched === occurrence) {
-        return /** @type {HTMLParagraphElement} */ (element)
-      }
-      matched += 1
+      matches.push(/** @type {HTMLElement} */ (element))
     }
   }
-  return null
+  return matches.length === serviceCount ? (matches[occurrence] ?? null) : null
 }

@@ -14,11 +14,11 @@ import "./ArticleSummaryStates.css"
  */
 const ArticleSummaryStates = ({
   articleSummary,
-  entry = null,
-  getArticleBody = null,
-  onJumpToParagraph = null,
+  entry,
+  getArticleBody,
+  onJumpToParagraph,
   polyglot,
-  userId = null,
+  userId,
 }) => (
   <>
     {articleSummary.notice === "shortcut_not_apple" && (

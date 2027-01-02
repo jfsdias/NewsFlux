@@ -230,5 +230,115 @@
       }
     ],
     "content_fingerprint": "839ba5ebec8bbabecad58a3a020a7d5861aa515c8a4f8af99d65f7bb082f586d"
+  },
+  {
+    "name": "list_and_paragraphs_repeat",
+    "entry_id": 113,
+    "user_id": 13,
+    "title": "List and Paragraph Repeat",
+    "content_html": "<ul><li>Yes.</li></ul><p>Yes.</p><p>Other words.</p><p>Yes.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Yes."
+      },
+      {
+        "id": "p2",
+        "text": "Yes."
+      },
+      {
+        "id": "p3",
+        "text": "Other words."
+      },
+      {
+        "id": "p4",
+        "text": "Yes."
+      }
+    ],
+    "content_fingerprint": "fb6075fe1e7e47ae6f970a61028c280b38778f7e506a3cee5326b489a6217333"
+  },
+  {
+    "name": "aside_repeat",
+    "entry_id": 114,
+    "user_id": 14,
+    "title": "Aside Repeat",
+    "content_html": "<p>Intro.</p><aside><p>We will not stop.</p></aside><p>Body.</p><p>We will not stop.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Intro."
+      },
+      {
+        "id": "p2",
+        "text": "Body."
+      },
+      {
+        "id": "p3",
+        "text": "We will not stop."
+      }
+    ],
+    "content_fingerprint": "22d149a5c29a2ca00e20b9f80e91cf01983c7e35c7c26ac108d099c01a47d0a8"
+  },
+  {
+    "name": "self_closing_skipped",
+    "entry_id": 115,
+    "user_id": 15,
+    "title": "Self-Closing Skipped",
+    "content_html": "<iframe src=\"x\"/><p>After iframe.</p><div class=\"promo\"/><p>After promo.</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "After iframe."
+      },
+      {
+        "id": "p2",
+        "text": "After promo."
+      }
+    ],
+    "content_fingerprint": "ad571965a2fa9b829030757c04b29e0cb016b28bc391a0778c506bd200611b46"
+  },
+  {
+    "name": "self_closing_blocks",
+    "entry_id": 116,
+    "user_id": 16,
+    "title": "Self-Closing Blocks",
+    "content_html": "<p/>First<br/>line.<div/>Second line.<p>One<p/>Two</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "First line."
+      },
+      {
+        "id": "p2",
+        "text": "Second line."
+      },
+      {
+        "id": "p3",
+        "text": "One"
+      },
+      {
+        "id": "p4",
+        "text": "Two"
+      }
+    ],
+    "content_fingerprint": "c3603d4612b7ba79e2977287ce44613a1431f9bd62d77b7d59b80641cf079511"
+  },
+  {
+    "name": "python_whitespace",
+    "entry_id": 117,
+    "user_id": 17,
+    "title": "Python Whitespace",
+    "content_html": "<p>\u0085Leading\u001c\u001d\u001e\u001fcontrols\u0085</p><p>\ufeffBOM stays\ufeff</p>",
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Leading controls"
+      },
+      {
+        "id": "p2",
+        "text": "\ufeffBOM stays\ufeff"
+      }
+    ],
+    "content_fingerprint": "a5cae8a2362d74fd223859fb9c04970806e87ee132f4b89bee98bbb36908c342"
   }
 ]

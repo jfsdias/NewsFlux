@@ -63,7 +63,7 @@ import getExplicitArticleDoi from "@/utils/article-doi"
 import { parseSanitizedArticleHtml } from "@/utils/article-html-sanitizer"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
-import { getReaderBarClearance, scrollReaderToTarget } from "@/utils/hold-reading-line"
+import { scrollReaderToTarget } from "@/utils/hold-reading-line"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import buildArticleImageModel from "@/utils/images"
 import { resolveWideScreenMode } from "@/utils/immersive-reader"
@@ -352,9 +352,8 @@ const ArticleDetail = forwardRef((_, ref) => {
 
       noteReaderJump()
       scroller.dispatchEvent(new CustomEvent("nf-reader-jump"))
-      const clearance = getReaderBarClearance(articleRef.current, scroller)
       scrollReaderToTarget(scroller, paragraphElement, {
-        gap: Math.max(scroller.clientHeight * 0.25, clearance),
+        gap: scroller.clientHeight * 0.25,
         reducedMotion: prefersReducedMotion,
       })
       closeHoldSummary()

@@ -32,29 +32,6 @@ export const scrollReaderToTarget = (scroller, target, { gap = 0, reducedMotion 
 }
 
 /**
- * Minimum distance from the top of `scroller` that clears any visible reader top bar or edge band.
- *
- * @param {Element | null | undefined} articleElement
- * @param {HTMLElement | null | undefined} scroller
- * @returns {number}
- */
-export const getReaderBarClearance = (articleElement, scroller) => {
-  if (!articleElement || !scroller) {
-    return 0
-  }
-  const topBar = articleElement.querySelector(".action-buttons.nf-glass-bar")
-  if (topBar instanceof HTMLElement && topBar.offsetHeight > 0) {
-    return topBar.offsetHeight + 12
-  }
-  const scrollerTop = scroller.getBoundingClientRect().top
-  const topEdge = articleElement.querySelector('.reader-edge--top[data-over="true"]')
-  if (topEdge) {
-    return Math.max(0, topEdge.getBoundingClientRect().bottom - scrollerTop) + 12
-  }
-  return 0
-}
-
-/**
  * Brings a line of the article to its distance from the top edge and keeps it there while the
  * article above it grows (photos take no room until they load), until the reader touches anything.
  *

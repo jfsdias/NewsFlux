@@ -190,3 +190,53 @@ test("matching server fingerprint adds a jump button per found paragraph and hid
   assert.equal(mismatched.querySelectorAll("button.article-intelligence-summary__jump").length, 0)
   assert.equal(jumped.length, 1)
 })
+
+test("tapping a jump button resolves the paragraph element again at tap time", async () => {
+  const { loadStorySummarySnapshot } = await load("/src/utils/summary-paragraphs.js")
+  const html = "<p>First harbour paragraph.</p><p>Target paragraph.</p>"
+  const entry = { id: 502, user_id: 1, title: "Harbour Redraw", content: html }
+  const snapshot = await loadStorySummarySnapshot({
+    entryId: entry.id,
+    userId: entry.user_id,
+    title: entry.title,
+    contentHtml: entry.content,
+  })
+  let body = document.createElement("div")
+  body.className = "article-body"
+  body.innerHTML = html
+  document.body.append(body)
+
+  const jumped = []
+  const matchingSummary = {
+    ...server,
+    summary: {
+      ...server.summary,
+      schema_version: "2",
+      profile: { sections: ["summary", "key_points"] },
+      key_points: [{ text: "Second paragraph point.", paragraph_ids: ["p2"] }],
+      provenance: { content_fingerprint: snapshot.contentFingerprint },
+    },
+  }
+  const container = await show(matchingSummary, english, {
+    entry,
+    userId: 1,
+    getArticleBody: () => body,
+    onJumpToParagraph: (target) => jumped.push(target),
+  })
+  await act(async () => {})
+
+  const jumpButton = container.querySelector("button.article-intelligence-summary__jump")
+  assert.ok(jumpButton)
+
+  // Redraw the body before the tap: the jump must hand over the live element, not the old one.
+  const redrawnBody = document.createElement("div")
+  redrawnBody.className = "article-body"
+  redrawnBody.innerHTML = html
+  body.replaceWith(redrawnBody)
+  body = redrawnBody
+
+  jumpButton.click()
+  assert.equal(jumped.length, 1)
+  assert.equal(jumped[0], redrawnBody.querySelectorAll("p")[1])
+  assert.equal(jumped[0].isConnected, true)
+})

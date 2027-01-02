@@ -81,12 +81,15 @@ Dark theme is the primary target. All copy is time-neutral.
   side where both labels fit; only the text above them scrolls.
 - When opened over a story whose `content_fingerprint` matches the story on screen (rebuilt from
   the stored HTML with the service's paragraph rule), each point whose first cited paragraph is
-  found on screen ends with a quiet 44×44 right-arrow button ("Go to this part of the story" plus
-  the point text). Tapping it closes the sheet, scrolls that paragraph to a quarter of the screen
-  from the top (clear of the bar, keeping the open Duo's scroll inside the story pane) with focus
-  and a 2-second accent tint (instant under reduced motion), saves the reading place, and keeps the
-  sheet's scroll position when reopened. Points whose story changed or paragraph is missing show no
-  link and no error.
+  unambiguously found on screen among leaf `p`, `li` and `blockquote` elements (matching folded
+  text only when the screen count equals the service block count) ends with a quiet 44×44
+  right-arrow button ("Go to this part of the story" plus the point text). Tapping it resolves the
+  target again at tap time, closes the sheet, scrolls that element to a quarter of the screen from
+  the top (keeping the open Duo's scroll inside the story pane) with focus and a 2-second accent
+  tint (instant under reduced motion), saves the reading place, and keeps the sheet's scroll
+  position when reopened (Catch up summaries always reopen at the top). Points whose story changed,
+  whose text count differs on screen (such as text repeated inside an `aside`) or whose element is
+  missing show no link and no error.
 
 ### Desk mode
 
