@@ -1,10 +1,11 @@
 name: E2E
 
 # Playwright e2e against the production build and a synthetic Miniflux: one verified pass on pull
-# requests, the three-run stability check on manual dispatch. The suite takes about half an hour
-# with its single worker, so each pass is split into shards (whole spec files, one worker and one
-# synthetic backend per runner). A shard cannot tell that a scenario is missing: the merge jobs
-# join the receipts and accept them only as the complete scenario contract, all on one build
+# requests, the three-run stability check on manual dispatch. The suite takes over an hour of test
+# time with its single worker, so each pass is split into shards (whole spec files shared out by
+# measured time, scripts/e2e-shards.js; one worker and one synthetic backend per runner). A shard
+# cannot tell that a scenario is missing: the merge jobs join the receipts and accept them only as
+# the complete scenario contract, all on one build
 # (scripts/merge-e2e-shards.js). To change the number of shards, change only the matrix list.
 # Read-only: no secrets and no deployment permissions. Making this check required is a repository
 # setting and is intentionally not done here.
@@ -38,8 +39,8 @@ jobs:
     # Playwright 1.63.0 image, pinned to the verified OCI index digest.
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
-    # A pull request takes 5 to 8 minutes per shard; the limit leaves room for the three runs of the
-    # manual dispatch.
+    # A pull request takes about 13 minutes per shard (2027-01-02); the limit leaves room for the
+    # three runs of the manual dispatch.
     timeout-minutes: 45
     steps:
       - name: Checkout code

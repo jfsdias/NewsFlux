@@ -172,6 +172,13 @@ test("a fresh inventory correlated to its unique execution is accepted", () => {
 test("E2E_SHARD runs one shard, says so in the receipt and leaves the rest to the merge", () => {
   withTemporaryRoot((root) => {
     const spawned = []
+    // What `playwright test --list --reporter=json` says: six specs of one test.
+    const listed = {
+      suites: ["a", "b", "c", "d", "e", "f"].map((name) => ({
+        specs: [{ file: `${name}.spec.js`, tests: [{}] }],
+        suites: [],
+      })),
+    }
     const runShard = (baseEnv) =>
       runTestVerifiedE2E({
         cwd: root,
@@ -179,7 +186,11 @@ test("E2E_SHARD runs one shard, says so in the receipt and leaves the rest to th
         expectedScenarios: SCENARIOS,
         args: ["exec", "playwright", "test"],
         baseEnv,
+        specSeconds: { "c.spec.js": 60, "a.spec.js": 50 },
         spawnImpl: (command, args, options) => {
+          if (args.includes("--list")) {
+            return { status: 0, stdout: JSON.stringify(listed) }
+          }
           spawned.push(args)
           return makeSpawn((env) =>
             writeCurrentInventory(env, (runId) => inventoryFor(runId, [SCENARIOS[0]])),
@@ -189,7 +200,8 @@ test("E2E_SHARD runs one shard, says so in the receipt and leaves the rest to th
 
     const shard = runShard({ E2E_SHARD: "2/6" })
     assert.equal(shard.verified, true, shard.problems.join("\n"))
-    assert.deepEqual(spawned.at(-1), ["exec", "playwright", "test", "--shard=2/6"])
+    // c is the longest; the untimed ones count as the average, so the second part takes b.
+    assert.deepEqual(spawned.at(-1), ["exec", "playwright", "test", String.raw`/e2e/b\.spec\.js$`])
     const summary = JSON.parse(readFileSync(shard.summaryPath, "utf8"))
     assert.deepEqual(summary.shard, { index: 2, total: 6 })
     assert.equal(summary.version, 3)

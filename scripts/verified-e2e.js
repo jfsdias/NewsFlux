@@ -25,6 +25,7 @@ import {
   verifyBuildProvenance,
   verifyServerProvenance,
 } from "./e2e-provenance.js"
+import { countListedTests, readSpecSeconds, shareSpecs, specPattern } from "./e2e-shards.js"
 import { parseShard, validateInventory } from "./e2e-stability.js"
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
@@ -74,6 +75,31 @@ const parseInventory = (inventoryPath) => {
   }
 }
 
+/** The file arguments that make Playwright run the spec files of one shard, and no others. */
+const listShardSpecs = ({ shard, command, args, cwd, env, spawnImpl, seconds }) => {
+  const listed = spawnImpl(command, [...args, "--list", "--reporter=json"], {
+    cwd,
+    encoding: "utf8",
+    env,
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "inherit"],
+  })
+  if (listed?.error || listed?.status !== 0) {
+    throw new Error(`Playwright could not list the spec files (status ${String(listed?.status)})`)
+  }
+  const part = shareSpecs(countListedTests(JSON.parse(listed.stdout)), seconds, shard.total)[
+    shard.index - 1
+  ]
+  // Without file arguments Playwright would run the whole suite.
+  if (part.files.length === 0) {
+    throw new Error(`shard ${shard.index}/${shard.total} has no spec file`)
+  }
+  console.log(
+    `Shard ${shard.index}/${shard.total}: ${part.files.length} spec files, ${(part.seconds / 60).toFixed(1)} min when last timed`,
+  )
+  return part.files.map((file) => specPattern(file))
+}
+
 /** Runs Playwright once and accepts only its fresh, invocation-correlated contract receipt. */
 const runVerifiedE2E = ({
   cwd = repositoryRoot,
@@ -86,6 +112,7 @@ const runVerifiedE2E = ({
   config = playwrightConfig,
   reporterPath = EXPECTED_INVENTORY_REPORTER_PATH,
   runtimeMetadataImpl = collectRuntimeMetadata,
+  specSeconds,
 } = {}) => {
   const runId = randomUUID()
   let buildDirectory
@@ -139,11 +166,26 @@ const runVerifiedE2E = ({
   let result
   let spawnError
   let playwrightStarted = false
+  let shardArgs = []
+  if (problems.length === 0 && shard) {
+    try {
+      shardArgs = listShardSpecs({
+        shard,
+        command,
+        args,
+        cwd,
+        env: baseEnv,
+        spawnImpl,
+        seconds: specSeconds ?? readSpecSeconds(),
+      })
+    } catch (error) {
+      problems.push(sanitizeE2EDiagnostic(error.message))
+    }
+  }
 
   if (problems.length === 0) {
     try {
       playwrightStarted = true
-      const shardArgs = shard ? [`--shard=${shard.index}/${shard.total}`] : []
       result = spawnImpl(command, [...args, ...shardArgs], {
         cwd,
         stdio: "inherit",
