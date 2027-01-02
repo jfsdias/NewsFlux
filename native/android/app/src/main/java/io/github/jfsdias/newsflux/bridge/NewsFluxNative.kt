@@ -553,7 +553,10 @@ class NewsFluxNative : Plugin() {
         }
         val items = List(arr.length()) { i -> SpeechItem.fromJson(arr.getJSONObject(i)) }
         Listen.add(requireContext(), items) { added ->
-            call.resolve(JSObject().put("added", added).put("queue", Listen.queue().size))
+            // The queue is read from the main thread too, like every answer here.
+            Listen.queue { queue ->
+                call.resolve(JSObject().put("added", added).put("queue", queue.size))
+            }
         }
     }
 
@@ -569,11 +572,13 @@ class NewsFluxNative : Plugin() {
 
     @PluginMethod
     fun speechQueue(call: PluginCall) {
-        val queue = JSArray()
-        for (item in Listen.queue()) {
-            queue.put(JSObject().put("entryId", item.entryId).put("title", item.title).put("source", item.source))
+        Listen.queue { queue ->
+            val arr = JSArray()
+            for (item in queue) {
+                arr.put(JSObject().put("entryId", item.entryId).put("title", item.title).put("source", item.source))
+            }
+            call.resolve(JSObject().put("queue", arr))
         }
-        call.resolve(JSObject().put("queue", queue))
     }
 
     @PluginMethod

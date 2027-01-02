@@ -31,9 +31,6 @@ object Listen {
     /** The running player; only touched on the main thread. */
     internal var player: TtsPlayer? = null
 
-    /** Stories queued while the player is not running yet; empty again when it stops. */
-    private var pending: List<SpeechItem> = emptyList()
-
     @Volatile
     var state: SpeechState = SpeechState.IDLE
         private set
@@ -43,26 +40,32 @@ object Listen {
         val nav = SpeechNav(items, index, chunk)
         if (nav.item == null) return false
         val app = context.applicationContext
-        main.post {
-            // The request holds the whole queue now: nothing waits outside the player any more.
-            pending = emptyList()
-            val request = Request(nav, rate)
-            val running = player
-            if (running != null) {
-                running.load(request)
-                running.play()
-            }
-            if (running == null || !running.playWhenReady) {
-                waiting = request
-                try {
-                    ContextCompat.startForegroundService(
-                        app, Intent(app, ListenService::class.java).setAction(ListenService.ACTION_PLAY),
-                    )
-                } catch (_: IllegalStateException) {
-                    // The system does not allow a start from here (long in the background).
-                    waiting = null
-                    Toast.makeText(app, R.string.listen_refused, Toast.LENGTH_LONG).show()
-                }
+        main.post { startOnMain(app, Request(nav, rate)) }
+        return true
+    }
+
+    /**
+     * Runs on the main thread: loads the request into the running player, or starts the service
+     * for it. False when the system refuses the start.
+     */
+    private fun startOnMain(app: Context, request: Request): Boolean {
+        val running = player
+        if (running != null) {
+            running.load(request)
+            running.play()
+        }
+        if (running == null || !running.playWhenReady) {
+            waiting = request
+            return try {
+                ContextCompat.startForegroundService(
+                    app, Intent(app, ListenService::class.java).setAction(ListenService.ACTION_PLAY),
+                )
+                true
+            } catch (_: IllegalStateException) {
+                // The system does not allow a start from here (long in the background).
+                waiting = null
+                Toast.makeText(app, R.string.listen_refused, Toast.LENGTH_LONG).show()
+                false
             }
         }
         return true
@@ -70,7 +73,8 @@ object Listen {
 
     /**
      * Puts stories at the end of the queue without touching the one being read; idle, the first
-     * one starts reading. [onDone] gets how many were appended.
+     * one starts reading. [onDone] gets how many were appended (0 when the system refuses to
+     * start the service).
      */
     fun add(context: Context, items: List<SpeechItem>, onDone: ((Int) -> Unit)? = null) {
         val app = context.applicationContext
@@ -78,17 +82,22 @@ object Listen {
             val running = player
             if (running != null && running.hasQueue) {
                 onDone?.invoke(running.addItems(items))
-                return@post
+            } else if (waiting != null) {
+                // The service is still starting: its request takes the new stories.
+                onDone?.invoke(waiting.nav.add(items))
+            } else {
+                val merged = SpeechNav.merge(emptyList(), items)
+                if (merged.isEmpty()) {
+                    onDone?.invoke(0)
+                } else {
+                    val accepted = startOnMain(app, Request(SpeechNav(merged), null))
+                    onDone?.invoke(if (accepted) merged.size else 0)
+                }
             }
-            val before = pending.size
-            pending = SpeechNav.merge(pending, items)
-            val added = pending.size - before
-            if (pending.isNotEmpty()) start(app, pending)
-            onDone?.invoke(added)
         }
     }
 
-    /** Takes one story out of the queue; the one being read gives way to the next. */
+    /** Takes one story out of the queue; the one being read gives way to the next, and with none after it the player stops. */
     fun remove(entryId: Long, onDone: ((Boolean) -> Unit)? = null) {
         main.post {
             val running = player
@@ -96,19 +105,20 @@ object Listen {
                 val before = running.navItems().size
                 running.removeItem(entryId)
                 onDone?.invoke(running.navItems().size < before)
+            } else if (waiting != null) {
+                onDone?.invoke(waiting.nav.remove(entryId))
             } else {
-                val next = pending.filter { it.entryId != entryId }
-                val removed = next.size != pending.size
-                pending = next
-                onDone?.invoke(removed)
+                onDone?.invoke(false)
             }
         }
     }
 
-    /** The queue in reading order, whether the player runs or not. */
-    fun queue(): List<SpeechItem> {
-        val running = player
-        return if (running != null && running.hasQueue) running.navItems() else pending
+    /** The queue in reading order, whether the player runs or not; answered from the main thread. */
+    fun queue(onDone: (List<SpeechItem>) -> Unit) {
+        main.post {
+            val running = player
+            onDone(if (running != null && running.hasQueue) running.navItems() else waiting?.nav?.items ?: emptyList())
+        }
     }
 
     /** The unread Essentials, or the newest stories. */
@@ -152,8 +162,6 @@ object Listen {
     internal fun changed(context: Context, next: SpeechState) {
         val statusChanged = next.status != state.status
         state = next
-        // The queue lives with the player: when it stops, nothing waits outside it either.
-        if (next.status == "idle") pending = emptyList()
         BridgeEvents.speechState(next)
         if (statusChanged) ListenTileService.update(context)
     }
