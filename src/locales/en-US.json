@@ -1034,6 +1034,7 @@
     "range_days_short": "%{count} days",
     "remove_date_filter": "Remove date filter: %{date}",
     "today": "Today",
+    "yesterday": "Yesterday",
     "tooltip": "Search syntax:\n• Text: apple banana\n• Exact text: \"red apple\"\n• Exclude: -text or -\"text\"\n• Must include: +text or +\"text\"\nExample: \"red apple\" +fresh -rotten",
     "article_tooltip": "Search titles and text:\n• All terms: apple banana\n• Exact phrase: \"red apple\"\n• Either term: apple OR banana\n• Exclude: apple -rotten\nExample: \"red apple\" OR orange -rotten",
     "type_title": "Title",
