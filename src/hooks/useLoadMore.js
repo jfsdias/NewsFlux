@@ -6,6 +6,7 @@ import { useRef } from "react"
 import { polyglotState } from "@/hooks/useLanguage"
 import {
   contentState,
+  listStatusState,
   setEntries,
   setHomePaginationBoundary,
   setLoadMoreError,
@@ -49,9 +50,11 @@ const useLoadMore = () => {
     keys: ["filterString", "infoFrom", "loadMoreError"],
   })
   const { polyglot } = useStore(polyglotState)
-  const { pageSize, showStatus, orderBy, orderDirection } = useStore(settingsState, {
-    keys: ["pageSize", "showStatus", "orderBy", "orderDirection"],
+  const { pageSize, orderBy, orderDirection } = useStore(settingsState, {
+    keys: ["pageSize", "orderBy", "orderDirection"],
   })
+  // The next page is asked with the status of the list now: a search has one of its own.
+  const showStatus = useStore(listStatusState)
   const loadingMore = useStore(loadingMoreState)
   const paginationProgressRef = useRef({
     committedEntryIds: new Set(),

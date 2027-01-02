@@ -2,7 +2,7 @@ import { useStore } from "@nanostores/react"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import useContentContext from "@/hooks/useContentContext"
-import { contentState } from "@/store/contentState"
+import { contentState, listStatusState } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import {
@@ -47,9 +47,11 @@ const useArticleSelection = ({ from, id, homeMode = false }) => {
   const { entries, filterDate, filterString } = useStore(contentState, {
     keys: ["entries", "filterDate", "filterString"],
   })
-  const { showHiddenFeeds, showStatus, removeDuplicates } = useStore(settingsState, {
-    keys: ["showHiddenFeeds", "showStatus", "removeDuplicates"],
+  const { showHiddenFeeds, removeDuplicates } = useStore(settingsState, {
+    keys: ["showHiddenFeeds", "removeDuplicates"],
   })
+  // The selection scope follows the status of the list now: a search has one of its own.
+  const showStatus = useStore(listStatusState)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const { entryListRef } = useContentContext()
   const selectionTriggerRef = useRef(null)

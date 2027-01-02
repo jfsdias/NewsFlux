@@ -18,6 +18,7 @@ import {
 } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import { hasArticleListFilters } from "@/utils/article-list-filters"
+import { resolveArticleListStatus } from "@/utils/article-list-status"
 import { getSelectedUnreadIds } from "@/utils/article-selection"
 import {
   createBulkReadFeedback,
@@ -135,7 +136,7 @@ const useMarkSelectedRead = (selection) => {
             reconcileEntriesAfterMarkRead(
               previousEntries,
               acknowledgedIds,
-              settingsState.get().showStatus,
+              resolveArticleListStatus(contentState.get(), settingsState.get().showStatus),
             ),
           )
           selection.removeAcknowledgedIds(acknowledgedIds, scopeKey)

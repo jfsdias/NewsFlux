@@ -9,6 +9,7 @@ import AccessibleModal from "@/components/ui/AccessibleModal"
 import SharedChoicesWarning from "@/components/ui/SharedChoicesWarning"
 import useChoicesPlace from "@/hooks/useChoicesPlace"
 import { polyglotState } from "@/hooks/useLanguage"
+import { listStatusState } from "@/store/contentState"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
 import { settingsState } from "@/store/settingsState"
@@ -46,6 +47,8 @@ const SmartViews = ({
   const identity = useStore(homeIdentityState)
   const storage = useStore(smartViewsState)
   const settings = useStore(settingsState)
+  // Saving during a search stores the status of the list now, not always the saved setting.
+  const listStatus = useStore(listStatusState)
   const feeds = useStore(catalogFeedsState)
   const categories = useStore(catalogCategoriesState)
   const place = useChoicesPlace()
@@ -80,7 +83,7 @@ const SmartViews = ({
     source,
     sourceId,
     filterDate: normalizeSmartViewDate(filterDate),
-    showStatus: settings.showStatus,
+    showStatus: listStatus,
     orderBy: settings.orderBy,
     orderDirection: settings.orderDirection,
   })

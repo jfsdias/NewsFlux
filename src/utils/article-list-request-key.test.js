@@ -51,7 +51,7 @@ test("Home key changes for page size visibility data-session/article-list revisi
 
 test("ordinary list keys still include their existing filters and sort settings", () => {
   for (const infoFrom of ["all", "today", "feed", "category"]) {
-    const ordinary = { ...content, infoFrom }
+    const ordinary = { ...content, infoFrom, filterString: "" }
     const baseline = key({ content: ordinary })
     for (const field of ["filterString", "filterDate", "articleListRevision", "infoId"]) {
       assert.notEqual(key({ content: { ...ordinary, [field]: "different" } }), baseline, field)
@@ -71,6 +71,27 @@ test("ordinary list keys still include their existing filters and sort settings"
     }
     assert.equal(key({ content: ordinary, sessionRevision: 2 }), baseline)
   }
+})
+
+test("while a search is in force the key follows the search's own status, not the saved one", () => {
+  const searching = { ...content, infoFrom: "all", filterString: "linux", searchStatus: "unread" }
+  const baseline = key({ content: searching })
+  // The saved setting does not change the request of a running search…
+  assert.equal(
+    key({ content: searching, settings: { ...settings, showStatus: "starred" } }),
+    baseline,
+  )
+  // …but the status of the list now does.
+  assert.notEqual(key({ content: { ...searching, searchStatus: "all" } }), baseline)
+  assert.notEqual(key({ content: { ...searching, searchStatus: "starred" } }), baseline)
+  // A new search starts at "all": the key of the search differs from the saved status one.
+  assert.notEqual(
+    key({
+      content: { ...searching, searchStatus: null },
+      settings: { ...settings, showStatus: "unread" },
+    }),
+    key({ content: { ...searching, searchStatus: "unread" } }),
+  )
 })
 
 test("Starred and History retain their existing duplicate-exclusion semantics", () => {

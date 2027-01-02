@@ -16,6 +16,7 @@ import {
   setIsArticleListReady,
   setLoadMoreError,
   setLoadMoreVisible,
+  setSearchStatus,
   setTotal,
 } from "@/store/contentState"
 import {
@@ -43,6 +44,7 @@ import createArticleListRequestKey from "@/utils/article-list-request-key"
 import resolveCurrentArticleListRequest from "@/utils/article-list-request-result"
 import { createArticleListSearchScopeKey } from "@/utils/article-list-search-scope"
 import createArticleListSnapshotIdentity from "@/utils/article-list-snapshot-identity"
+import { resolveArticleListStatus } from "@/utils/article-list-status"
 import subscribeArticleListTotalRefresh from "@/utils/article-list-total-refresh"
 import {
   getEntryMutationSnapshot,
@@ -129,7 +131,14 @@ const handleResponses = (
 const useArticleList = (source, sourceId, getEntries) => {
   useActiveSmartViewSync()
   const contentSnapshot = useStore(contentState, {
-    keys: ["articleListRevision", "filterDate", "filterString", "infoFrom", "infoId"],
+    keys: [
+      "articleListRevision",
+      "filterDate",
+      "filterString",
+      "infoFrom",
+      "infoId",
+      "searchStatus",
+    ],
   })
   const settingsSnapshot = useStore(articleListRequestSettingsState)
   const pendingSmartView = useStore(pendingSmartViewState)
@@ -141,7 +150,8 @@ const useArticleList = (source, sourceId, getEntries) => {
     info: { from: source, id: sourceId },
     sessionRevision,
   })
-  const searchScope = { from: source, id: sourceId, showStatus: settingsSnapshot.showStatus }
+  // The search scope is the place only: a change of status keeps the query.
+  const searchScope = { from: source, id: sourceId }
   const searchScopeKey = createArticleListSearchScopeKey(searchScope)
 
   const committedHomeSnapshot = useRef(null)
@@ -151,14 +161,13 @@ const useArticleList = (source, sourceId, getEntries) => {
   const previousFilterScopeRef = useRef({
     from: contentSnapshot.infoFrom,
     id: contentSnapshot.infoId,
-    showStatus: settingsSnapshot.showStatus,
   })
 
   useLayoutEffect(() => {
     // Starred opens with All even when other views show unread only (in memory only).
     syncStarredStatus(source)
     const content = contentState.get()
-    const nextScope = { from: source, id: sourceId, showStatus: settingsSnapshot.showStatus }
+    const nextScope = { from: source, id: sourceId }
     const transition = reconcileArticleListFilterScope({
       previousScope: previousFilterScopeRef.current,
       nextScope,
@@ -179,8 +188,7 @@ const useArticleList = (source, sourceId, getEntries) => {
       pendingSmartViewState.set(null)
     } else if (restoration === "restore") {
       const { view } = pendingSmartView
-      const showStatus = getSmartViewRestoredStatus(view)
-      previousFilterScopeRef.current = { ...nextScope, showStatus }
+      previousFilterScopeRef.current = nextScope
       beginSmartViewSession({
         key: pendingSmartView.key,
         view,
@@ -191,6 +199,10 @@ const useArticleList = (source, sourceId, getEntries) => {
         filterDate: pendingSmartView.view.filterDate,
         filterString: pendingSmartView.view.query,
       })
+      // A view with a search keeps its own status: the one it was saved with.
+      if (pendingSmartView.view.query.trim()) {
+        setSearchStatus(getSmartViewRestoredStatus(view))
+      }
       pendingSmartViewState.set(null)
       return
     }
@@ -284,7 +296,8 @@ const useArticleList = (source, sourceId, getEntries) => {
         if (source === "home") {
           response = await getEntries({ pageSize: settings.pageSize })
         } else {
-          switch (settings.showStatus) {
+          // The list asks with the status of the list now: a search has one of its own.
+          switch (resolveArticleListStatus(contentState.get(), settings.showStatus)) {
             case "starred": {
               response = await getEntries(null, true, filterParams)
               break
@@ -353,9 +366,11 @@ const useArticleList = (source, sourceId, getEntries) => {
 
       // An offline answer counts only the saved articles, so it must not replace server counts.
       if (!response.offline && !hasArticleListFilters({ ...content, infoFrom: source })) {
+        // The list's counts follow the status of the list now, not always the saved one.
+        const listStatus = resolveArticleListStatus(contentState.get(), settings.showStatus)
         switch (source) {
           case "feed": {
-            if (settings.showStatus === "unread") {
+            if (listStatus === "unread") {
               setUnreadInfo((previous) => ({
                 ...previous,
                 [Number(sourceId)]: response.total,
@@ -368,7 +383,7 @@ const useArticleList = (source, sourceId, getEntries) => {
             break
           }
           case "starred": {
-            if (settings.showStatus === "unread") {
+            if (listStatus === "unread") {
               setUnreadStarredCount(response.total)
             } else {
               setStarredCount(response.total)
@@ -376,7 +391,7 @@ const useArticleList = (source, sourceId, getEntries) => {
             break
           }
           case "today": {
-            if (settings.showStatus === "unread") {
+            if (listStatus === "unread") {
               setUnreadTodayCount(response.total)
             }
             break
@@ -387,7 +402,7 @@ const useArticleList = (source, sourceId, getEntries) => {
             if (
               shouldReconcileEmptyUnreadAll({
                 source,
-                showStatus: settings.showStatus,
+                showStatus: listStatus,
                 total: response.total,
                 offline: response.offline,
                 filterString: content.filterString,

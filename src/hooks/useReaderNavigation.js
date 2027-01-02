@@ -24,6 +24,7 @@ import { visibleEntriesState } from "@/store/feedTriageState"
 import { settingsState } from "@/store/settingsState"
 import { openCardIdState } from "@/store/storyCopiesState"
 import buildArticleListRequestKey from "@/utils/article-list-request-key"
+import { resolveArticleListStatus } from "@/utils/article-list-status"
 import { get24HoursAgoTimestamp } from "@/utils/date"
 import prepareEntry from "@/utils/entry-presentation"
 import { getHomePaginationBoundary } from "@/utils/home-editorial-session"
@@ -205,7 +206,10 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
 
   const fetchSourceEntries = useCallback(async (targetSource) => {
     const latestSettings = settingsState.get()
-    const query = getReaderSourceHopQuery(latestSettings.showStatus)
+    // The hop to the next source follows the status of the list now: a search has one of its own.
+    const query = getReaderSourceHopQuery(
+      resolveArticleListStatus(contentState.get(), latestSettings.showStatus),
+    )
     const filterParams = {
       order: latestSettings.orderBy,
       direction: latestSettings.orderDirection,
@@ -263,7 +267,10 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
             getNextSources: () =>
               getNextUnreadSources({ type: source, id: sourceId }, categories, feeds),
             fetchSourceEntries,
-            showStatus: settingsState.get().showStatus,
+            showStatus: resolveArticleListStatus(
+              contentState.get(),
+              settingsState.get().showStatus,
+            ),
             prepareTargetEntry: prepareEntry,
           })
           if (resolved.status === "stale") {

@@ -1,4 +1,9 @@
-import { contentState, reconcileArticleListFilters, setActiveContent } from "@/store/contentState"
+import {
+  contentState,
+  listStatusState,
+  reconcileArticleListFilters,
+  setActiveContent,
+} from "@/store/contentState"
 import { getDataSessionRevision } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
 import { settingsState, updateSettings } from "@/store/settingsState"
@@ -86,7 +91,13 @@ export const reconcileActiveSmartView = () => {
     key,
     sessionRevision: getDataSessionRevision(),
   })
-  if (stale || hasSmartViewPreferencesChanged(active.view, settingsState.get())) {
+  // A view with a search keeps its own status (searchStatus), so the preference comparison sees
+  // the status of the list now, not always the saved setting.
+  const preferencesChanged = hasSmartViewPreferencesChanged(active.view, {
+    ...settingsState.get(),
+    showStatus: listStatusState.get(),
+  })
+  if (stale || preferencesChanged) {
     endSmartViewSession()
   }
 }

@@ -16,6 +16,22 @@ const getEffectiveStatus = (source, selectedStatus) => {
   return "all"
 }
 
+// The actions the notice offers, by id (EmptyListNotice builds the buttons): "show-all" where the
+// unread filter hid stories that exist; a search offers "search-all" unless it already searched
+// all stories, then "clear-search"; an empty date with Unread offers "show-read-too".
+const getEmptyActions = (reason, effectiveStatus, source, starredCount) => {
+  if (reason === "no-unread-articles") {
+    return source !== "starred" || starredCount > 0 ? ["show-all"] : []
+  }
+  if (reason === "no-search-results") {
+    return effectiveStatus === "all" ? ["clear-search"] : ["search-all"]
+  }
+  if (reason === "no-filter-results" && effectiveStatus === "unread") {
+    return ["show-read-too"]
+  }
+  return []
+}
+
 const resolveArticleListEmptyState = ({
   articleListError,
   catalogLoadState,
@@ -25,7 +41,7 @@ const resolveArticleListEmptyState = ({
   filterString,
   infoFrom: source,
   isArticleListReady,
-  showStatus: selectedStatus,
+  showStatus: listStatus,
   starredCount,
 }) => {
   if (!isArticleListReady || articleListError || entryCount > 0) {
@@ -37,7 +53,7 @@ const resolveArticleListEmptyState = ({
     return { phase: "waiting-for-catalog" }
   }
 
-  const effectiveStatus = getEffectiveStatus(source, selectedStatus)
+  const effectiveStatus = getEffectiveStatus(source, listStatus)
   const effectiveDate = source === "today" ? null : filterDate
   const filters = {
     date: effectiveDate,
@@ -58,11 +74,12 @@ const resolveArticleListEmptyState = ({
     reason = "no-starred-articles"
   }
 
-  // "Show all" where the unread filter hides articles that exist. Starred knows its size; other
-  // views offer it whenever they show unread only.
-  const showAll = reason === "no-unread-articles" && (source !== "starred" || starredCount > 0)
-
-  return { phase: "empty", reason, filters, showAll }
+  return {
+    phase: "empty",
+    reason,
+    filters,
+    actions: getEmptyActions(reason, effectiveStatus, source, starredCount),
+  }
 }
 
 export default resolveArticleListEmptyState

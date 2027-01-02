@@ -1,14 +1,13 @@
 import { computed } from "nanostores"
 
-import { contentState } from "./contentState"
+import { contentState, listStatusState } from "./contentState"
 import { dataState } from "./dataState"
-import { settingsState } from "./settingsState"
 
 import resolveArticleListEmptyState from "@/utils/article-list-empty-state"
 
 const articleListEmptyState = computed(
-  [contentState, dataState, settingsState],
-  (content, data, settings) =>
+  [contentState, dataState, listStatusState],
+  (content, data, listStatus) =>
     resolveArticleListEmptyState({
       articleListError: content.articleListError,
       catalogLoadState: data.loadState.catalog,
@@ -18,7 +17,7 @@ const articleListEmptyState = computed(
       filterString: content.filterString,
       infoFrom: content.infoFrom,
       isArticleListReady: content.isArticleListReady,
-      showStatus: settings.showStatus,
+      showStatus: listStatus,
       starredCount: data.starredCount,
     }),
 )

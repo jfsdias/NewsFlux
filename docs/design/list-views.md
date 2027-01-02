@@ -61,8 +61,10 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   Dispatch" or "5 unread again in Pantry Dispatch" (`useListLine.js`).
 - **Status pills.** The existing status radiogroup (`ArticleStatusFilter`, `variant="pills"`) as
   44px pills: the selected one filled with the accent, icon and label; the others icon-only, round,
-  44×44, with the label kept for assistive tech and shown as a tooltip. Order and behaviour are
-  unchanged (Saved first in folder and feed views, then Unread, All).
+  44×44, with the label kept for assistive tech and shown as a tooltip. Order is unchanged (Saved
+  first in folder and feed views, then Unread, All). The pills show and change the status of the
+  list now: during a search that is the search's own status, and the query stays; without a search
+  it is the saved setting.
 - **Hero (folder and feed views; not in Editorial, whose first story carries the photo: Cover,
   below).** The newest story's image fills the top of the column and fades
   into the page with a mask gradient; over it sit a glass folder icon (or the feed's favicon), the
@@ -167,6 +169,11 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   it and brings the list back. Two targets of 44px. Only a query longer than the row is shortened,
   by an ellipsis, and its accessible name keeps it whole. An open view already names its query among
   its own chips, so there the pill does not show (`AUDIT-LISTS-3` to `-5`).
+  A search looks at all stories of the place, read or not: it starts at All with its own status and
+  never touches the saved filter, and changing the status never throws the query away. An empty
+  search result offers one button: "Search all stories" when the search's status is not All, else
+  "Clear search" (the notice names the query). An empty date under Unread offers "Show read stories
+  too", which changes the saved filter as "Show all" does.
 - **Search dialog (rail windows).** The field comes first and nothing else is in the way: "My views"
   shows once there is something to save or a view exists. On an open book the dialog stays on the
   left page, the list's, clear of the crease; elsewhere it is centred. Cancel and Confirm are 44px

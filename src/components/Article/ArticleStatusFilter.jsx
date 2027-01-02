@@ -5,25 +5,34 @@ import { memo, useRef } from "react"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import { polyglotState } from "@/hooks/useLanguage"
-import { settingsState, updateSettings } from "@/store/settingsState"
-
-const handleFilterChange = (value) => {
-  updateSettings({ showStatus: value })
-}
+import { contentState, listStatusState, setSearchStatus } from "@/store/contentState"
+import { updateSettings } from "@/store/settingsState"
 
 /**
  * Unread | All (| Starred) status filter, a radio group. The "pills" variant is the list header
  * control (docs/design/list-views.md): round pills, the selected one filled with the accent and
  * showing its icon and label, the others icon only (the label stays as their accessible name and
  * tooltip). The "segmented" variant shows labels only; "icons" shows icon and label on each.
+ *
+ * The control shows and changes the status of the list now: during a search that is the search's
+ * own status (the query stays); without a search it is the saved setting.
  */
 const ArticleStatusFilter = memo(({ source, variant = "icons" }) => {
-  const { showStatus } = useStore(settingsState, { keys: ["showStatus"] })
+  const showStatus = useStore(listStatusState)
+  const { filterString } = useStore(contentState, { keys: ["filterString"] })
   const { polyglot } = useStore(polyglotState)
   const isSegmented = variant === "segmented"
   const isPills = variant === "pills"
   // Each pill's content span, by status: the tooltip of a pill finds its trigger node from it.
   const contentNodes = useRef({})
+
+  const handleFilterChange = (value) => {
+    if (filterString) {
+      setSearchStatus(value)
+    } else {
+      updateSettings({ showStatus: value })
+    }
+  }
 
   const baseFilterOptions = [
     {

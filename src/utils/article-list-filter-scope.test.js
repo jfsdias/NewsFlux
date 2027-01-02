@@ -83,9 +83,10 @@ test("DATE_HOME_TO_ALL_CLEARS_DATE_BUT_PRESERVES_EXPLICIT_SEARCH_HANDOFF", () =>
 })
 
 test("DATE_STATUS_CHANGE_PRESERVE", () => {
+  // A change of status is not a change of place: the search stays.
   const result = reconcile(scope("feed", 2, "unread"), scope("feed", 2, "all"), "2026-10-10")
   assert.equal(result.filterDate, "2026-10-10")
-  assert.equal(result.filterString, "")
+  assert.equal(result.filterString, "linux")
   assert.equal(result.sourceChanged, false)
 })
 
