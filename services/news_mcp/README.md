@@ -20,7 +20,7 @@ Two processes built from the same Docker image (`Dockerfile`):
    - Enforces HTTPS with verified certificates, no redirects, bounded response sizes, and a 25 s deadline per question.
    - Mutes are loaded first; listing pages get a budget that leaves at least 6 s of the deadline for grouping. When the budget ends or a page after the first fails, the answer is partial and says so in the first line (`lidas 1.400 de 9.800 histórias; peça um período menor ou uma pasta`); only a failed first page fails the question. In `ler`, one story that fails says so and the others still come. Incomplete windows are never cached.
    - Caches reduced stories (without raw bodies, bounded to 3,000 stories), period windows (bounded to 16, expired ones dropped), sources, same-story links, and mutes in memory for 5 minutes. A mute sync whose cursor does not advance or whose epoch changes mid-way is treated as not applied. Fails open with explicit notices when `same-story` or `choices` services are unavailable.
-   - `fontes` treats a failed last-story probe as its own state (`última história: não lida agora`): counted in the header, never cached, never reported as "nunca publicó" or "silenciosa".
+   - `fontes` treats a failed last-story probe as its own state (`última história: sem resposta agora`): counted in the header, never cached, never reported as "nunca publicou" or "silenciosa".
    - `temas` counts and compares the whole folder (muted stories included) on both sides of the 7-day average, and writes `comparação indisponível` when the period was not read whole.
    - `buscar` with a source name that matches several sources reports only what it scanned in those sources, not Miniflux's all-source total.
 

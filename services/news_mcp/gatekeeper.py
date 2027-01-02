@@ -1147,7 +1147,7 @@ class GatekeeperService:
             lines.append("--- FIM DO TEXTO DE TERCEIROS ---")
             blocks.append(lines)
 
-        header = [f"Leitura completa ({len(ids)} {'história' if len(ids) == 1 else 'histórias'}{f', {failed} não puderam ser lidas agora' if failed else ''}, sem marcar como lida):"]
+        header = [f"Leitura completa ({len(ids)} {'história' if len(ids) == 1 else 'histórias'}{f", {failed} {'não pôde ser lida' if failed == 1 else 'não puderam ser lidas'} agora" if failed else ''}, sem marcar como lida):"]
         return cap_response_bytes(
             header,
             blocks,
@@ -1236,14 +1236,16 @@ class GatekeeperService:
         def is_problem(src: SourceInfo) -> tuple[bool, bool, bool]:
             last_ts = last_story_by_feed.get(src.id)
             has_err = src.error_count > 0 or src.disabled
-            unknown = last_ts is None  # probe failed: never "silenciosa", never "nunca publicó"
+            unknown = last_ts is None  # probe failed: never "silenciosa", never "nunca publicou"
             is_silent = not unknown and (last_ts <= 0 or last_ts < silent_cutoff)
             return has_err, is_silent, unknown
 
         err_total = sum(1 for s in selected if is_problem(s)[0])
         silent_total = sum(1 for s in selected if not is_problem(s)[0] and is_problem(s)[1])
         unknown_total = sum(1 for s in selected if is_problem(s)[2])
-        notes = [f"{err_total} com erro", f"{_pt_count(silent_total, 'silenciosa', 'silenciosas')} há {SILENT_SOURCE_DAYS}+ dias", _pt_count(unknown_total, "não lida agora", "não lidas agora")]
+        notes = [f"{err_total} com erro", f"{_pt_count(silent_total, 'silenciosa', 'silenciosas')} há {SILENT_SOURCE_DAYS}+ dias"]
+        if unknown_total:  # not "não lida": that would read as unread
+            notes.append(f"{unknown_total} sem resposta agora")
         if not mutes_applied:
             notes.append("filtros de silêncio indisponíveis")
 
@@ -1275,11 +1277,11 @@ class GatekeeperService:
                 has_err, is_silent, unknown = is_problem(src)
                 last_ts = last_story_by_feed.get(src.id)
                 if unknown:
-                    last_str = "não lida agora"
+                    last_str = "sem resposta agora"
                 elif last_ts is not None and last_ts > 0:
                     last_str = format_story_time(last_ts, now_ts)
                 else:
-                    last_str = "nunca publicó"
+                    last_str = "nunca publicou"
                 tags = []
                 if src.disabled:
                     tags.append("desativada")

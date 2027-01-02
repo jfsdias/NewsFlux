@@ -219,7 +219,7 @@ class PartialAnswersTests(unittest.TestCase):
         svc = GatekeeperService(transport, clock=lambda: NOW, monotonic=lambda: 100.0)
         out = svc.ler(ids=[101, 999])
         self.assertIn("id 999: não foi possível ler agora", out)
-        self.assertIn("1 não puderam ser lidas agora", out.splitlines()[0])
+        self.assertIn("1 não pôde ser lida agora", out.splitlines()[0])
         self.assertIn("Reforma aprovada", out)  # the other story still comes
         self.assertIn("INÍCIO DO TEXTO DE TERCEIROS", out)
 
@@ -230,11 +230,11 @@ class HonestStatesTests(unittest.TestCase):
         svc = GatekeeperService(transport, clock=lambda: NOW, monotonic=lambda: 100.0)
         out = svc.fontes()
         header = out.splitlines()[0]
-        self.assertIn("1 não lida agora", header)
+        self.assertIn("1 sem resposta agora", header)
         line = next(l for l in out.splitlines() if "Feed Quebrado" in l)
-        self.assertIn("última história: não lida agora", line)
+        self.assertIn("última história: sem resposta agora", line)
         self.assertNotIn("silenciosa", line)
-        self.assertNotIn("nunca publicó", line)
+        self.assertNotIn("nunca publicou", line)
         self.assertNotIn(50, svc._last_story_cache)  # unknown is never cached
         probes_before = sum(1 for name, kw in transport.calls if name == "GET:/v1/entries" and kw.get("feed_id") == 50)
         svc.fontes()
