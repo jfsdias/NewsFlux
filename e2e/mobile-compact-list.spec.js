@@ -317,6 +317,11 @@ test("MOBILE-LIST-3: the options menu holds list commands including Mark all", a
   expect(queued.length).toBeGreaterThan(0)
   expect(queued.length).toBeLessThanOrEqual(30)
   expect(unreadOrder.slice(0, queued.length)).toEqual(queued)
+
+  // On an open fold the same menu hangs from the list's rail, with its own choice of items.
+  await page.setViewportSize({ width: 951, height: 669 })
+  await page.locator(".list-options-trigger:visible").click()
+  await expect(page.getByRole("menuitem", { name: "Listen to this list" })).toBeVisible()
 })
 
 test("MOBILE-LIST-4: the Mark all menu item marks on the first tap and offers Undo, and is off when empty", async ({

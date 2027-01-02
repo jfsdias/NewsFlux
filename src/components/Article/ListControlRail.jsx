@@ -124,7 +124,7 @@ const ListControlRail = ({
   const railMoreActive =
     (!showRailButton("search") && !!filterString) ||
     (!showRailButton("date") && isArticleListDateFilterActive({ from: infoFrom, filterDate }))
-  const railMoreKeys = [...menu, "look", "choose-buttons"]
+  const railMoreKeys = [...menu, "listen-list", "look", "choose-buttons"]
   const [railMoreTarget, setRailMoreTarget] = useState(null)
   const [dockMoreTarget, setDockMoreTarget] = useState(null)
   // Beside a story on an open book, More stands in the bar of the filters with the rest of the rail.
