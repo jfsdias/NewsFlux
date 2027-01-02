@@ -31,6 +31,8 @@ Two processes built from the same Docker image (`Dockerfile`):
 
 ## Configuration
 
+- `TZ`: time zone of the reader, required by `ops/deploy/news-mcp/compose.yaml` in both containers (`${TZ:?time zone required}`); every time in the answers uses it.
+
 Connector environment:
 
 - `NEWS_MCP_SOCKET`: Unix socket path to listen on (if unset, listens on `NEWS_MCP_HOST`:`NEWS_MCP_PORT`, default `127.0.0.1:8000`).

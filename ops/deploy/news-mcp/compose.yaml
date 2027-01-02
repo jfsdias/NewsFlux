@@ -23,13 +23,13 @@ services:
   news-mcp:
     <<: *common
     build:
-      context: ../..
+      context: ../../..
       dockerfile: services/news_mcp/Dockerfile
     container_name: newsflux-news-mcp
     network_mode: none
     user: "10004:10004"
     environment:
-      TZ: "${TZ:-UTC}"
+      TZ: "${TZ:?time zone required}"
       ALLOWED_HOSTS: "${NEWS_MCP_ALLOWED_HOSTS:-127.0.0.1:*,127.0.0.1,localhost:*,localhost}"
       ALLOWED_ORIGINS: "${NEWS_MCP_ALLOWED_ORIGINS:-}"
       NEWS_MCP_RATE_LIMIT: "${NEWS_MCP_RATE_LIMIT:-60}"
@@ -48,7 +48,7 @@ services:
     user: "10005:10004"
     networks: [egress]
     environment:
-      TZ: "${TZ:-UTC}"
+      TZ: "${TZ:?time zone required}"
       NEWS_MCP_GATEKEEPER_SOCKET: /gatekeeper/gatekeeper.sock
       NEWS_MCP_MINIFLUX_KEY_FILE: /run/secrets/miniflux_api_key
       NEWS_MCP_MINIFLUX_URL: "${NEWS_MCP_MINIFLUX_URL:?HTTPS Miniflux URL required}"
