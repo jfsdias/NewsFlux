@@ -81,6 +81,8 @@ export interface User {
   id: number
   username: string
   is_admin?: boolean
+  /** Set by utils/verified-server.js when this device remembered the session. */
+  isRemembered?: boolean
 }
 
 /** The loaded phrases (node-polyglot has no types of its own). */
