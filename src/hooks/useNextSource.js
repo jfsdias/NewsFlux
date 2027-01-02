@@ -5,13 +5,13 @@ import { polyglotState } from "@/hooks/useLanguage"
 import { contentState } from "@/store/contentState"
 import { visibleCategoriesState, visibleFeedsState } from "@/store/dataState"
 import { showCountsState } from "@/store/settingsState"
-import { getNextUnreadSource } from "@/utils/source-navigation"
+import { getNextUnreadSource, getSourcePath } from "@/utils/source-navigation"
 
 /**
  * From a source or folder, the next one with unread stories in the order of Sources: what its button
  * says and what a tap does. Null anywhere else, and when nothing else is unread.
  *
- * @returns {{ id: string, label: string, onClick: () => void } | null}
+ * @returns {{ id: string, label: string, path: string, onClick: () => void } | null}
  */
 const useNextSource = () => {
   const { infoFrom, infoId } = useStore(contentState, { keys: ["infoFrom", "infoId"] })
@@ -33,10 +33,12 @@ const useNextSource = () => {
     count: next.unreadCount,
     smart_count: next.unreadCount,
   })
+  const path = getSourcePath(next)
   return {
     id: "next-source",
     label: showCounts ? `${name} · ${count}` : name,
-    onClick: () => void navigate(`/${next.type}/${next.id}`),
+    path,
+    onClick: () => void navigate(path),
   }
 }
 

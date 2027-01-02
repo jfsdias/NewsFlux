@@ -4,7 +4,8 @@ import { expect, test } from "./support/fixtures.js"
 
 /*
  * NEXT-SOURCE — at the end of a source or folder, a button names the next one with unread stories
- * and how many it has. Only a tap goes there (docs/design/list-views.md).
+ * and how many it has. Only a tap goes there. While something here is unread, a second button marks
+ * it all as read and goes (docs/design/list-views.md).
  */
 
 const AIR = { width: 420, height: 912, touch: true }
@@ -13,6 +14,15 @@ const CREASE = [467, 483]
 const SETTINGS = { markReadBy: "manually", showStatus: "unread", themeMode: "dark" }
 
 const button = (page) => page.getByRole("button", { name: /^Next: / })
+const markAndGo = (page) => page.getByRole("button", { name: "Mark all read and go" })
+// The count line of the phone header, while a bulk mark or its Undo speaks in it.
+const said = (page) => page.locator(".list-header-said")
+const undo = (page) => page.getByRole("button", { name: "Undo", exact: true, disabled: false })
+const unreadOf = async (mock, feed) => {
+  const { unreads } = await mock.json("/v1/feeds/counters")
+  return unreads[feed]
+}
+const confirmation = (page) => page.getByRole("dialog").filter({ hasText: "Mark all as read?" })
 const empty = (page) => page.locator(".article-list-state[role='status']")
 
 const scrollToEnd = (page) =>
@@ -55,8 +65,18 @@ test("NEXT-SOURCE-1: after the last story, a button names the next source, and a
   // The order of Sources is by name. Morning Lantern is the last of Cities, so Kitchen comes next.
   const { unreads } = await mock.json("/v1/feeds/counters")
   await expect(button(page)).toHaveText(`Next: Pantry Dispatch · ${unreads[22]} unread`)
+
+  // Under it, as wide: mark all and go. "Next" itself marks nothing.
+  const readBefore = await mock.readIds()
+  await scrollToEnd(page)
+  const first = await button(page).boundingBox()
+  const second = await markAndGo(page).boundingBox()
+  expect(second.y).toBeGreaterThanOrEqual(first.y + first.height)
+  expect([second.x, second.width]).toEqual([first.x, first.width])
+  expect(second.height).toBeGreaterThanOrEqual(44)
   await button(page).tap()
   await expect(page).toHaveURL(/\/feed\/22$/)
+  expect(await mock.readIds()).toEqual(readBefore)
   await expect(cards(page).first()).toBeInViewport()
   expect(await scroller(page).evaluate((element) => element.scrollTop)).toBe(0)
 })
@@ -86,6 +106,18 @@ test("NEXT-SOURCE-3: with nothing else unread, the calm message stays and there 
   await expect(empty(page)).toContainText("You're all caught up.")
   await expect(empty(page).getByRole("button")).toHaveText(["Show all"])
   await expect(button(page)).toHaveCount(0)
+
+  // Unread stories here and nowhere else: neither button.
+  await mock.reset()
+  const last = await open(
+    { mock, openApp },
+    { before: () => mock.markRead(({ feed }) => feed.id === 21) },
+  )
+  await expect(cards(last.page).first()).toBeVisible()
+  await scrollToEnd(last.page)
+  await expect(last.page.locator(".load-more-container")).toHaveCount(0)
+  await expect(button(last.page)).toHaveCount(0)
+  await expect(markAndGo(last.page)).toHaveCount(0)
 })
 
 test("NEXT-SOURCE-4: a folder goes to the next folder; other lists and a search have no button", async ({
@@ -170,21 +202,87 @@ test("NEXT-SOURCE-6: a long name is never cut, and on the open Duo the button ke
   expect(await inBand(duo.page, ".article-list-state", CREASE)).toEqual([])
 })
 
-test("NEXT-SOURCE-7: right after Mark all as read the way on is there", async ({
+test("NEXT-SOURCE-7: one tap marks the source and opens the next; Mark all leaves the way on", async ({
   mock,
   openApp,
 }) => {
   const { page } = await open(
     { mock, openApp },
-    { settings: { skipMarkAllReadConfirmation: true } },
+    { settings: { skipMarkAllReadConfirmation: false } },
   )
   await expect(cards(page).first()).toBeVisible()
-  await page
+  const count = await unreadOf(mock, 21)
+  const readBefore = await mock.readIds()
+  await scrollToEnd(page)
+
+  // With the question on, it is asked first, and Cancel stays.
+  await markAndGo(page).tap()
+  await confirmation(page).getByRole("button", { name: "Cancel" }).tap()
+  await expect(confirmation(page)).toHaveCount(0)
+  await expect(page).toHaveURL(/\/feed\/21$/)
+  expect(await mock.readIds()).toEqual(readBefore)
+
+  // A server that refuses keeps the reader here, says so, and the stories stay unread.
+  await mock.fault("status-mutation", "500")
+  await markAndGo(page).tap()
+  await confirmation(page).getByRole("button", { name: "Mark all as read" }).tap()
+  await expect(
+    page.getByText("Could not mark stories as read in Morning Lantern (Source)"),
+  ).toBeVisible()
+  await expect(page).toHaveURL(/\/feed\/21$/)
+  await expect(cards(page).first()).toBeVisible()
+  expect(await mock.readIds()).toEqual(readBefore)
+
+  await mock.fault("status-mutation", "ok")
+  await scrollToEnd(page)
+  await expect(markAndGo(page)).not.toHaveClass(/arco-btn-loading/)
+  await markAndGo(page).tap()
+  await confirmation(page).getByRole("button", { name: "Mark all as read" }).tap()
+  await expect(page).toHaveURL(/\/feed\/22$/)
+  await expect.poll(() => mock.readIds()).toHaveLength(readBefore.length + count)
+  await expect(said(page)).toHaveText(`${count} read in Morning Lantern`)
+
+  // Undone from another source, the line says what came back, once.
+  await undo(page).tap()
+  await expect.poll(() => mock.readIds()).toEqual(readBefore)
+  await expect(said(page)).toHaveText(`${count} unread again in Morning Lantern`)
+  await expect(page.getByText(/^Undone: /)).toHaveCount(0)
+  await expect(page).toHaveURL(/\/feed\/22$/)
+
+  // "Jump to next unread" on: the tap goes to the place it named, and no further.
+  const jumping = await open(
+    { mock, openApp },
+    {
+      path: "/feed/22",
+      settings: { markAllReadJumpToNext: true, skipMarkAllReadConfirmation: true },
+    },
+  )
+  await expect(cards(jumping.page).first()).toBeVisible()
+  await scrollToEnd(jumping.page)
+  const words = await button(jumping.page).textContent()
+  const [, name] = words.match(/^Next: (.+) · /)
+  const feeds = await mock.json("/v1/feeds")
+  const { id } = feeds.find(({ title }) => title === name)
+  await markAndGo(jumping.page).tap()
+  await expect(jumping.page).toHaveURL(new RegExp(`/feed/${id}$`))
+  // Past the settling time of a jump, still there.
+  await expect(cards(jumping.page).first()).toBeVisible()
+  await expect(
+    jumping.page.getByRole("button", { name: /^Mark all as read/ }).first(),
+  ).not.toHaveAttribute("aria-disabled", "true")
+  await expect(jumping.page).toHaveURL(new RegExp(`/feed/${id}$`))
+
+  // Mark all from the list's own button stays, and with nothing unread only "Next" is left.
+  const here = await open({ mock, openApp }, { settings: { skipMarkAllReadConfirmation: true } })
+  await expect(cards(here.page).first()).toBeVisible()
+  await here.page
     .getByRole("button", { name: /^Mark all as read/ })
     .first()
     .tap()
-  await expect(empty(page).getByRole("button")).toHaveText([/^Next: .+ unread$/, "Show all"])
-  await expect(page).toHaveURL(/\/feed\/21$/)
+  await expect(empty(here.page).getByRole("button")).toHaveText([/^Next: .+ unread$/, "Show all"])
+  await expect(markAndGo(here.page)).toHaveCount(0)
+  await expect(said(here.page)).toHaveText(`${count} read in Morning Lantern`)
+  await expect(here.page).toHaveURL(/\/feed\/21$/)
 })
 
 test("NEXT-SOURCE-8: a source with only stories set aside has a way on too", async ({

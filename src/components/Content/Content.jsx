@@ -552,6 +552,7 @@ const Content = ({
                 getEntries={getEntries}
                 handleEntryClick={handleEntryClick}
                 header={railHeader}
+                markAllAction={markAllAction}
                 refreshArticleList={fetchArticleListWithRelatedData}
                 retryArticleList={fetchArticleList}
                 selectedEntryIds={selection.selectedIds}

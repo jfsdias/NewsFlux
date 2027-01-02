@@ -19,7 +19,11 @@ import {
 import { settingsState } from "@/store/settingsState"
 import { hasArticleListFilters } from "@/utils/article-list-filters"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
-import { createBulkReadFeedback, getBulkReadScopeLabel } from "@/utils/bulk-read-feedback"
+import {
+  createBulkReadFeedback,
+  getBulkReadScopeLabel,
+  getBulkReadSourceName,
+} from "@/utils/bulk-read-feedback"
 import { showBulkReadUndo } from "@/utils/bulk-read-undo-notice"
 import { runEntryMutation } from "@/utils/entry-mutation-state"
 import { markAllReadOperationCoordinator } from "@/utils/mark-all-read-undo"
@@ -52,8 +56,9 @@ const useMarkIdsRead = () => {
   const refreshCounts = useRefreshCounts()
 
   const offerUndo = useCallback(
-    ({ acknowledgedIds, content, feedback, sessionRevision }) => {
+    ({ acknowledgedIds, content, feedback, sessionRevision, sourceName }) => {
       showBulkReadUndo({
+        sourceName,
         entryIds: acknowledgedIds,
         sessionRevision,
         polyglot,
@@ -77,6 +82,13 @@ const useMarkIdsRead = () => {
         from: content.infoFrom,
         id: content.infoId,
         isFiltered: hasArticleListFilters(content),
+        categories,
+        feeds,
+        polyglot,
+      })
+      const sourceName = getBulkReadSourceName({
+        from: content.infoFrom,
+        id: content.infoId,
         categories,
         feeds,
         polyglot,
@@ -131,6 +143,7 @@ const useMarkIdsRead = () => {
             acknowledgedIds: result.acknowledgedIds,
             feedback: feedbackFor(result),
             sessionRevision,
+            sourceName,
           })
           return
         }
@@ -152,6 +165,7 @@ const useMarkIdsRead = () => {
             content: result.error?.message,
             feedback: feedbackFor(result),
             sessionRevision,
+            sourceName,
           })
         } else {
           const { titleKey, titleParams } = feedbackFor(result)

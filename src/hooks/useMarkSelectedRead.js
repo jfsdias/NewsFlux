@@ -19,7 +19,11 @@ import {
 import { settingsState } from "@/store/settingsState"
 import { hasArticleListFilters } from "@/utils/article-list-filters"
 import { getSelectedUnreadIds } from "@/utils/article-selection"
-import { createBulkReadFeedback, getBulkReadScopeLabel } from "@/utils/bulk-read-feedback"
+import {
+  createBulkReadFeedback,
+  getBulkReadScopeLabel,
+  getBulkReadSourceName,
+} from "@/utils/bulk-read-feedback"
 import { showBulkReadUndo } from "@/utils/bulk-read-undo-notice"
 import { runEntryMutation } from "@/utils/entry-mutation-state"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
@@ -34,7 +38,7 @@ const useMarkSelectedRead = (selection) => {
   const busyRef = useRef(false)
 
   const offerUndo = useCallback(
-    (acknowledgedIds, sessionRevision, countsError, result, scope) => {
+    (acknowledgedIds, sessionRevision, countsError, result, { scope, sourceName }) => {
       const feedback = createBulkReadFeedback({
         operation: "selected",
         status: result.status,
@@ -57,6 +61,7 @@ const useMarkSelectedRead = (selection) => {
       showBulkReadUndo({
         entryIds: acknowledgedIds,
         sessionRevision,
+        sourceName,
         polyglot,
         refreshCounts: async (options) => {
           const counts = await refreshCounts({ ...options, includeEntrySummary: true })
@@ -83,6 +88,13 @@ const useMarkSelectedRead = (selection) => {
       from: content.infoFrom,
       id: content.infoId,
       isFiltered: hasArticleListFilters(content),
+      categories,
+      feeds,
+      polyglot,
+    })
+    const sourceName = getBulkReadSourceName({
+      from: content.infoFrom,
+      id: content.infoId,
       categories,
       feeds,
       polyglot,
@@ -153,7 +165,10 @@ const useMarkSelectedRead = (selection) => {
           invalidateArticleList()
 
           if (result.acknowledgedIds.length > 0) {
-            offerUndo(result.acknowledgedIds, sessionRevision, countsError, result, scope)
+            offerUndo(result.acknowledgedIds, sessionRevision, countsError, result, {
+              scope,
+              sourceName,
+            })
             if (result.status === "success" && isCurrentScope()) {
               selection.exitSelectionMode({
                 restoreFocus: !contentState.get().activeContent,

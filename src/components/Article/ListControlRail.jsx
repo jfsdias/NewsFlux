@@ -29,6 +29,7 @@ import RailActionCell from "@/components/ui/RailActionCell"
 import SourceHeaderMark from "@/components/ui/SourceHeaderMark"
 import useDateLabels from "@/hooks/useDateLabels"
 import useListActionHost from "@/hooks/useListActionHost"
+import useListLine from "@/hooks/useListLine"
 import { listRailWordsState } from "@/hooks/useListRailFit"
 import { setActiveContent } from "@/store/contentState"
 import { articleListLayoutState } from "@/store/settingsState"
@@ -94,6 +95,12 @@ const ListControlRail = ({
   const hasWords = useStore(listRailWordsState)
   const isSourceView = infoFrom === "category" || infoFrom === "feed"
   const showCount = isArticleListReady && !articleListError && count >= 0
+  const [lineRef, said] = useListLine()
+  const saidLine = said && (
+    <span aria-hidden="true" className="list-said">
+      {said}
+    </span>
+  )
   // The magazine shows the first story's photo in the story itself (FeedMagazineItem).
   const isMagazine = useStore(articleListLayoutState) === "editorial" && !filterString?.trim()
   const hero = isSourceView && !isMagazine ? pickHeroImage(listEntries) : null
@@ -227,12 +234,17 @@ const ListControlRail = ({
     </>
   )
   const titleLine = (
-    <div className="list-title-line">
+    <div ref={isSourceView ? undefined : lineRef} className="list-title-line">
       <ListTitlePicker current={{ from: infoFrom, id }} title={title} />
-      {showCount && !isSourceView && <span className="list-title-count">{getCountLabel()}</span>}
-      {!isSourceView && isArticleListReady && !articleListError && (
-        <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
-      )}
+      {!isSourceView &&
+        (saidLine || (
+          <>
+            {showCount && <span className="list-title-count">{getCountLabel()}</span>}
+            {isArticleListReady && !articleListError && (
+              <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+            )}
+          </>
+        ))}
     </div>
   )
 
@@ -260,10 +272,14 @@ const ListControlRail = ({
               </span>
             )}
             {titleLine}
-            <p className="list-hero-count">
-              {showCount && <span>{getCountLabel()}</span>}
-              {isArticleListReady && !articleListError && (
-                <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+            <p ref={lineRef} className="list-hero-count">
+              {saidLine || (
+                <>
+                  {showCount && <span>{getCountLabel()}</span>}
+                  {isArticleListReady && !articleListError && (
+                    <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+                  )}
+                </>
               )}
             </p>
           </div>

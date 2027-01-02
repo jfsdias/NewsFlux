@@ -51,6 +51,14 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   or Today, in a search, a date or Saved, nor while selecting. The name takes the lines it needs; on
   an open book the pill is on the left page (`NextSource.jsx`, `EmptyListNotice.jsx`,
   `useNextSource.js`).
+- **Mark all read and go** [owner, 2027-01-01]. While the list that ends there still has unread
+  stories, a second pill of the same width stands under "Next". Neither is filled. It is Mark all as
+  read itself (same rules, same question when that is on, same Undo and error), and once the server
+  has taken everything it goes to the source "Next" names, once, also with "Jump to next unread" on.
+  "Next" alone marks nothing. While it runs it shows it is working and neither pill acts. With nothing
+  left to mark only "Next" is there (`NEXT-SOURCE-1`, `-3`, `-7`).
+- **The counter line after a bulk mark** (DESIGN.md §5.3): the count's place says "5 read in Pantry
+  Dispatch" or "5 unread again in Pantry Dispatch" (`useListLine.js`).
 - **Status pills.** The existing status radiogroup (`ArticleStatusFilter`, `variant="pills"`) as
   44px pills: the selected one filled with the accent, icon and label; the others icon-only, round,
   44×44, with the label kept for assistive tech and shown as a tooltip. Order and behaviour are

@@ -334,10 +334,19 @@ kinds of offer:
 
 - A **lasting** offer is a bulk "mark as read" (all, older, above or below, a source or folder,
   selected stories, the row of what is not news). It is announced for 8 seconds and then rests: it ends only when it is used,
-  when a newer bulk mark replaces it, or when the session changes. Undoing it at rest says what came
-  back.
+  when a newer bulk mark replaces it, or when the session changes.
 - A **passing** offer is everything else (a row swipe, the type of a story, a highlight). It lasts
   its own few seconds, covers the lasting one meanwhile, and never costs it.
+
+**A bulk mark speaks on the list's counter line** [owner, 2027-01-01]. While the offer is fresh, the
+line that counts the list ("3 unread · just now") says instead what was done and where: "5 read in
+Pantry Dispatch". At rest it counts again. A successful Undo of a bulk mark, fresh or resting, always
+says what came back, there and for the same time: "5 unread again in Pantry Dispatch". On phones the
+words wrap in the count's own 44px, the selected filter gives up its word if they need the room, and
+the type then steps down; nothing is cut, and neither button nor story moves. Where no counter line
+is on the screen (a story over the list, the Sources page, a header scrolled away) the offer stays as
+it was, and the Undo is said by the message "Undone: …". One message, never both. Screen readers hear
+it once, from the Undo's hidden status.
 
 The Undo has a fixed place in the chrome and never lies over a story. Lists keep the button at all
 times, dim when there is nothing to undo, right after Mark all as read: the two close the phone

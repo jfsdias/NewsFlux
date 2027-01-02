@@ -25,7 +25,11 @@ import {
   visibleFeedsState,
 } from "@/store/dataState"
 import { pinnedSourcesState, settingsState, updateSettings } from "@/store/settingsState"
-import { createBulkReadFeedback, getBulkReadScopeLabel } from "@/utils/bulk-read-feedback"
+import {
+  createBulkReadFeedback,
+  getBulkReadScopeLabel,
+  getBulkReadSourceName,
+} from "@/utils/bulk-read-feedback"
 import { showBulkReadUndo } from "@/utils/bulk-read-undo-notice"
 import { confirmDialogProps } from "@/utils/confirm-dialog"
 import { runEntryMutation } from "@/utils/entry-mutation-state"
@@ -109,6 +113,13 @@ const useSourceActions = ({ containerSelector }) => {
       feeds: visibleFeeds,
       polyglot,
     })
+    const sourceName = getBulkReadSourceName({
+      from: scope,
+      id: sourceId,
+      categories: visibleCategories,
+      feeds: visibleFeeds,
+      polyglot,
+    })
     const sessionRevision = getDataSessionRevision()
     const operationLease = markAllReadOperationCoordinator.acquire(sessionRevision)
     if (operationLease === null) {
@@ -159,6 +170,7 @@ const useSourceActions = ({ containerSelector }) => {
         showBulkReadUndo({
           entryIds: entryIds,
           sessionRevision,
+          sourceName,
           polyglot,
           refreshCounts,
           message: polyglot.t(feedback.titleKey, feedback.titleParams),
@@ -188,6 +200,7 @@ const useSourceActions = ({ containerSelector }) => {
           showBulkReadUndo({
             entryIds: feedback.undoEntryIds,
             sessionRevision,
+            sourceName,
             polyglot,
             refreshCounts,
             message: polyglot.t(feedback.titleKey, feedback.titleParams),

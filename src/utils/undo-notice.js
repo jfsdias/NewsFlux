@@ -12,7 +12,9 @@ import { createUndoNoticeStore } from "./undo-notice-store"
 export const undoNoticeState = atom(null)
 
 /** What a list's counter line says in the count's place, or null: `{ text, isRestored }`. */
-export const listLineState = atom(null)
+export const listLineState = atom(
+  /** @type {{ text: string, isRestored: boolean } | null} */ (null),
+)
 
 const snackbar = {
   remove: (id) => Notification.remove(id),
