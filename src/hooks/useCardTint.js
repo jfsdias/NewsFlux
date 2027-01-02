@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react"
 
 import { deriveCardTint, pickDominantColor } from "@/utils/card-tint"
+import createTintCache from "@/utils/card-tint-cache"
 import sampleImageColor from "@/utils/sample-image-color"
 
-// Per story and image: a tint is worked out once per session.
-const tintCache = new Map()
+const tintCache = createTintCache(async (imageSource, feedId) => {
+  const rgb = await sampleImageColor(imageSource, pickDominantColor).catch(() => null)
+  return deriveCardTint({ rgb, feedId })
+})
 
 /**
  * The card colours for a story: { tint, onTint, accent, source }. Until the image is sampled
@@ -14,22 +17,23 @@ const useCardTint = (entry) => {
   const feedId = entry?.feed?.id ?? entry?.feed_id
   const imageSource = entry?.coverSource ?? null
   const key = entry ? `${entry.id}:${imageSource ?? ""}` : null
-  const [sampled, setSampled] = useState({})
+  const [sampled, setSampled] = useState(null)
 
   useEffect(() => {
-    if (!key || !imageSource || tintCache.has(key)) {
+    if (!key || !imageSource) {
+      return
+    }
+    const hasTint = Boolean(tintCache.peek(key))
+    const sample = tintCache.request(key, imageSource, feedId)
+    if (hasTint) {
       return
     }
     let cancelled = false
-    const sample = async () => {
-      const rgb = await sampleImageColor(imageSource, pickDominantColor)
-      const result = deriveCardTint({ rgb, feedId })
-      tintCache.set(key, result)
+    void sample.then((tint) => {
       if (!cancelled) {
-        setSampled((current) => ({ ...current, [key]: result }))
+        setSampled({ key, tint })
       }
-    }
-    void sample()
+    })
     return () => {
       cancelled = true
     }
@@ -38,7 +42,10 @@ const useCardTint = (entry) => {
   if (!key) {
     return null
   }
-  return tintCache.get(key) ?? sampled[key] ?? deriveCardTint({ rgb: null, feedId })
+  return (
+    tintCache.peek(key) ??
+    (sampled?.key === key ? sampled.tint : deriveCardTint({ rgb: null, feedId }))
+  )
 }
 
 export default useCardTint

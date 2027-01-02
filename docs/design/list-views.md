@@ -229,7 +229,7 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 - Tiles at least 240px wide, up to three per row: three at 951, two at 678 and on each fold half,
   one at 466. Radius 20, 12px gaps.
 - Image 16:10, `object-fit: cover`, lazy. Under it the body takes the image's tint
-  (`useCardTint`, sampled once per image and cached): OKLCH-clamped deep tint in dark, a pale tint
+  (`useCardTint` shares samples by story and image, keeping the 300 most recently used): OKLCH-clamped deep tint in dark, a pale tint
   (L 0.955, C ≤ 0.03) in light.
 - Body padding 14/16/16/22: media label, title (three lines), excerpt (two lines, inside the
   padding), meta at the bottom.
