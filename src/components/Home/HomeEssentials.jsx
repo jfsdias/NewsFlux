@@ -1,10 +1,9 @@
 import { IconInfoCircle, IconSound } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { useId, useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useId, useMemo, useRef, useState } from "react"
 
 import EssentialsBriefing from "./EssentialsBriefing"
-import HomeBriefingSheet from "./HomeBriefingSheet"
 import HomeCoverage from "./HomeCoverage"
 import HomeIntelligence from "./HomeIntelligence"
 import HomeSheet from "./HomeSheet"
@@ -24,7 +23,6 @@ import {
   PHOTO_SIZES,
   withLargePhotosOnly,
 } from "@/utils/editorial-layout"
-import { buildHomeBriefingView, indexEntriesById } from "@/utils/home-briefing-view"
 import { getEditorialTitle } from "@/utils/home-editorial-intelligence"
 import { countEssentialSources } from "@/utils/home-essentials"
 import { getLoadedFileWidth } from "@/utils/images"
@@ -33,6 +31,8 @@ import EMPTY_PICTURE_SRC from "@/utils/responsive-cover-placeholder"
 import buildSourceReview from "@/utils/source-review"
 
 import "./HomeEssentials.css"
+
+const HomeBriefingSheet = lazy(() => import("./HomeBriefingSheet"))
 
 const INFO_KEYS = [1, 2, 3, 4, 5, 6].map((number) => `home_page.essentials_info_${number}`)
 const EssentialMeta = ({ articleActivation, item, polyglot, resolveSource }) => {
@@ -206,7 +206,7 @@ const HomeEssentials = ({ articleActivation, entries, model, personalizationNote
   const [toolsOpen, setToolsOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const [articlesOpen, setArticlesOpen] = useState(false)
-  const [briefingOpen, setBriefingOpen] = useState(false)
+  const [briefingOpen, setBriefingOpen] = useState(null)
   const [restoreArticlesFocus, setRestoreArticlesFocus] = useState(true)
   const articlesTriggerRef = useRef(null)
   const briefingTriggerRef = useRef(null)
@@ -217,17 +217,6 @@ const HomeEssentials = ({ articleActivation, entries, model, personalizationNote
     [enabled, toolsOpen, loaded, grouping, groups],
   )
   const resolveSource = useSourceNames()
-  // The read-only "View briefing" sheet projects the very same items, frozen to the snapshot's
-  // `now`: no model request, no write, and stable until the Home snapshot refreshes.
-  const briefing = useMemo(
-    () =>
-      buildHomeBriefingView(items, {
-        now,
-        resolveSourceName: (entry) => resolveSource(entry).name,
-      }),
-    [items, now, resolveSource],
-  )
-  const briefingEntriesById = useMemo(() => indexEntriesById(items), [items])
   const headingId = useId()
   const trigger = (
     <HomeToolsTrigger open={toolsOpen} polyglot={polyglot} onToggle={() => setToolsOpen(true)} />
@@ -303,15 +292,19 @@ const HomeEssentials = ({ articleActivation, entries, model, personalizationNote
           ))}
         </ul>
       </HomeSheet>
-      <HomeBriefingSheet
-        articleActivation={articleActivation}
-        briefing={briefing}
-        entriesById={briefingEntriesById}
-        open={briefingOpen}
-        polyglot={polyglot}
-        returnFocusRef={briefingTriggerRef}
-        onClose={() => setBriefingOpen(false)}
-      />
+      {briefingOpen !== null && (
+        <Suspense fallback={null}>
+          <HomeBriefingSheet
+            articleActivation={articleActivation}
+            items={items}
+            now={now}
+            open={briefingOpen}
+            polyglot={polyglot}
+            returnFocusRef={briefingTriggerRef}
+            onClose={() => setBriefingOpen(false)}
+          />
+        </Suspense>
+      )}
     </>
   )
 

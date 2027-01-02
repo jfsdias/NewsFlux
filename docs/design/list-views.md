@@ -164,6 +164,7 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 - **Source named once (COMPACT, one source).** The favicon (28px) stands beside the name in the
   header, and the stories drop their icon and name, in every appearance. The time starts the line in
   their place. The name still describes each story to assistive tech. In folders both stay.
+- The list title picker loads its contents when the reader opens it.
 - **Date filter.** The closed button leaves the calendar to idle time or the first tap. The popup
   opens immediately while the calendar loads. The calendar's foot offers five shortcuts, Today, Yesterday, 3, 7 and 30 days,
   then Clear. A period counts whole days with today included, as the day sections do; Yesterday is
