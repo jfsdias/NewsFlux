@@ -80,8 +80,7 @@ enum Background {
 
     /// The saved stories for the phone's search, in the seconds the system grants an app just left.
     @MainActor static func indexSaved() {
-        let grant = Grant()
-        grant.id = UIApplication.shared.beginBackgroundTask(withName: "saved") { grant.end() }
+        let grant = Grant.take("saved")
         grant.work = Task {
             await Hub.shared.indexSaved(every: interval, seconds: 20)
             grant.end()
@@ -116,9 +115,15 @@ enum Background {
 
 /// A background task assertion, ended once: when the work is done or the time runs out.
 @MainActor
-private final class Grant {
-    var id = UIBackgroundTaskIdentifier.invalid
+final class Grant {
+    private var id = UIBackgroundTaskIdentifier.invalid
     var work: Task<Void, Never>?
+
+    static func take(_ name: String) -> Grant {
+        let grant = Grant()
+        grant.id = UIApplication.shared.beginBackgroundTask(withName: name) { grant.end() }
+        return grant
+    }
 
     func end() {
         work?.cancel()

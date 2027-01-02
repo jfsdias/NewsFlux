@@ -86,6 +86,12 @@ export default function useReaderContinuity({
     /** @type {{ revision: number, at: number, entryId: number, scope: string, line: object | null } | null} */
     let unshared = null
     let shareTimer
+    // The article's place on the page when it was last measured, and the height of the page then.
+    let measured = null
+    const measure = (body) => {
+      measured = { ...readArticleMetrics(node, body), height: node.scrollHeight }
+      return measured
+    }
     const share = () => {
       globalThis.clearTimeout(shareTimer)
       shareTimer = undefined
@@ -100,9 +106,11 @@ export default function useReaderContinuity({
         return
       }
       const isListed = getSharedPlaces(identityKey).some((place) => place.entryId === entryId)
-      const fate = judgePlace(readArticleMetrics(node, body), isListed)
-      // On a block of code there is no line to name: the last one stands.
+      const fate = judgePlace(measure(body), isListed)
+      // On a block of code there is no line to name: the last one stands, and an end left behind
+      // does not.
       if (fate === "keep" && !line) {
+        unshared = unshared?.line ? unshared : null
         return
       }
       if (fate === "none") {
@@ -153,7 +161,12 @@ export default function useReaderContinuity({
     const handleScroll = () => {
       const revision = getContinuityResetRevision()
       if (ready && canCaptureReaderScroll(gesture, revision, Date.now())) {
-        unsaved = { revision, offset: node.scrollTop, at: Date.now() }
+        unsaved = {
+          revision,
+          offset: node.scrollTop,
+          height: node.scrollHeight,
+          at: Date.now(),
+        }
         globalThis.clearTimeout(restTimer)
         restTimer = globalThis.setTimeout(save, SCROLL_REST_MS)
       }
@@ -201,6 +214,10 @@ export default function useReaderContinuity({
           timer = globalThis.setTimeout(() => {
             if (active) {
               ready = true
+              const body = getArticleBody(node)
+              if (body && choicesSyncState.get().isOn) {
+                measure(body)
+              }
             }
           }, 0)
         }
@@ -219,12 +236,24 @@ export default function useReaderContinuity({
     return () => {
       active = false
       // Back, or the next story, in the middle of a scroll: the article is gone and its lines can no
-      // longer be measured, so only the distance is written.
+      // longer be measured, so only the distance is written. It still tells whether the story was
+      // finished, with what the page has grown since it was measured.
       if (unsaved) {
-        if (unshared) {
-          unshared.at = unsaved.at
+        const { at, height, offset, revision } = unsaved
+        if (
+          measured &&
+          judgePlace(
+            {
+              ...measured,
+              bodyHeight: measured.bodyHeight + height - measured.height,
+              scrollTop: offset,
+            },
+            true,
+          ) === "drop"
+        ) {
+          unshared = { revision, at, entryId, scope, line: null }
         }
-        store(unsaved, unsaved.offset, null)
+        store(unsaved, offset, null)
       }
       share()
       release?.()

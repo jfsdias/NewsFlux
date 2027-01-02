@@ -290,17 +290,18 @@ const readOnOneFinishOnTheOther = async (mock, server, first, second) => {
   const here = await wordsAt(second.page, kept.line)
   expect(here.words).toBe(there.words)
 
-  // Finished there: the first phone forgets it.
+  // Finished there and closed in the same breath, before the scroll rests: the first phone forgets it.
+  await story(second.page).evaluate((node) => {
+    node.addEventListener("scroll", () => {
+      if (node.scrollTop + node.clientHeight >= node.scrollHeight - 1) {
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }),
+        )
+      }
+    })
+  })
   await story(second.page).hover()
   await second.page.mouse.wheel(0, 100_000)
-  // Until the scroll has rested and the place there is saved: only then is the end known.
-  await expect
-    .poll(async () => {
-      const [saved] = await savedPlaces(second.page)
-      return saved?.line?.text ?? 0
-    })
-    .toBeGreaterThan(kept.line.text)
-  await second.page.keyboard.press("Escape")
   await expect(second.page.locator(".article-body")).toHaveCount(0)
   await expect.poll(() => server.values[PLACE]).toBeUndefined()
   await comeBack(first.page)

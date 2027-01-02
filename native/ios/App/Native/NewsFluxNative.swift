@@ -226,6 +226,8 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
         }
         request.setValue(SafeAddress.origin(session.readerUrl), forHTTPHeaderField: "Origin")
         Task {
+            // What the reader sends on leaving the app, such as the place in a story, still arrives.
+            let grant = request.httpBody == nil ? nil : await Grant.take("request")
             do {
                 let (data, response) = try await Network.send(request, limit: Self.maxBody)
                 var headers: [String: String] = [:]
@@ -237,6 +239,7 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
                     "status": response.statusCode, "headers": headers, "body": String(decoding: data, as: UTF8.self),
                 ])
             } catch { self.fail(call, "UNAVAILABLE") }
+            await grant?.end()
         }
     }
 
