@@ -57,20 +57,20 @@ final class TroubleRecordTests: XCTestCase {
         try withFolder { folder in
             let record = TroubleRecord(in: folder)
             for _ in 0..<5 { record.failure(.queue, URLError(.timedOut)) }
-            record.failure(.queue, ServerError.unavailable)
+            record.failure(.queue, ServerError.httpStatus(503))
             let notes = record.read()
-            XCTAssertEqual(notes.map(\.code), ["URL-1001", "UNAVAILABLE"])
+            XCTAssertEqual(notes.map(\.code), ["URL-1001", "503"])
             XCTAssertEqual(notes.first?.count, 5)
         }
     }
 
     func testShowsServerCasesAndURLNumbers() {
         let causes: [Error] = [
-            ServerError.refused, ServerError.rejected, ServerError.unavailable, ServerError.failed,
+            ServerError.refused, ServerError.rejected, ServerError.failed,
             ServerError.httpStatus(503), URLError(.notConnectedToInternet), URLError(.timedOut),
         ]
         XCTAssertEqual(causes.map(TroubleRecord.cause),
-                       ["REFUSED", "REJECTED", "UNAVAILABLE", "FAILED", "503", "URL-1009", "URL-1001"])
+                       ["REFUSED", "REJECTED", "FAILED", "503", "URL-1009", "URL-1001"])
     }
 
     func testAHundredGoodRunsBecomeOneNoteWithTheirTotals() throws {

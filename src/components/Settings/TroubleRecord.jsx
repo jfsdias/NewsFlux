@@ -27,7 +27,8 @@ const describe = (note, t) => {
       ? t(cause, { code: note.code })
       : t(note.code.toLowerCase(), { _: note.code })
   const pieces = [area]
-  if (note.how) {
+  // Waiting changes are sent in one way only.
+  if (note.how && note.area !== "queue") {
     pieces.push(t(note.how.toLowerCase(), { _: note.how }))
   }
   pieces.push(code)

@@ -163,7 +163,7 @@ test("the phone record opens newest first and shares only on a tap, then erases"
     "Refresh · Scheduled · Started, did not finish",
     "Refresh · Requested · Finished",
     "Refresh · Scheduled · Finished · 12 times",
-    "Waiting changes · Sending waiting changes · Finished · 2 sent, 1 kept",
+    "Waiting changes · Finished · 2 sent, 1 kept",
     "Widget · No connection (URL-1009)",
   ])
   const button = (label) =>

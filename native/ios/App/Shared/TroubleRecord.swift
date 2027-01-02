@@ -59,8 +59,9 @@ struct TroubleRecord: Sendable {
         return run
     }
 
+    /// Written before it returns: the system may suspend the app, or the widget, as soon as the run is over.
     static func finish(_ run: Run, _ code: String, sent: Int, kept: Int) {
-        onDisk(in: run.folder) { $0.finish(run, code, sent: sent, kept: kept) }
+        io.sync { TroubleRecord(in: run.folder ?? SharedStore.shared.folder).finish(run, code, sent: sent, kept: kept) }
     }
 
     private func load() -> [Note] {
@@ -91,7 +92,6 @@ struct TroubleRecord: Sendable {
             switch server {
             case .refused: return "REFUSED"
             case .rejected: return "REJECTED"
-            case .unavailable: return "UNAVAILABLE"
             case .failed: return "FAILED"
             case .httpStatus(let status): return String(status)
             }

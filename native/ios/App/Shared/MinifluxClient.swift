@@ -6,7 +6,6 @@ enum ServerError: Error, Equatable {
     /// The server will never accept this request, such as a story it no longer has.
     case rejected
     /// The server answered, but could not do it now.
-    case unavailable
     case httpStatus(Int)
     case failed
 }
