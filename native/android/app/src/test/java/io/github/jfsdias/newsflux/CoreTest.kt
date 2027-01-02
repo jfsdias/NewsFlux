@@ -502,7 +502,7 @@ class SpeechNavTest {
         assertFalse(reportMissingEngine(TextToSpeech.SUCCESS, playing = false))
     }
 
-    private fun item(id: Long, blocks: List<Int>) = SpeechItem(
+    private fun item(id: Long, blocks: List<Int> = listOf(0)) = SpeechItem(
         id, "T$id", "", "", "en", blocks.map { SpeechChunk("text", it) },
     )
 
