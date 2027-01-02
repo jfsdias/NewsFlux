@@ -80,11 +80,12 @@ object Listen {
         val app = context.applicationContext
         main.post {
             val running = player
+            val request = waiting
             if (running != null && running.hasQueue) {
                 onDone?.invoke(running.addItems(items))
-            } else if (waiting != null) {
+            } else if (request != null) {
                 // The service is still starting: its request takes the new stories.
-                onDone?.invoke(waiting.nav.add(items))
+                onDone?.invoke(request.nav.add(items))
             } else {
                 val merged = SpeechNav.merge(emptyList(), items)
                 if (merged.isEmpty()) {
@@ -101,12 +102,13 @@ object Listen {
     fun remove(entryId: Long, onDone: ((Boolean) -> Unit)? = null) {
         main.post {
             val running = player
+            val request = waiting
             if (running != null && running.hasQueue) {
                 val before = running.navItems().size
                 running.removeItem(entryId)
                 onDone?.invoke(running.navItems().size < before)
-            } else if (waiting != null) {
-                onDone?.invoke(waiting.nav.remove(entryId))
+            } else if (request != null) {
+                onDone?.invoke(request.nav.remove(entryId))
             } else {
                 onDone?.invoke(false)
             }
