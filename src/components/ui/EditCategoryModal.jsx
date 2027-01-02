@@ -8,6 +8,12 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useRefreshCounts from "@/hooks/useRefreshCounts"
 import { invalidateArticleList } from "@/store/contentState"
 
+/**
+ * @param {{ visible: boolean, setVisible: (visible: boolean) => void,
+ *   categoryForm: import("@arco-design/web-react").FormInstance, fallbackFocusSelector: string,
+ *   selectedCategory: Object, onSuccess?: () => void, useNotification?: boolean,
+ *   showHiddenField?: boolean }} props
+ */
 const EditCategoryModal = ({
   visible,
   setVisible,

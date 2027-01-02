@@ -33,7 +33,7 @@ const statusLine = ({ feed, health, polyglot }) => {
 
 const AttentionCard = ({ actions, feed, health, polyglot, onResolved }) => {
   const [busy, setBusy] = useState(null)
-  const [result, setResult] = useState(null)
+  const [result, setResult] = useState(/** @type {{ tone: string, text: string } | null} */ (null))
   const t = (key, params) => polyglot.t(`sources.attention.${key}`, params)
   const { status } = health
   const siteUrl = getOpenableSiteUrl(feed)

@@ -13,6 +13,10 @@ import includesIgnoreCase from "@/utils/filter"
 
 import "./HomePagePicker.css"
 
+/**
+ * @param {{ checked: boolean | "mixed", detail?: string, icon: import("react").ReactNode,
+ *   label: string, onToggle: () => void }} props
+ */
 const Row = ({ checked, detail, icon, label, onToggle }) => (
   <button
     aria-checked={checked}
@@ -71,7 +75,9 @@ const NotificationSourcePicker = ({ selected, visible, onChange, onClose }) => {
   const handleOpen = () => {
     if (isBelowMedium) {
       globalThis.setTimeout(() =>
-        document.querySelector(".phone-source-modal .accessible-modal-close-button")?.focus(),
+        /** @type {HTMLElement | null} */ (
+          document.querySelector(".phone-source-modal .accessible-modal-close-button")
+        )?.focus(),
       )
     }
   }

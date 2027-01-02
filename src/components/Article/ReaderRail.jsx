@@ -17,7 +17,7 @@ import "./ReaderRail.css"
  * With `words` (the side rail, where they fit: fitWordedRail) each button has its `word` under it,
  * and its accessible name is `spoken`, or the name led by the word where it does not say it.
  *
- * @param {{ isBarLayout?: boolean, words?: { gap: number } | null, ref?: import("react").Ref<HTMLElement>, isVisible: boolean, items: Array<{ word?: string, spoken?: string, key: string, label: string, icon: import("react").ReactNode, text?: string, otherText?: string, tone?: "later" | "summarize", busy?: boolean, disabled?: boolean, pressed?: boolean, popup?: string, expanded?: boolean, triggerAttr?: Record<string, string | boolean>, onClick: () => void }>, label: string, visibilityState: string }} props
+ * @param {{ isBarLayout?: boolean, words?: { gap: number } | null, ref?: import("react").Ref<HTMLElement>, isVisible: boolean, items: Array<{ word?: string, spoken?: string, key: string, label: string, icon: import("react").ReactNode, text?: string, otherText?: string, tone?: "later" | "summarize", busy?: boolean, disabled?: boolean, pressed?: boolean, popup?: import("react").AriaAttributes["aria-haspopup"], expanded?: boolean, triggerAttr?: Record<string, string | boolean>, onClick: () => void }>, label: string, tooltipPosition?: import("@arco-design/web-react").TooltipProps["position"], visibilityState: string }} props
  */
 const ReaderRail = ({
   isBarLayout = false,

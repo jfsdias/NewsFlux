@@ -209,7 +209,7 @@ const HomeEssentials = ({ articleActivation, entries, model, personalizationNote
   const [toolsOpen, setToolsOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const [articlesOpen, setArticlesOpen] = useState(false)
-  const [briefingOpen, setBriefingOpen] = useState(null)
+  const [briefingOpen, setBriefingOpen] = useState(/** @type {boolean | null} */ (null))
   const [restoreArticlesFocus, setRestoreArticlesFocus] = useState(true)
   const articlesTriggerRef = useRef(null)
   const briefingTriggerRef = useRef(null)
@@ -247,7 +247,9 @@ const HomeEssentials = ({ articleActivation, entries, model, personalizationNote
         visible={articlesOpen}
         afterClose={() => {
           if (!restoreArticlesFocus) {
-            document.querySelector(".article-content")?.focus({ preventScroll: true })
+            ;/** @type {HTMLElement | null} */ (document.querySelector(".article-content"))?.focus({
+              preventScroll: true,
+            })
           }
         }}
         onClose={() => setArticlesOpen(false)}

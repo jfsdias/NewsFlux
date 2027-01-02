@@ -20,6 +20,10 @@ import {
 
 import "./DiscoverSettings.css"
 
+/**
+ * @param {{ all: readonly string[], label: string, labelOf: (value: string) => string, max?: number,
+ *   onChange: (value: string[]) => void, selected: readonly string[] }} props
+ */
 const OptionToggles = ({ all, label, labelOf, max, onChange, selected }) => (
   <div aria-label={label} className="discover-settings-options" role="group">
     {all.map((value) => {
@@ -78,9 +82,12 @@ const DiscoverSettings = () => {
       return
     }
     unblockedIndexRef.current = null
-    const buttons = blockedRef.current?.querySelectorAll(".discover-unblock-button") ?? []
+    const buttons =
+      /** @type {HTMLElement | null} */ (blockedRef.current)?.querySelectorAll(
+        ".discover-unblock-button",
+      ) ?? []
     const target = buttons[Math.min(index, buttons.length - 1)] ?? blockedRef.current
-    target?.focus({ preventScroll: true })
+    ;/** @type {HTMLElement | null} */ (target)?.focus({ preventScroll: true })
   }, [discoverBlockedSources])
 
   const unblock = (host, index) => {

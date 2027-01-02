@@ -16,8 +16,10 @@ import { updateSettings } from "@/store/settingsState"
  *
  * The control shows and changes the status of the list now: during a search that is the search's
  * own status (the query stays); without a search it is the saved setting.
+ *
+ * @param {{ source: string, variant?: "icons" | "segmented" | "pills" }} props
  */
-const ArticleStatusFilter = memo(({ source, variant = "icons" }) => {
+const ArticleStatusFilterBase = ({ source, variant = "icons" }) => {
   const showStatus = useStore(listStatusState)
   const { filterString } = useStore(contentState, { keys: ["filterString"] })
   const { polyglot } = useStore(polyglotState)
@@ -133,7 +135,9 @@ const ArticleStatusFilter = memo(({ source, variant = "icons" }) => {
       {filterOptions.map((option) => renderRadioButton(option))}
     </Radio.Group>
   )
-})
+}
+
+const ArticleStatusFilter = memo(ArticleStatusFilterBase)
 ArticleStatusFilter.displayName = "ArticleStatusFilter"
 
 export default ArticleStatusFilter

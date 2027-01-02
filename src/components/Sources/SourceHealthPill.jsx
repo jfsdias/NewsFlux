@@ -38,7 +38,9 @@ export const SourceErrorPill = ({ feed, polyglot, retrying, onRetry }) => {
   const changeVisibility = (nextVisible) => {
     setVisible(nextVisible)
     if (!nextVisible) {
-      globalThis.requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }))
+      globalThis.requestAnimationFrame(() =>
+        /** @type {HTMLElement | null} */ (triggerRef.current)?.focus({ preventScroll: true }),
+      )
     }
   }
 

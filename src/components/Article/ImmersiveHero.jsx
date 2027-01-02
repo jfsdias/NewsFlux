@@ -17,8 +17,13 @@ const SETTLE_MS = 300
 
 const ImmersiveHero = ({ alt = "", children, src, storyId }) => {
   const photo = `${storyId}|${src}`
-  const [state, setState] = useState({ photo: null, status: "loading" })
-  const shownAtRef = useRef(null)
+  const [state, setState] = useState(
+    /** @type {{ photo: string | null, status: string, reserved?: boolean }} */ ({
+      photo: null,
+      status: "loading",
+    }),
+  )
+  const shownAtRef = useRef(/** @type {number | null} */ (null))
   // Before the paint: a photo already known to be broken can fail right after it.
   useLayoutEffect(() => {
     shownAtRef.current = performance.now()

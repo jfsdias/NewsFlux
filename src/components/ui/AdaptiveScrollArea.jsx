@@ -24,10 +24,21 @@ const setRefValue = (ref, value) => {
  * @property {string} [scrollableNodeProps.className]
  * @property {import("react").Ref<HTMLElement>} [scrollableNodeProps.ref]
  * @property {import("react").CSSProperties} [scrollableNodeProps.style]
+ * @property {number} [scrollableNodeProps.tabIndex]
  */
 
 /**
- * @type {import("react").ForwardRefExoticComponent<AdaptiveScrollAreaProps & import("react").RefAttributes<HTMLElement>>}
+ * The imperative handle both scroll areas expose: the wrapper element, the scroll element and its
+ * getter. Callers (ArticleList) read `.el`, `.contentWrapperEl` and `.getScrollElement()` off it.
+ *
+ * @typedef {Object} AdaptiveScrollAreaHandle
+ * @property {HTMLElement | null} contentWrapperEl
+ * @property {HTMLElement | null} el
+ * @property {() => HTMLElement | null} getScrollElement
+ */
+
+/**
+ * @type {import("react").ForwardRefExoticComponent<AdaptiveScrollAreaProps & import("react").RefAttributes<AdaptiveScrollAreaHandle>>}
  */
 const NativeScrollArea = forwardRef(
   (
@@ -83,7 +94,7 @@ const NativeScrollArea = forwardRef(
 NativeScrollArea.displayName = "NativeScrollArea"
 
 /**
- * @type {import("react").ForwardRefExoticComponent<AdaptiveScrollAreaProps & import("react").RefAttributes<HTMLElement>>}
+ * @type {import("react").ForwardRefExoticComponent<AdaptiveScrollAreaProps & import("react").RefAttributes<AdaptiveScrollAreaHandle>>}
  */
 const AdaptiveScrollArea = forwardRef(
   (/** @type {AdaptiveScrollAreaProps & Object} */ props, ref) => {

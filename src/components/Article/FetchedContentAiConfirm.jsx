@@ -10,7 +10,7 @@ import { confirmDialogProps } from "@/utils/confirm-dialog"
  */
 const confirmFetchedContentForAi = (polyglot, { allowShort = true } = {}) =>
   new Promise((resolve) => {
-    let dialog = null
+    let dialog = /** @type {{ close: Function } | null} */ (null)
     let settled = false
     const choose = (choice) => {
       if (settled) {

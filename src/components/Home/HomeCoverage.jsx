@@ -95,7 +95,7 @@ const HomeCoverage = ({ articleActivation, entry, others, polyglot, reason, vari
     setOpen(next)
     if (!next) {
       // Closing the disclosure returns focus to its trigger.
-      requestAnimationFrame(() => triggerRef.current?.focus())
+      requestAnimationFrame(() => /** @type {HTMLElement | null} */ (triggerRef.current)?.focus())
     }
   }
 

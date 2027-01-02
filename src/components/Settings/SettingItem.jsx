@@ -8,12 +8,13 @@ import "./SettingItem.css"
  */
 const SettingItem = ({ title, description, children }) => {
   const generatedId = useId()
-  const controlRef = useRef(/** @type {HTMLElement | null} */ (null))
+  const controlRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const titleId = `${generatedId}-title`
   const descriptionId = `${generatedId}-description`
 
   useLayoutEffect(() => {
-    const controls = controlRef.current.querySelectorAll(
+    // Layout effects run after refs attach, so current is set here.
+    const controls = /** @type {HTMLDivElement} */ (controlRef.current).querySelectorAll(
       '[role="combobox"], [role="slider"], [role="spinbutton"], [role="switch"]',
     )
 
@@ -27,7 +28,9 @@ const SettingItem = ({ title, description, children }) => {
     }
     // A group of choices has its own name, its legend.
     if (description) {
-      controlRef.current.querySelector("fieldset")?.setAttribute("aria-describedby", descriptionId)
+      ;/** @type {HTMLDivElement} */ (controlRef.current)
+        .querySelector("fieldset")
+        ?.setAttribute("aria-describedby", descriptionId)
     }
   }, [description, descriptionId, titleId])
 

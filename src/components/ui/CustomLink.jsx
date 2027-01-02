@@ -1,7 +1,12 @@
 import { forwardRef, useState } from "react"
 import { Link } from "react-router"
 
-const CustomLink = forwardRef(function CustomLink(
+/**
+ * @param {{ url: string, text: import("react").ReactNode, onMouseEnter?: (event: Object) => void,
+ *   onMouseLeave?: (event: Object) => void }} props
+ * @param {import("react").ForwardedRef<HTMLAnchorElement>} ref
+ */
+function CustomLinkBase(
   {
     url,
     text,
@@ -36,6 +41,8 @@ const CustomLink = forwardRef(function CustomLink(
       {text}
     </Link>
   )
-})
+}
+
+const CustomLink = forwardRef(CustomLinkBase)
 
 export default CustomLink

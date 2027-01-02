@@ -10,6 +10,11 @@ import { polyglotState } from "@/hooks/useLanguage"
 
 // The query field shared by the search dialog and the compact inline search: same label, syntax
 // help and Enter-to-search, so both keep the existing search semantics.
+/**
+ * @param {{ inputRef: import("react").RefObject<import("@arco-design/web-react/es/Input").RefInputType | null>,
+ *   value: string, onCancel?: () => void, onChange: (value: string) => void,
+ *   onConfirm: (value: string) => void }} props
+ */
 const SearchQueryInput = ({ inputRef, value, onCancel, onChange, onConfirm }) => {
   const { polyglot } = useStore(polyglotState)
   const tooltipLines = polyglot.t("search.article_tooltip").split("\n")
@@ -64,9 +69,16 @@ const SearchQueryInput = ({ inputRef, value, onCancel, onChange, onConfirm }) =>
 }
 
 export const SearchModal = memo(
+  /**
+   * @param {{ value: string, visible: boolean, onCancel: () => void,
+   *   onConfirm: (value: string) => void, onChange: (value: string) => void, source: string,
+   *   sourceId: string | number | null, filterDate: string | null, onOpenView: () => void }} props
+   */
   ({ value, visible, onCancel, onConfirm, onChange, source, sourceId, filterDate, onOpenView }) => {
     const { polyglot } = useStore(polyglotState)
-    const searchInputRef = useRef(null)
+    const searchInputRef = useRef(
+      /** @type {import("@arco-design/web-react/es/Input").RefInputType | null} */ (null),
+    )
 
     const handleAfterOpen = () => searchInputRef.current?.focus()
 
@@ -130,7 +142,9 @@ export const CompactSearchPanel = ({
   const { polyglot } = useStore(polyglotState)
   const [viewsOpen, setViewsOpen] = useState(false)
   const viewsId = useId()
-  const inputRef = useRef(null)
+  const inputRef = useRef(
+    /** @type {import("@arco-design/web-react/es/Input").RefInputType | null} */ (null),
+  )
 
   useEffect(() => {
     inputRef.current?.focus()

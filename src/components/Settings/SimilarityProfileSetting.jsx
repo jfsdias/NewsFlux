@@ -22,7 +22,13 @@ const SimilarityProfileSetting = () => {
   const auth = useStore(authState)
   const { similarityProfile } = useStore(settingsState, { keys: ["similarityProfile"] })
   const { profileFallback } = useStore(storyCandidateState, { keys: ["profileFallback"] })
-  const [state, setState] = useState({ status: "loading", profiles: null, defaultId: null })
+  const [state, setState] = useState(
+    /** @type {{ status: string, profiles: Object[] | null, defaultId: string | null }} */ ({
+      status: "loading",
+      profiles: null,
+      defaultId: null,
+    }),
+  )
   const enabled = storyCandidateRankingEndpoint() !== null
   const authSessionKey = getAuthSessionKey(auth)
 

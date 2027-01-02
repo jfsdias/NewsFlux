@@ -96,7 +96,8 @@ const getEntryLoadErrorKey = (category) => ENTRY_LOAD_ERROR_KEYS[category] ?? "r
 /**
  * @param {object} props
  * @param {{ from: string, id?: string | number | null }} props.info
- * @param {(status: string, starred: boolean, filterParams: object) => Promise<unknown>} props.getEntries
+ * @param {((status: string, starred: boolean, filterParams: object) => Promise<unknown>) | ((options?: { pageSize?: number }) => Promise<unknown>)} props.getEntries
+ *   Home asks with an options object, the other sources with (status, starred, filterParams).
  * @param {import("react").ComponentType} [props.listContent] what stands in for the article list
  * @param {"book" | "never"} [props.listContentSplit] when `listContent` may share the window with
  *   the reader (see useReaderPanes)

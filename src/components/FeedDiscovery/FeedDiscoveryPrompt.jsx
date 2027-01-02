@@ -36,6 +36,12 @@ const DiscoveryCandidateLabel = ({ candidate }) => {
  * The "Subscribe to this source?" / "Choose a source" dialog shared by Add Feed and Discover's Follow.
  * `prompt` and the selection come from useFeedDiscoveryPrompt; `children` render under the
  * candidates (Discover puts its folder picker there).
+ *
+ * @param {{ children?: import("react").ReactNode, confirmDisabled?: boolean, confirmLabel?: string,
+ *   fallbackFocusSelector?: string, onAfterClose: () => void, onCancel: () => void,
+ *   onConfirm: () => void, onSelectUrl: (url: string) => void,
+ *   prompt: { candidates: import("@/utils/feed-discovery").DiscoveryCandidate[], mode: string,
+ *   visible: boolean } | null, selectedUrl: string }} props
  */
 const FeedDiscoveryPrompt = ({
   children = null,
