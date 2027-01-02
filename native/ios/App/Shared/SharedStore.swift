@@ -95,6 +95,12 @@ final class SharedStore: @unchecked Sendable {
             // A new key for the same server: the same person signing in again, as far as can be told.
             clearAccount(includingSettings: false, keepingQueue: true)
         } else {
+            // The same account keeps its status, the last check included: only the refusal goes.
+            if previous == nil {
+                remove(.status)
+            } else {
+                update(.status, Status()) { $0.refused = false }
+            }
             return false
         }
         return true
