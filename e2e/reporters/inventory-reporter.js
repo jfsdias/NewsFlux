@@ -5,7 +5,7 @@ import process from "node:process"
 // eslint-disable-next-line import/no-relative-parent-imports -- the reporter consumes shared E2E contracts through the package import map.
 import { E2E_SCENARIO_CONTRACT_VERSION } from "#e2e/scenario-contract.js"
 // eslint-disable-next-line import/no-relative-parent-imports -- the reporter consumes the shared stability validator through the package import map.
-import { validateInventory } from "#scripts/e2e-stability.js"
+import { parseShard, validateInventory } from "#scripts/e2e-stability.js"
 
 const CLASSIFICATIONS = {
   "known-defect": "KNOWN_DEFECT",
@@ -37,11 +37,8 @@ export default class InventoryReporter {
     this.outputFile = options.outputFile ?? process.env.E2E_INVENTORY_PATH
     this.runId = options.runId ?? process.env.E2E_RUN_ID ?? ""
     this.rows = []
-    this.shard = null
-  }
-
-  onBegin(config) {
-    this.shard = config?.shard ?? null
+    // A part is told by E2E_SHARD: Playwright itself only gets that part's files.
+    this.shard = parseShard(options.shard ?? process.env.E2E_SHARD)
   }
 
   onTestEnd(test, result) {
@@ -87,7 +84,7 @@ export default class InventoryReporter {
     console.log("\nScenario inventory")
     if (this.shard) {
       console.log(
-        `  Shard ${this.shard.current}/${this.shard.total}: scripts/merge-e2e-shards.js checks the whole contract`,
+        `  Shard ${this.shard.index}/${this.shard.total}: scripts/merge-e2e-shards.js checks the whole contract`,
       )
     }
     for (const row of rows.filter(({ state }) => state !== "PASSED")) {

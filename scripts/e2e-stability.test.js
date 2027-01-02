@@ -868,8 +868,8 @@ test("the actual Playwright reporter accepts an incomplete run only for a real s
     const reporter = new InventoryReporter({
       outputFile: path.join(directory, "inventory.json"),
       runId: "shard-run",
+      shard,
     })
-    reporter.onBegin({ shard })
     reporter.onTestEnd(
       { title: `${id}: one`, location: { file: "e2e/one.spec.js" }, annotations: [] },
       { status: "passed", duration: 0 },
@@ -878,8 +878,8 @@ test("the actual Playwright reporter accepts an incomplete run only for a real s
   }
 
   try {
-    assert.equal(report({ current: 2, total: 6 }), undefined)
-    assert.deepEqual(report(null), { status: "failed" })
+    assert.equal(report("2/6"), undefined)
+    assert.deepEqual(report(), { status: "failed" })
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
