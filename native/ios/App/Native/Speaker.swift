@@ -76,6 +76,41 @@ final class Speaker: NSObject {
         return await play()
     }
 
+    /// Puts stories at the end of the queue without touching the one being read; idle, the first
+    /// one starts reading. Returns how many were appended.
+    func add(_ items: [SpeechItem]) async -> Int {
+        if status == .idle {
+            var pending = SpeechQueue(items: [])
+            let added = pending.append(items)
+            guard added > 0 else { return 0 }
+            return await start(pending.items) ? added : 0
+        }
+        let added = queue.append(items)
+        if added > 0 { publish() }
+        return added
+    }
+
+    /// Takes one story out of the queue; the one being read gives way to the next.
+    @discardableResult
+    func remove(entryId: Int) -> Bool {
+        guard status != .idle else { return false }
+        let wasCurrent = queue.item?.entryId == entryId
+        guard queue.remove(entryId: entryId) else { return false }
+        if queue.item == nil {
+            finish()
+        } else if wasCurrent {
+            moved()
+        } else {
+            publish()
+        }
+        return true
+    }
+
+    /// The queue as the reader's sheet shows it: {entryId, title, source} in reading order.
+    func queueData() -> [[String: Any]] {
+        queue.items.map { ["entryId": $0.entryId, "title": $0.title, "source": $0.source] }
+    }
+
     private func play() async -> Bool {
         status = .playing
         opening = true

@@ -70,6 +70,33 @@ class TtsPlayer(
 
     val hasQueue: Boolean get() = nav.item != null
 
+    /** The queued stories, for speechQueue. */
+    fun navItems(): List<SpeechItem> = nav.items
+
+    /** Puts stories at the end of the queue without touching the one being read. Returns how many were appended. */
+    fun addItems(items: List<SpeechItem>): Int {
+        if (!hasQueue) return 0
+        val added = nav.add(items)
+        if (added > 0) changed()
+        return added
+    }
+
+    /** Takes one story out; the one being read gives way to the next, the last one stops the player. */
+    fun removeItem(entryId: Long) {
+        if (!hasQueue) return
+        val wasCurrent = nav.item?.entryId == entryId
+        if (!nav.remove(entryId)) return
+        failures = 0
+        if (nav.item == null) {
+            finish()
+        } else if (wasCurrent) {
+            quiet()
+            if (playing) speak() else changed()
+        } else {
+            changed()
+        }
+    }
+
     internal fun load(request: Listen.Request) {
         quiet()
         request.rate?.let { rate = it.coerceIn(MIN_RATE, MAX_RATE) }

@@ -11,7 +11,7 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods: [CAPPluginMethod] = [
         "setSession", "clearSession", "publishSnapshot", "getSnapshot", "getWaitingChanges", "overruleChanges",
         "publishSources", "setQuickSources", "keepArticles", "hideCounts", "takeArticles",
-        "fetchImage", "request", "speechStart", "speechPause",
+        "fetchImage", "request", "speechStart", "speechAdd", "speechRemove", "speechQueue", "speechPause",
         "speechResume", "speechStop", "speechSkip", "speechSetRate", "speechState", "share", "saveFile", "haptic",
         "keepAwake", "setReading", "setAppearance", "notificationStatus", "requestNotifications", "setNotifications",
         "testNotification", "openNotificationSettings", "intelligence", "summarize", "cancelSummary", "setSummaryStyle",
@@ -259,6 +259,30 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
             let started = await Speaker.shared.start(
                 start.items, itemIndex: start.itemIndex ?? 0, chunk: start.chunk ?? 0, rate: start.rate ?? 1)
             if started { call.resolve() } else { self.fail(call, "UNAVAILABLE") }
+        }
+    }
+
+    @objc func speechAdd(_ call: CAPPluginCall) {
+        struct Request: Decodable { var items: [SpeechItem] }
+        guard let request: Request = decode(call), !request.items.isEmpty, request.items.count <= 100 else {
+            return invalid(call)
+        }
+        Task { @MainActor in
+            let added = await Speaker.shared.add(request.items)
+            call.resolve(["added": added, "queue": Speaker.shared.queueData().count])
+        }
+    }
+
+    @objc func speechRemove(_ call: CAPPluginCall) {
+        guard let entryId = call.getInt("entryId") else { return invalid(call) }
+        Task { @MainActor in
+            call.resolve(["removed": Speaker.shared.remove(entryId: entryId)])
+        }
+    }
+
+    @objc func speechQueue(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            call.resolve(["queue": Speaker.shared.queueData()])
         }
     }
 

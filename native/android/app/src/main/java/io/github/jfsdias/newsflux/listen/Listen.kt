@@ -31,6 +31,9 @@ object Listen {
     /** The running player; only touched on the main thread. */
     internal var player: TtsPlayer? = null
 
+    /** Stories queued while the player is not running yet; empty again when it stops. */
+    private var pending: List<SpeechItem> = emptyList()
+
     @Volatile
     var state: SpeechState = SpeechState.IDLE
         private set
@@ -41,6 +44,8 @@ object Listen {
         if (nav.item == null) return false
         val app = context.applicationContext
         main.post {
+            // The request holds the whole queue now: nothing waits outside the player any more.
+            pending = emptyList()
             val request = Request(nav, rate)
             val running = player
             if (running != null) {
@@ -61,6 +66,49 @@ object Listen {
             }
         }
         return true
+    }
+
+    /**
+     * Puts stories at the end of the queue without touching the one being read; idle, the first
+     * one starts reading. [onDone] gets how many were appended.
+     */
+    fun add(context: Context, items: List<SpeechItem>, onDone: ((Int) -> Unit)? = null) {
+        val app = context.applicationContext
+        main.post {
+            val running = player
+            if (running != null && running.hasQueue) {
+                onDone?.invoke(running.addItems(items))
+                return@post
+            }
+            val before = pending.size
+            pending = SpeechNav.merge(pending, items)
+            val added = pending.size - before
+            if (pending.isNotEmpty()) start(app, pending)
+            onDone?.invoke(added)
+        }
+    }
+
+    /** Takes one story out of the queue; the one being read gives way to the next. */
+    fun remove(entryId: Long, onDone: ((Boolean) -> Unit)? = null) {
+        main.post {
+            val running = player
+            if (running != null && running.hasQueue) {
+                val before = running.navItems().size
+                running.removeItem(entryId)
+                onDone?.invoke(running.navItems().size < before)
+            } else {
+                val next = pending.filter { it.entryId != entryId }
+                val removed = next.size != pending.size
+                pending = next
+                onDone?.invoke(removed)
+            }
+        }
+    }
+
+    /** The queue in reading order, whether the player runs or not. */
+    fun queue(): List<SpeechItem> {
+        val running = player
+        return if (running != null && running.hasQueue) running.navItems() else pending
     }
 
     /** The unread Essentials, or the newest stories. */
@@ -104,6 +152,8 @@ object Listen {
     internal fun changed(context: Context, next: SpeechState) {
         val statusChanged = next.status != state.status
         state = next
+        // The queue lives with the player: when it stops, nothing waits outside it either.
+        if (next.status == "idle") pending = emptyList()
         BridgeEvents.speechState(next)
         if (statusChanged) ListenTileService.update(context)
     }

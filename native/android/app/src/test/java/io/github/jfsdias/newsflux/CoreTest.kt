@@ -524,6 +524,57 @@ class SpeechNavTest {
         assertEquals(1L, nav.item?.entryId)
         assertNull(SpeechNav(emptyList()).text)
     }
+
+    @Test
+    fun addAppendsEachStoryOnceAndUpToTheLimit() {
+        var nav = SpeechNav(listOf(item(1), item(2)))
+        // Twice: the same story is not added twice.
+        assertEquals(1, nav.add(listOf(item(2), item(3), item(3))))
+        assertEquals(listOf(1L, 2L, 3L), nav.items.map { it.entryId })
+        // Full: at most 30 stories, the rest are refused.
+        var full = SpeechNav((1..30).map { item(it.toLong()) })
+        assertEquals(0, full.add(listOf(item(31), item(1))))
+        assertEquals(SpeechNav.MAX_ITEMS, full.items.size)
+        assertEquals(30, SpeechNav.MAX_ITEMS)
+    }
+
+    @Test
+    fun removeTheCurrentGivesWayToTheNext() {
+        val nav = SpeechNav(listOf(item(1), item(2, listOf(0, 1, 2)), item(3)), index = 1)
+        nav.skipBlocks(2)
+        assertEquals(2, nav.chunk)
+        assertTrue(nav.remove(2))
+        assertEquals(3L, nav.item?.entryId)
+        assertEquals(1, nav.index)
+        assertEquals(0, nav.chunk)
+    }
+
+    @Test
+    fun removeBeforeTheCurrentKeepsTheOneBeingRead() {
+        val nav = SpeechNav(listOf(item(1), item(2), item(3)), index = 2)
+        assertTrue(nav.remove(1))
+        assertEquals(3L, nav.item?.entryId)
+        assertEquals(1, nav.index)
+    }
+
+    @Test
+    fun removeTheLastLeavesAnIdleQueue() {
+        val nav = SpeechNav(listOf(item(1), item(2)), index = 1)
+        assertTrue(nav.remove(2))
+        assertEquals(1L, nav.item?.entryId)
+        assertTrue(nav.remove(1))
+        assertNull(nav.item)
+        assertEquals(0, nav.index)
+        // Idle: nothing there to take out.
+        assertFalse(nav.remove(1))
+    }
+
+    @Test
+    fun mergeDeduplicatesAndCapsLikeAdd() {
+        val merged = SpeechNav.merge((1..30).map { item(it.toLong()) }, listOf(item(31), item(1), item(32)))
+        assertEquals(30, merged.size)
+        assertEquals(30L, merged.last().entryId)
+    }
 }
 
 class SpeechItemsTest {
