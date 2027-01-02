@@ -69,7 +69,7 @@ export const findDuplicateHotkeys = (hotkeys) => {
 }
 
 /**
- * @param {any} value
+ * @param {Object} value
  * @param {Hotkeys} [fallbackHotkeys]
  * @returns {Hotkeys}
  */
@@ -88,7 +88,7 @@ export const sanitizeHotkeys = (value, fallbackHotkeys = DEFAULT_HOTKEYS) => {
 }
 
 /**
- * @param {any} value
+ * @param {string} value
  * @param {Hotkeys} [fallbackHotkeys]
  * @returns {Hotkeys}
  */
@@ -101,7 +101,7 @@ export const decodeHotkeys = (value, fallbackHotkeys = DEFAULT_HOTKEYS) => {
 }
 
 /**
- * @param {any} value
+ * @param {Object} value
  * @param {Hotkeys} [fallbackHotkeys]
  * @returns {string}
  */
