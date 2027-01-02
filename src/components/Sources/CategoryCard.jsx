@@ -64,7 +64,9 @@ const FeedRow = ({ actions, feed, health, homeTarget, overlap, polyglot, rarely 
       >
         <FeedSourceMark className="sources-feed-icon" feed={feed} size={24} />
         <span className="sources-feed-text">
-          <span className="sources-feed-title">{feed.title}</span>
+          <span className="sources-feed-title" data-tab-anchor={`feed:${feed.id}`}>
+            {feed.title}
+          </span>
           <span className="sources-feed-meta">{feedMeta({ health, polyglot, rarely })}</span>
           {rarely && overlap && <FeedOverlap overlap={overlap} polyglot={polyglot} />}
         </span>
@@ -158,7 +160,9 @@ const CategoryCard = ({
   const summary = (
     <>
       <span className="sources-category-text">
-        <span className="sources-category-name">{name}</span>
+        <span className="sources-category-name" data-tab-anchor={`category:${category.id}`}>
+          {name}
+        </span>
         <span className="sources-category-details">
           <span className="sources-category-meta">{meta}</span>
           {!expanded && errors > 0 && (

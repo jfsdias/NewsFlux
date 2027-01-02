@@ -10,8 +10,10 @@ import { endOpening } from "@/utils/offline/opening"
 import { clearOfflineData, keepWaitingChanges } from "@/utils/offline-reading"
 import { forgetSession, rememberSession } from "@/utils/session-memory"
 import { rememberStaleApiKey } from "@/utils/stale-api-keys"
+import { tabPlaces } from "@/utils/tab-place"
 
 export const resetSessionData = () => {
+  tabPlaces.forget()
   resetContent()
   resetData()
   resetFeedIcons()

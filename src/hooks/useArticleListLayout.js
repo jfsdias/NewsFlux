@@ -11,14 +11,10 @@ import { openCardIdState } from "@/store/storyCopiesState"
 import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
 import { readWindowSegments } from "@/utils/book-fold"
 import { detectVerticalFold, getFoldGrid } from "@/utils/desk-posture"
-import {
-  createEditorialLayoutSession,
-  getEditorialWidth,
-  getRowKey,
-} from "@/utils/editorial-layout"
-import { createMagazineSession } from "@/utils/feed-magazine"
-import layOutPages, { createFoldPagesSession, getFoldPageHeight } from "@/utils/fold-pages"
-import { notePlace, putBack } from "@/utils/fold-place"
+import { getEditorialWidth, getRowKey } from "@/utils/editorial-layout"
+import { getFoldPageHeight } from "@/utils/fold-pages"
+import { notePlace } from "@/utils/fold-place"
+import { cancelFrame, holdListPlace, requestFrame } from "@/utils/hold-list-place"
 import { getListColumns } from "@/utils/list-views"
 import { announcePageScroll, SCROLL_INPUTS } from "@/utils/page-scroll"
 import { getPinnedBarHeight } from "@/utils/pinned-bar"
@@ -41,19 +37,6 @@ const VIRTUAL_ITEM = '[role="list"] > * > *'
 const MAGAZINE_ROUTES = new Set(["all", "category", "feed", "today"])
 const MAGAZINE_TWO_COLUMNS_MIN_WIDTH = 720
 const MAGAZINE_TILES_MIN_REM = 20.5
-
-const requestFrame = (callback) =>
-  typeof globalThis.requestAnimationFrame === "function"
-    ? globalThis.requestAnimationFrame(callback)
-    : globalThis.setTimeout(callback, 0)
-
-const cancelFrame = (frameId) => {
-  if (typeof globalThis.cancelAnimationFrame === "function") {
-    globalThis.cancelAnimationFrame(frameId)
-  } else {
-    globalThis.clearTimeout(frameId)
-  }
-}
 
 const setRefValue = (ref, value) => {
   if (typeof ref === "function") {
@@ -145,9 +128,6 @@ const FOLD_PAIR = 2
 // How far a held story may stand from where the new arrangement put it (a font or a photo that came
 // late) before the reader is taken to have moved the list.
 const HELD_SLACK = 8
-// After a fold the new rows and their photos are measured over some frames.
-const HOLD_FRAMES = 30
-const HOLD_RETRY = 6
 // The virtualizer mounts the rows some frames after the stories arrive.
 const ROWS_FRAMES = 30
 
@@ -171,6 +151,9 @@ const useArticleListLayout = ({
   routeKind,
   revision,
   scrollRootRef,
+  tabReady,
+  tabSessions,
+  tabVisit,
 }) => {
   const isMagazine = listLayout === "editorial" && MAGAZINE_ROUTES.has(routeKind)
   const layout = isMagazine ? MAGAZINE : listLayout
@@ -179,9 +162,11 @@ const useArticleListLayout = ({
   const [foldGrid, setFoldGrid] = useState(null)
   const isGrid = GRID_LAYOUTS.has(layout)
   const isFoldPaired = !isGrid && !isMagazine && Boolean(foldGrid)
-  const [assignEditorialLayout] = useState(createEditorialLayoutSession)
-  const [layOutMagazine] = useState(createMagazineSession)
-  const [layOutFoldPages] = useState(() => createFoldPagesSession(layOutPages))
+  const {
+    editorial: assignEditorialLayout,
+    magazine: layOutMagazine,
+    foldPages: layOutFoldPages,
+  } = tabSessions
   const isEditorial = listLayout === "editorial"
   // The magazine makes its own pairs, so a story keeps its size when the phone opens or closes.
   const editorialWidth = getEditorialWidth(isMagazine ? 1 : cardColumnCount)
@@ -360,38 +345,13 @@ const useArticleListLayout = ({
 
   // Puts the noted headline back at its height in each frame while the new rows are measured.
   const holdPlace = useCallback(
-    (place) => {
+    (place, onPlaced) => {
       holdRef.current?.abort()
-      const hold = new AbortController()
-      const { signal } = hold
-      holdRef.current = hold
-      place.isMoving = true
-      place.isHeld = true
-      // What the reader does next ends it.
-      for (const input of SCROLL_INPUTS) {
-        globalThis.addEventListener(input, () => hold.abort(), { passive: true, signal })
-      }
-      let frame = null
-      let frames = 0
-      signal.addEventListener("abort", () => {
-        cancelFrame(frame)
-        place.isMoving = false
+      holdRef.current = holdListPlace(place, {
+        getScroller: () => scrollRootElementRef.current ?? scrollRootRef.current,
+        showEntry: (entryId) => showEntryRef.current?.(entryId),
+        onPlaced,
       })
-      const step = () => {
-        const scroller = scrollRootElementRef.current ?? scrollRootRef.current
-        frames += 1
-        if (frames === HOLD_FRAMES) {
-          hold.abort()
-          return
-        }
-        // The rows can be laid out again after the jump to the story (a page's height changed).
-        if (!putBack(scroller, place) && frames % HOLD_RETRY === 0) {
-          announcePageScroll(scroller)
-          showEntryRef.current?.(place.entryId)
-        }
-        frame = requestFrame(step)
-      }
-      frame = requestFrame(step)
     },
     [scrollRootRef],
   )
@@ -637,6 +597,27 @@ const useArticleListLayout = ({
       }
     }
   }, [entries, toVirtualIndex])
+
+  // Back on its tab: the story that was at the top goes to its height before the list is seen.
+  // Looked at after every render: the kept list may be, row for row, the one already drawn.
+  useLayoutEffect(() => {
+    const place = tabReady ? tabVisit.get("place") : null
+    const scroller = scrollRootElementRef.current
+    if (!place || !scroller || !entries.some(({ id }) => Number(id) === place.entryId)) {
+      return
+    }
+    tabVisit.set({ place: null })
+    scroller.style.visibility = "hidden"
+    // The virtualizer takes its scroller in a microtask of its own (see above).
+    queueMicrotask(() => {
+      announcePageScroll(scroller)
+      showEntryRef.current?.(place.entryId)
+      holdPlace({ ...place, scopeKey }, () => {
+        scroller.style.visibility = ""
+      })
+      scheduleAnchorCapture()
+    })
+  })
 
   useEffect(
     () => () => {

@@ -71,7 +71,11 @@ const EssentialItem = ({ articleActivation, item, polyglot, resolveSource, title
       {item.number}
     </span>
     <div className="home-essentials-body">
-      <a {...articleActivation.getPrimaryLinkProps(item.entry)} className="home-essentials-title">
+      <a
+        {...articleActivation.getPrimaryLinkProps(item.entry)}
+        className="home-essentials-title"
+        data-tab-anchor={String(item.entry.id)}
+      >
         {title}
       </a>
       <EssentialMeta

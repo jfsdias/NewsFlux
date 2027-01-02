@@ -38,14 +38,10 @@ import useScreenWidth, { hasCoarsePointerState, isShortWindowState } from "@/hoo
 import useSetSelectedKind from "@/hooks/useSetSelectedKind"
 import useShareSelected from "@/hooks/useShareSelected"
 import useSidewaysTouchClaim from "@/hooks/useSidewaysTouchClaim"
+import useArticleTabPlace, { useTabTop } from "@/hooks/useTabPlace"
 import useWindowClass from "@/hooks/useWindowClass"
 import bookFoldState from "@/store/bookFoldState"
-import {
-  contentState,
-  setActiveContent,
-  setArticleListSource,
-  setIsArticleLoading,
-} from "@/store/contentState"
+import { contentState, setActiveContent, setIsArticleLoading } from "@/store/contentState"
 import { dataState, getDataSessionRevision } from "@/store/dataState"
 import { setAsideOpen } from "@/store/notNewsState"
 import {
@@ -61,6 +57,7 @@ import prepareEntry from "@/utils/entry-presentation"
 import { isRailWindowClass } from "@/utils/list-views"
 import { getRequestErrorCategory, getSafeRequestErrorDetails } from "@/utils/safe-request-error"
 import { isInHorizontalScrollable } from "@/utils/sideways-touch"
+import { tabPlaces } from "@/utils/tab-place"
 import { extractBasePath } from "@/utils/url"
 
 import "./Content.css"
@@ -229,24 +226,17 @@ const Content = ({
   const setSelectedKind = useSetSelectedKind(selection)
   const shareSelected = useShareSelected(selection)
 
-  useEffect(() => {
-    const { activeContent: storedActiveContent, infoFrom, infoId } = contentState.get()
-    const sourceChanged = infoFrom !== source || String(infoId ?? "") !== String(sourceId ?? "")
-
-    setArticleListSource({ from: source, id: sourceId })
-    if (sourceChanged) {
-      setIsArticleLoading(false)
-      if (storedActiveContent) {
-        setActiveContent(null)
-      }
-    }
-
-    return () => {
+  useEffect(
+    () => () => {
       entryRequestIdRef.current += 1
-    }
-  }, [source, sourceId])
+    },
+    [source, sourceId],
+  )
 
-  const { fetchArticleList } = useArticleList(source, sourceId, getEntries)
+  // The list of the source, taken back as it was left; before the loader, which then asks nothing.
+  const tab = useArticleTabPlace({ source, sourceId, sessionRevision, scrollerRef: cardsRef })
+  useTabTop(cardsRef)
+  const { fetchArticleList } = useArticleList(source, sourceId, getEntries, tab.visit)
 
   // Opening or leaving a Smart View starts a fresh list from the top.
   const activeSmartViewId = useStore(activeSmartViewState)?.view.id ?? null
@@ -260,11 +250,19 @@ const Content = ({
 
   // Home's own refresh, while it is on the screen (useHomeEdition).
   const homeRefreshRef = useRef(null)
-  const fetchArticleListWithRelatedData = useCallback(() => {
-    // An explicit refresh starts over: what is not news closes, as it does for another list.
-    setAsideOpen(false)
-    return Promise.allSettled([fetchArticleList(), refreshFeedData()])
-  }, [fetchArticleList, refreshFeedData])
+  const fetchArticleListWithRelatedData = useCallback(
+    (trigger) => {
+      // An explicit refresh starts over: what is not news closes, as it does for another list.
+      setAsideOpen(false)
+      // And no other tab comes back to a list from before it. Home loading itself again on the app's
+      // return is not the reader's refresh.
+      if (!trigger?.isResume) {
+        tabPlaces.forget()
+      }
+      return Promise.allSettled([fetchArticleList(), refreshFeedData()])
+    },
+    [fetchArticleList, refreshFeedData],
+  )
 
   const fetchSingleEntry = useCallback(
     async (entryId) => {
@@ -513,6 +511,7 @@ const Content = ({
               refreshArticleList={fetchArticleListWithRelatedData}
               refreshRef={homeRefreshRef}
               retryArticleList={fetchArticleList}
+              tabVisit={tab.visit}
               onReaderProjectionChange={handleHomeProjectionChange}
             />
           ) : (
@@ -552,6 +551,7 @@ const Content = ({
                 getEntries={getEntries}
                 handleEntryClick={handleEntryClick}
                 header={railHeader}
+                isBackOnTab={tab.isBack}
                 markAllAction={markAllAction}
                 refreshArticleList={fetchArticleListWithRelatedData}
                 retryArticleList={fetchArticleList}
@@ -559,6 +559,8 @@ const Content = ({
                 selectionBusy={isMarkingSelectedRead}
                 selectionMode={selection.isSelectionMode}
                 suppressEmptyState={isMarkAllReadJumpPending}
+                tabSessions={tab.sessions}
+                tabVisit={tab.visit}
                 onSelectionCheckboxFocus={selection.noteCheckboxFocus}
                 onToggleSelection={selection.toggleEntry}
               />

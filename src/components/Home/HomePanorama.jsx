@@ -43,7 +43,11 @@ const PanoramaItem = ({ activation, others, polyglot, resolveSource, story }) =>
       }`}
     >
       <div className="home-essentials-body">
-        <a {...activation.getPrimaryLinkProps(representative)} className="home-essentials-title">
+        <a
+          {...activation.getPrimaryLinkProps(representative)}
+          className="home-essentials-title"
+          data-tab-anchor={String(representative.id)}
+        >
           {title}
         </a>
         {rest.length > 0 ? (

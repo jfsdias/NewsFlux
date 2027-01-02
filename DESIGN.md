@@ -408,6 +408,9 @@ No red cross and no red tone for reading a story: it is not a destructive action
   over any content.
 - **On scroll** the bottom bar shrinks to a compact pill after about 24 px of downward scroll and
   comes back on upward scroll or a tap [owner, 2026-12-20].
+- **Each tab keeps its place** [lead, 2027-01-02]: going to another destination and back finds the
+  same list at the same story. A tap on the tab one is on, with no story open, goes to the top at
+  once (`docs/design/list-views.md`).
 - **A list never stops to load.** The next page is asked for two screens before the end, so a flick does not land on
   "Loading more" [lead] (`MOBILE-LIST-20`). Opening a list still costs one page. A pending page
   belongs to the list that asked for it, so switching lists leaves the new list free to ask for its

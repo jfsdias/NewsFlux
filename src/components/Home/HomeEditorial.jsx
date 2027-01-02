@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react"
-import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react"
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import HomeCategorySections from "./HomeCategorySections"
 import HomeEssentials from "./HomeEssentials"
@@ -28,6 +28,7 @@ import useHomeScrolled from "@/hooks/useHomeScrolled"
 import useHomeStoriesPublisher from "@/hooks/useHomeStoriesPublisher"
 import { polyglotState } from "@/hooks/useLanguage"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
+import { usePagePlace } from "@/hooks/useTabPlace"
 import {
   contentState,
   filteredEntriesState,
@@ -104,6 +105,7 @@ const HomeEditorial = ({
   refreshArticleList,
   refreshRef,
   retryArticleList,
+  tabVisit,
 }) => {
   const { articleListError, isArticleListReady, loadMoreVisible, total } = useStore(contentState, {
     keys: ["articleListError", "isArticleListReady", "loadMoreVisible", "total"],
@@ -134,15 +136,27 @@ const HomeEditorial = ({
   const rootRef = useRef(null)
   // The header above Home shows a separator only while content scrolls under it.
   const scrolled = useHomeScrolled(rootRef, cardsRef)
-  const { mayBeDue, refresh, settle } = useHomeEdition({ cardsRef, refreshArticleList })
+  const { mayBeDue, refresh, restoreEdition, settle } = useHomeEdition({
+    cardsRef,
+    refreshArticleList,
+  })
   useImperativeHandle(refreshRef, () => refresh, [refresh])
 
   useEffect(() => {
     let disposed = false
+    // The edition the reader left for another tab: the same one, in the same order.
+    const kept = generationRef.current ? null : tabVisit.get("home")
+    if (kept) {
+      generationRef.current = kept.generation
+      generationIdRef.current = kept.generation.generationId
+      committedProjectionRef.current = kept.projection
+      restoreEdition(kept.session.builtAt)
+      setSession({ ...kept.session, scrollRoot: cardsRef.current })
+    }
     // The generation of the edition on the screen: a loaded list that makes no new one leaves it.
-    let shownGeneration = null
+    let shownGeneration = kept?.generation ?? null
     // The last loaded list looked at, and whether another is on its way.
-    let loadedRevision = null
+    let loadedRevision = kept ? contentState.get().articleListSnapshotRevision : null
     let isLoading = false
     // Entries read in the Essentials window, requested once per edition next to its list. Essentials
     // candidates only: Home renders as soon as the main list arrives and merges recent read entries
@@ -380,7 +394,7 @@ const HomeEditorial = ({
         generationRef.current = invalidateHomePersonalizationGeneration(generationRef.current)
       }
     }
-  }, [entryListRef, mayBeDue, requestKey, settle])
+  }, [cardsRef, entryListRef, mayBeDue, requestKey, restoreEdition, settle, tabVisit])
 
   useHomeResumeRefresh(refreshArticleList)
 
@@ -401,6 +415,19 @@ const HomeEditorial = ({
   )
 
   const activeSession = session?.requestKey === requestKey ? session : null
+  // What is kept if the reader leaves for another tab, and the place put back on the return.
+  useLayoutEffect(() => {
+    if (activeSession) {
+      tabVisit.set({
+        home: {
+          generation: generationRef.current,
+          projection: committedProjectionRef.current,
+          session: activeSession,
+        },
+      })
+    }
+  }, [activeSession, tabVisit])
+  usePagePlace({ scrollerRef: cardsRef, ready: Boolean(activeSession), visit: tabVisit })
   const projection = useMemo(
     () => (activeSession ? projectHomeSession(activeSession, entries) : null),
     [activeSession, entries],

@@ -42,6 +42,7 @@ import {
 import { publishEntryStatusMutationEvent } from "@/utils/entry-status-mutation-events"
 import { fetchedContentAiPlan, patchEntries, storedContentVersion } from "@/utils/fetched-content"
 import { copyTextToClipboard } from "@/utils/reader-action-bar"
+import { tabPlaces } from "@/utils/tab-place"
 import { openExternalUrl } from "@/utils/url"
 
 /**
@@ -430,6 +431,7 @@ const handleEntryStarredUpdate = (entry, newStarred) => {
   }
   // Only the star: the open article may hold fetched content Miniflux does not store.
   setEntries((prev) => patchEntries(prev, new Map([[entry.id, { starred: newStarred }]])))
+  tabPlaces.change([entry.id], { starred: newStarred })
 }
 
 const removeUnstarredEntryFromStarredList = (entryId) => {

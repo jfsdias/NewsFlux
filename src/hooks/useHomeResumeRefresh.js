@@ -7,7 +7,7 @@ import { HOME_RESUME_COALESCE_MS, shouldRefreshHomeOnResume } from "@/utils/home
  * Loads Home again when the reader comes back to it: focus, a visible tab, or the connection back
  * (see `shouldRefreshHomeOnResume`). Never under an open story.
  *
- * @param {(() => unknown) | undefined} refreshArticleList
+ * @param {((trigger?: { isResume: boolean }) => unknown) | undefined} refreshArticleList
  */
 const useHomeResumeRefresh = (refreshArticleList) => {
   useEffect(() => {
@@ -54,7 +54,7 @@ const useHomeResumeRefresh = (refreshArticleList) => {
           return
         }
         lastRefreshAt = now
-        void refreshArticleList?.()
+        void refreshArticleList?.({ isResume: true })
       }, HOME_RESUME_COALESCE_MS)
     }
     const handleResume = () => {

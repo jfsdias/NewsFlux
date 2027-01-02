@@ -11,7 +11,7 @@ const { default: backClosesLayer, isStepBeingUndone } = await dom.load(
 
 const PAGES = {
   story: { key: "story", pathname: "/all/entry/1", search: "", hash: "" },
-  // The entry of a link inside the story is the browser's: the router gives it its default key.
+  // An entry the browser made, as the skip link's: the router gives it its default key.
   place: { key: "default", pathname: "/all/entry/1", search: "", hash: "#note" },
   nextPlace: { key: "default", pathname: "/all/entry/1", search: "", hash: "#source" },
   list: { key: "list", pathname: "/all", search: "", hash: "" },
