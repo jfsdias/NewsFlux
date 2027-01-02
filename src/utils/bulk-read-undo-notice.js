@@ -12,7 +12,7 @@ import {
   UNDO_SNACKBAR_CLASS_NAME,
 } from "./mark-all-read-undo"
 import { countCopiesRead } from "./same-story/read-copies"
-import { resetUndoNotices, showUndoNotice } from "./undo-notice"
+import { resetUndoNotices, sayOnListLine, showUndoNotice } from "./undo-notice"
 
 import { updateEntriesStatusInBatches } from "@/apis"
 import { contentState, invalidateArticleList, setActiveContent } from "@/store/contentState"
@@ -53,6 +53,7 @@ export const showBulkReadUndo = ({
   sessionRevision,
   polyglot,
   message,
+  sourceName,
   errorKey,
   refreshCounts,
   type = "success",
@@ -74,6 +75,19 @@ export const showBulkReadUndo = ({
   )
   const id = lasting ? getMarkAllReadUndoNotificationId(token) : warningId(token)
   const undoLabel = polyglot.t("actions.undo")
+  const duration = MARK_ALL_READ_UNDO_DURATION_MS
+  const count = new Set(entryIds).size
+  const lineFor = (key) => polyglot.t(key, { smart_count: count, name: sourceName })
+  // Said once: on the list's counter line, or in the message where no line is on the screen.
+  const sayRestored = () => {
+    if (!sayOnListLine(lineFor("article_list.line_unread_again"), duration)) {
+      Notification.success({
+        title: polyglot.t("actions.bulk_undone", { message }),
+        content: "",
+        duration: 3000,
+      })
+    }
+  }
   let isUndone = false
   const onUndo = async (onConsume) => {
     const result = await performCoordinatedMarkAllReadUndo({
@@ -111,7 +125,6 @@ export const showBulkReadUndo = ({
     return result
   }
   void sayCopiesRead(entryIds, () => isCurrent() && !isUndone, polyglot)
-  const duration = MARK_ALL_READ_UNDO_DURATION_MS
   const onClose = () => undoActions.clear(token)
   if (!lasting) {
     Notification[type]({
@@ -125,7 +138,12 @@ export const showBulkReadUndo = ({
         Button,
         {
           className: UNDO_BUTTON_CLASS_NAME,
-          onClick: () => void onUndo(() => Notification.remove(id)),
+          onClick: async () => {
+            const result = await onUndo(() => Notification.remove(id))
+            if (result.status === "success" && isCurrent()) {
+              sayRestored()
+            }
+          },
         },
         undoLabel,
       ),
@@ -135,16 +153,12 @@ export const showBulkReadUndo = ({
   showUndoNotice({
     id,
     lasting,
+    line: lineFor("article_list.line_read"),
     message,
     duration,
     undoLabel,
     onUndo,
     onClose,
-    onRestored: () =>
-      Notification.success({
-        title: polyglot.t("actions.bulk_undone", { message }),
-        content: "",
-        duration: 3000,
-      }),
+    onRestored: sayRestored,
   })
 }

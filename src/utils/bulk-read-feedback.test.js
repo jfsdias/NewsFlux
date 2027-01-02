@@ -2,7 +2,13 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { createBulkReadFeedback, getBulkReadScopeLabel } from "./bulk-read-feedback.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
+/* eslint-disable import/extensions -- Node ESM tests require the explicit extension. */
+import {
+  createBulkReadFeedback,
+  getBulkReadScopeLabel,
+  getBulkReadSourceName,
+} from "./bulk-read-feedback.js"
+/* eslint-enable import/extensions */
 
 const enUS = JSON.parse(readFileSync(new URL("../locales/en-US.json", import.meta.url), "utf8"))
 
@@ -48,6 +54,14 @@ test("BULK-01C scope labels use safe fallbacks and preserve filtered scope", () 
     getBulkReadScopeLabel({ from: "unknown", feeds: [], categories: [], polyglot }),
     "Current list",
   )
+})
+
+test("the counter line names the source bare, and other lists as the message does", () => {
+  const feeds = [{ id: 7, title: "Alfa Tech" }]
+
+  assert.equal(getBulkReadSourceName({ from: "feed", id: 7, feeds, polyglot }), "Alfa Tech")
+  assert.equal(getBulkReadSourceName({ from: "feed", id: 9, feeds, polyglot }), "This source")
+  assert.equal(getBulkReadSourceName({ from: "all", feeds, polyglot }), "All stories")
 })
 
 test("BULK-01C success count comes from acknowledged IDs, not requested count", () => {

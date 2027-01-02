@@ -11,19 +11,25 @@ export const UNDO_NOTICE_FALLBACK_DELAY_MS = 300
  * UNDO_NOTICE_FALLBACK_DELAY_MS moves to the snackbar for the time that remains: the Sources page,
  * or an offer made from the sidebar while an article covers the list (the slot is mounted but inert).
  *
+ * A list's counter line says a fresh offer's short `line` in the count's place, and what an Undo
+ * brought back (`say`). `line` is the atom it reads: `{ text, isRestored }`.
+ *
  * Pure: `state` is the atom the slots read and `snackbar` is `{ show, remove }`; undo-notice.js
- * wires both to the app.
+ * wires them to the app.
  */
 export const createUndoNoticeStore = ({
   now = Date.now,
   setTimer = setTimeout,
   clearTimer = clearTimeout,
+  line,
   snackbar,
   state,
 }) => {
   let bulk = null
   let passing = null
+  let restored = null
   const slots = new Set()
+  const lines = new Set()
   const current = () => passing ?? (bulk?.running ? null : bulk)
 
   const hasReachableSlot = () => {
@@ -60,12 +66,39 @@ export const createUndoNoticeStore = ({
 
   const publish = () => {
     const notice = current()
-    if (!notice || notice.inFallback) {
+    const shown = notice && !notice.inFallback ? notice : null
+    const words = restored?.text ?? (shown && !shown.atRest ? shown.line : null)
+    line.set(words ? { text: words, isRestored: Boolean(restored) } : null)
+    if (!shown) {
       state.set(null)
       return
     }
-    const { detail, id, message, reveal, atRest } = notice
-    state.set({ detail, id, message, reveal, atRest, onUndo: () => undo(notice) })
+    const { detail, id, message, reveal, atRest } = shown
+    state.set({ detail, id, message, reveal, atRest, onUndo: () => undo(shown) })
+  }
+
+  const forget = () => {
+    if (restored) {
+      clearTimer(restored.timer)
+      restored = null
+    }
+  }
+
+  // False where no counter line is on the screen to say it, or no slot to announce it.
+  const say = (text, duration) => {
+    forget()
+    const canSay = hasReachableSlot() && [...lines].some((isShown) => isShown())
+    if (canSay) {
+      restored = {
+        text,
+        timer: setTimer(() => {
+          restored = null
+          publish()
+        }, duration),
+      }
+    }
+    publish()
+    return canSay
   }
 
   const dismiss = (id) => {
@@ -96,7 +129,6 @@ export const createUndoNoticeStore = ({
       }
       return
     }
-    const wasAtRest = notice.atRest
     // The coordinator calls start only after acquiring the lease and finding the action.
     const result = await notice.onUndo(() => {
       notice.running = true
@@ -112,7 +144,7 @@ export const createUndoNoticeStore = ({
       return
     }
     dismiss(notice.id)
-    if (wasAtRest && result.status === "success") {
+    if (result.status === "success") {
       notice.onRestored?.(notice.message)
     }
   }
@@ -147,15 +179,18 @@ export const createUndoNoticeStore = ({
   }
 
   const reset = () => {
+    forget()
     if (bulk) {
       dismiss(bulk.id)
     }
     if (passing) {
       dismiss(passing.id)
     }
+    publish()
   }
 
   const show = (options) => {
+    forget()
     if (passing) {
       dismiss(passing.id)
     }
@@ -205,5 +240,12 @@ export const createUndoNoticeStore = ({
     }
   }
 
-  return { dismiss, registerUndoSlot, reset, show }
+  const registerListLine = (isShown) => {
+    lines.add(isShown)
+    return () => {
+      lines.delete(isShown)
+    }
+  }
+
+  return { dismiss, registerListLine, registerUndoSlot, reset, say, show }
 }

@@ -27,6 +27,23 @@ export const getNextUnreadSources = (source, categories, feeds) => {
 export const getNextUnreadSource = (source, categories, feeds = []) =>
   getNextUnreadSources(source, categories, feeds)[0] ?? null
 
+export const getSourcePath = ({ type, id }) => `/${type}/${id}`
+
+/**
+ * Where to go once a Mark all as read is done, or null to stay. A tap that named its place wins over
+ * the setting "Jump to next unread", so nothing is skipped.
+ */
+export const getPathAfterMarkAll = ({ goTo, jumpToNext, source, categories, feeds }) => {
+  if (goTo) {
+    return goTo
+  }
+  const next =
+    jumpToNext && ["feed", "category"].includes(source.type)
+      ? getNextUnreadSource(source, categories, feeds)
+      : null
+  return next ? getSourcePath(next) : null
+}
+
 export const getVisibleFeedSearchMatches = (feeds, query = "") => {
   const normalizedQuery = normalizeSourceQuery(query)
   if (!normalizedQuery) {

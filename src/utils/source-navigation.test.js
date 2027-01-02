@@ -8,6 +8,7 @@ import {
   getCurrentZeroUnreadSource,
   getGroupedUnreadNavigationFeeds,
   getMatchingCategories,
+  getPathAfterMarkAll,
   getSearchExpandedCategoryKeys,
   getUnreadNavigationFeeds,
   getVisibleFeedSearchMatches,
@@ -240,4 +241,18 @@ test("only positive unread totals become dots, with no number in the accessible 
     assert.deepEqual(navigationIndicator(value, "unread", false), { badge: null, dot: false })
   }
   assert.equal(formatNavigationCountLabel("Today", 120, { dot: true }), "Today, unread stories")
+})
+
+test("after Mark all, a named place wins over the jump setting and nothing is skipped", () => {
+  const folders = [{ id: 1 }]
+  const sources = [1, 2, 3].map((id) => ({ id, category: { id: 1 }, unreadCount: id - 1 }))
+  const from = { type: "feed", id: 1 }
+  const after = (options) =>
+    getPathAfterMarkAll({ source: from, categories: folders, feeds: sources, ...options })
+
+  assert.equal(after({ jumpToNext: false }), null)
+  assert.equal(after({ jumpToNext: true }), "/feed/2")
+  assert.equal(after({ goTo: "/feed/3", jumpToNext: false }), "/feed/3")
+  assert.equal(after({ goTo: "/feed/3", jumpToNext: true }), "/feed/3")
+  assert.equal(after({ jumpToNext: true, source: { type: "all" } }), null)
 })
