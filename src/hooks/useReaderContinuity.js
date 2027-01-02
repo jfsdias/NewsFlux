@@ -182,7 +182,7 @@ export default function useReaderContinuity({
       const revision = getContinuityResetRevision()
       gesture = { revision, at: Date.now() }
       ready = true
-      unsaved = { revision, offset: node.scrollTop }
+      unsaved = { revision, offset: node.scrollTop, at: Date.now() }
       globalThis.clearTimeout(restTimer)
       restTimer = globalThis.setTimeout(save, SCROLL_REST_MS)
     }
