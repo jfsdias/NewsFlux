@@ -919,6 +919,24 @@ test("FEED-MAG-large-text: no tiles, no broken words, nothing wider than the pho
   expect(stories.map(({ shape }) => shape)).not.toContain("tile")
   const wide = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(wide).toBeLessThanOrEqual(AIR.width)
+
+  // Enlarging an already open magazine stacks each pair one story below the other without JS.
+  const open = await openMagazine({ mock, openApp }, DUO, { path: "/category/11" })
+  const pair = open.page.locator(".feedmag-pair").first()
+  await expect(pair).toBeVisible()
+  await open.page.addStyleTag({ content: "html { font-size: 200% !important; }" })
+  const stacked = await pair.evaluate((node) => {
+    const [first, second] = [...node.children].map((child) => child.getBoundingClientRect())
+    return {
+      columns: getComputedStyle(node).gridTemplateColumns.split(" ").length,
+      firstWidth: Math.round(first.width),
+      pairWidth: Math.round(node.getBoundingClientRect().width),
+      stackedVertically: second.top >= first.bottom - 1,
+    }
+  })
+  expect(stacked.columns).toBe(1)
+  expect(stacked.firstWidth).toBe(stacked.pairWidth)
+  expect(stacked.stackedVertically).toBe(true)
 })
 
 test("FEED-MAG-elsewhere: other lists and other layouts stay as they are", async ({

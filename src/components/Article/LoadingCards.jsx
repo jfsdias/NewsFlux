@@ -33,21 +33,23 @@ const LoadingListRows = () => (
 )
 
 const LoadingCardGrid = ({ columnCount }) => (
-  <div
-    aria-busy="true"
-    className="grid-card-loading-grid"
-    style={{ "--article-card-grid-columns": columnCount }}
-  >
-    {Array.from({ length: columnCount * 2 }, (_, index) => (
-      <div key={index} className="grid-card-loading-item">
-        <div className="grid-card-loading-media">
-          <Skeleton animation image text={false} />
+  <div className="grid-card-loading-box">
+    <div
+      aria-busy="true"
+      className="grid-card-loading-grid"
+      style={{ "--article-card-grid-columns": columnCount }}
+    >
+      {Array.from({ length: columnCount * 2 }, (_, index) => (
+        <div key={index} className="grid-card-loading-item">
+          <div className="grid-card-loading-media">
+            <Skeleton animation image text={false} />
+          </div>
+          <div className="grid-card-loading-copy">
+            <Skeleton animation text={{ rows: 3, width: ["45%", "100%", "70%"] }} />
+          </div>
         </div>
-        <div className="grid-card-loading-copy">
-          <Skeleton animation text={{ rows: 3, width: ["45%", "100%", "70%"] }} />
-        </div>
-      </div>
-    ))}
+      ))}
+    </div>
   </div>
 )
 

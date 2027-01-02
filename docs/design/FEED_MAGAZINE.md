@@ -37,7 +37,8 @@ its photo (`getPhotoSize` in `editorial-layout.js`):
 
 Tiles only come in pairs of the same standing, and never across two days. After two pairs in a row
 (one, among the stories the score singled out) a wide story breaks the pattern. A column narrower
-than 20.5rem has no tiles, so large text gets the whole width.
+than 20.5rem has no tiles, and a pair narrower than 17em stacks its two stories one below the other
+with the whole width, so large text stays readable.
 
 ## Colour and contrast
 

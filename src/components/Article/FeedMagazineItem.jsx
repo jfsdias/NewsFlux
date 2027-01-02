@@ -80,11 +80,13 @@ const Block = ({ block, renderEntry }) => {
     />
   ))
   return block.paired ? (
-    <div
-      className={classNames("feedmag-pair", { "feedmag-pair-alone": !isPair })}
-      role="presentation"
-    >
-      {stories}
+    <div className="feedmag-pair-box" role="presentation">
+      <div
+        className={classNames("feedmag-pair", { "feedmag-pair-alone": !isPair })}
+        role="presentation"
+      >
+        {stories}
+      </div>
     </div>
   ) : (
     stories
